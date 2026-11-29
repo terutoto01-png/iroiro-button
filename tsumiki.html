@@ -23,7 +23,7 @@
 <button id="reset" class="big-btn"><span class="emoji">🔄</span></button>
 <script src="lib/matter.min.js?v=0.19.0"></script> <!-- ぶつり けいさん（MIT、このリポジトリから はいしん） -->
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // どうぶつつみき: うえの クレーンが どうぶつを つって うごく。ボタン（または がめんを タッチ）で おとして、だいの うえに つみあげる。
 // どうぶつごとに おおきさと かたちが ちがう。だいから おちても おしまいに しない（「わ〜」と きえるだけ）。
@@ -47,7 +47,9 @@ let role = 'solo', curH = 0, bodyId = 0, sendT = 0;
 const duo = () => role !== 'solo';
 const remote = { bodies: new Map(), h: 0, calm: 0, best: 0, bird: { x: 0, y: 0, p: -1 }, plane: -9, moon: 0 };
 const oc = { x: 0, k: 99 }; // x は だいの まんなかから（ユニット）
-const craneWX = () => +((innerWidth * (0.1 + crane * 0.8) - innerWidth / 2) / U).toFixed(3); // あいての クレーン（よこの いちと どうぶつ）
+const craneSpan = () => groundW * 0.48;
+const craneX = (u) => innerWidth / 2 + (u * 2 - 1) * craneSpan();
+const craneWX = () => +((craneX(crane) - innerWidth / 2) / U).toFixed(3); // あいての クレーン（よこの いちと どうぶつ）
 const ownHue = (o) => { const i = Multi.roleInfo || {}; const h = o === 0 ? (i.ko || {}).hu : (role === 'ko' ? (i.other || {}).hu : (i.me || {}).hu); return h ?? 200; };
 try { best = parseFloat(localStorage.getItem(KEY)) || 0; } catch (e) {}
 let cheerAt = best > 0 ? best + 0.05 : 1.5; // まえの きろくを こえたら おいわい
@@ -55,9 +57,10 @@ let cheerAt = best > 0 ? best + 0.05 : 1.5; // まえの きろくを こえた�
 function setup() {
   dpr = fitCanvas(cv, ctx);
   const W = innerWidth, H = innerHeight;
-  U = Math.min(W, H) * 0.12;
+  // どの がめん ひりつ でも だいの はば（6.2U）と さくの いちが ピッタリ そろう ように U を きめる
+  U = Math.min(W * 0.84 / 6.2, H * 0.115);
   engine = Engine.create({ enableSleeping: true }); engine.gravity.y = 1.1; // とまった どうぶつは やすませて ずれない ように
-  groundW = Math.min(W * 0.84, U * 6.5); groundY = btn.getBoundingClientRect().top - 40; // だいは ひろめ
+  groundW = U * 6.2; groundY = btn.getBoundingClientRect().top - 40; // だいは ひろめ
   ground = Bodies.rectangle(W / 2, groundY + 20, groundW, 40, { isStatic: true, friction: 1, frictionStatic: 2, chamfer: { radius: 10 } });
   // だいの りょうはしに ひくい さく（ころがってきた どうぶつを うけとめる）
   const fh = U * 0.45;
@@ -96,8 +99,8 @@ function hangY(bh) {
   const topScreen = groundY - curH * U + cam;
   return Math.max(craneY() + 40, Math.min(topScreen - U * 0.7 - bh, innerHeight * 0.55));
 }
-btn.addEventListener('pointerdown', () => drop(innerWidth * (0.1 + crane * 0.8)));
-cv.addEventListener('pointerdown', (e) => { if (e.clientY > btn.getBoundingClientRect().top - 10) return; crane = Math.max(0, Math.min(1, (e.clientX / innerWidth - 0.1) / 0.8)); drop(e.clientX); });
+btn.addEventListener('pointerdown', () => drop(craneX(crane)));
+cv.addEventListener('pointerdown', (e) => { if (e.clientY > btn.getBoundingClientRect().top - 10) return; const sp = craneSpan(); crane = Math.max(0, Math.min(1, ((e.clientX - innerWidth / 2) / sp + 1) / 2)); drop(craneX(crane)); });
 function doReset() {
   for (const b of bodies) burst(b.position.x, b.position.y + cam, 10, Math.random() * 360);
   for (const e of remote.bodies.values()) burst(innerWidth / 2 + e.x * U, groundY + e.y * U + cam, 10, Math.random() * 360);
@@ -131,7 +134,7 @@ Multi.duo('tsumiki', {
         oc.x = a[8] || 0; oc.k = m.k ?? 99;
         remote.h = a[0] || 0; remote.calm = a[1] || 0; remote.best = a[2] || 0;
         remote.bird.x = a[3] || 0; remote.bird.y = a[4] || 0; remote.bird.p = a[5] ?? -1; remote.plane = a[6] ?? -9; remote.moon = a[7] || 0;
-      } else if (m.i >= 10 && m.i <= 12) {
+      } else if (m.i >= 10 && m.i <= 14) {
         const now = performance.now();
         for (let j = 0; j + 3 < a.length; j += 4) {
           const pk = Math.round(a[j]), id = Math.floor(pk / 64), low = pk % 64;
@@ -300,9 +303,10 @@ let last = performance.now(), acc = 0;
     drawBody(em, x, y, e.a, w * U, hh * U, e.owner, e.wob, y - hh * U * 0.5);
   }
   ctx.restore();
-  // クレーン
-  const cx = W * (0.1 + crane * 0.8), cy = craneY();
-  ctx.strokeStyle = '#8a929e'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(10, cy - 18); ctx.lineTo(W - 10, cy - 18); ctx.stroke();
+  // クレーン（だいの はばに そろえる）
+  const cx = craneX(crane), cy = craneY();
+  const railL = Math.max(10, W / 2 - craneSpan() - 18), railR = Math.min(W - 10, W / 2 + craneSpan() + 18);
+  ctx.strokeStyle = '#8a929e'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(railL, cy - 18); ctx.lineTo(railR, cy - 18); ctx.stroke();
   ctx.fillStyle = duo() ? `hsl(${ownHue(role === 'oya' ? 1 : 0)}, 90%, 58%)` : '#ffb300'; ctx.beginPath(); ctx.roundRect(cx - 22, cy - 30, 44, 24, 8); ctx.fill();
   if (duo()) { // あいての クレーン
     const ox = Math.max(10, Math.min(W - 10, W / 2 + oc.x * U));

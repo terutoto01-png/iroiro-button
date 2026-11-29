@@ -28,7 +28,7 @@
 <div id="pull-wrap"><button id="pull" class="big-btn" aria-label="ひっぱる"><span class="emoji">🎀</span></button></div>
 <div id="wait" class="on"><div class="card"><span id="wAv">🐶</span><span>💕</span><span>🎀</span></div></div>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // つなひき（ふたり せんよう・よこむき）
 // じぶんの がめんでは じぶんが みぎ・あいてが ひだり。みぎの ボタン（または みぎはんぶん）を れんだ して よこに ひっぱりあい！
@@ -71,7 +71,7 @@ function ropeBounds() {
   return { ropeY, avR, leftX, rightX, midX, span };
 }
 
-function checkWin() {
+function checkWin(send = true) {
   if (winner || Math.abs(pos) < 1) return;
   winner = pos >= 1 ? 'ko' : 'oya';
   winT = 0.001;
@@ -81,6 +81,7 @@ function checkWin() {
   const { ropeY, leftX, rightX } = ropeBounds();
   popText(iWon ? 'やったー！' : 'すごい！', W / 2, ropeY - 90, '#ff4f87', 60);
   burstConf(iWon ? rightX : leftX, ropeY);
+  if (send && role === 'ko') Multi.send({ a: 'g', i: 3, k: winner === 'ko' ? 1 : 0 }, 0);
 }
 
 function applyPull(who, send) {
@@ -99,8 +100,9 @@ function applyPull(who, send) {
     Sfx.tone(320, 0.09, 'sine', 0.12, 0, 460);
     addPuff(leftX, ropeY + rand(-36, 36), '💨');
   }
-  if (send) Multi.send({ a: 'g', i: 1, x: Math.round(pos * 1000) / 1000 }, 0);
-  checkWin();
+  // Worker の x は 0..1 に まるめられる ため、-1..+1 の pos は m はいれつで おくる
+  if (send) Multi.send({ a: 'g', i: 1, m: [Math.round(pos * 1000) / 1000] }, 0);
+  checkWin(true);
 }
 
 const doMyPull = (e) => {
@@ -117,22 +119,27 @@ cv.addEventListener('pointerdown', (e) => {
 Multi.duo('tsunahiki', {
   swap: false,
   onRole(r, inf) {
+    const changed = r !== role;
     role = r; info = inf;
     waitEl.classList.toggle('on', r === 'solo');
     wAv.textContent = (inf && inf.me && inf.me.av) || Multi.myAvatar || '🐶';
-    resetGame();
+    if (changed) resetGame();
   },
   onMsg(m) {
     if (m.a !== 'g') return;
     if (m.i === 1) {
       const otherRole = role === 'ko' ? 'oya' : 'ko';
       applyPull(otherRole, false);
-      if (role === 'oya' && typeof m.x === 'number' && !winner) {
-        pos = pos * 0.5 + m.x * 0.5;
-        checkWin();
+      const mp = Array.isArray(m.m) && typeof m.m[0] === 'number' ? m.m[0] : null;
+      if (role === 'oya' && mp !== null && !winner) {
+        pos = Math.max(-1, Math.min(1, pos * 0.35 + mp * 0.65));
+        checkWin(false);
       }
     } else if (m.i === 2) {
       resetGame();
+    } else if (m.i === 3 && !winner) {
+      pos = m.k ? 1 : -1;
+      checkWin(false);
     }
   },
 });

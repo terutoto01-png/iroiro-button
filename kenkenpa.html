@@ -15,7 +15,7 @@
 <body>
 <canvas id="cv" class="full"></canvas>
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // けんけんぱ: ひかっている まるを タッチ。まるが 1つ（けん）は ゆび 1ぽん、2つ ならんでいたら（ぱ）ゆび 2ほんで いっしょに。
 // うさぎが ぴょんと すすむ。🏁 まで いったら つぎの コース（すこし ながく）。
@@ -53,7 +53,7 @@ Multi.duo('kenkenpa', {
     if (m.a !== 'g') return;
     if (m.i === 0 && role === 'oya') sendCourse();
     else if (m.i === 1 && role === 'ko') {
-      if (m.s !== round) { clearDuo(); hero = pick(HEROES); round = m.s; }
+      if (m.s !== round) { clearDuo(); hero = pick(HEROES); round = m.s; sendCur(); } // えらんだ どうぶつを すぐ 親へ
       course = (m.m || []).map(v => v ? 'p' : 'k'); done = !!m.k;
     } else if (m.i === 2 && role === 'oya') {
       if (m.k >= 0 && m.k < HEROES.length) hero = HEROES[m.k];

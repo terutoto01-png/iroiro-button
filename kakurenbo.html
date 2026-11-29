@@ -62,7 +62,7 @@
 </div>
 <div id="wait" class="on"><div class="card"><span id="wAv">🐶</span><span>💕</span><span>👀</span></div></div>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // かくれんぼ（ふたり せんよう）
 // 1. かくれる やく が 6つの ばしょ から 1つ タップして かくれる（あいて には みえない！）
@@ -209,12 +209,16 @@ function onSpotTap(idx) {
 Multi.duo('kakurenbo', {
   swap: false,
   onRole(r, inf) {
+    const changed = r !== role;
     role = r; info = inf;
-    resetRound(0);
+    if (changed) resetRound(0);
+    else render();
   },
   onMsg(m) {
     if (m.a !== 'g') return;
     if (m.i === 1 && typeof m.k === 'number') {
+      // あいての つぎの ラウンドが さきに はじまっていたら、こちらの タイマーを とめて そのまま うけとる
+      if (phase === 'found') { clearTimeout(nextTm); phase = 'hide'; hiddenIdx = -1; opened.clear(); }
       if (typeof m.s === 'number') turn = m.s;
       doHide(m.k, false);
     } else if (m.i === 2 && typeof m.k === 'number') {

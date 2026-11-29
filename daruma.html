@@ -17,7 +17,7 @@
 <canvas id="cv" class="full"></canvas>
 <div class="bottom-center"><button id="btn" class="big-btn"><span class="emoji">👣</span></button></div>
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // だるまさんがころんだ（タッチする がわ）: ボタンを おしている あいだ まえに すすむ。
 // おにが「だるまさんが ころんだ」と いいおわって ふりむいた とき うごいていたら スタートに もどる。おにに とどいたら タッチ！
@@ -75,12 +75,16 @@ Multi.duo('daruma', {
   onMsg(m) {
     if (m.a !== 'g') return;
     if (role === 'ko') {
-      if (m.i === 1) oniPress(true);
-      else if (m.i === 0) oniPress(false);
+      if (m.i === 1) {
+        // 親が さきに つぎの ラウンドへ はいって おしたら、こちらも すぐ リセットして うける
+        if (win > 1.2) { runner = pick(RUNNERS); resetRound(); }
+        oniPress(true);
+      } else if (m.i === 0) oniPress(false);
     } else if (role === 'oya') {
       if (m.i === 2) { remote.prog = m.x ?? 0; remote.moving = !!m.k; if (typeof m.s === 'number' && RUNNERS[m.s]) runner = RUNNERS[m.s]; }
       else if (m.i === 3) caught();
       else if (m.i === 4) touched();
+      else if (m.i === 5) { if (typeof m.s === 'number' && RUNNERS[m.s]) runner = RUNNERS[m.s]; oniHold = false; resetRound(); }
     }
   },
 });
@@ -152,7 +156,13 @@ let last = performance.now(), sentAt = 0, sentKey = '';
     touched();
     if (role === 'ko') Multi.send({ a: 'g', i: 4 }, 0);
   }
-  if (win) { win += dt; if (win > 2.6) { if (role !== 'oya') runner = pick(RUNNERS); resetRound(); } }
+  if (win) {
+    win += dt;
+    if (win > 2.6 && role !== 'oya') {
+      runner = pick(RUNNERS); resetRound();
+      if (role === 'ko') Multi.send({ a: 'g', i: 5, s: RUNNERS.indexOf(runner) }, 0);
+    }
+  }
   // 子: すすみぐあいを 親へ（かわった とき、と ときどき）
   if (role === 'ko') {
     const key = (moving ? 1 : 0) + ':' + Math.round(prog * 200);

@@ -393,6 +393,7 @@ const Multi = (() => {
         if (here === '') { if (hooks.onMenuAct) hooks.onMenuAct(msg); }
         else if (msg.a === 'in') Mirror.receive(msg);
         else if (frame) frame.port.act(ev.data);
+        else if (hooks.onPageAct) hooks.onPageAct(msg); // シェルでは ない ページ（ためしの ゆうえんち など）が じぶんで うけとる
       }
     };
     ws.onclose = () => { closeSocket(); members = []; if (hooks.onMembers) hooks.onMembers([]); renderPill(); scheduleRetry(); };
@@ -454,6 +455,9 @@ const Multi = (() => {
   const Mirror = (() => {
     const SYN = 9000;                    // にせの ゆびの pointerId（ほんものと かぶらない）
     const SKIP = '.back, .vol, .update-toast, .multi-pill';
+    const TRANSIENT = '.multi-peer-fx, .multi-peer-ring, .multi-ghost, .multi-swap, .pop-text, .update-toast';
+    // 2台で ずれない よう、一時的な エフェクト要素をのぞいた DOM リストで インデックスを そろえる
+    const stableEls = () => doc && doc.body ? [...doc.body.getElementsByTagName('*')].filter(e => !(e.closest && e.closest(TRANSIENT))) : [];
     let win = null, doc = null;
     const mine = new Map();              // じぶんの pointerId → { slot, pts, tm }
     const theirs = new Map();            // 'なかまid:slot' → いまの ゆび { target, pid, sx, sy, rx, ry, ghost }
@@ -495,7 +499,7 @@ const Multi = (() => {
       if (k !== null && kp) {
         data.k = k; data.x2 = r3(kp[0] / W); data.y2 = r3(kp[1] / H);
       } else if (el && el.nodeType === 1 && doc.body) {
-        const idx = Array.prototype.indexOf.call(doc.body.getElementsByTagName('*'), el);
+        const idx = stableEls().indexOf(el);
         const r = el.getBoundingClientRect();
         if (idx >= 0 && r.width > 0 && r.height > 0) {
           data.s = idx; data.h = tagCode(el);
@@ -574,15 +578,18 @@ const Multi = (() => {
         if (old) { theirs.delete(key); push(key, old, 'pointercancel', old.rx, old.ry); }
         let cx = (msg.x ?? 0.5) * W, cy = (msg.y ?? 0.5) * H, target = null;
         if (typeof msg.k === 'number') {
-          // なかまが つかんだ もの が、じぶんの がめんで いま いる ところ（＋ なかまの ゆびの ずれ）を おす
+          // なかまが つかんだ もの が、じぶんの がめんで いま いる ところ を おす（画面はばがちがっても はずさない よう ずれを おさえる）
           let p = null;
           try { p = win.IroGrab ? win.IroGrab.where(msg.k) : null; } catch (err) {}
           if (p) {
-            cx = p[0] + ((msg.x ?? 0.5) - (msg.x2 ?? 0.5)) * W; cy = p[1] + ((msg.y ?? 0.5) - (msg.y2 ?? 0.5)) * H;
+            const S = Math.min(W, H);
+            const dx = Math.max(-14, Math.min(14, ((msg.x ?? 0.5) - (msg.x2 ?? 0.5)) * S));
+            const dy = Math.max(-14, Math.min(14, ((msg.y ?? 0.5) - (msg.y2 ?? 0.5)) * S));
+            cx = p[0] + dx; cy = p[1] + dy;
             target = doc.elementFromPoint(Math.max(0, Math.min(W - 1, cx)), Math.max(0, Math.min(H - 1, cy)));
           }
         } else if (typeof msg.s === 'number') {
-          const el = doc.body.getElementsByTagName('*')[msg.s];
+          const el = stableEls()[msg.s];
           if (el && tagCode(el) === msg.h) {
             const r = el.getBoundingClientRect();
             if (r.width > 0 && r.height > 0) {

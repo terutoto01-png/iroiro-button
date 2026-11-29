@@ -24,7 +24,7 @@
 <script src="gpu-particles.js?v=3"></script>
 <script src="field-scene.js?v=2"></script>
 <script src="game.js?v=2"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // ぴょんぴょんラン: はしりつづけて、ボタンで とんで いわを よける。ほしを とると てんすう。
 // ぶつかると ハートが へる（3かいで おしまい）。だんだん はやく なる。くうちゅうで もう1かい とべる。
@@ -64,9 +64,9 @@ Multi.duo('pyonpyon', {
   onMsg(m) {
     if (m.a !== 'g') return;
     if (role === 'oya') {
-      if (m.i === 1) { // 子の ようす
-        const a = m.m || [], now = performance.now(), rx0 = innerWidth * 0.22; // ばしょは はしる こ から の きょり（せかいの ざひょう）
-        remote.st = m.k & 3; remote.stock = m.k >> 2; remote.sp = a[0]; remote.t = now;
+      if (m.i === 1) { // 子の ようす（よこの きょり と はやさは ランナーまえの はば わりあい に そろえる）
+        const a = m.m || [], now = performance.now(), rx0 = innerWidth * 0.22, runW = innerWidth * 0.78;
+        remote.st = m.k & 3; remote.stock = m.k >> 2; remote.sp = (a[0] || 0) * runW; remote.t = now;
         const ri = a[1]; if (RUNNERS[ri]) runner = RUNNERS[ri];
         y = -(a[6] || 0); vy = a[5] || 0;
         if (remote.st === 2 && remote.prevSt !== 2) { tumble = 0.01; vy = -700; }
@@ -74,21 +74,23 @@ Multi.duo('pyonpyon', {
         remote.prevSt = remote.st;
         const nO = a[2], nS = a[3], nR = a[4]; let j = 7;
         const O = [], S = [], R = [];
-        for (let i = 0; i < nO; i++, j += 3) O.push({ id: a[j], kind: a[j + 1], x: rx0 + a[j + 2], hit: a[j + 1] >= 100 });
-        for (let i = 0; i < nS; i++, j += 3) S.push({ x: rx0 + a[j], h: a[j + 1], id: a[j + 2] });
-        for (let i = 0; i < nR; i++, j += 2) R.push({ id: a[j], x: rx0 + a[j + 1] });
+        for (let i = 0; i < nO; i++, j += 3) O.push({ id: a[j], kind: a[j + 1], x: rx0 + a[j + 2] * runW, hit: a[j + 1] >= 100 });
+        for (let i = 0; i < nS; i++, j += 3) S.push({ x: rx0 + a[j] * runW, h: a[j + 1], id: a[j + 2] });
+        for (let i = 0; i < nR; i++, j += 2) R.push({ id: a[j], x: rx0 + a[j + 1] * runW });
         for (const o of O) if (o.hit) o.kind -= 100;
         remote.obst = O; remote.stars = S; remote.ramps = R;
       } else if (m.i === 4) { // できごと
-        if (m.k === 0) { const l = window.__L(); burst(l.rx + (m.m ? m.m[0] : 0), l.base - 40, 40, 0.02, 1.2); Sfx.tone(300, 0.3, 'sawtooth', 0.12, 0, 120); }
-        else if (m.k === 1) { const l = window.__L(); burst(l.rx + m.m[0], l.base - m.m[1], 24, 0.14, 0.8); Sfx.tone(1320, 0.12, 'sine', 0.12); Sfx.tone(1760, 0.15, 'sine', 0.08, 0.06); }
+        const runW = innerWidth * 0.78;
+        if (m.k === 0) { const l = window.__L(); burst(l.rx + (m.m ? m.m[0] * runW : 0), l.base - 40, 40, 0.02, 1.2); Sfx.tone(300, 0.3, 'sawtooth', 0.12, 0, 120); }
+        else if (m.k === 1) { const l = window.__L(); burst(l.rx + m.m[0] * runW, l.base - m.m[1], 24, 0.14, 0.8); Sfx.tone(1320, 0.12, 'sine', 0.12); Sfx.tone(1760, 0.15, 'sine', 0.08, 0.06); }
         else if (m.k === 2) { window.__bounceFx && window.__bounceFx(); }
         else if (m.k === 3) { Sfx.tone(440, 0.18, 'square', 0.07, 0, 880); window.__jumpFx && window.__jumpFx(); }
       }
     } else if (role === 'ko' && m.i === 5 && game.state === 'play') { // 親が ジャンプだいを おいた
       if (stock < 1) return;
       stock--;
-      ramps.push({ id: ++nid, x: innerWidth * 0.22 + Math.max(m.m[0], 170), used: false });
+      const runW = innerWidth * 0.78, u = Math.max(0.22, Math.min(0.98, (m.m && m.m[0]) || 0.5));
+      ramps.push({ id: ++nid, x: innerWidth * 0.22 + Math.max(u * runW, 150), used: false });
     }
   },
 });
@@ -99,9 +101,11 @@ addEventListener('pointerdown', (e) => {
   const now = performance.now();
   if (now - tapT < 500 || remote.stock < 1) return;
   tapT = now;
-  Multi.send({ a: 'g', i: 5, m: [Math.round(Math.max(e.clientX - innerWidth * 0.22, 170))] }, 0);
+  const rx0 = innerWidth * 0.22, runW = innerWidth * 0.78;
+  const u = Math.max(0.22, Math.min(0.96, (e.clientX - rx0) / runW));
+  Multi.send({ a: 'g', i: 5, m: [+u.toFixed(4)] }, 0);
   remote.stock--; Sfx.pop();
-  burst(Math.max(e.clientX, innerWidth * 0.22 + 170), innerHeight * 0.64 + 72, 14, 0.08, 0.6);
+  burst(rx0 + u * runW, innerHeight * 0.64 + 72, 14, 0.08, 0.6);
 });
 
 btn.addEventListener('pointerdown', () => {
@@ -180,28 +184,30 @@ btn.addEventListener('pointerdown', () => {
           burst(rx, base - 20, 50, 0.08, 1.1); tell({ i: 4, k: 2 });
         }
       }
+      const runW = W - rx;
       for (const o of obst) {
         if (o.hit) continue;
         const overlapX = Math.abs(o.x - rx) < o.w / 2 + 26;
         const overlapY = ry + 40 > base - o.h + 6;
         if (overlapX && overlapY) {
-          if (!game.safe() && rampSafe <= 0) { o.hit = true; burst(o.x, base - o.h / 2, 40, 0.02, 1.2); vy = -500; game.hit(); tell({ i: 4, k: 0, m: [Math.round(o.x - rx)] }); }
+          if (!game.safe() && rampSafe <= 0) { o.hit = true; burst(o.x, base - o.h / 2, 40, 0.02, 1.2); vy = -500; game.hit(); tell({ i: 4, k: 0, m: [+((o.x - rx) / runW).toFixed(4)] }); }
         } else if (!o.passed && o.x < rx - 50) { o.passed = true; game.add(1); }
       }
       for (const s of stars) {
-        if (!s.got && Math.hypot(s.x - rx, s.y - ry) < 60) { s.got = true; game.add(1); burst(s.x, s.y, 24, 0.14, 0.8); tell({ i: 4, k: 1, m: [Math.round(s.x - rx), Math.round(base - s.y)] }); Sfx.tone(1320, 0.12, 'sine', 0.12); Sfx.tone(1760, 0.15, 'sine', 0.08, 0.06); }
+        if (!s.got && Math.hypot(s.x - rx, s.y - ry) < 60) { s.got = true; game.add(1); burst(s.x, s.y, 24, 0.14, 0.8); tell({ i: 4, k: 1, m: [+((s.x - rx) / runW).toFixed(4), Math.round(base - s.y)] }); Sfx.tone(1320, 0.12, 'sine', 0.12); Sfx.tone(1760, 0.15, 'sine', 0.08, 0.06); }
       }
     }
 
-    // 子の がめんの ようすを 親へ（1びょうに 15かい）
+    // 子の がめんの ようすを 親へ（1びょうに 15かい。よこ きょり・はやさは runW わりあいに そろえる）
     sendT += dt;
     if (role === 'ko' && sendT > 0.066) {
       sendT = 0;
+      const runW = W - rx;
       const O = obst.slice(0, 6), S = stars.filter(q => !q.got).slice(0, 12), R = ramps.slice(0, 4);
-      const m = [+speed.toFixed(1), RUNNERS.indexOf(runner), O.length, S.length, R.length, +vy.toFixed(1), +(-y).toFixed(1)];
-      for (const o of O) m.push(o.id, o.kind + (o.hit ? 100 : 0), +(o.x - rx).toFixed(1));
-      for (const q of S) m.push(+(q.x - rx).toFixed(1), +(base - q.y).toFixed(1), q.id);
-      for (const r of R) m.push(r.id, +(r.x - rx).toFixed(1));
+      const m = [+(speed / runW).toFixed(4), RUNNERS.indexOf(runner), O.length, S.length, R.length, +vy.toFixed(1), +(-y).toFixed(1)];
+      for (const o of O) m.push(o.id, o.kind + (o.hit ? 100 : 0), +((o.x - rx) / runW).toFixed(4));
+      for (const q of S) m.push(+((q.x - rx) / runW).toFixed(4), +(base - q.y).toFixed(1), q.id);
+      for (const r of R) m.push(r.id, +((r.x - rx) / runW).toFixed(4));
       Multi.send({ a: 'g', i: 1, k: ['ready', 'play', 'over'].indexOf(game.state) + stock * 4, m }, 0);
     }
     // つぶ: すなけむり

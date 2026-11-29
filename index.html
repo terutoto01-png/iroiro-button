@@ -60,6 +60,8 @@
   @keyframes parkGlow { 0% { background-position: 0 0, 0% 50%; } 100% { background-position: 0 0, 100% 50%; } }
   /* 2にん いじょう の かぞくべや だけ でる ボタン（ひとりの ときは かくす） */
   html:not(.has-duo) .duo-only { display: none !important; }
+  /* かぞくべやで 2にん いじょう の ときは だせない ボタン（2台で おなじに できない もの） */
+  html.has-duo .solo-only { display: none !important; }
   .sec-h.duo-only b { background: linear-gradient(120deg, #ffd6ea, #fff0b8); box-shadow: 0 4px 0 #ff7ab8, 0 0 16px rgba(255,122,184,.35); }
   @keyframes twinkle { 0%, 100% { scale: .8; rotate: -10deg; opacity: .75; } 50% { scale: 1.15; rotate: 12deg; opacity: 1; } }
 
@@ -128,10 +130,10 @@ window.IroShell = {
 };
 </script>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script src="park-coaster.js?v=1"></script>
 <script src="park-toys.js?v=3"></script>
-<script src="park.js?v=6"></script>
+<script src="park.js?v=8"></script>
 <script>
 IroShell.multi = Multi;
 // 4つめ: そのページに必要な機能（'gpu' = WebGPU, 'mic' = マイク録音）
@@ -259,6 +261,8 @@ grid.appendChild(parkBtn);
 
 // うごかないと わかっているボタンは ださない。なかま ごとに みだしを つけて ならべる
 const byFile = Object.fromEntries(PAGES.map(p => [p[0], p]));
+// ピンボールは 2台で ボールを おなじに できないので、かぞくべやで 2にん いる ときは ださない
+const SOLO_ONLY = new Set(['pinball']);
 const placed = new Set(GROUPS.flatMap(g => g.items));
 const lastNormal = [...GROUPS].reverse().find(g => !g.duoOnly) || GROUPS[GROUPS.length - 1];
 lastNormal.items.push(...PAGES.map(p => p[0]).filter(f => !placed.has(f)));
@@ -286,7 +290,7 @@ gridOrder.forEach(({ g, gi }) => {
   for (const [file, emoji, c1, c2] of list) {
     const a = document.createElement('a');
     a.href = file + '.html';
-    a.className = 'big-btn' + (g.duoOnly ? ' duo-only' : '');
+    a.className = 'big-btn' + (g.duoOnly ? ' duo-only' : '') + (SOLO_ONLY.has(file) ? ' solo-only' : '');
     a.style.setProperty('--c1', c1); a.style.setProperty('--c2', c2);
     a.innerHTML = `<span class="emoji">${emoji}</span>`;
     a.addEventListener('pointerdown', () => { Sfx.pop(); Shell.look(file); });
@@ -296,6 +300,8 @@ gridOrder.forEach(({ g, gi }) => {
     Shell.pages.set(file, { emoji, c1, c2, el: a, pel: null });
   }
 });
+// ためしの アトラクション（ボタンは まだ ださない。index.html#/jetto で ひらける。かぞくべやの いどうにも つかえる）
+if (can.gpu) Shell.pages.set('jetto', { emoji: '🎡', c1: '#ff6fa3', c2: '#c4377a', el: null, pel: null });
 // 2にん いじょう つながった とき だけ ふたり せんよう ボタン・ジャンプを だす
 window.__syncDuoUi = (on) => {
   document.documentElement.classList.toggle('has-duo', !!on);
@@ -323,7 +329,7 @@ Shell.markSeen = (file) => {
   if (p) { if (p.el) p.el.classList.remove('new'); if (p.pel) p.pel.classList.remove('new'); }
 };
 // ゆうえんち モード の じゅんび
-Park.init({ can, seen, groups: GROUPS, byFile, Shell, Multi, Sfx, onTap, onExit: () => setMode('grid') });
+Park.init({ can, seen, groups: GROUPS, byFile, soloOnly: SOLO_ONLY, Shell, Multi, Sfx, onTap, onExit: () => setMode('grid') });
 const qsMode = new URLSearchParams(location.search).get('mode');
 let initMode = 'grid';
 try { initMode = qsMode === 'park' || qsMode === 'grid' ? qsMode : (localStorage.getItem('iroiro-mode') === 'park' ? 'park' : 'grid'); } catch (e) {}

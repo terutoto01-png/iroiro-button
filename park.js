@@ -671,11 +671,26 @@ window.Park = (() => {
   }
 
   function onAct(msg) {
-    if (!built || !Array.isArray(msg.m) || msg.m.length < 2 || typeof msg.from !== 'string') return;
+    if (!built || !Array.isArray(msg.m) || typeof msg.from !== 'string') return;
     const v = msg.m.map(n => +n || 0);
+    if (msg.i === 6) {
+      // あいてが ゆうえんちに はいってきた → じぶんの いまの ばしょ・のりもの・そら を かえす
+      if (active && deps && deps.Shell.here === '') {
+        snapshot();
+        if (skyIdx) deps.Multi.send({ a: 'g', i: 4, m: [skyIdx, 1] }, 0);
+      }
+      return;
+    }
+    if (v.length < 2) return;
     if (msg.i === 4) { setSky(v[0], { sound: active && !v[1] }); return; }
     let c = peers.get(msg.from);
-    if (!c) { c = makeChr(AVS.has(msg.av) ? msg.av : '🧒', msg.hu, false); c.x = c.tx = v[0]; c.y = c.ty = v[1]; peers.set(msg.from, c); }
+    if (!c) {
+      c = makeChr(AVS.has(msg.av) ? msg.av : '🧒', msg.hu, false);
+      const [ix, iy] = (msg.i === 1 || msg.i === 2) ? inWorld(v[0], v[1]) : spawnAt();
+      c.x = c.tx = ix; c.y = c.ty = iy;
+      place(c.el, c.x, c.y);
+      peers.set(msg.from, c);
+    }
     setAv(c, AVS.has(msg.av) ? msg.av : '🧒', msg.hu);
     c.el.hidden = false;
     if (msg.i === 5) {
@@ -688,7 +703,7 @@ window.Park = (() => {
     if (msg.i === 1) { [c.tx, c.ty] = inWorld(v[0], v[1]); }
     else if (msg.i === 2) {
       const [x, y] = inWorld(v[0], v[1]);
-      if (Math.hypot(x - c.x, y - c.y) > 2.5) { if (active) poof(c.x, c.y); c.x = x; c.y = y; if (active) poof(x, y); }
+      if (Math.hypot(x - c.x, y - c.y) > 2.5) { if (active) poof(c.x, c.y); c.x = x; c.y = y; place(c.el, c.x, c.y); if (active) poof(x, y); }
       [c.tx, c.ty] = inWorld(v[2] ?? x, v[3] ?? y);
     }
   }
@@ -703,6 +718,7 @@ window.Park = (() => {
       const c = makeChr(AVS.has(m.av) ? m.av : '🧒', m.hu, false);
       const [sx, sy] = spawnAt();
       c.x = c.tx = sx + (Math.random() - 0.5); c.y = c.ty = sy;
+      place(c.el, c.x, c.y);
       peers.set(m.id, c);
     }
     const came = list.some(m => m.p === '' && wasAt.get(m.id) !== '');
@@ -805,11 +821,12 @@ window.Park = (() => {
       if (!p || (p[4] && !deps.can[p[4]])) continue;
       const [file, emoji, c1, c2] = p;
       const el = document.createElement('a');
-      el.href = file + '.html'; el.className = 'big-btn attr' + (a.isl.g.duoOnly ? ' duo-only' : ''); el.dataset.f = file; el.draggable = false;
+      const only = a.isl.g.duoOnly ? ' duo-only' : deps.soloOnly && deps.soloOnly.has(file) ? ' solo-only' : '';
+      el.href = file + '.html'; el.className = 'big-btn attr' + only; el.dataset.f = file; el.draggable = false;
       el.style.setProperty('--c1', c1); el.style.setProperty('--c2', c2);
       el.style.zIndex = String(100 + Math.round(a.y * 10) - 3);
       const bo = document.createElement('div');
-      bo.className = 'booth' + (a.isl.g.duoOnly ? ' duo-only' : ''); bo.style.setProperty('--c1', c1); bo.style.setProperty('--c2', c2);
+      bo.className = 'booth' + only; bo.style.setProperty('--c1', c1); bo.style.setProperty('--c2', c2);
       bo.innerHTML = '<i class="floor"></i><i class="poles"></i><i class="roof"></i>';
       bo.style.zIndex = String(100 + Math.round(a.y * 10) - 4);
       world.appendChild(bo); a.booth = bo;
@@ -880,7 +897,13 @@ window.Park = (() => {
       active = true; curIsl = -1; last = performance.now();
       resize();
       if (!rafId) rafId = requestAnimationFrame(loop);
-      setTimeout(() => { snapshot(); if (skyIdx && deps.Multi.group) deps.Multi.send({ a: 'g', i: 4, m: [skyIdx, 1] }, 0); }, 100);
+      setTimeout(() => {
+        snapshot();
+        if (deps.Multi.group) {
+          deps.Multi.send({ a: 'g', i: 6, m: [1] }, 0); // すでに いる なかまの ばしょ・のりもの を もらう
+          if (skyIdx) deps.Multi.send({ a: 'g', i: 4, m: [skyIdx, 1] }, 0);
+        }
+      }, 100);
     },
     deactivate() {
       active = false; hold = null;

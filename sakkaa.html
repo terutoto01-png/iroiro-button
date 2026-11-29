@@ -17,7 +17,7 @@
 <canvas id="cv" class="full"></canvas>
 <div class="corner"><button id="btn" class="big-btn"><span class="emoji">⚽</span></button></div>
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // サッカー: ボールを ゆびで ゴールの ほうへ はじいて シュート（ボタンでも けれる）。キーパーが よこに うごいて とめることも。
 // ゴールすると かみふぶき。ポストに あたると カーン。3かい いれると キーパーが こうたい。キーパーを さわると ジャンプ。
@@ -61,9 +61,19 @@ addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); W = innerWidth; H =
 iroTag(keeper);
 iroGrab(() => [keeper], (k) => [k.x, G.y + 10], 45);
 
-function kick(vx, vy) { if (state !== 'ready') return; ball.vx = vx; ball.vy = vy; state = 'fly'; st = 0; Sfx.tone(150, 0.12, 'sine', 0.3); Sfx.noise(0.08, 0.2, 900); }
+function kick(vx, vy) {
+  if (state !== 'ready') return;
+  ball.vx = vx; ball.vy = vy; state = 'fly'; st = 0;
+  Sfx.tone(150, 0.12, 'sine', 0.3); Sfx.noise(0.08, 0.2, 900);
+  if (role === 'ko') { ballSent = performance.now(); send({ i: 2, k: 1, x: 0.5 + (ball.x - G.x) / G.w / 8, y: 0.2 + (ball.y - G.y) / (G.start.y - G.y) * 0.4 }); }
+}
 btn.addEventListener('pointerdown', () => { const tx = G.x + rand(-0.36, 0.36) * G.w, ty = G.y - 10, d = Math.hypot(tx - ball.x, ty - ball.y); kick((tx - ball.x) / d * 700, (ty - ball.y) / d * 700); });
-const moveKeeper = (e, ms = 70) => { kTarget = Math.max(0, Math.min(1, e.clientX / W)); send({ i: 1, x: kTarget }, ms); }; // はなした ときの いちは かならず おくる
+// ゆびの いちを ゴールはば 基準で 0..1 に そろえる（PC の ひろい がめん でも ゆびの ました に キーパーが くる！）
+const moveKeeper = (e, ms = 70) => {
+  const span = G.w * 0.9;
+  kTarget = Math.max(0, Math.min(1, (e.clientX - (G.x - span / 2)) / span));
+  send({ i: 1, x: kTarget }, ms);
+}; // はなした ときの いちは かならず おくる
 cv.addEventListener('pointerdown', (e) => {
   const x = e.clientX, y = e.clientY;
   if (role === 'oya') { try { cv.setPointerCapture(e.pointerId); } catch (err) {} moveKeeper(e); return; }

@@ -26,7 +26,7 @@
 <script src="common.js?v=20"></script>
 <script src="gpu-particles.js?v=3"></script>
 <script src="game.js?v=2"></script>
-<script src="multi.js?v=11"></script>
+<script src="multi.js?v=13"></script>
 <script>
 // いんせきよけ: ゆびで ロケットを うごかして、ふってくる いんせきを よける。ほしを とると てんすう。
 // ほしを 5こ とると じどうで バリア。ぶつかると ハートが へる。ボタンは はじめる・もういちど だけ。
@@ -121,7 +121,7 @@ Multi.duo('inseki', {
         if (m.k === 0) { explode(x, y, 70, -1, 1.2); boom = 0.6; Sfx.tone(300, 0.3, 'sawtooth', 0.12, 0, 120); }
         else if (m.k === 1) { explode(x, y, 24, 0.14, 0.6); Sfx.tone(1320, 0.12, 'sine', 0.12); Sfx.tone(1760, 0.15, 'sine', 0.08, 0.06); }
         else if (m.k === 2) { explode(x, y, 50, 0.55); Sfx.tone(800, 0.1, 'square', 0.06); }
-        else if (m.k === 3) remote.broken.delete(m.s);
+        else if (m.k === 3) { /* broken は ラウンド終了まで保持（遅延した古い i:1 で復活しないように） */ }
         else if (m.k === 5) { explode(ship.x, ship.y, 60, 0.55, 0.8); Sfx.tone(300, 0.6, 'sine', 0.2, 0, 1200); Sfx.chime(); }
       }
     } else if (role === 'ko' && m.i === 5 && game.state === 'play') { // 親が タッチした いんせき
