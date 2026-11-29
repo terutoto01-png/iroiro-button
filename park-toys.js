@@ -169,6 +169,8 @@ window.ParkToys = (() => {
         world.appendChild(el);
         return { el, x: platX, y: platY };
       });
+      // だれかが のると、レールが ゆうえんち ぜんたいに のびる でっかい コースに なる（park-coaster.js）
+      const big = window.ParkCoaster ? ParkCoaster.build(ctx, { platX, platY, cars }) : null;
       const pt = (t) => [cx + Math.sin(t * 2) * rx * 0.88, cy - Math.cos(t) * ry * 0.9];
       boardZones.push({
         hit: (x, y) => Math.abs(x - cx) < rx * 1.05 && Math.abs(y - cy) < ry * 1.05,
@@ -179,8 +181,10 @@ window.ParkToys = (() => {
         resize(U) {
           track.style.width = (rx * 2.2 * U).toFixed(1) + 'px';
           track.style.height = (ry * 2.2 * U).toFixed(1) + 'px';
+          if (big) big.resize(U);
         },
         tick(all, now) {
+          if (big && big.tick(all, now)) return; // でっかい コースが うごいている あいだは 8のじ は おやすみ
           const t0 = ((Date.now() % 8000) / 8000) * Math.PI * 2;
           cars.forEach((car, i) => {
             const t = t0 - i * 0.14;
@@ -220,7 +224,7 @@ window.ParkToys = (() => {
           }
         },
       });
-      return { cx, cy, platX, platY };
+      return { cx, cy, platX, platY, big };
     })();
 
     // 4. でっかい かんらんしゃ（ride id = 4, slot 0..7: ゴンドラに のって そらへ あがる！）
@@ -482,6 +486,9 @@ window.ParkToys = (() => {
       zones: { left: LZ, right: RZ },
       rides: { carousel, seesaw, coaster, gwheel },
       stalls: STALLS,
+      // でっかい コースを はしっている あいだは おりられない / がめんの ゆれ
+      locked: (c) => !!(coaster.big && coaster.big.locked(c)),
+      shake: () => coaster.big ? coaster.big.shake() : null,
       boardPoint(x, y) {
         for (const bz of boardZones) if (bz.hit(x, y)) return bz.to;
         return null;

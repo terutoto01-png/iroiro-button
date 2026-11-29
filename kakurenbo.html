@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#5cc96f">
+<title>かくれんぼ</title>
+<link rel="stylesheet" href="common.css?v=23">
+<style>
+  body { background: linear-gradient(180deg, #a8e6ff 0%, #d8f6ff 32%, #a6e388 32%, #7cc95c 100%); overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           padding: calc(max(12px, var(--sat)) + 58px) 18px calc(max(16px, var(--sab)) + 16px); gap: min(3vh, 22px); }
+  #hud { display: inline-flex; align-items: center; gap: 14px; padding: 10px 22px; border-radius: 999px;
+         background: rgba(255,255,255,.92); box-shadow: 0 6px 0 rgba(0,0,0,.14); font-size: min(9vw, 44px); line-height: 1; }
+  #hud .av { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; background: #fff;
+             box-shadow: 0 0 0 4px var(--c, #4fc3f7); transition: transform .3s; }
+  #hud .av.act { animation: hudBob .9s ease-in-out infinite; }
+  #hud .act-icon { font-size: 1.05em; }
+  @keyframes hudBob { 50% { transform: translateY(-7px) scale(1.08); } }
+
+  #spots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: min(4vw, 24px);
+           width: min(92vw, 760px); max-height: 68vh; }
+  @media (orientation: portrait) {
+    #spots { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(88vw, 520px); }
+  }
+  .spot { position: relative; aspect-ratio: 1.15; border: none; border-radius: 28px; cursor: pointer; font-family: inherit;
+          background: radial-gradient(circle at 30% 22%, rgba(255,255,255,.65) 0 18%, transparent 19%), var(--bg);
+          box-shadow: 0 10px 0 var(--bd), 0 14px 24px rgba(0,0,0,.18);
+          display: grid; place-items: center; touch-action: none; transition: transform .15s, opacity .25s, filter .25s; }
+  .spot .prop { font-size: min(17vw, 94px); line-height: 1; pointer-events: none; transition: transform .25s; }
+  .spot.pickable { animation: spotPulse 1.5s ease-in-out infinite; }
+  .spot.pickable:nth-child(even) { animation-delay: -.75s; }
+  .spot:active { transform: translateY(6px); }
+  .spot.miss { opacity: .45; filter: saturate(.45); transform: scale(.92); pointer-events: none; }
+  .spot.shake { animation: spotShake .45s ease-out !important; }
+  .spot.mine::after { content: ''; position: absolute; inset: -6px; border-radius: 32px; border: 6px solid #fff;
+                      box-shadow: 0 0 20px rgba(255,255,255,.85); pointer-events: none; }
+  .spot .peek { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: min(12vw, 66px);
+                padding: .12em; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px var(--pc, #ff6b9a), 0 6px 0 rgba(0,0,0,.18);
+                pointer-events: none; animation: peekPop .45s cubic-bezier(.3,1.7,.5,1) both; }
+  .spot.found { background: radial-gradient(circle, #fff8b8, #ffd23f); box-shadow: 0 10px 0 #c98f00, 0 0 36px #fff3a0; }
+  .spot.found .prop { transform: scale(.7) translateY(34%); opacity: .5; }
+  .spot.found .peek { font-size: min(16vw, 88px); animation: foundJump .75s cubic-bezier(.3,1.6,.5,1) infinite alternate; }
+  @keyframes spotPulse { 50% { transform: translateY(-6px) scale(1.03); } }
+  @keyframes spotShake { 20% { rotate: -9deg; } 45% { rotate: 9deg; } 70% { rotate: -5deg; } 100% { rotate: 0deg; } }
+  @keyframes peekPop { from { scale: .2; opacity: 0; } to { scale: 1; opacity: 1; } }
+  @keyframes foundJump { from { translate: -50% -55%; scale: 1; } to { translate: -50% -85%; scale: 1.12; } }
+
+  #wait { position: fixed; inset: 0; display: none; place-items: center; background: rgba(255,255,255,.35); backdrop-filter: blur(4px); z-index: 30; }
+  #wait.on { display: grid; }
+  #wait .card { padding: 26px 38px; border-radius: 36px; background: #fff; box-shadow: 0 10px 0 rgba(0,0,0,.14);
+                font-size: min(14vw, 72px); display: flex; align-items: center; gap: 16px; animation: hudBob 1.3s ease-in-out infinite; }
+  #conf { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
+</style>
+</head>
+<body>
+<canvas id="conf" class="full"></canvas>
+<div id="stage">
+  <div id="hud"><span class="av" id="avA">🐶</span><span class="act-icon" id="actIcon">🙈</span><span class="av" id="avB">🐱</span></div>
+  <div id="spots"></div>
+</div>
+<div id="wait" class="on"><div class="card"><span id="wAv">🐶</span><span>💕</span><span>👀</span></div></div>
+<script src="common.js?v=21"></script>
+<script src="multi.js?v=11"></script>
+<script>
+// かくれんぼ（ふたり せんよう）
+// 1. かくれる やく が 6つの ばしょ から 1つ タップして かくれる（あいて には みえない！）
+// 2. さがす やく が ばしょを タップして あける。みつけたら だいジャンプ ＆ じどうで こうたい！
+const SPOTS = [
+  ['🌳', '#b7f09c', '#5fa845'],
+  ['🎁', '#ffd1e3', '#d95d8f'],
+  ['🏠', '#ffe4b5', '#d48d3b'],
+  ['🍄', '#ffc9c9', '#d14b4b'],
+  ['🌻', '#fff2a6', '#cfa417'],
+  ['🌴', '#b8f2e6', '#3aa693'],
+];
+const spotsEl = document.getElementById('spots');
+const avA = document.getElementById('avA'), avB = document.getElementById('avB'), actIcon = document.getElementById('actIcon');
+const waitEl = document.getElementById('wait'), wAv = document.getElementById('wAv');
+const confCv = document.getElementById('conf'), confCtx = confCv.getContext('2d');
+fitCanvas(confCv, confCtx);
+addEventListener('resize', () => fitCanvas(confCv, confCtx));
+
+let role = 'solo', info = null;
+let turn = 0;       // 0: oya が かくれる / ko が さがす, 1: ko が かくれる / oya が さがす
+let phase = 'hide'; // 'hide' | 'seek' | 'found'
+let hiddenIdx = -1; // かくれた ばしょ（0..5）
+let opened = new Set();
+let conf = [];
+let nextTm = 0;
+
+const iHide = () => (turn === 0 ? role === 'oya' : role === 'ko');
+const iSeek = () => (turn === 0 ? role === 'ko' : role === 'oya');
+const hiderInfo = () => {
+  if (!info) return { av: '🐶', hu: 200 };
+  return iHide() ? info.me : info.other;
+};
+const seekerInfo = () => {
+  if (!info) return { av: '🐱', hu: 30 };
+  return iSeek() ? info.me : info.other;
+};
+
+const btns = SPOTS.map(([em, bg, bd], idx) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'spot';
+  b.style.setProperty('--bg', bg); b.style.setProperty('--bd', bd);
+  b.innerHTML = `<span class="prop">${em}</span>`;
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    onSpotTap(idx);
+  });
+  spotsEl.appendChild(b);
+  return b;
+});
+
+function spawnConf(x, y, n = 60) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), v = rand(120, 480);
+    conf.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 140, r: rand(0, 6), s: rand(8, 15), c: `hsl(${rand(0, 360)},92%,62%)`, life: rand(1.1, 2.2) });
+  }
+}
+
+function render() {
+  waitEl.classList.toggle('on', role === 'solo');
+  wAv.textContent = (info && info.me && info.me.av) || Multi.myAvatar || '🐶';
+  const hi = hiderInfo(), si = seekerInfo();
+  avA.textContent = hi.av; avA.style.setProperty('--c', `hsl(${hi.hu ?? 200}, 90%, 60%)`);
+  avB.textContent = si.av; avB.style.setProperty('--c', `hsl(${si.hu ?? 30}, 90%, 60%)`);
+  avA.classList.toggle('act', phase === 'hide' || phase === 'found');
+  avB.classList.toggle('act', phase === 'seek' || phase === 'found');
+  actIcon.textContent = phase === 'hide' ? '🙈' : phase === 'seek' ? '👀' : '🎉';
+
+  btns.forEach((b, i) => {
+    b.classList.remove('pickable', 'miss', 'mine', 'found');
+    const old = b.querySelector('.peek'); if (old) old.remove();
+    if (phase === 'hide') {
+      if (iHide()) b.classList.add('pickable');
+    } else if (phase === 'seek') {
+      if (opened.has(i)) b.classList.add('miss');
+      else if (iSeek()) b.classList.add('pickable');
+      if (iHide() && i === hiddenIdx) {
+        b.classList.add('mine');
+        const pk = document.createElement('span');
+        pk.className = 'peek'; pk.textContent = hi.av;
+        pk.style.setProperty('--pc', `hsl(${hi.hu ?? 200}, 90%, 60%)`);
+        b.appendChild(pk);
+      }
+    } else if (phase === 'found') {
+      if (i === hiddenIdx) {
+        b.classList.add('found');
+        const pk = document.createElement('span');
+        pk.className = 'peek'; pk.textContent = hi.av;
+        pk.style.setProperty('--pc', `hsl(${hi.hu ?? 200}, 90%, 60%)`);
+        b.appendChild(pk);
+      } else if (opened.has(i)) b.classList.add('miss');
+    }
+  });
+}
+
+function resetRound(newTurn) {
+  clearTimeout(nextTm);
+  if (typeof newTurn === 'number') turn = newTurn;
+  phase = 'hide'; hiddenIdx = -1; opened.clear();
+  render();
+}
+
+function doHide(idx, fromSelf) {
+  if (phase !== 'hide' || idx < 0 || idx >= SPOTS.length) return;
+  hiddenIdx = idx; phase = 'seek'; opened.clear();
+  Sfx.tone(523, 0.12, 'triangle', 0.2, 0, 784);
+  if (fromSelf) {
+    Sfx.tone(784, 0.16, 'sine', 0.18, 0.1, 1047);
+    Multi.send({ a: 'g', i: 1, k: idx, s: turn }, 0);
+  } else {
+    Sfx.tone(659, 0.18, 'sine', 0.18, 0.08, 988);
+    btns.forEach((b, j) => setTimeout(() => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }, j * 45));
+  }
+  render();
+}
+
+function doGuess(idx, fromSelf) {
+  if (phase !== 'seek' || idx < 0 || idx >= SPOTS.length || opened.has(idx)) return;
+  if (fromSelf) Multi.send({ a: 'g', i: 2, k: idx }, 0);
+  const rect = btns[idx].getBoundingClientRect();
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  if (idx === hiddenIdx) {
+    phase = 'found';
+    Sfx.yay(); setTimeout(() => Sfx.chime(), 220);
+    popText('みーつけた！', innerWidth / 2, Math.max(120, cy - 60), '#ff4f87', 58);
+    spawnConf(cx, cy, 85);
+    render();
+    nextTm = setTimeout(() => resetRound(turn ^ 1), 2600);
+  } else {
+    opened.add(idx);
+    Sfx.tone(320, 0.2, 'triangle', 0.2, 0, 210);
+    popText('💨', cx, cy, '#fff', 44);
+    btns[idx].classList.remove('shake'); void btns[idx].offsetWidth; btns[idx].classList.add('shake');
+    render();
+  }
+}
+
+function onSpotTap(idx) {
+  if (role === 'solo') return;
+  if (phase === 'hide' && iHide()) doHide(idx, true);
+  else if (phase === 'seek' && iSeek()) doGuess(idx, true);
+}
+
+Multi.duo('kakurenbo', {
+  swap: false,
+  onRole(r, inf) {
+    role = r; info = inf;
+    resetRound(0);
+  },
+  onMsg(m) {
+    if (m.a !== 'g') return;
+    if (m.i === 1 && typeof m.k === 'number') {
+      if (typeof m.s === 'number') turn = m.s;
+      doHide(m.k, false);
+    } else if (m.i === 2 && typeof m.k === 'number') {
+      doGuess(m.k, false);
+    }
+  },
+});
+
+render();
+
+let last = performance.now();
+(function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.04, (now - last) / 1000); last = now;
+  confCtx.clearRect(0, 0, innerWidth, innerHeight);
+  for (let i = conf.length - 1; i >= 0; i--) {
+    const p = conf[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.r += dt * 7; p.life -= dt;
+    if (p.life <= 0) { conf.splice(i, 1); continue; }
+    confCtx.save();
+    confCtx.translate(p.x, p.y); confCtx.rotate(p.r);
+    confCtx.globalAlpha = Math.min(1, p.life);
+    confCtx.fillStyle = p.c;
+    confCtx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+    confCtx.restore();
+  }
+})(performance.now());
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ff6b9a">
 <title>いろいろボタン</title>
 <link rel="stylesheet" href="common.css?v=23">
-<link rel="stylesheet" href="park.css?v=4">
+<link rel="stylesheet" href="park.css?v=6">
 <style>
   /* がめん ぜんたいで スクロールする（body の なかだけで スクロールさせない） */
   html { overflow: auto; height: auto; }
@@ -58,6 +58,9 @@
   .grid button.park-go .park-icons i { font-style: normal; font-size: 1.15em; filter: drop-shadow(0 3px 0 rgba(0,0,0,.16)); }
   .grid button.park-go .park-icons .emoji { font-size: 1.65em; }
   @keyframes parkGlow { 0% { background-position: 0 0, 0% 50%; } 100% { background-position: 0 0, 100% 50%; } }
+  /* 2にん いじょう の かぞくべや だけ でる ボタン（ひとりの ときは かくす） */
+  html:not(.has-duo) .duo-only { display: none !important; }
+  .sec-h.duo-only b { background: linear-gradient(120deg, #ffd6ea, #fff0b8); box-shadow: 0 4px 0 #ff7ab8, 0 0 16px rgba(255,122,184,.35); }
   @keyframes twinkle { 0%, 100% { scale: .8; rotate: -10deg; opacity: .75; } 50% { scale: 1.15; rotate: 12deg; opacity: 1; } }
 
   /* ---- いれもの（シェル）: ボタンの ページは この うえの iframe で ひらく ---- */
@@ -126,8 +129,9 @@ window.IroShell = {
 </script>
 <script src="common.js?v=21"></script>
 <script src="multi.js?v=11"></script>
-<script src="park-toys.js?v=2"></script>
-<script src="park.js?v=4"></script>
+<script src="park-coaster.js?v=1"></script>
+<script src="park-toys.js?v=3"></script>
+<script src="park.js?v=6"></script>
 <script>
 IroShell.multi = Multi;
 // 4つめ: そのページに必要な機能（'gpu' = WebGPU, 'mic' = マイク録音）
@@ -187,6 +191,9 @@ const PAGES = [
   ['ufo', '🛸', '#2fd6a0', '#148a64'], ['korokoro', '💎', '#4fd2ff', '#1b6dc4'],
   ['mahounoki', '🌳', '#5ccf5c', '#2f8a2f'], ['karakuri', '🔄', '#ff8a5c', '#c4461b'],
   ['daibouken', '😆', '#ffc93c', '#d08a00'],
+  ['kakurenbo', '👀', '#5cc96f', '#288a3c', 'duo'],
+  ['tsunahiki', '🎀', '#ff5e94', '#c2275e', 'duo'],
+  ['rarii', '🏀', '#ff9f1c', '#c46400', 'duo'],
 ];
 // ---- こども むけの「おした」はんてい ----
 // リンクの click は ゆびが すこし うごくだけで とりけされる。はなした ときに ボタンの ちかくで、
@@ -213,6 +220,7 @@ const GROUPS = [
   { e: '👆', bg: '#e2f7d9', bd: '#8fce73', items: ['fukifuki', 'nijipen', 'katachi', 'mizuyari', 'biyoon', 'awaawa', 'domino', 'sentaku', 'hamigaki', 'tako', 'sutanpu', 'karakuri', 'aiueo'] },
   { e: '🎵', bg: '#eadfff', bd: '#ae8ff0', items: ['ongaku', 'taiko', 'onara', 'kao', 'kusuguri', 'beru', 'korokoro'] },
   { e: '🎮', bg: '#d9f5f2', bd: '#6fcfc4', items: ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'pyonpyon', 'tsumiki', 'inseki', 'gattai', 'booringu', 'sakkaa', 'daibouken'] },
+  { e: '💕', bg: '#ffe0f0', bd: '#ff7ab8', duoOnly: true, items: ['kakurenbo', 'tsunahiki', 'rarii'] },
 ];
 const grid = document.getElementById('grid'), jump = document.getElementById('jump');
 
@@ -223,10 +231,10 @@ async function hasWebGPU() {
 }
 
 (async () => {
-const can = { gpu: await hasWebGPU(), hic: HIC.supported, mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder) };
+const can = { gpu: await hasWebGPU(), hic: HIC.supported, mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder), duo: true };
 // ---- ひらいた ことの ある ボタン（この ブラウザに おぼえておく） ----
 // はじめて この しくみが うごく ときは、ふるい ボタンは「ひらいた こと あり」に しておき、さいきん ふえた ぶんだけ ✨ に する
-const NEWEST = ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo'];
+const NEWEST = ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
 let seen;
 try { seen = JSON.parse(localStorage.getItem('iroiro-seen')); } catch (e) {}
 if (!Array.isArray(seen)) { seen = PAGES.map(p => p[0]).filter(f => !NEWEST.includes(f)); saveSeen(); }
@@ -252,15 +260,20 @@ grid.appendChild(parkBtn);
 // うごかないと わかっているボタンは ださない。なかま ごとに みだしを つけて ならべる
 const byFile = Object.fromEntries(PAGES.map(p => [p[0], p]));
 const placed = new Set(GROUPS.flatMap(g => g.items));
-GROUPS[GROUPS.length - 1].items.push(...PAGES.map(p => p[0]).filter(f => !placed.has(f)));
-const heads = [];
-GROUPS.forEach((g, gi) => {
+const lastNormal = [...GROUPS].reverse().find(g => !g.duoOnly) || GROUPS[GROUPS.length - 1];
+lastNormal.items.push(...PAGES.map(p => p[0]).filter(f => !placed.has(f)));
+// ふつうの ホームでは 2にん せんよう（duoOnly）を いちばん うえ（ゆうえんちボタンの した）に だす
+const gridOrder = GROUPS.map((g, gi) => ({ g, gi })).sort((a, b) => (b.g.duoOnly ? 1 : 0) - (a.g.duoOnly ? 1 : 0));
+const duoJumps = [];
+gridOrder.forEach(({ g, gi }) => {
   const list = g.items.map(f => byFile[f]).filter(p => p && !(p[4] && !can[p[4]]));
   if (!list.length) return;
   const h = document.createElement('div');
-  h.className = 'sec-h'; h.style.setProperty('--bg', g.bg); h.style.setProperty('--bd', g.bd);
+  h.className = 'sec-h' + (g.duoOnly ? ' duo-only' : '');
+  h.dataset.gi = gi;
+  h.style.setProperty('--bg', g.bg); h.style.setProperty('--bd', g.bd);
   h.innerHTML = `<b>${g.e}</b><i></i>`;
-  grid.appendChild(h); heads.push(h);
+  grid.appendChild(h);
   const j = document.createElement('button');
   j.textContent = g.e; j.dataset.gi = gi; j.style.setProperty('--bg', g.bg); j.style.setProperty('--bd', g.bd);
   onTap(j, () => {
@@ -268,11 +281,12 @@ GROUPS.forEach((g, gi) => {
     if (isPark()) Park.warp(gi);
     else glideTo(h.getBoundingClientRect().top + scrollY - 16);
   });
-  jump.appendChild(j);
+  if (g.duoOnly) { j.classList.add('duo-only'); duoJumps.push(j); }
+  else jump.appendChild(j);
   for (const [file, emoji, c1, c2] of list) {
     const a = document.createElement('a');
     a.href = file + '.html';
-    a.className = 'big-btn';
+    a.className = 'big-btn' + (g.duoOnly ? ' duo-only' : '');
     a.style.setProperty('--c1', c1); a.style.setProperty('--c2', c2);
     a.innerHTML = `<span class="emoji">${emoji}</span>`;
     a.addEventListener('pointerdown', () => { Sfx.pop(); Shell.look(file); });
@@ -282,14 +296,19 @@ GROUPS.forEach((g, gi) => {
     Shell.pages.set(file, { emoji, c1, c2, el: a, pel: null });
   }
 });
+// 2にん いじょう つながった とき だけ ふたり せんよう ボタン・ジャンプを だす
+window.__syncDuoUi = (on) => {
+  document.documentElement.classList.toggle('has-duo', !!on);
+  for (const j of duoJumps) {
+    if (on && !j.parentNode) jump.prepend(j);
+    else if (!on && j.parentNode) j.remove();
+  }
+  updateMore();
+  if (!isPark()) markJumpNow();
+};
+window.__syncDuoUi(Multi.group && Shell.members().length > 0);
 // いま みている なかまの ジャンプ ボタンを すこし おおきく
-function markJump() {
-  if (isPark()) return;
-  let cur = 0;
-  heads.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * 0.4) cur = i; });
-  [...jump.children].forEach((b, i) => b.classList.toggle('on', i === cur));
-  Shell.sec(cur);
-}
+function markJump() { if (!isPark()) markJumpNow(); }
 addEventListener('scroll', markJump, { passive: true });
 markJump();
 // まえに みていた ところへ もどす（ボタンを ならべてから）
@@ -336,11 +355,12 @@ function setMode(mode, { save = true } = {}) {
 }
 window.setHomeMode = setMode;
 function markJumpNow() {
-  const hs = [...document.querySelectorAll('#grid .sec-h')];
-  let cur = 0;
-  hs.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * 0.4) cur = i; });
-  [...jump.children].forEach((b, i) => b.classList.toggle('on', i === cur));
-  Shell.sec(cur);
+  const hs = [...document.querySelectorAll('#grid .sec-h')].filter(h => h.offsetParent !== null);
+  if (!hs.length) return;
+  let curGi = +hs[0].dataset.gi;
+  hs.forEach((h) => { if (h.getBoundingClientRect().top < innerHeight * 0.4) curGi = +h.dataset.gi; });
+  [...jump.children].forEach((b) => b.classList.toggle('on', +b.dataset.gi === curGi));
+  Shell.sec(curGi);
 }
 
 // ---- スクロールした いちを おぼえておく（このタブの あいだだけ） ----
@@ -580,17 +600,20 @@ const Shell = (() => {
         const s = document.createElement('span');
         s.className = 'peer-badge'; s.textContent = safeAv(m.av); s.style.setProperty('--c', `hsl(${m.hu ?? 200}, 95%, 65%)`);
         target.appendChild(s);
-      } else if (m.p === '' && secOf.has(m.id) && jumpBtns[secOf.get(m.id)]) {
+      } else if (m.p === '' && secOf.has(m.id)) {
         // メニューに いる なかま → いま みている みだしの ジャンプボタンの よこに
+        const jb = jumpBtns.find(b => +b.dataset.gi === secOf.get(m.id));
+        if (!jb) continue;
         const s = document.createElement('span');
         s.className = 'peer-sec'; s.textContent = safeAv(m.av);
-        jumpBtns[secOf.get(m.id)].appendChild(s);
+        jb.appendChild(s);
       }
     }
   }
   function onMembers(list) {
     const before = new Set(others.map(m => m.id));
     others = list;
+    if (window.__syncDuoUi) window.__syncDuoUi(Multi.group && list.length > 0);
     if (window.Park) Park.onMembers(list);
     for (const id of [...secOf.keys()]) if (!list.some(m => m.id === id && m.p === '')) secOf.delete(id);
     renderPresence();

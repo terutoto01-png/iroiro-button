@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff5e94">
+<title>つなひき</title>
+<link rel="stylesheet" href="common.css?v=23">
+<style>
+  body { background: linear-gradient(90deg, #ffe0ec 0%, #fff6d9 50%, #d8f6ff 100%); overflow: hidden; }
+  #cv { touch-action: none; }
+  /* みぎがわ ちゅうおう に ひっぱる ボタン（iPad の した はし ホームバーに ふれない いち） */
+  #pull-wrap { position: fixed; right: max(20px, var(--sar) + 14px); top: 50%; transform: translateY(-50%); z-index: 15; }
+  #pull { --c1: #ff5e94; --c2: #c2275e; width: min(24vw, 150px); height: min(24vw, 150px); font-size: min(8vw, 44px); }
+  @media (orientation: portrait) {
+    #pull-wrap { right: max(18px, var(--sar) + 12px); top: 68%; }
+    #pull { width: min(28vw, 145px); height: min(28vw, 145px); }
+  }
+  #wait { position: fixed; inset: 0; display: none; place-items: center; background: rgba(255,255,255,.35); backdrop-filter: blur(4px); z-index: 30; }
+  #wait.on { display: grid; }
+  #wait .card { padding: 26px 38px; border-radius: 36px; background: #fff; box-shadow: 0 10px 0 rgba(0,0,0,.14);
+                font-size: min(14vw, 72px); display: flex; align-items: center; gap: 16px; }
+</style>
+</head>
+<body>
+<canvas id="cv" class="full"></canvas>
+<div id="pull-wrap"><button id="pull" class="big-btn" aria-label="ひっぱる"><span class="emoji">🎀</span></button></div>
+<div id="wait" class="on"><div class="card"><span id="wAv">🐶</span><span>💕</span><span>🎀</span></div></div>
+<script src="common.js?v=21"></script>
+<script src="multi.js?v=11"></script>
+<script>
+// つなひき（ふたり せんよう・よこむき）
+// じぶんの がめんでは じぶんが みぎ・あいてが ひだり。みぎの ボタン（または みぎはんぶん）を れんだ して よこに ひっぱりあい！
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), pullBtn = document.getElementById('pull');
+const waitEl = document.getElementById('wait'), wAv = document.getElementById('wAv');
+let W = innerWidth, H = innerHeight;
+fitCanvas(cv, ctx);
+addEventListener('resize', () => { W = innerWidth; H = innerHeight; fitCanvas(cv, ctx); });
+
+let role = 'solo', info = null;
+// pos: -1 = oya の かち, +1 = ko の かち（じぶんの がめんでは mySign * pos > 0 が みぎ=じぶん ゆうり）
+let pos = 0, dispPos = 0, winner = '', winT = 0;
+let myStrain = 0, peerStrain = 0;
+let puffs = [], conf = [];
+const mySign = () => (role === 'oya' ? -1 : 1);
+
+function addPuff(x, y, em) {
+  puffs.push({ x, y, vx: rand(-60, 60), vy: rand(-90, -25), em, life: 0.75 });
+}
+function burstConf(x, y) {
+  for (let i = 0; i < 85; i++) {
+    const a = rand(0, Math.PI * 2), v = rand(120, 460);
+    conf.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, r: rand(0, 6), s: rand(8, 15), c: `hsl(${rand(0, 360)},92%,60%)`, life: rand(1.1, 2.3) });
+  }
+}
+
+function resetGame() {
+  pos = 0; dispPos = 0; winner = ''; winT = 0; myStrain = 0; peerStrain = 0;
+}
+
+function ropeBounds() {
+  const portrait = H > W;
+  const ropeY = portrait ? H * 0.44 : H * 0.52;
+  const avR = Math.min(W * 0.085, H * 0.095, 52);
+  const leftX = Math.max(avR + 28, W * 0.14);
+  const btnLeft = pullBtn.getBoundingClientRect().left;
+  const rightX = portrait ? Math.min(W - avR - 28, W * 0.86) : Math.min(btnLeft - avR - 95, W * 0.72);
+  const midX = (leftX + rightX) / 2;
+  const span = Math.max(70, (rightX - leftX) * 0.34);
+  return { ropeY, avR, leftX, rightX, midX, span };
+}
+
+function checkWin() {
+  if (winner || Math.abs(pos) < 1) return;
+  winner = pos >= 1 ? 'ko' : 'oya';
+  winT = 0.001;
+  const iWon = winner === role;
+  if (iWon) { Sfx.yay(); setTimeout(() => Sfx.chime(), 220); }
+  else Sfx.chime();
+  const { ropeY, leftX, rightX } = ropeBounds();
+  popText(iWon ? 'やったー！' : 'すごい！', W / 2, ropeY - 90, '#ff4f87', 60);
+  burstConf(iWon ? rightX : leftX, ropeY);
+}
+
+function applyPull(who, send) {
+  if (winner || role === 'solo') return;
+  const s = who === 'ko' ? 1 : -1;
+  const boost = (pos * s < 0) ? 1.15 : 1.0;
+  pos = Math.max(-1, Math.min(1, pos + s * 0.085 * boost));
+  const { ropeY, leftX, rightX } = ropeBounds();
+  const isMe = who === role;
+  if (isMe) {
+    myStrain = 1;
+    Sfx.tone(360 + (mySign() * pos + 1) * 180, 0.1, 'triangle', 0.22, 0, 560 + (mySign() * pos + 1) * 200);
+    addPuff(rightX, ropeY + rand(-36, 36), '💨');
+  } else {
+    peerStrain = 1;
+    Sfx.tone(320, 0.09, 'sine', 0.12, 0, 460);
+    addPuff(leftX, ropeY + rand(-36, 36), '💨');
+  }
+  if (send) Multi.send({ a: 'g', i: 1, x: Math.round(pos * 1000) / 1000 }, 0);
+  checkWin();
+}
+
+const doMyPull = (e) => {
+  if (e) e.preventDefault();
+  if (role === 'solo' || winner) return;
+  flashPress(pullBtn);
+  applyPull(role, true);
+};
+pullBtn.addEventListener('pointerdown', doMyPull);
+cv.addEventListener('pointerdown', (e) => {
+  if (e.clientX > W * 0.45) doMyPull(e);
+});
+
+Multi.duo('tsunahiki', {
+  swap: false,
+  onRole(r, inf) {
+    role = r; info = inf;
+    waitEl.classList.toggle('on', r === 'solo');
+    wAv.textContent = (inf && inf.me && inf.me.av) || Multi.myAvatar || '🐶';
+    resetGame();
+  },
+  onMsg(m) {
+    if (m.a !== 'g') return;
+    if (m.i === 1) {
+      const otherRole = role === 'ko' ? 'oya' : 'ko';
+      applyPull(otherRole, false);
+      if (role === 'oya' && typeof m.x === 'number' && !winner) {
+        pos = pos * 0.5 + m.x * 0.5;
+        checkWin();
+      }
+    } else if (m.i === 2) {
+      resetGame();
+    }
+  },
+});
+
+let last = performance.now();
+(function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.035, (now - last) / 1000); last = now;
+  dispPos += (pos - dispPos) * Math.min(1, dt * 16);
+  myStrain = Math.max(0, myStrain - dt * 5);
+  peerStrain = Math.max(0, peerStrain - dt * 5);
+  if (winner) {
+    winT += dt;
+    if (winT > 2.6) {
+      if (role === 'ko') Multi.send({ a: 'g', i: 2 }, 0);
+      resetGame();
+    }
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  const { ropeY, avR, leftX, rightX, midX, span } = ropeBounds();
+  const viewPos = dispPos * mySign(); // +1 が みぎ(じぶん)、-1 が ひだり(あいて)
+  const knotX = midX + viewPos * span;
+
+  // たての ちゅうおう ライン ＆ ゴール ライン
+  const lineH = Math.min(H * 0.34, 180);
+  ctx.save();
+  ctx.setLineDash([12, 12]);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.beginPath(); ctx.moveTo(midX, ropeY - lineH); ctx.lineTo(midX, ropeY + lineH); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,94,148,.48)';
+  ctx.beginPath(); ctx.moveTo(midX - span, ropeY - lineH * 0.8); ctx.lineTo(midX - span, ropeY + lineH * 0.8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(midX + span, ropeY - lineH * 0.8); ctx.lineTo(midX + span, ropeY + lineH * 0.8); ctx.stroke();
+  ctx.restore();
+
+  // よこの ロープ（ねじり しましま）
+  const shift = viewPos * span * 0.28;
+  const ropeL = leftX + 20 + shift - peerStrain * 10;
+  const ropeR = rightX - 20 + shift + myStrain * 10;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 22; ctx.strokeStyle = '#c98b3c';
+  ctx.beginPath(); ctx.moveTo(ropeL, ropeY); ctx.lineTo(ropeR, ropeY); ctx.stroke();
+  ctx.lineWidth = 14; ctx.strokeStyle = '#f2c374';
+  ctx.setLineDash([14, 14]);
+  ctx.beginPath(); ctx.moveTo(ropeL, ropeY); ctx.lineTo(ropeR, ropeY); ctx.stroke();
+  ctx.restore();
+
+  // まんなかの リボン 🎀
+  ctx.save();
+  ctx.font = `${Math.round(Math.min(W, H) * 0.105)}px ${EMOJI_FONT || 'sans-serif'}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🎀', knotX, ropeY);
+  ctx.restore();
+
+  // どうぶつ 2ひき（ひだり: あいて, みぎ: じぶん）
+  const meInf = (info && info.me) || { av: Multi.myAvatar || '🐶', hu: Multi.myHue ?? 200 };
+  const otInf = (info && info.other) || { av: '🐱', hu: 30 };
+  function drawChr(x, inf, strain, isWinner) {
+    const bounce = isWinner ? Math.abs(Math.sin(now / 140)) * -28 : 0;
+    const wob = strain * Math.sin(now / 30) * 0.16;
+    ctx.save();
+    ctx.translate(x, ropeY + bounce);
+    ctx.rotate(wob);
+    ctx.beginPath(); ctx.arc(0, 0, avR, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = 7; ctx.strokeStyle = `hsl(${inf.hu ?? 200}, 92%, 60%)`; ctx.stroke();
+    ctx.font = `${Math.round(avR * 1.25)}px ${EMOJI_FONT || 'sans-serif'}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(inf.av, 0, 2);
+    if (isWinner) {
+      ctx.font = `${Math.round(avR * 0.9)}px ${EMOJI_FONT || 'sans-serif'}`;
+      ctx.fillText('👑', 0, -avR * 1.18);
+    }
+    ctx.restore();
+  }
+  drawChr(ropeL - avR * 0.5, otInf, peerStrain, winner && winner !== role);
+  drawChr(ropeR + avR * 0.5, meInf, myStrain, winner && winner === role);
+
+  // けむり
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const p = puffs[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+    if (p.life <= 0) { puffs.splice(i, 1); continue; }
+    ctx.save(); ctx.globalAlpha = p.life;
+    ctx.font = `36px ${EMOJI_FONT || 'sans-serif'}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(p.em, p.x, p.y); ctx.restore();
+  }
+  // かみふぶき
+  for (let i = conf.length - 1; i >= 0; i--) {
+    const p = conf[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.r += dt * 7; p.life -= dt;
+    if (p.life <= 0) { conf.splice(i, 1); continue; }
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.globalAlpha = Math.min(1, p.life);
+    ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore();
+  }
+})(performance.now());
+</script>
+</body>
+</html>

@@ -86,6 +86,7 @@ window.Park = (() => {
     ['🌷', '🌻', '🌼', '🍀', '🫧'],
     ['🎵', '🎹', '🎸', '🔔', '🎵'],
     ['🎲', '🎯', '🧩', '🎮', '🎲'],
+    ['💕', '💖', '🎀', '✨', '🌟'],
   ];
   const SWAY = new Set(['🎈', '🫧', '🦋', '🎵', '⭐', '🌟']);
   const BUNT = ['#ff5a5a', '#ffd23f', '#4fc3f7', '#8fce73', '#b388ff', '#ff9f1c'];
@@ -154,15 +155,16 @@ window.Park = (() => {
 
     for (const il of islands) {
       il.arch = arch(il.x + il.w / 2, il.y + 0.28, il.g.e, il.g.bg, il.g.bd, false);
+      if (il.g.duoOnly) il.arch.classList.add('duo-only');
       const th = THEME[il.gi] || THEME[0];
       const n = il.g.items.length, cols = COLS, rows = Math.ceil(n / cols);
       for (let c = n % cols ? n % cols : cols; c < cols; c++) {
         const x = il.x + PAD + S / 2 + c * S, y = il.y + TOP + S / 2 + (rows - 1) * S + 0.3;
-        emojiProp(th[(c + il.gi) % th.length], x, y, 0.75);
+        emojiProp(th[(c + il.gi) % th.length], x, y, 0.75, il.g.duoOnly ? 'duo-only' : '');
       }
     }
-    // あきスペース（みぎしたの しばふ など）に かんらんしゃ スポット
-    const wSpots = [[BX + BLV / 2 + 5.2, islands[islands.length - 1].y + 3.6], [BX - 6.0, GATE - 1.4]];
+    // いりぐち ゲートの りょうわきに かんらんしゃ スポット
+    const wSpots = [[BX - 6.0, GATE - 1.4], [BX + 6.0, GATE - 1.4]];
     for (const [wx, wy] of wSpots) {
       const el = emojiProp('🎡', wx, wy, 1.6);
       spots.push({ type: 'wheel', x: wx, y: wy + 0.2, r: 1.3, el });
@@ -250,7 +252,8 @@ window.Park = (() => {
     const gx = clamp(me.x, W, vw), gy = clamp(me.y, H, vh);
     if (cam.snap) { cam.x = gx; cam.y = gy; cam.snap = false; }
     else { const k = Math.min(1, dt * (me.ride ? 7.5 : 4.2)); cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k; }
-    world.style.transform = `translate3d(${(viewW() / 2 - cam.x * U).toFixed(1)}px, ${(innerHeight / 2 - cam.y * U).toFixed(1)}px, 0)`;
+    const sh = toyHub && toyHub.shake ? toyHub.shake() : null; // ジェットコースターの ゆれ
+    world.style.transform = `translate3d(${(viewW() / 2 - cam.x * U + (sh ? sh[0] : 0)).toFixed(1)}px, ${(innerHeight / 2 - cam.y * U + (sh ? sh[1] : 0)).toFixed(1)}px, 0)`;
   }
   const toWorld = (cx, cy) => [cam.x + (cx - viewW() / 2) / U, cam.y + (cy - innerHeight / 2) / U];
   const inWorld = (x, y) => [Math.max(0.4, Math.min(W - 0.4, x)), Math.max(0.6, Math.min(H - 0.3, y))];
@@ -286,6 +289,7 @@ window.Park = (() => {
   function startDrag() {
     hold.drag = true;
     if (hold.attr) { const a = attrs.get(hold.attr); if (a && a.el) a.el.classList.remove('pressed'); }
+    if (locked()) return;
     if (me.ride) dismount(me, true);
     me.enter = null;
   }
@@ -312,13 +316,16 @@ window.Park = (() => {
     if (!hold) return;
     if (!hold.drag && now - hold.t0 > 380) startDrag();
     if (hold.drag) {
+      if (locked()) return;
       if (me.ride) dismount(me, true, now);
       const [x, y] = inWorld(...toWorld(hold.x, hold.y));
       me.tx = x; me.ty = y;
       if (deps.Multi.group) deps.Multi.send({ a: 'g', i: 1, m: [r2(x), r2(y)] }, 150);
     }
   }
+  const locked = () => !!(me && me.ride && toyHub && toyHub.locked && toyHub.locked(me)); // ジェットコースターが はしっている
   function go(x, y, enter) {
+    if (locked()) return;
     if (me.ride) dismount(me, true);
     [x, y] = inWorld(x, y);
     me.tx = x; me.ty = y; me.enter = enter;
@@ -723,7 +730,12 @@ window.Park = (() => {
     greet(all, now);
     camera(dt);
     let best = 0, bd = 1e9;
-    islands.forEach((il, i) => { const d = Math.hypot(il.x + il.w / 2 - me.x, il.y + il.h / 2 - me.y); if (d < bd) { bd = d; best = i; } });
+    const hasDuo = document.documentElement.classList.contains('has-duo');
+    islands.forEach((il, i) => {
+      if (il.g.duoOnly && !hasDuo) return;
+      const d = Math.hypot(il.x + il.w / 2 - me.x, il.y + il.h / 2 - me.y);
+      if (d < bd) { bd = d; best = i; }
+    });
     if (best !== curIsl) {
       curIsl = best;
       if (jump) [...jump.children].forEach((b) => b.classList.toggle('on', +b.dataset.gi === islands[best].gi));
@@ -743,7 +755,8 @@ window.Park = (() => {
     for (const p of plazas) { const el = document.createElement('i'); el.className = 'plaza'; world.appendChild(el); plazaEls.push({ el, p }); }
     for (const il of islands) {
       const el = document.createElement('div');
-      el.className = 'island'; el.style.setProperty('--bg', il.g.bg); el.style.setProperty('--bd', il.g.bd);
+      el.className = 'island' + (il.g.duoOnly ? ' duo-only' : '');
+      el.style.setProperty('--bg', il.g.bg); el.style.setProperty('--bd', il.g.bd);
       world.appendChild(el); il.el = el;
     }
     decorate();
@@ -756,6 +769,8 @@ window.Park = (() => {
         world, zones, place, addProp, arch, lamp, tone, equip, hopChr,
         board, dismount, canBoard, setRidePos,
         me: () => me, U: () => U, isNight: () => SKIES[skyIdx][0] === 'night',
+        dims: () => ({ W, H, BX, XL, XR, GATE, AV, plazas, zones }),
+        walk: (x, y) => go(x, y, null),
       });
     }
 
@@ -790,11 +805,11 @@ window.Park = (() => {
       if (!p || (p[4] && !deps.can[p[4]])) continue;
       const [file, emoji, c1, c2] = p;
       const el = document.createElement('a');
-      el.href = file + '.html'; el.className = 'big-btn attr'; el.dataset.f = file; el.draggable = false;
+      el.href = file + '.html'; el.className = 'big-btn attr' + (a.isl.g.duoOnly ? ' duo-only' : ''); el.dataset.f = file; el.draggable = false;
       el.style.setProperty('--c1', c1); el.style.setProperty('--c2', c2);
       el.style.zIndex = String(100 + Math.round(a.y * 10) - 3);
       const bo = document.createElement('div');
-      bo.className = 'booth'; bo.style.setProperty('--c1', c1); bo.style.setProperty('--c2', c2);
+      bo.className = 'booth' + (a.isl.g.duoOnly ? ' duo-only' : ''); bo.style.setProperty('--c1', c1); bo.style.setProperty('--c2', c2);
       bo.innerHTML = '<i class="floor"></i><i class="poles"></i><i class="roof"></i>';
       bo.style.zIndex = String(100 + Math.round(a.y * 10) - 4);
       world.appendChild(bo); a.booth = bo;
