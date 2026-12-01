@@ -33,7 +33,7 @@
   html.count #lights { display: flex; }
 </style>
 </head>
-<body class="no-scroll">
+<body class="no-scroll" data-back="hiroba">
 <!-- ゴーカート: NPC と れつに ならんで、ばんが きたら じぶんで うんてん。⬅️ ➡️ で よけて、🔥 で びゅーん。2しゅう して ゴール。
      かぞくべや では ふたりが いちばん まえから いっしょに スタート（あいての カートも みえる）。 -->
 <canvas id="cv"></canvas>
@@ -44,7 +44,7 @@
 <button id="left" class="big-btn drv" aria-label="ひだり"><span class="emoji">⬅️</span></button>
 <button id="right" class="big-btn drv" aria-label="みぎ"><span class="emoji">➡️</span></button>
 <button id="boost" class="big-btn drv" aria-label="はやく"><span class="emoji">🔥</span></button>
-<script src="common.js?v=21"></script>
+<script src="common.js?v=22"></script>
 <script src="multi.js?v=13"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
@@ -84,19 +84,180 @@ Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, n
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(24, 13), mat('#f0dcae', { roughness: 1 })); pl.rotation.x = -Math.PI / 2; pl.position.set(1, 0.01, 5.6); pl.receiveShadow = true; scene.add(pl);
 }
 
-// ================= コース =================
+/// ================= コース =================
+// しょきゅう（lv1）: ひらたい コースを 2しゅう。
+// ちゅうきゅう（lv2）: ながい コースを 1しゅう。S じの シケイン・ヘアピン・のぼり くだり・せまい みち・コーン・ダッシュ ばん。
+// じょうきゅう（lv3）: やまの コースを 1しゅう。くねくね のぼって、たにの はし・トンネル・ジャンプ・ジグザグの くだり・タイヤの しょうがいぶつ。
+const LV = clamp(Math.round(+(new URLSearchParams(location.search).get('lv')) || 1), 1, 3);
 const Z = -7;
-const P = [V(-14, 0, Z), V(0, 0, Z), V(14, 0, Z), V(24, 0, Z - 3.5), V(28.5, 0, Z - 13), V(23, 0, Z - 23), V(12, 0, Z - 25.5), V(4, 0, Z - 21.5), V(-4, 0, Z - 26), V(-17, 0, Z - 27), V(-27, 0, Z - 18), V(-26, 0, Z - 7), V(-21, 0, Z - 1.2)];
-const TR = makeTrack(THREE, P, { closed: true, N: 1600, flat: true });
+const HALF = 3.4;
+const MARK = []; // { kind, a, b, lat }（てんの ばんごう）
+let P;
+if (LV === 1) P = [V(-14, 0, Z), V(0, 0, Z), V(14, 0, Z), V(24, 0, Z - 3.5), V(28.5, 0, Z - 13), V(23, 0, Z - 23), V(12, 0, Z - 25.5), V(4, 0, Z - 21.5), V(-4, 0, Z - 26), V(-17, 0, Z - 27), V(-27, 0, Z - 18), V(-26, 0, Z - 7), V(-21, 0, Z - 1.2)];
+else {
+  // カメの ように すすんで みちを つくる（th = 0 が +x、ang が プラスで +z へ まがる）
+  P = []; let pos = V(-14, 0, Z), th = 0; P.push(pos.clone());
+  const dirOf = (a) => V(Math.cos(a), 0, Math.sin(a)), sideOf = (a) => V(-Math.sin(a), 0, Math.cos(a)), sm = (u) => u * u * (3 - 2 * u);
+  const last = () => P.length - 1;
+  const line = (len, dy = 0) => { const p0 = pos.clone(), d = dirOf(th), n = Math.max(2, Math.ceil(len / 3)); for (let k = 1; k <= n; k++) { const u = k / n; P.push(p0.clone().addScaledVector(d, len * u).setY(p0.y + dy * sm(u))); } pos = P[last()].clone(); };
+  const arc = (R, ang, dy = 0) => { const s = Math.sign(ang), c = pos.clone().addScaledVector(sideOf(th), R * s), n = Math.max(3, Math.ceil(Math.abs(ang) * R / 3)), y0 = pos.y, th0 = th; for (let k = 1; k <= n; k++) { const u = k / n, p = c.clone().addScaledVector(sideOf(th0 + ang * u), -R * s); p.y = y0 + dy * sm(u); P.push(p); } th = th0 + ang; pos = P[last()].clone(); };
+  const mark = (kind, fn) => { const a = last(); fn(); MARK.push({ kind, a, b: last() }); };
+  const spot = (kind, lat) => MARK.push({ kind, a: last(), b: last(), lat });
+  if (LV === 2) {
+    line(28);                                   // スタートの ちょくせん
+    arc(10, -Math.PI / 2);                      // みぎ まがり → きた
+    line(6); spot('boost', 0); line(10);
+    arc(7, Math.PI / 2); arc(7, -Math.PI / 2);  // S じ
+    spot('cone', -1.6); line(6); spot('cone', 1.6); line(6, 3); spot('cone', 0); line(6, 1);   // コーンを よけながら のぼる
+    arc(12, -Math.PI, -1);                       // おおきな ヘアピン（みなみへ）
+    line(6, -2); spot('boost', -1.2); line(8, -1);
+    arc(8, Math.PI / 2);                         // にしへ
+    mark('narrow', () => { line(6); spot('tire', 1.2); line(8); spot('tire', -1.2); line(6); }); // せまい みち
+    arc(8, Math.PI / 2);                         // きたへ
+    line(8); spot('cone', 1.4); line(6);
+    arc(9, -Math.PI / 2);                        // にしへ
+    arc(9, Math.PI / 3); arc(9, -2 * Math.PI / 3); arc(9, Math.PI / 3); // くねくね
+    line(6);
+    arc(10, -Math.PI / 2);                       // みなみへ
+    line(8); spot('boost', 1.2); line(6); spot('cone', -1.5); line(6); spot('cone', 1.5);
+    line(Math.max(2, (Z - 10) - pos.z));
+    arc(10, -Math.PI / 2);                       // ひがしへ（スタートへ）
+    line(Math.max(2, -14 - pos.x));
+  } else {
+    line(28);
+    arc(12, -Math.PI / 2);                       // きたへ
+    line(10, 1); spot('cone', 0); line(14, 3);   // のぼり はじめ
+    mark('narrow', () => { arc(7, -Math.PI / 3, 1); spot('tire', 1); arc(7, 2 * Math.PI / 3, 1); spot('tire', -1); arc(7, -Math.PI / 3, 1); }); // やまの S じ（せまい）
+    line(8, 2); spot('boost', 0); line(8, 2);
+    arc(10, -Math.PI / 2);                       // にしへ（やまの うえ）
+    mark('bridge', () => line(22));              // たにの はし
+    mark('tunnel', () => line(24, -1));          // トンネル
+    arc(8, -Math.PI, -1);                         // ヘアピン（ひがしへ）
+    line(10, -0.5); mark('jump', () => line(14, -0.5)); line(10, -0.5); // ジャンプ
+    arc(8, Math.PI, -1);                          // ヘアピン（にしへ）
+    spot('tire', 1.4); line(8); spot('tire', -1.4); line(8); spot('boost', 0); line(6);
+    mark('viaduct', () => arc(9, -Math.PI * 2, -4.5)); // らせんの くだり（じぶんの したを くぐる）
+    line(Math.max(2, pos.x + 36), -pos.y * 0.5);
+    arc(9, -Math.PI / 2, -pos.y * 0.3);          // みなみへ
+    mark('narrow', () => { line(8, -pos.y * 0.3); spot('cone', 1.2); line(6); spot('cone', -1.2); line(6); });
+    line(Math.max(2, (Z - 10) - pos.z), -pos.y);
+    arc(10, -Math.PI / 2);                       // ひがしへ（スタートへ）
+    line(Math.max(2, -14 - pos.x));
+  }
+  P.pop(); // さいごの てんは さいしょと ほぼ おなじ（とじる）
+}
+const TR = makeTrack(THREE, P, { closed: true, N: LV === 1 ? 1600 : 4000, flat: true });
 const { L, N, DS, tp, frameAt } = TR;
 const S0 = TR.nearS(V(4, 0, Z)); // スタートの せん
-const HALF = 3.4;
-scene.add(sweep(THREE, TR, [[-HALF - 0.1, 0.03], [HALF + 0.1, 0.03]], '#5a5a66', { step: 2, roughness: 0.95, shadow: false, side: THREE.DoubleSide }));
-// ふちの しましま
+const sOfPt = (i) => TR.nearS(P[Math.min(i, P.length - 1)]);
+const wrapS = (s) => ((s % L) + L) % L;
+// みちの はば（せまい ところは なめらかに せまく）
+const HW = new Float32Array(N + 1).fill(HALF);
+for (const m of MARK) if (m.kind === 'narrow' || m.kind === 'bridge') {
+  const a = Math.round(sOfPt(m.a) / DS), b = Math.round(sOfPt(m.b) / DS), w = m.kind === 'bridge' ? 2.6 : 2.3;
+  for (let k = a - 40; k <= b + 40; k++) { const i = ((k % N) + N) % N, f = k < a ? (k - (a - 40)) / 40 : k > b ? ((b + 40) - k) / 40 : 1; HW[i] = Math.min(HW[i], HALF - (HALF - w) * f * f * (3 - 2 * f)); }
+}
+HW[N] = HW[0];
+const halfAt = (s) => HW[Math.floor(wrapS(s) / DS)];
+// ジャンプ・しょうがいぶつ・ダッシュばん（s で）
+const JUMPS = MARK.filter(m => m.kind === 'jump').map(m => [sOfPt(m.a), sOfPt(m.b)]);
+const jumpH = (s) => { const q = wrapS(s); for (const [a, b] of JUMPS) if (q > a && q < b) return Math.sin(Math.PI * (q - a) / (b - a)) * 1.7; return 0; };
+const OBST = MARK.filter(m => m.kind === 'cone' || m.kind === 'tire').map(m => ({ kind: m.kind, s: sOfPt(m.a), lat: m.lat, hitT: 0 }));
+const PADS = MARK.filter(m => m.kind === 'boost').map(m => ({ s: sOfPt(m.a), lat: m.lat }));
+// みち
 {
-  const n = Math.floor(N / 6), im = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 0.12, 0.5), mat('#ffffff'), n * 2), m = new THREE.Matrix4(), q = new THREE.Matrix4(), c = new THREE.Color();
-  for (let k = 0; k < n; k++) { const i = k * 6; for (const s of [-1, 1]) { q.makeBasis(TR.TT[i], TR.UP[i], TR.SD[i]); m.copy(q).setPosition(tp[i].clone().addScaledVector(TR.SD[i], s * (HALF + 0.35)).add(V(0, 0.06, 0))); im.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), m); im.setColorAt(k * 2 + (s > 0 ? 1 : 0), c.set(k % 2 ? '#ff4040' : '#ffffff')); } }
+  const pos = [], ind = [];
+  for (let i = 0; i <= N; i += 2) { const j = Math.min(i, N), h = HW[j] + 0.1; for (const x of [-h, h]) { const v = tp[j].clone().addScaledVector(TR.SD[j], x).add(V(0, 0.03, 0)); pos.push(v.x, v.y, v.z); } }
+  const n = pos.length / 6;
+  for (let k = 0; k < n - 1; k++) { const a = k * 2; ind.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind); g.computeVertexNormals();
+  const road = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#5a5a66', roughness: 0.95, side: THREE.DoubleSide })); road.receiveShadow = true; scene.add(road);
+}
+// ふちの しましま（となりと かさなると ちらつくので、ながさは まの ぶんだけ・あかと しろで たかさを すこし かえる）
+{
+  const n = Math.floor(N / 6), im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 0.5), mat('#ffffff'), n * 2), m = new THREE.Matrix4(), q = new THREE.Matrix4(), c = new THREE.Color(), sc = new THREE.Matrix4();
+  const at = (k, s) => { const i = ((k % n) + n) % n * 6; return tp[i].clone().addScaledVector(TR.SD[i], s * (HW[i] + 0.35)); };
+  for (let k = 0; k < n; k++) { const i = k * 6; for (const s of [-1, 1]) {
+    // ながさは となりまでの ほんとうの きょり（カーブの うちがわでも かさならない）
+    const len = at(k - 1, s).distanceTo(at(k + 1, s)) / 2 * 0.96;
+    q.makeBasis(TR.TT[i], TR.UP[i], TR.SD[i]); m.copy(q).multiply(sc.makeScale(len, 1, 1)).setPosition(at(k, s).add(V(0, 0.06 + (k % 2) * 0.012, 0)));
+    im.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), m); im.setColorAt(k * 2 + (s > 0 ? 1 : 0), c.set(k % 2 ? '#ff4040' : '#ffffff')); } }
   scene.add(im);
+}
+// たかい ところ: どての かべ（はしと トンネルは のぞく）・ガードレール・はしの はしら・トンネル・ジャンプの だい
+const SKIP = new Uint8Array(N + 1);
+for (const m of MARK) if (m.kind === 'bridge' || m.kind === 'viaduct' || m.kind === 'jump') { const a = Math.round(sOfPt(m.a) / DS), b = Math.round(sOfPt(m.b) / DS); for (let i = a; i <= b; i++) SKIP[((i % N) + N) % N] = m.kind === 'jump' ? 2 : 1; }
+// たかい みちの どてが したの みちに かぶる ところは、どてを やめて こうか（はしら）に する
+const SPANS = MARK.filter(m => m.kind === 'bridge' || m.kind === 'viaduct').map(m => ({ kind: m.kind, a: Math.round(sOfPt(m.a) / DS), b: Math.round(sOfPt(m.b) / DS) }));
+if (LV > 1) {
+  const over = (j) => { const y = tp[j].y; if (y < 0.5 || SKIP[j]) return false;
+    for (let i = 0; i < N; i += 4) { const di = Math.abs(i - j); if (Math.min(di, N - di) * DS < 15 || tp[i].y > y - 0.5) continue;
+      for (const e of [-HW[i] - 0.5, 0, HW[i] + 0.5]) { const dx = tp[i].x + TR.SD[i].x * e - tp[j].x, dz = tp[i].z + TR.SD[i].z * e - tp[j].z;
+        if (Math.abs(dx * TR.TT[j].x + dz * TR.TT[j].z) > 2) continue; const lat = Math.abs(dx * TR.SD[j].x + dz * TR.SD[j].z) - HW[j] - 0.5; if (lat < y * 1.1 + 1) return true; } }
+    return false; };
+  let run = -1;
+  for (let j = 0; j <= N; j += 4) { const o = j < N && over(j); if (o && run < 0) run = j; if (!o && run >= 0) { SPANS.push({ kind: 'over', a: run - 24, b: j + 20 }); run = -1; } }
+  for (const sp of SPANS) if (sp.kind === 'over') for (let i = sp.a; i <= sp.b; i++) { const k = ((i % N) + N) % N; if (!SKIP[k]) SKIP[k] = 1; }
+}
+if (LV > 1) {
+  // どて（みちの はしから じめんへ）
+  for (const sgn of [-1, 1]) {
+    const pos = [], ind = []; let n = 0;
+    for (let i = 0; i <= N; i += 4) { const j = Math.min(i, N), y = tp[j].y, h = (HW[j] + 0.5) * sgn, e = tp[j].clone().addScaledVector(TR.SD[j], h); const low = SKIP[j] === 1 ? 0 : 1, foot = e.clone().addScaledVector(TR.SD[j], sgn * Math.max(0.01, y * 1.1) * low); foot.y = SKIP[j] === 1 ? y : 0; pos.push(e.x, y + 0.02, e.z, foot.x, foot.y, foot.z); n++; }
+    for (let k = 0; k < n - 1; k++) { const a = k * 2; ind.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind); g.computeVertexNormals();
+    const bank = new THREE.Mesh(g, mat('#a7c76a', { side: THREE.DoubleSide, roughness: 1 })); bank.receiveShadow = true; scene.add(bank);
+  }
+  // ガードレール（たかい ところ・せまい ところ）
+  const posts = [];
+  for (let i = 0; i < N; i += 12) if (tp[i].y > 1 || HW[i] < HALF - 0.3) for (const s of [-1, 1]) posts.push(tp[i].clone().addScaledVector(TR.SD[i], s * (HW[i] + 0.75)));
+  if (posts.length) {
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.9, 0.16), mat('#ffffff'), posts.length), m = new THREE.Matrix4();
+    posts.forEach((p, k) => { m.makeTranslation(p.x, p.y + 0.45, p.z); im.setMatrixAt(k, m); }); im.castShadow = true; scene.add(im);
+    const rails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.18, 0.08), mat('#ff7043'), posts.length), q = new THREE.Matrix4(), sc = new THREE.Matrix4(); let k = 0;
+    for (let i = 0; i < N; i += 12) if (tp[i].y > 1 || HW[i] < HALF - 0.3) for (const s of [-1, 1]) { const j = (i + 12) % N, a = tp[i].clone().addScaledVector(TR.SD[i], s * (HW[i] + 0.75)), b = tp[j].clone().addScaledVector(TR.SD[j], s * (HW[j] + 0.75)); q.makeBasis(TR.TT[i], TR.UP[i], TR.SD[i]); m.copy(q).multiply(sc.makeScale(a.distanceTo(b), 1, 1)).setPosition(a.clone().lerp(b, 0.5).add(V(0, 0.75, 0))); rails.setMatrixAt(k++, m); }
+    rails.count = k; scene.add(rails);
+  }
+  // はし（はしらと、したの かわ）
+  for (const m of SPANS) {
+    const { a, b } = m;
+    // はしら（したを とおる みちの うえには たてない）
+    const below = (p) => { for (let j = 0; j < N; j += 4) { const q = tp[j]; if (q.y < p.y - 2.5 && Math.hypot(q.x - p.x, q.z - p.z) < HW[j] + 1) return true; } return false; };
+    for (let i0 = a; i0 <= b; i0 += 40) { const i = ((i0 % N) + N) % N; for (const s of [-1, 1]) { const p = tp[i].clone().addScaledVector(TR.SD[i], s * (HW[i] - 0.2)); if (p.y > 0.6 && !below(p)) box(0.5, p.y, 0.5, '#c9b49a', p.x, p.y / 2, p.z); } }
+    const slab = []; for (let i = a; i <= b; i += 8) slab.push(((i % N) + N) % N);
+    { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.5, 1), mat('#c9b49a'), slab.length), mm = new THREE.Matrix4(), q = new THREE.Matrix4(), sc = new THREE.Matrix4();
+      slab.forEach((i, k) => { q.makeBasis(TR.TT[i], TR.UP[i], TR.SD[i]); mm.copy(q).multiply(sc.makeScale(8 * DS + 0.1, 1, HW[i] * 2 + 0.4)).setPosition(tp[i].clone().add(V(0, -0.24, 0))); im.setMatrixAt(k, mm); }); im.castShadow = true; scene.add(im); }
+    if (m.kind !== 'bridge') continue;
+    const mid = tp[Math.round((a + b) / 2)], river = new THREE.Mesh(new THREE.PlaneGeometry(10, 60), mat('#3fb6f0', { roughness: 0.15 })); river.rotation.x = -Math.PI / 2; river.position.set(mid.x, 0.04, mid.z); river.rotation.z = Math.atan2(TR.TT[a].z, TR.TT[a].x); scene.add(river);
+  }
+  // トンネル（やまの なか）
+  for (const m of MARK.filter(m => m.kind === 'tunnel')) {
+    const a = Math.round(sOfPt(m.a) / DS), b = Math.round(sOfPt(m.b) / DS), pos = [], ind = [], M = 9; let n = 0;
+    for (let i = a; i <= b; i += 4, n++) for (let k = 0; k < M; k++) { const an = k / (M - 1) * Math.PI, r = HW[i] + 1.2; const v = tp[i].clone().addScaledVector(TR.SD[i], Math.cos(an) * r).add(V(0, Math.sin(an) * 4.2, 0)); pos.push(v.x, v.y, v.z); }
+    for (let k = 0; k < n - 1; k++) for (let j = 0; j < M - 1; j++) { const p = k * M + j; ind.push(p, p + M, p + 1, p + 1, p + M, p + M + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind); g.computeVertexNormals();
+    const tun = new THREE.Mesh(g, mat('#8a6a52', { side: THREE.DoubleSide, roughness: 1, flatShading: true })); tun.castShadow = true; scene.add(tun);
+    for (const i of [a, b]) { const f = frameAt(i * DS), arch = new THREE.Mesh(new THREE.TorusGeometry(HW[i] + 1.3, 0.35, 6, 16, Math.PI), mat('#ffd23f')); arch.position.copy(f.p); arch.lookAt(f.p.clone().add(f.t)); scene.add(arch); }
+    const lamps = []; for (let i = a + 10; i < b; i += 24) lamps.push(tp[i].clone().add(V(0, 4, 0)));
+    const lm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3a0' }), lamps.length), mm = new THREE.Matrix4();
+    lamps.forEach((p, k) => { mm.makeTranslation(p.x, p.y, p.z); lm.setMatrixAt(k, mm); }); scene.add(lm);
+  }
+  // ジャンプの だい と すきま
+  for (const [sa, sb] of JUMPS) {
+    const f = frameAt(sa + 1.2), ramp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, HALF * 2), mat('#ffd23f')); ramp.position.copy(f.p).add(V(0, 0.15, 0)); ramp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.t, f.up, f.sd)); ramp.rotateZ(0.18); scene.add(ramp);
+  }
+}
+// しょうがいぶつ・ダッシュばん の かたち
+for (const o of OBST) {
+  const f = frameAt(o.s), p = f.p.clone().addScaledVector(f.sd, o.lat);
+  if (o.kind === 'cone') { const g = new THREE.Group(); const c = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.0, 12), mat('#ff7a1a')); c.position.y = 0.55; g.add(c); const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.29, 0.16, 12), mat('#ffffff')); band.position.y = 0.6; g.add(band); const base = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.85), mat('#ff7a1a')); base.position.y = 0.04; g.add(base); g.position.copy(p); g.traverse(m => { if (m.isMesh) m.castShadow = true; }); scene.add(g); o.g = g; }
+  else { const g = new THREE.Group(), tg = new THREE.TorusGeometry(0.42, 0.2, 8, 14); for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(tg, mat(k === 1 ? '#ffffff' : '#222222', { roughness: 0.9 })); t.rotation.x = Math.PI / 2; t.position.y = 0.2 + k * 0.38; t.castShadow = true; g.add(t); } g.position.copy(p); scene.add(g); o.g = g; }
+}
+const padTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#ffeb3b'; x.fillRect(0, 0, 64, 128); x.fillStyle = '#ff5722'; for (let k = 0; k < 3; k++) { x.beginPath(); x.moveTo(8, 108 - k * 40); x.lineTo(32, 78 - k * 40); x.lineTo(56, 108 - k * 40); x.lineTo(56, 92 - k * 40); x.lineTo(32, 62 - k * 40); x.lineTo(8, 92 - k * 40); x.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const padMats = [];
+for (const o of PADS) {
+  const f = frameAt(o.s), m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshStandardMaterial({ map: padTex, emissive: '#ff9800', emissiveIntensity: 0.4 }));
+  m.rotation.x = -Math.PI / 2; m.rotation.z = Math.atan2(-f.t.x, -f.t.z); m.position.copy(f.p).addScaledVector(f.sd, o.lat).add(V(0, 0.06, 0)); scene.add(m); padMats.push(m.material);
 }
 // スタートの チェック と ゲート
 {
@@ -109,18 +270,24 @@ scene.add(sweep(THREE, TR, [[-HALF - 0.1, 0.03], [HALF + 0.1, 0.03]], '#5a5a66',
   const beam = box(0.5, 1.2, HALF * 2 + 2.2, '#222222', f.p.x, 5.2, f.p.z);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide })); fl.rotation.y = Math.PI / 2; fl.position.set(f.p.x + 0.26, 5.2, f.p.z); scene.add(fl); void beam;
 }
-// タイヤの やま・はた・かんきゃくせき
+// タイヤの やま・はた・かんきゃくせき（lv2/3 は コースの そとで あいている ところを さがす）
+const STAND = (() => {
+  if (LV === 1) return { x: 0, z: Z - 33 };
+  const clear = (x, z) => { for (let i = 0; i < N; i += 6) { const p = tp[i]; if (Math.abs(p.x - x) < 17 && Math.abs(p.z - z) < 8) return false; } return !(x > -12 && x < 14 && z > -4); };
+  for (let r = 14; r < 80; r += 2) for (let a = 0; a < 24; a++) { const x = Math.round(Math.cos(a / 24 * Math.PI * 2) * r), z = Z - 20 + Math.round(Math.sin(a / 24 * Math.PI * 2) * r); if (clear(x, z)) return { x, z }; }
+  return { x: 0, z: Z - 80 };
+})();
 {
   const tg = new THREE.TorusGeometry(0.45, 0.2, 8, 14), tm = mat('#222222', { roughness: 0.9 });
-  const spots = [[31, Z - 13], [26, Z + 1], [-30, Z - 18], [-20, Z - 31], [8, Z - 30], [4, Z - 14]];
+  const spots = LV === 1 ? [[31, Z - 13], [26, Z + 1], [-30, Z - 18], [-20, Z - 31], [8, Z - 30], [4, Z - 14]] : [];
   for (const [x, z] of spots) for (let k = 0; k < 6; k++) { const t = new THREE.Mesh(tg, tm); t.rotation.x = Math.PI / 2; t.position.set(x + (k % 3) * 0.9 - 0.9, 0.2 + Math.floor(k / 3) * 0.4, z); t.castShadow = true; scene.add(t); }
   // かんきゃくせき（NPC が おうえん）
-  for (let r = 0; r < 3; r++) box(26, 0.5, 1.6, ['#ff8a65', '#4fc3f7', '#ffd23f'][r], 0, 0.5 + r * 0.8, Z - 33 - r * 1.6); // コースの そと（おく）
+  for (let r = 0; r < 3; r++) box(26, 0.5, 1.6, ['#ff8a65', '#4fc3f7', '#ffd23f'][r], STAND.x, 0.5 + r * 0.8, STAND.z - r * 1.6); // コースの そと（おく）
 }
 const fans = [];
-for (let i = 0; i < 24; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, ['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🦊', '🐷', '🐵'][i % 9]), transparent: true })); const r = i % 3; s.position.set(-12 + (i * 1.05) % 24, 1.5 + r * 0.8, Z - 33 - r * 1.6); s.scale.set(0.9, 0.9, 0.9); scene.add(s); fans.push(s); }
+for (let i = 0; i < 24; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, ['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🦊', '🐷', '🐵'][i % 9]), transparent: true })); const r = i % 3; s.position.set(STAND.x - 12 + (i * 1.05) % 24, 1.5 + r * 0.8, STAND.z - r * 1.6); s.scale.set(0.9, 0.9, 0.9); scene.add(s); fans.push(s); }
 {
-  const near = (x, z) => { if (x > -10 && x < 12 && z > -4 && z < 14) return true; for (let i = 0; i < N; i += 8) if ((tp[i].x - x) ** 2 + (tp[i].z - z) ** 2 < 36) return true; if (x > -14 && x < 14 && z > Z - 39 && z < Z - 31) return true; return false; };
+  const near = (x, z) => { if (x > -10 && x < 12 && z > -4 && z < 14) return true; for (let i = 0; i < N; i += 8) if ((tp[i].x - x) ** 2 + (tp[i].z - z) ** 2 < 36) return true; if (x > STAND.x - 14 && x < STAND.x + 14 && z > STAND.z - 6 && z < STAND.z + 2) return true; return false; };
   const trees = [];
   for (let k = 0; trees.length < 150 && k < 3000; k++) { const x = -60 + hash(k * 3 + 1) * 120, z = -70 + hash(k * 3 + 2) * 100; if (!near(x, z)) trees.push([x, z, 0.8 + hash(k) * 0.8, hash(k * 5)]); }
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.26, 1.4, 6), mat('#9a6a3a'), trees.length);
@@ -143,7 +310,8 @@ const QP = [V(-5.2, 0, 1.9), V(-4.4, 0, 2.7), V(8.4, 0, 2.7), V(8.4, 0, 4.1), V(
 const ENTRANCE = V(-6.4, 0, 11.2), EXIT = V(12, 0, 4);
 
 // ================= カート =================
-const CAP = 8, NB = 1, RIDE = 40, LOAD = 9, T0 = 7, LEAD = 3.4;
+// しょきゅうは 2しゅう、ちゅうきゅう・じょうきゅうは ながい コースを 1しゅう（おなじ ところを くりかえさない）
+const LAPS = LV === 1 ? 2 : 1, CAP = 8, NB = 1, RIDE = LV === 1 ? 40 : Math.round(L / 8.3 + 5), LOAD = 9, T0 = 7, LEAD = 3.4;
 const DEP = RIDE + LOAD, tDep = (k) => T0 + k * DEP;
 const gridS = (i) => S0 - 2.5 - Math.floor(i / 2) * 3.4, gridLat = (i) => (i % 2 ? 1.5 : -1.5);
 const COLORS = ['#ff3b3b', '#3b8bff', '#ffd23f', '#8fce73', '#b388ff', '#ff9f1c', '#4fe0d0', '#ff6fae'];
@@ -163,15 +331,21 @@ for (let i = 0; i < CAP; i++) {
 const gRaw = (t) => (t <= 0 ? 0 : t < 2.5 ? t * t / 5 : 1.25 + (t - 2.5)) - (t > RIDE - 4 ? (t - (RIDE - 4)) ** 2 / 8 : 0);
 const G1 = gRaw(RIDE), gOf = (t) => gRaw(clamp(t, 0, RIDE)) / G1;
 const gV = (t) => (t <= 0 || t >= RIDE ? 0 : (t < 2.5 ? 2 * t / 5 : 1) - (t > RIDE - 4 ? (t - (RIDE - 4)) / 4 : 0)) / G1;
-const sched = (i, tau) => gridS(i) + 2 * L * gOf(tau);
+const sched = (i, tau) => gridS(i) + LAPS * L * gOf(tau);
 const endFade = (tau) => clamp((RIDE - 1 - tau) / 3, 0, 1); // さいごは ならびの ばしょへ
 // NPC の うごき（きまった けいさん。どの きかいでも おなじ）。とちゅうで ぬいたり ぬかれたり する
 function npcState(k, i, tau) {
   const amp = (hash(k * 13 + i * 7 + 1) - 0.5) * 26, u = clamp(tau / (RIDE - 4), 0, 1);
   const s = sched(i, tau) + amp * Math.sin(Math.PI * u) ** 2;
   const w = tau > 1 ? Math.sin(tau * 0.55 + i * 1.7) * 1.4 * Math.min(1, (tau - 1) / 3) * endFade(tau) : 0;
-  const lat = clamp(gridLat(i) + w, -HALF + 0.8, HALF - 0.8);
-  return { s, lat, v: 2 * L * gV(tau) };
+  let lat = gridLat(i) + w;
+  // コーン・タイヤは よける（きまった けいさん）
+  const q = wrapS(s);
+  // ひろい ほうを とおる（みちの まんなか がわ）
+  for (const o of OBST) { const ds = Math.abs(((o.s - q) % L + L * 1.5) % L - L / 2); if (ds < 7 && Math.abs(lat - o.lat) < 1.9) { const f = clamp((7 - ds) / 4, 0, 1), side = Math.abs(o.lat) > 0.3 ? -Math.sign(o.lat) : (lat >= o.lat ? 1 : -1), want = o.lat + side * 1.9; lat += (want - lat) * f * f * (3 - 2 * f); } }
+  const hw = halfAt(s);
+  lat = clamp(lat, -hw + 0.8, hw - 0.8);
+  return { s, lat, v: LAPS * L * gV(tau) };
 }
 // プレイヤーの カート（じぶんで うごかす。あいての ぶんは とどいた ものを なめらかに）
 const live = { 1: null, 2: null }; // { s, lat, v, boostUntil, k }
@@ -179,7 +353,7 @@ const recv = { 1: null, 2: null };
 let steer = 0, boostCool = 0;
 function kartPose(s, lat, h = 0) {
   const f = frameAt(s);
-  return { p: f.p.clone().addScaledVector(f.sd, lat).add(V(0, h, 0)), t: f.t, sd: f.sd, up: f.up };
+  return { p: f.p.clone().addScaledVector(f.sd, lat).add(V(0, h + jumpH(s), 0)), t: f.t, sd: f.sd, up: f.up, air: jumpH(s) > 0.05 };
 }
 function stateOf(k, seat, T, id) {
   const tau = T - tDep(k);
@@ -199,7 +373,7 @@ function seatPose(k, seat, T, id) {
 // ================= れつ・ひと・かぞくべや =================
 const speedEl = document.getElementById('speed');
 const A = createAttraction(THREE, {
-  key: 'kaato', scene, camera, NB, CAP, RIDE, LOAD, T0, LEAD, DEP, queuePath: QP, entrance: ENTRANCE, exit: EXIT, exitYaw: -0.4, exitColor: '#ff7043',
+  key: 'kaato' + ['', '', 'ni', 'san'][LV], scene, camera, NB, CAP, RIDE, LOAD, T0, LEAD, DEP, queuePath: QP, entrance: ENTRANCE, exit: EXIT, exitYaw: -0.4, exitColor: '#ff7043',
   initQueue: [2, 12], maxQueue: 14, arrive: 6,
   seatPose: (k, seat, T, id) => seatPose(k, seat, T, id), sitLift: 0.55, hideMeInRide: false, hideRowMates: false,
   queueCam: (at, port) => ({ pos: at.clone().add(V(port ? 1 : 2, port ? 11 : 9.5, port ? 13 : 11)), look: at.clone().add(V(port ? 2 : 3, 0, -14)) }),
@@ -236,6 +410,7 @@ boostBtn.addEventListener('pointerdown', (e) => {
 
 // ================= まいフレーム =================
 let last = performance.now(), sentAt = 0, beepAt = -1, goalK = -99, engineAt = 0;
+const _kb = new THREE.Matrix4();
 const lightsEl = document.getElementById('lights'), lamps = [...lightsEl.children];
 function frame(now) {
   requestAnimationFrame(frame);
@@ -249,12 +424,31 @@ function frame(now) {
     if (!me || me.k !== k) me = live[A.myId] = { k, s: gridS(mr[1]), lat: gridLat(mr[1]), v: 0, boostUntil: 0 };
     const boosting = now < me.boostUntil;
     // よていの ばしょ（2しゅうで スタートの ばしょに もどる）に ゆるく ひっぱられる。🔥 で まえに でられる
-    const sv = 2 * L * gV(tau), sp = sched(mr[1], tau), fin = endFade(tau);
+    const sv = LAPS * L * gV(tau), sp = sched(mr[1], tau), fin = endFade(tau);
     const vt = Math.max(0, sv * (boosting ? 1.7 : 1) + clamp((sp - me.s) * 0.3, -3, 3));
     me.v += clamp(vt - me.v, -8 * dt, (boosting ? 14 : 6) * dt);
     steer = lerp(steer, fin > 0 ? (hold.right ? 1 : 0) - (hold.left ? 1 : 0) : 0, Math.min(1, dt * 8));
-    me.lat = clamp(me.lat + steer * 4.2 * dt, -HALF + 0.7, HALF - 0.7);
+    const hw = halfAt(me.s);
+    me.lat = clamp(me.lat + steer * 4.2 * dt, -hw + 0.7, hw - 0.7);
     me.s += me.v * dt;
+    // コーン・タイヤに ぶつかると くるっと まわって おそく なる
+    for (const o of OBST) {
+      const ds = ((o.s - wrapS(me.s)) % L + L * 1.5) % L - L / 2;
+      if (Math.abs(ds) < 1.1 && Math.abs(o.lat - me.lat) < 1.05 && now - o.hitT > 1500 && !jumpH(me.s)) {
+        o.hitT = now; me.v *= 0.45; karts[mr[1]].spin = 1; karts[mr[1]].spinT = now; A.send(6, [mr[1]]); A.shake(0.3);
+        snd(() => { Sfx.tone(160, 0.2, 'square', 0.12); Sfx.noise(0.3, 0.2, 900); });
+      }
+    }
+    // ダッシュばん: のると びゅーん
+    for (const o of PADS) {
+      const ds = ((o.s - wrapS(me.s)) % L + L * 1.5) % L - L / 2;
+      if (Math.abs(ds) < 1.4 && Math.abs(o.lat - me.lat) < 1.2 && now - (o.at || 0) > 2000) { o.at = now; me.boostUntil = now + 1400; snd(() => { Sfx.tone(400, 0.4, 'sawtooth', 0.08, 0, 1400); Sfx.noise(0.5, 0.2, 1800); }); }
+    }
+    // ジャンプ: ふわっと → どすん
+    const air = jumpH(me.s) > 0.05;
+    if (air && !me.air) snd(() => Sfx.tone(300, 0.5, 'sine', 0.12, 0, 900));
+    if (!air && me.air) { snd(() => { Sfx.tone(90, 0.2, 'square', 0.12); Sfx.noise(0.2, 0.2, 400); }); A.shake(0.35); }
+    me.air = air;
     // さいごは じぶんの ならびの ばしょへ すいよせる（とまる ところ = おりる ところ）
     if (fin < 1) { const a = Math.min(1, dt * 4 * (1 - fin)); me.s = lerp(me.s, sp, a); me.lat = lerp(me.lat, gridLat(mr[1]), a); }
     // NPC に ぶつかると くるっと まわる
@@ -277,8 +471,9 @@ function frame(now) {
     const s = tau >= RIDE || tau < 0 || !id ? { s: gridS(i), lat: gridLat(i) } : stateOf(k, i, T, id);
     const q = kartPose(s.s, s.lat);
     kk.g.position.copy(q.p);
-    kk.g.rotation.set(0, Math.atan2(-q.t.z, q.t.x), 0);
-    if (kk.spin) { const t = (now - kk.spinT) / 900; if (t >= 1) kk.spin = 0; else kk.g.rotation.y += t * Math.PI * 4; }
+    if (LV === 1) kk.g.rotation.set(0, Math.atan2(-q.t.z, q.t.x), 0);
+    else { kk.g.quaternion.setFromRotationMatrix(_kb.makeBasis(q.t, q.up, q.sd)); if (q.air) kk.g.rotateZ(Math.sin(now / 150) * 0.05 + 0.08); }
+    if (kk.spin) { const t = (now - kk.spinT) / 900; if (t >= 1) kk.spin = 0; else kk.g.rotateY(t * Math.PI * 4); }
     kk.g.visible = tau < 0 || !!id || tau >= RIDE;
   }
   // 3・2・1
@@ -297,16 +492,20 @@ function frame(now) {
   boostBtn.classList.toggle('wait', now < boostCool);
   const s = A.update(dt, now);
   if (s.mode !== 'ride') speedEl.style.opacity = '0';
+  // テスト むけ: コースの s から うしろの めせん
+  if (window.__view != null) { const q = kartPose(S0 + window.__view, 0); camera.position.copy(q.p.clone().addScaledVector(q.t, -5.2).add(V(0, 2.6, 0))); camera.up.set(0, 1, 0); camera.lookAt(q.p.clone().addScaledVector(q.t, 5).add(V(0, 0.8, 0))); karts[0].g.position.copy(q.p); karts[0].g.quaternion.setFromRotationMatrix(_kb.makeBasis(q.t, q.up, q.sd)); }
   renderer.render(scene, camera);
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 requestAnimationFrame(frame);
 
 window.__ride = {
+  info: () => ({ calls: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }),
   get st() { return A.st; }, get T() { return A.T; }, get role() { return A.role; }, get myId() { return A.myId; }, get cam() { return A.cam; },
   RIDE, DEP, T0, L, CAP, riding: A.riding, inQueue: A.inQueue, pos: A.pos, tDep, vOf: () => (live[A.myId] ? live[A.myId].v : 0),
   get live() { return live; }, get recv() { return recv; }, hold, boost: () => boostBtn.dispatchEvent(new PointerEvent('pointerdown')),
   kartPos: (i) => karts[i].g.position.toArray(),
+  hits: () => OBST.filter(o => o.hitT).length, npc: (k, i, tau) => npcState(k, i, tau), LAPS, LV, frameAt, S0, halfAt, OBST: OBST.map(o => [o.s, o.lat, o.kind]), PADS: PADS.map(o => [o.s, o.lat]), JUMPS, STAND,
 };
 </script>
 </body>

@@ -16,6 +16,15 @@
   #flash.on { opacity: 1; transition: none; }
   #fade { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: #fff; opacity: 0; transition: opacity .6s; }
   #fade.on { opacity: 1; }
+  /* むずかしさを えらぶ（⭐ / ⭐⭐ / ⭐⭐⭐）。そとを タップすると とじる */
+  #lv { position: fixed; inset: 0; z-index: 25; display: none; align-items: center; justify-content: center; gap: 4vmin; flex-wrap: wrap;
+        padding: 0 16px; background: rgba(40, 30, 70, .35); }
+  #lv.on { display: flex; }
+  #lv .big-btn { width: min(27vmin, 190px); height: min(27vmin, 190px); font-size: min(4.6vmin, 30px); flex-direction: column; gap: 0; animation: lvIn .35s ease-out both; }
+  #lv .big-btn:nth-child(2) { animation-delay: .06s; } #lv .big-btn:nth-child(3) { animation-delay: .12s; }
+  #lv .big-btn .e { font-size: 2.3em; line-height: 1.1; pointer-events: none; }
+  #lv .big-btn .st { font-size: 1em; line-height: 1.2; letter-spacing: -.1em; pointer-events: none; }
+  @keyframes lvIn { from { transform: scale(.4); opacity: 0; } }
 </style>
 </head>
 <body class="no-scroll">
@@ -25,8 +34,9 @@
 <canvas id="cv"></canvas>
 <div id="flash"></div>
 <div id="fade"></div>
+<div id="lv"></div>
 <button id="blow" class="big-btn" aria-label="ふきとばす"><span class="emoji">💨</span></button>
-<script src="common.js?v=21"></script>
+<script src="common.js?v=22"></script>
 <script src="multi.js?v=13"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
@@ -82,10 +92,10 @@ sun.target.position.set(0, 0, -8); scene.add(sun, sun.target);
 // ================= アトラクション の ばしょ =================
 // gate: いりぐち（ここに ついたら なかへ）、lm: たてものの まんなか、exit: でてくる ところ、q: れつの むき
 const ATTR = [
-  { page: 'jetto', e: '🚃', color: '#ff6fa3', gate: V(-17.2, 0, -12), lm: V(-31, 0, -22), r: 11 },
-  { page: 'ikada', e: '🌊', color: '#4fc3f7', gate: V(-8.9, 0, -19), lm: V(-13, 0, -38), r: 12 },
-  { page: 'yashiki', e: '👻', color: '#7e57c2', gate: V(8.9, 0, -19), lm: V(13, 0, -37), r: 10 },
-  { page: 'kaato', e: '🏁', color: '#ff9f1c', gate: V(17.2, 0, -12), lm: V(31, 0, -22), r: 12 },
+  { page: 'jetto', e: '🚃', color: '#ff6fa3', dark: '#c4377a', gate: V(-17.2, 0, -12), lm: V(-31, 0, -22), r: 11 },
+  { page: 'ikada', e: '🌊', color: '#4fc3f7', dark: '#0277bd', gate: V(-8.9, 0, -19), lm: V(-13, 0, -38), r: 12 },
+  { page: 'yashiki', e: '👻', color: '#7e57c2', dark: '#4527a0', gate: V(8.9, 0, -19), lm: V(13, 0, -37), r: 10 },
+  { page: 'kaato', e: '🏁', color: '#ff9f1c', dark: '#c47200', gate: V(17.2, 0, -12), lm: V(31, 0, -22), r: 12 },
 ];
 for (const a of ATTR) {
   a.out = a.gate.clone().setY(0).normalize();                     // ひろばから そとむき
@@ -175,7 +185,7 @@ const anim = [];
   const wc = document.createElement('canvas'); wc.width = 32; wc.height = 128; const wx = wc.getContext('2d');
   for (let y = 0; y < 128; y += 16) { wx.fillStyle = '#4fc3f7'; wx.fillRect(0, y, 32, 10); wx.fillStyle = '#c9f0ff'; wx.fillRect(0, y + 10, 32, 6); }
   const wt = new THREE.CanvasTexture(wc); wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(1, 4); wt.colorSpace = THREE.SRGBColorSpace;
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(2.1, slideLen), new THREE.MeshBasicMaterial({ map: wt })); water.position.set(0, 6.4, 9); water.rotation.x = ang - Math.PI / 2; g.add(water);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(2.1, slideLen), new THREE.MeshBasicMaterial({ map: wt })); water.rotation.x = ang - Math.PI / 2; water.position.set(0, 6.2 + Math.cos(ang) * 0.24, 9 + Math.sin(ang) * 0.24); g.add(water); // みぞの そこ（あつさ 0.15）より はっきり うえ
   const pool = new THREE.Mesh(new THREE.CircleGeometry(5, 32), mat('#3fb6f0', { roughness: 0.1 })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.06, 17); g.add(pool);
   const log = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 1.6, 4, 10), mat('#8a5a32')); log.rotation.x = Math.PI / 2; g.add(log);
   const drops = [];
@@ -346,7 +356,7 @@ function buildMe() { const pos = me ? me.pos : null; if (me) { scene.remove(me.b
 let from = '';
 try { from = sessionStorage.getItem('hiroba-from') || ''; sessionStorage.removeItem('hiroba-from'); } catch (e) {}
 buildMe();
-const fromA = ATTR.find(a => a.page === from);
+const fromA = ATTR.find(a => a.page === from.replace(/(ni|san)$/, ''));
 me.pos.copy(fromA ? fromA.exit.clone().addScaledVector(fromA.out, -1.5) : V(0, 0, 17));
 let target = null, goal = null, moved = false, going = false;
 
@@ -372,7 +382,7 @@ function pick(x, y) {
 const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.6, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 })); tapMark.rotation.x = -Math.PI / 2; scene.add(tapMark);
 let tapT = 0;
 cv.addEventListener('pointerdown', (e) => {
-  if (going) return;
+  if (going || picking) return;
   const h = pick(e.clientX, e.clientY); if (!h) return;
   if (h.a) {
     goal = h.a; target = h.a.gate.clone().addScaledVector(h.a.out, -0.2); moved = true;
@@ -442,17 +452,43 @@ Multi.duo('hiroba', {
   },
 });
 
-// ================= はいる =================
-function enter(a) {
+// ================= はいる（むずかしさを えらんでから） =================
+const lvEl = document.getElementById('lv');
+let picking = null;
+function pickLevel(a) {
+  if (going || picking) return;
+  picking = a; target = null;
+  snd(() => { Sfx.tone(660, 0.1, 'sine', 0.15, 0, 990); });
+  lvEl.textContent = '';
+  for (const lv of [1, 2, 3]) {
+    const b = document.createElement('button');
+    b.className = 'big-btn'; b.dataset.lv = lv; b.setAttribute('aria-label', a.page + lv);
+    b.style.setProperty('--c1', a.color); b.style.setProperty('--c2', a.dark);
+    b.innerHTML = `<span class="e">${a.e}</span><span class="st">${'⭐'.repeat(lv)}</span>`;
+    b.addEventListener('pointerdown', (e) => { e.stopPropagation(); Sfx.pop(); enter(a, lv); });
+    lvEl.appendChild(b);
+  }
+  lvEl.classList.add('on');
+}
+// そとを タップ → とじて、いりぐちから すこし はなれる（すぐ また ひらかない）
+lvEl.addEventListener('pointerdown', (e) => {
+  if (e.target !== lvEl || going) return;
+  const a = picking; picking = null; lvEl.classList.remove('on');
+  if (a) { target = a.gate.clone().addScaledVector(a.out, -3.2); goal = null; }
+});
+function enter(a, lv = 1) {
   if (going) return; going = true;
+  const page = a.page + ['', '', 'ni', 'san'][lv];
   snd(() => Sfx.chime());
   document.getElementById('fade').classList.add('on');
-  setTimeout(() => { if (typeof SHELL !== 'undefined' && SHELL && SHELL.go) SHELL.go(a.page); else location.href = a.page + '.html'; }, 650);
+  setTimeout(() => { if (typeof SHELL !== 'undefined' && SHELL && SHELL.go) SHELL.go(page); else location.href = a.page + '.html' + (lv > 1 ? '?lv=' + lv : ''); }, 650);
 }
 
 // ================= まいフレーム =================
 let last = performance.now();
 const t0 = performance.now();
+// ふんすいの なかに はいらない（まわりを まわって あるく）
+const keepOut = (pos) => { const r = Math.hypot(pos.x, pos.z), R = fountainR + 0.7; if (r < R && pos.y <= 0.01) { if (r < 0.01) pos.x = R; else { pos.x *= R / r; pos.z *= R / r; } } };
 function stepTo(pos, to, sp, dt) {
   const d = V(to.x - pos.x, 0, to.z - pos.z), L = d.length();
   if (L < 0.05) return true;
@@ -472,11 +508,12 @@ function frame(now) {
   for (const p of npcs) {
     if (p.st === 'fly') {
       const f = p.fly; f.t += dt; f.vel.y -= 14 * dt; p.pos.addScaledVector(f.vel, dt); p.b.s.material.rotation += f.spin * dt;
-      if (p.pos.y <= 0 && f.vel.y < 0) { p.pos.y = 0; p.fly = null; p.b.s.material.rotation = 0; p.st = 'wander'; p.to = randomSpot(); p.wait = 0.8; if (!walkable(p.pos)) p.to = randomSpot(); }
+      if (p.pos.y <= 0 && f.vel.y < 0) { p.pos.y = 0; keepOut(p.pos); p.fly = null; p.b.s.material.rotation = 0; p.st = 'wander'; p.to = randomSpot(); p.wait = 0.8; if (!walkable(p.pos)) p.to = randomSpot(); }
       placeBody(p.b, p.pos, 0.95, 0); continue;
     }
     if (p.st === 'in') {
-      if (stepTo(p.pos, p.to, p.sp, dt)) { p.st = 'gone'; p.gone = 6 + rnd() * 10; p.b.s.visible = p.b.blob.visible = false; }
+      const inDone = stepTo(p.pos, p.to, p.sp, dt); keepOut(p.pos);
+      if (inDone) { p.st = 'gone'; p.gone = 6 + rnd() * 10; p.b.s.visible = p.b.blob.visible = false; }
       p.walk += dt; placeBody(p.b, p.pos, 0.95, p.walk); continue;
     }
     if (p.st === 'gone') {
@@ -487,7 +524,7 @@ function frame(now) {
     let to = p.to;
     if (p.st === 'queue') to = qPos(p.a, p.a.q.indexOf(p));
     if (p.wait > 0) { p.wait -= dt; placeBody(p.b, p.pos, 0.95, 0); continue; }
-    const arrived = stepTo(p.pos, to, p.st === 'queue' ? 2.4 : p.sp, dt);
+    const arrived = stepTo(p.pos, to, p.st === 'queue' ? 2.4 : p.sp, dt); keepOut(p.pos);
     if (!arrived) p.walk += dt;
     if (p.st === 'wander' && arrived) {
       p.wait = 0.5 + rnd() * 2.5;
@@ -511,7 +548,7 @@ function frame(now) {
     const r = Math.hypot(me.pos.x, me.pos.z); if (r < fountainR + 0.6) me.pos.multiplyScalar((fountainR + 0.6) / Math.max(r, 0.01));
     if (done) target = null;
   }
-  if (!going && moved) for (const a of ATTR) if (me.pos.distanceTo(a.gate) < (goal === a ? 1.0 : 1.4)) { enter(a); break; }
+  if (!going && !picking && moved) for (const a of ATTR) if (me.pos.distanceTo(a.gate) < (goal === a ? 1.0 : 1.4)) { pickLevel(a); break; }
   placeBody(me.b, me.pos, 1.15, target ? me.walk : 0);
   tapMark.material.opacity = Math.max(0, 0.8 - (now - tapT) / 900);
   tapMark.scale.setScalar(1 + (now - tapT) / 600);
@@ -538,14 +575,17 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 requestAnimationFrame(frame);
 
 window.__hiroba = {
+  info: () => ({ calls: renderer.info.render.drawCalls, tris: renderer.info.render.triangles, frameCalls: renderer.info.render.frameCalls }),
   ATTR: ATTR.map(a => ({ page: a.page, gate: a.gate.toArray(), q: () => a.q.length })),
   qLen: () => ATTR.map(a => a.q.length),
   me: () => me.pos.toArray(),
-  get going() { return going; }, get role() { return role; },
+  get going() { return going; }, get role() { return role; }, get picking() { return picking && picking.page; },
+  levelScreen(lv) { const b = lvEl.querySelector(`[data-lv="${lv}"]`); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; },
   other: () => other && other.pos.toArray(),
   screenOf(page) { const a = ATTR.find(a => a.page === page); const v = a.gate.clone().add(V(0, 5.2, 0)).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; },
   groundScreen(x, z) { const v = V(x, 0, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; },
   npcFlying: () => npcs.filter(p => p.st === 'fly').length,
+  npcPos: () => npcs.filter(p => p.st !== "gone").map(p => p.pos.toArray()),
 };
 </script>
 </body>

@@ -212,7 +212,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
   if (document.body.dataset.noBack !== undefined) return;
   const a = document.createElement('a');
-  a.href = 'index.html'; a.className = 'back'; a.textContent = '🏠';
+  // アトラクションは <body data-back="hiroba"> で 🎡（ゆうえんちの ひろばへ もどる）。ひろばは ふつうの 🏠（ホームへ）
+  const toHiroba = document.body.dataset.back === 'hiroba';
+  a.href = toHiroba ? 'hiroba.html' : 'index.html'; a.className = 'back'; a.textContent = toHiroba ? '🎡' : '🏠';
   // こどもは おしながら ゆびが ずれるので、リンクの click（すこし うごくと とりけし）に たよらず、
   // はなした ときに 🏠 の ちかく なら もどる。おした ときに ほかの ものに つたわらない ように する
   let downOn = false;
@@ -221,7 +223,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!downOn) return; downOn = false;
     const r = a.getBoundingClientRect(), m = 30;
     if (e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m) {
-      if (SHELL) SHELL.home(); else location.href = 'index.html';
+      if (toHiroba) {
+        // ひろばでは この アトラクションの でぐちに あらわれる
+        try { sessionStorage.setItem('hiroba-from', location.pathname.split('/').pop().replace(/\.html$/, '')); } catch (err) {}
+        if (SHELL && SHELL.go) SHELL.go('hiroba'); else location.href = 'hiroba.html';
+      } else if (SHELL) SHELL.home(); else location.href = 'index.html';
     }
   }, true);
   addEventListener('pointercancel', () => { downOn = false; }, true);

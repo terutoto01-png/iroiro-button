@@ -57,6 +57,18 @@
   .grid button.park-go .park-icons { display: inline-flex; align-items: center; justify-content: center; gap: .36em; pointer-events: none; }
   .grid button.park-go .park-icons i { font-style: normal; font-size: 1.15em; filter: drop-shadow(0 3px 0 rgba(0,0,0,.16)); }
   .grid button.park-go .park-icons .emoji { font-size: 1.65em; }
+  /* ふたつ ならべる: ひだり いままでの ゆうえんち / みぎ ひろば（アトラクション） */
+  .grid .mode-row { grid-column: 1 / -1; display: flex; gap: 12px; margin-bottom: 12px; }
+  .grid .mode-row .park-go { flex: 1 1 0; min-width: 0; margin: 0; padding: 0; box-sizing: border-box; }
+  .grid .mode-row:has(> :nth-child(2)) .park-go { font-size: min(8vw, 42px); }
+  .grid a.park-go { display: flex; align-items: center; justify-content: center; height: min(30vw, 150px); aspect-ratio: auto; border-radius: 999px;
+                    background: radial-gradient(circle at 28% 24%, rgba(255,255,255,.55) 0 10%, transparent 11%),
+                                linear-gradient(100deg, #ff84be, #b48cff 52%, #ffb347);
+                    background-size: 100% 100%, 240% 100%; --c1: #ff6fa3; --c2: #c4377a;
+                    animation: parkGlow 5s ease-in-out infinite alternate, bob 2.4s ease-in-out infinite !important; }
+  .grid a.park-go .park-icons { display: inline-flex; align-items: center; justify-content: center; gap: .36em; pointer-events: none; }
+  .grid a.park-go .park-icons i { font-style: normal; font-size: 1.15em; filter: drop-shadow(0 3px 0 rgba(0,0,0,.16)); }
+  .grid a.park-go .park-icons .emoji { font-size: 1.65em; }
   @keyframes parkGlow { 0% { background-position: 0 0, 0% 50%; } 100% { background-position: 0 0, 100% 50%; } }
   /* 2にん いじょう の かぞくべや だけ でる ボタン（ひとりの ときは かくす） */
   html:not(.has-duo) .duo-only { display: none !important; }
@@ -69,6 +81,9 @@
   iframe.page { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 1000; background: transparent;
                 opacity: 0; pointer-events: none; transition: opacity .15s; }
   iframe.page.shown { opacity: 1; pointer-events: auto; }
+  /* ページから ページへ いく あいだ（ひろば ⇄ アトラクション）は ホームを みせずに しろで おおう */
+  #curtain { position: fixed; inset: 0; z-index: 999; background: #fff; pointer-events: auto; touch-action: none; transition: opacity .35s; }
+  #curtain.out { opacity: 0; pointer-events: none; }
   /* ページを ひらいている あいだ、したの メニューは みえなくして うごきも とめる（スクロールの いちは そのまま） */
   html.playing #grid, html.playing #jump, html.playing #more, html.playing #fade, html.playing body > .vol { visibility: hidden; }
   html.playing .grid a, html.playing #more { animation-play-state: paused !important; }
@@ -141,7 +156,6 @@ IroShell.multi = Multi;
 const PAGES = [
   ['hanabi', '🎆', '#ff8a00', '#b85d00', 'gpu'], ['niji', '🌈', '#7b5cff', '#4b2fc4', 'gpu'],
   ['purupuru', '💧', '#33cc88', '#1f8a5a', 'gpu'], ['uchuu', '🪐', '#2b3fbf', '#141f6b', 'gpu'],
-  ['hiroba', '🎡', '#ff6fa3', '#c4377a', 'gpu'],
   ['kamifubuki', '🎉', '#ff4f7b', '#c22a52'],
   ['doubutsu', '🐾', '#ff9f1c', '#c47200'], ['shabondama', '🫧', '#29b6f6', '#0277bd'],
   ['nigeru', '🐰', '#8e44ff', '#5a1fc2'], ['fuusen', '🎈', '#ff5a5a', '#c22f2f'],
@@ -218,7 +232,7 @@ function onTap(el, fn) {
 // なかま（みだしの えもじ、いろ、はいる ページ）。どこにも はいっていない ページは さいごの なかまへ
 const GROUPS = [
   { e: '🎆', bg: '#fff1c2', bd: '#f2c94c', items: ['hanabi', 'niji', 'purupuru', 'uchuu', 'nagareboshi', 'kaminari', 'nami', 'hotaru', 'sakura', 'funsui', 'uzumaki', 'aurora', 'shinkai', 'biidama', 'kazan', 'amefuri', 'oyasumi', 'ufo', 'mahounoki'] },
-  { e: '🎉', bg: '#ffd9e8', bd: '#f28bb5', items: ['hiroba', 'kamifubuki', 'shabondama', 'fuusen', 'bikkuri', 'popcorn', 'hakushon', 'toire', 'obake', 'saikoro', 'gacha', 'okashi', 'keeki', 'oryouri', 'yukidaruma', 'tsurii', 'ohana', 'tejina', 'aisu', 'obentou', 'kureen', 'sunaba', 'kanransha', 'doonatsu'] },
+  { e: '🎉', bg: '#ffd9e8', bd: '#f28bb5', items: ['kamifubuki', 'shabondama', 'fuusen', 'bikkuri', 'popcorn', 'hakushon', 'toire', 'obake', 'saikoro', 'gacha', 'okashi', 'keeki', 'oryouri', 'yukidaruma', 'tsurii', 'ohana', 'tejina', 'aisu', 'obentou', 'kureen', 'sunaba', 'kanransha', 'doonatsu'] },
   { e: '🚗', bg: '#d6ecff', bd: '#7fb6ef', items: ['kuruma', 'densha', 'fumikiri', 'drive', 'roketto', 'shoberu', 'hashire', 'shoubou', 'senro', 'kouji', 'sensha', 'shingou', 'hikouki'] },
   { e: '🐶', bg: '#ffe6cc', bd: '#f0ac6a', items: ['doubutsu', 'nigeru', 'sakana', 'nadenade', 'kyouryuu', 'tamago', 'osanpo', 'tsuri', 'kaeru', 'mushitori', 'suberidai', 'iruka'] },
   { e: '👆', bg: '#e2f7d9', bd: '#8fce73', items: ['fukifuki', 'nijipen', 'katachi', 'mizuyari', 'biyoon', 'awaawa', 'domino', 'sentaku', 'hamigaki', 'tako', 'sutanpu', 'karakuri', 'aiueo'] },
@@ -253,13 +267,28 @@ const parkBtn = document.createElement('button');
 parkBtn.type = 'button';
 parkBtn.className = 'big-btn park-go';
 parkBtn.setAttribute('aria-label', 'ゆうえんち');
-parkBtn.innerHTML = '<span class="park-icons"><i>🚂</i><span class="emoji">🎡</span><i>🏰</i></span>';
+parkBtn.innerHTML = '<span class="park-icons"><i>🚂</i><span class="emoji">🏰</span></span>';
 parkBtn.addEventListener('pointerdown', () => Sfx.pop());
 onTap(parkBtn, () => {
   try { Sfx.tone(523, 0.14, 'triangle', 0.2, 0, 784); Sfx.tone(784, 0.2, 'sine', 0.16, 0.12, 1047); } catch (e) {}
   setMode('park');
 });
-grid.appendChild(parkBtn);
+const modeRow = document.createElement('div');
+modeRow.className = 'mode-row';
+modeRow.appendChild(parkBtn);
+// みぎ: ゆうえんちの ひろば（アトラクションの いりぐち）。WebGPU が つかえる ときだけ
+if (can.gpu) {
+  const hiroBtn = document.createElement('a');
+  hiroBtn.href = 'hiroba.html';
+  hiroBtn.className = 'big-btn park-go';
+  hiroBtn.setAttribute('aria-label', 'ひろば');
+  hiroBtn.innerHTML = '<span class="park-icons"><span class="emoji">🎡</span><i>👻</i></span>';
+  hiroBtn.addEventListener('pointerdown', () => { Sfx.pop(); Shell.look('hiroba'); });
+  onTap(hiroBtn, () => { saveScroll(); Shell.open('hiroba', { announce: true }); });
+  modeRow.appendChild(hiroBtn);
+  Shell.pages.set('hiroba', { emoji: '🎡', c1: '#ff6fa3', c2: '#c4377a', el: hiroBtn, pel: null });
+}
+grid.appendChild(modeRow);
 
 // うごかないと わかっているボタンは ださない。なかま ごとに みだしを つけて ならべる
 const byFile = Object.fromEntries(PAGES.map(p => [p[0], p]));
@@ -303,7 +332,12 @@ gridOrder.forEach(({ g, gi }) => {
   }
 });
 // アトラクション（ボタンは ださない。ゆうえんちの ひろば（hiroba）から はいる。index.html#/jetto などでも ひらける）
-if (can.gpu) for (const [p, emoji, c1, c2] of [['jetto', '🚃', '#ff6fa3', '#c4377a'], ['ikada', '🌊', '#4fc3f7', '#0277bd'], ['yashiki', '👻', '#7e57c2', '#4527a0'], ['kaato', '🏁', '#ff9f1c', '#c47200']]) Shell.pages.set(p, { emoji, c1, c2, el: null, pel: null });
+// むずかしさ: jetto（しょきゅう）・jettoni（ちゅうきゅう）・jettosan（じょうきゅう）。ファイルは おなじで ?lv= で かわる
+// （ページ名は かぞくべやの サーバーが a-z だけ うけつける）
+if (can.gpu) for (const [p, emoji, c1, c2] of [['jetto', '🚃', '#ff6fa3', '#c4377a'], ['ikada', '🌊', '#4fc3f7', '#0277bd'], ['yashiki', '👻', '#7e57c2', '#4527a0'], ['kaato', '🏁', '#ff9f1c', '#c47200']]) {
+  Shell.pages.set(p, { emoji, c1, c2, el: null, pel: null });
+  for (const [lv, sf] of [[2, 'ni'], [3, 'san']]) Shell.pages.set(p + sf, { emoji, c1, c2, el: null, pel: null, file: p, q: '?lv=' + lv });
+}
 // 2にん いじょう つながった とき だけ ふたり せんよう ボタン・ジャンプを だす
 window.__syncDuoUi = (on) => {
   document.documentElement.classList.toggle('has-duo', !!on);
@@ -459,6 +493,16 @@ const Shell = (() => {
     frameEl = null;
   }
 
+  let curtainEl = null;
+  function showCurtain() {
+    if (curtainEl) { curtainEl.classList.remove('out'); clearTimeout(curtainEl.tm); return; }
+    curtainEl = document.createElement('div'); curtainEl.id = 'curtain'; document.body.appendChild(curtainEl);
+  }
+  function hideCurtain(delay) {
+    const el = curtainEl; if (!el) return;
+    clearTimeout(el.tm);
+    el.tm = setTimeout(() => { if (curtainEl !== el) return; el.classList.add('out'); el.tm = setTimeout(() => { if (curtainEl === el) { el.remove(); curtainEl = null; } }, 400); }, delay);
+  }
   function clearFollow() {
     if (followEl) { const el = followEl; followEl = null; el.classList.add('out'); setTimeout(() => el.remove(), 260); }
   }
@@ -513,12 +557,14 @@ const Shell = (() => {
       if (Number.isInteger(n)) Multi.ready(n); // もう そこに いる
       return;
     }
+    const pageToPage = !!(here && p);
     here = p;
+    if (pageToPage) showCurtain(); else if (!p) hideCurtain(0);
     // らんすうの たね: じぶんで えらんだら あたらしく、つれていかれたら なかまと おなじ もの
     seed = p ? ((!announce && s) || newSeed()) : 0;
     if (push) history.pushState({ p }, '', p ? '#/' + p : location.pathname + location.search);
     const g = makeGate(p, n, sync);
-    if (sync) showFollow(p, av ?? Multi.myAvatar, hu ?? Multi.myHue);
+    if (sync && !pageToPage) showFollow(p, av ?? Multi.myAvatar, hu ?? Multi.myHue);
     else clearFollow();
     // ここで いどうを つたえる（go なら サーバーから いどうの ばんごうが かえってくる）
     Multi.setHere(p, announce, seed);
@@ -528,7 +574,8 @@ const Shell = (() => {
       // まえの ページは おわらせて、メニューの うえで あたらしい ページを よみこむ
       closeFrame();
       document.documentElement.classList.remove('playing');
-      const f = pageFrame(), token = ++navToken, file = p + '.html';
+      const pi = pages.get(p), f = pageFrame(), token = ++navToken, file = (pi.file || p) + '.html';
+      if (pi.q) query = pi.q + (query ? '&' + query.replace(/^\?/, '') : '');
       frameEl = f;
       f.dataset.page = p;
       // history を ふやさない ように replace で いれかえる
@@ -546,6 +593,8 @@ const Shell = (() => {
           clearFollow();
           f.classList.add('shown');
           document.documentElement.classList.add('playing');
+          // 3D の ページは じゅんびが できて（__hiroba / __attr が できて）から しろを とる。さいだい 5びょう
+          if (curtainEl) { const t0 = performance.now(); const poll = () => { if (token !== navToken) return; let ok = false; try { const w = f.contentWindow; ok = !!(w.__hiroba || w.__attr); } catch (e) {} if (ok || performance.now() - t0 > 5000) hideCurtain(ok ? 250 : 0); else setTimeout(poll, 100); }; poll(); }
           try { f.contentWindow.focus(); } catch (e) {}
         });
       };

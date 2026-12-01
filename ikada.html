@@ -17,6 +17,7 @@
   #speed { position: fixed; inset: 0; z-index: 9; pointer-events: none; opacity: 0;
            background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0) 0 7deg, rgba(255,255,255,.55) 7deg 7.6deg, rgba(255,255,255,0) 7.6deg 15deg);
            -webkit-mask: radial-gradient(circle at 50% 50%, transparent 32%, #000 70%); mask: radial-gradient(circle at 50% 50%, transparent 32%, #000 70%); }
+  #dark { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; transition: opacity .6s; background: radial-gradient(circle at 50% 50%, rgba(30,0,0,.25), rgba(20,0,0,.95) 75%); }
   /* ざぶーん: がめんに みずの つぶ */
   #wet { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0; transition: opacity 1.6s ease-in;
          background:
@@ -28,17 +29,32 @@
            radial-gradient(circle at 58% 12%, rgba(220,245,255,.7) 0 3%, transparent 3.6%),
            linear-gradient(rgba(180,230,255,.35), rgba(180,230,255,.15)); }
   #wet.on { opacity: 1; transition: none; }
+  #wet.long { transition: opacity 2.6s ease-in; }
+  /* ざぶーん: なみが がめんを したから おおって ひいていく */
+  #wave { position: fixed; inset: -10% 0; z-index: 12; pointer-events: none; opacity: 0;
+          background: linear-gradient(to top, rgba(210,245,255,.97) 0 55%, rgba(170,230,255,.75) 80%, rgba(255,255,255,0) 100%); }
+  #wave.go { animation: wave 1.3s ease-out; }
+  @keyframes wave { 0% { transform: translateY(100%); opacity: 1; } 30% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-15%); opacity: 0; } }
+  /* がめんを つたう みずの つぶ */
+  #drips { position: fixed; inset: 0; z-index: 11; pointer-events: none; overflow: hidden; }
+  #drips i { position: absolute; top: -8%; width: 3vmin; height: 5vmin; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+             background: radial-gradient(circle at 35% 35%, rgba(255,255,255,.95), rgba(190,235,255,.55) 45%, rgba(150,215,255,.25) 70%, transparent 72%);
+             animation: drip linear forwards; }
+  @keyframes drip { 0% { transform: translateY(0); opacity: .95; } 85% { opacity: .85; } 100% { transform: translateY(120vh); opacity: 0; } }
 </style>
 </head>
-<body class="no-scroll">
+<body class="no-scroll" data-back="hiroba">
 <!-- いかだ: もりの かわを ながれて、どうくつを ぬけ、やまの うえから いっきに ざぶーん。NPC と れつに ならぶ（💨 で ふきとばせる）。
      かぞくべや では ふたり いっしょに おなじ いかだの まえの せきに のる。 -->
 <canvas id="cv"></canvas>
 <div id="speed"></div>
+<div id="dark"></div>
 <div id="wet"></div>
+<div id="drips"></div>
+<div id="wave"></div>
 <div id="flash"></div>
 <button id="blow" class="big-btn" aria-label="ふきとばす"><span class="emoji">💨</span></button>
-<script src="common.js?v=21"></script>
+<script src="common.js?v=22"></script>
 <script src="multi.js?v=13"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
@@ -84,7 +100,15 @@ sun.target.position.set(-4, 0, 4); scene.add(sun, sun.target);
 }
 
 // ================= みずの みち =================
-const P = [
+// しょきゅう（lv1）: もりの かわ → どうくつ → やまの うえ → ざぶーん。
+// ちゅうきゅう（lv2）: ジャングル たんけん。ジャングルの かわ → おおきな もんが ひらく → たまごから あかちゃん きょうりゅう
+//   → くびの ながい きょうりゅうの たに（みずを かけられる）→ たきの カーテン → きゅうりゅう → のぼって ざぶーん。
+// じょうきゅう（lv3）: きょうりゅうの たに だいだっしゅつ。lv2 の たんけんの とちゅうで サイレン！ さくが こわれて、
+//   いかだは くらい しせつの なかへ。ゆっくり たかく のぼると、うえで おおきな きょうりゅうが「がおー」→ 18m を いっきに ざぶーん。
+const LV = clamp(Math.round(+(new URLSearchParams(location.search).get('lv')) || 1), 1, 3);
+const MARK = []; // { kind, a, b }（てんの ばんごう）
+let P;
+if (LV === 1) P = [
   V(-8, 0.4, 0), V(0, 0.4, 0), V(8, 0.4, 0),
   V(15, 0.4, 1.5), V(20, 0.4, 6), V(21, 0.45, 13),
   V(18.5, 1.3, 18.6), V(14, 4.6, 21.6),
@@ -96,9 +120,41 @@ const P = [
   V(-7, 0.7, -6.6),
   V(-12, 0.45, -6.3), V(-16, 0.45, -3.8), V(-15.4, 0.42, -0.7), V(-12, 0.4, 0),
 ];
-const TR = makeTrack(THREE, P, { closed: true, N: 2400, flat: true });
+else {
+  // カメの ように すすんで みずの みちを つくる（th = 0 が +x、ang が プラスで +z へ まがる）
+  P = []; let pos = V(-8, 0.4, 0), th = 0; P.push(pos.clone());
+  const dirOf = (a) => V(Math.cos(a), 0, Math.sin(a)), sideOf = (a) => V(-Math.sin(a), 0, Math.cos(a)), sm = (u) => u * u * (3 - 2 * u);
+  const last = () => P.length - 1;
+  const line = (len, dy = 0, lin = false) => { const p0 = pos.clone(), d = dirOf(th), n = Math.max(2, Math.ceil(len / 2.5)); for (let k = 1; k <= n; k++) { const u = k / n; P.push(p0.clone().addScaledVector(d, len * u).setY(p0.y + dy * (lin ? u : sm(u)))); } pos = P[last()].clone(); };
+  const arc = (R, ang) => { const s = Math.sign(ang), c = pos.clone().addScaledVector(sideOf(th), R * s), n = Math.max(3, Math.ceil(Math.abs(ang) * R / 2.5)), th0 = th; for (let k = 1; k <= n; k++) { const p = c.clone().addScaledVector(sideOf(th0 + ang * k / n), -R * s); p.y = pos.y; P.push(p); } th = th0 + ang; pos = P[last()].clone(); };
+  const mark = (kind, fn) => { const a = last(); fn(); MARK.push({ kind, a, b: last() }); };
+  line(18);
+  arc(9, -Math.PI / 2);                                         // きたへ
+  mark('jungle', () => line(LV === 3 ? 28 : 24));
+  mark('gate', () => line(8));
+  mark('eggs', () => line(LV === 3 ? 14 : 10));
+  line(LV === 3 ? 10 : 6);
+  arc(12, -Math.PI / 2);                                        // にしへ（きょうりゅうの たに）
+  mark('dino', () => line(LV === 3 ? 16 : 22));
+  mark('fall', () => line(8));
+  if (LV === 3) mark('alarm', () => line(14));
+  mark('rapids', () => { arc(7, Math.PI / 3); arc(7, -2 * Math.PI / 3); arc(7, Math.PI / 3); });
+  if (LV === 2) line(4);
+  arc(LV === 3 ? 9 : 8, -Math.PI / 2);                          // みなみへ
+  if (LV === 2) { mark('lift', () => line(20, 12)); mark('top', () => line(3, 0.15)); mark('drop', () => line(11, -12.15)); }
+  else { mark('facility', () => { line(4); mark('lift', () => line(28, 18)); mark('top', () => line(4, 0.15)); }); mark('drop', () => line(16, -18.15)); line(4); }
+  const R = -pos.z; arc(R, -Math.PI / 2);                       // のりばへ
+  line(Math.max(1, -11 - pos.x));
+  P.pop();
+}
+const TR = makeTrack(THREE, P, { closed: true, N: LV === 1 ? 2400 : 3600, flat: true });
 const { L, N, DS, tp, frameAt } = TR;
 const S0 = TR.nearS(V(0, 0.4, 0));
+const wrapS = (s) => ((s % L) + L) % L;
+const sOfPt = (i) => TR.nearS(P[Math.min(i, P.length - 1)]);
+const RANGES = {}; for (const m of MARK) (RANGES[m.kind] = RANGES[m.kind] || []).push([sOfPt(m.a), sOfPt(m.b)]);
+const inR = (kind, s) => { const q = wrapS(s); return (RANGES[kind] || []).some(([a, b]) => q >= a && q <= b); };
+const tagOf = (s) => { for (const k of ['top', 'lift', 'gate', 'rapids', 'facility', 'drop']) if (inR(k, s)) return k; return ''; };
 // はやさ: ながれる 4、のぼり 2.2（コンベア）、やまの うえは ゆっくり、おちる ときは じゅうりょく、そのあと みずで ゆっくりに もどる
 const TAB = timeTable(TR, S0, (s, p, ctx) => {
   const q = frameAt(S0 + s + DS).p, slope = (q.y - p.y) / DS;
@@ -106,12 +162,18 @@ const TAB = timeTable(TR, S0, (s, p, ctx) => {
   if (slope < -0.03) { // おちる: たかさの ぶんだけ はやく なる
     if (!ctx.desc) { ctx.desc = true; ctx.h0 = p.y; ctx.v0 = ctx.v; }
     ctx.v = Math.sqrt(ctx.v0 * ctx.v0 + 2 * 9.8 * Math.max(0, ctx.h0 - p.y));
-  } else {
-    ctx.desc = false;
+    return ctx.v;
+  }
+  ctx.desc = false;
+  if (LV === 1) {
     if (slope > 0.05 && p.y > 1.0) ctx.v = 2.2;      // のぼり（コンベア）
     else if (p.y > 14.8) ctx.v = 1.3;                 // やまの うえは ゆっくり（ドキドキ）
     else ctx.v = ctx.v > 4.2 ? Math.max(4.2, ctx.v - 4 * DS) : 4.2; // みずで ゆっくりに もどる
+    return ctx.v;
   }
+  const tg = tagOf(S0 + s);
+  const want = tg === 'top' ? (LV === 3 ? 0.9 : 1.3) : tg === 'lift' ? (LV === 3 ? 1.7 : 2.2) : tg === 'gate' ? 2.6 : tg === 'rapids' ? 5.6 : tg === 'facility' ? 2.4 : 4.2;
+  ctx.v = ctx.v > want ? Math.max(want, ctx.v - (tg === 'top' || tg === 'lift' ? 3 : 4) * DS) : Math.min(want, ctx.v + 1.5 * DS);
   return ctx.v;
 });
 const RIDE = TAB.RIDE, sOf = TAB.sOf, vOf = TAB.vOf;
@@ -153,11 +215,13 @@ function clearRock(r) {
     r.position.addScaledVector(d.normalize(), 0.3);
   }
 }
+const glow = [];
+if (LV === 1) { // ---- しょきゅう だけ: いわやま・どうくつ ----
 // うえが たいらな おおきな いわやま（いかだが うえを まわる）
 {
-  const mesa = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 6.8, 14.6, 9, 3), rockM); mesa.position.set(8, 7.3, -9.8); mesa.scale.set(1.05, 1, 1.25); mesa.castShadow = true; mesa.receiveShadow = true; scene.add(mesa);
+  const mesa = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 6.8, 13.9, 9, 3), rockM); mesa.position.set(8, 6.95, -9.8); // うえは みずみちより ひくく・せまく（いかだが めりこまない） mesa.scale.set(1.05, 1, 1.25); mesa.castShadow = true; mesa.receiveShadow = true; scene.add(mesa);
   rock(13, 4, -10, 4, 6, 5, rockM2); rock(10, 2, -3.5, 3, 3, 2.4, rockM2); rock(5, 3, -16, 3.5, 4, 2.4); rock(14, 9, -13, 2.4, 5, 3, rockM2);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 0.4, 9), mat('#6cbf55')); top.position.set(8, 14.6, -9.8); top.scale.set(1.05, 1, 1.25); scene.add(top);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 0.4, 9), mat('#6cbf55')); top.position.set(8, 13.95, -9.8); top.scale.set(1.05, 1, 1.25); scene.add(top);
 }
 { const pool = new THREE.Mesh(new THREE.CircleGeometry(3.4, 24), mat('#3fb6f0', { roughness: 0.1 })); pool.rotation.x = -Math.PI / 2; pool.position.set(15, 0.03, -4.5); scene.add(pool); }
 // どうくつの やま（なかを とおる）
@@ -174,7 +238,6 @@ for (let i = 0; i < N; i++) { const p = tp[i]; if (Math.hypot(p.x + 27.5, p.z - 
   ga.setIndex(keep); scene.add(tun);
 }
 // どうくつの なかの ひかる もの
-const glow = [];
 for (let k = 0; k < 26; k++) {
   const i = caveIdx[Math.floor(hash(k * 7) * caveIdx.length)]; if (i === undefined) break;
   const p = tp[i].clone().addScaledVector(TR.SD[i], (hash(k) < 0.5 ? -1 : 1) * (1.75 + hash(k * 3) * 0.2)).add(V(0, 0.4 + hash(k * 9) * 2.4, 0));
@@ -183,6 +246,7 @@ for (let k = 0; k < 26; k++) {
   s.position.copy(p); const sc = e === '🦇' ? 0.8 : 0.6 + hash(k * 11) * 0.4; s.scale.set(sc, sc, sc); scene.add(s); glow.push({ s, e, base: p.clone(), k });
 }
 for (const [x, z, c] of [[-27, 12, '#7af0ff'], [-28.5, 1, '#ff8ae0'], [-24, -5, '#b4ff7a']]) { const l = new THREE.PointLight(c, 14, 9, 1.6); l.position.set(x, 1.6, z); scene.add(l); }
+}
 
 // ================= けしき =================
 {
@@ -230,16 +294,18 @@ for (let j = 0; j < NB; j++) {
 const _m = new THREE.Matrix4();
 const logS = (k, T) => { const tau = T - tDep(k); return S0 + (tau > 0 ? sOf(tau) : 0); };
 const onWater = (p) => p.y < 1.2;
-function bob(k, T) { return Math.sin(T * 2.2 + k) * 0.05; }
+// きゅうりゅうでは おおきく ゆれる
+function bob(k, T, s) { return LV > 1 && inR('rapids', s) ? Math.sin(T * 5.3 + k) * 0.16 + Math.sin(T * 8.1 + k * 2) * 0.06 : Math.sin(T * 2.2 + k) * 0.05; }
 function placeLog(g, k, T) {
   const s = logS(k, T), f = frameAt(s);
   _m.makeBasis(f.t, f.up, f.sd); g.quaternion.setFromRotationMatrix(_m);
   if (onWater(f.p)) g.rotateX(Math.sin(T * 1.7 + k) * 0.04);
-  g.position.copy(f.p).addScaledVector(f.up, -0.05 + (onWater(f.p) ? bob(k, T) : 0));
+  if (LV > 1 && inR('rapids', s)) g.rotateZ(Math.sin(T * 4.4 + k) * 0.06);
+  g.position.copy(f.p).addScaledVector(f.up, -0.05 + (onWater(f.p) ? bob(k, T, s) : 0));
 }
 function seatPose(k, seat, T) {
   const s = logS(k, T), f = frameAt(s), row = Math.floor(seat / 2), side = seat % 2;
-  const p = f.p.clone().addScaledVector(f.t, 0.95 - row * 1.15).addScaledVector(f.sd, side ? 0.3 : -0.3).addScaledVector(f.up, 0.5 + (onWater(f.p) ? bob(k, T) : 0));
+  const p = f.p.clone().addScaledVector(f.t, 0.95 - row * 1.15).addScaledVector(f.sd, side ? 0.3 : -0.3).addScaledVector(f.up, 0.5 + (onWater(f.p) ? bob(k, T, s) : 0));
   return { p, up: f.up, t: f.t };
 }
 
@@ -255,13 +321,223 @@ function splash(at, dir, big) {
   }
 }
 const wetEl = document.getElementById('wet');
-function wet() { wetEl.classList.add('on'); setTimeout(() => wetEl.classList.remove('on'), 120); }
+const waveEl = document.getElementById('wave'), dripsEl = document.getElementById('drips');
+function wet(big) {
+  wetEl.classList.toggle('long', !!big); wetEl.classList.add('on'); setTimeout(() => wetEl.classList.remove('on'), big ? 1400 : 120);
+  if (!big) return;
+  // なみが ざばーっと かかる → つぶが がめんを つたって おちる
+  waveEl.classList.remove('go'); void waveEl.offsetWidth; waveEl.classList.add('go');
+  dripsEl.textContent = '';
+  for (let i = 0; i < 26; i++) {
+    const d = document.createElement('i'), s = 0.6 + Math.random() * 1.1;
+    d.style.left = (Math.random() * 98) + '%'; d.style.top = (Math.random() * 70 - 8) + '%';
+    d.style.transform = `scale(${s})`; d.style.animationDuration = (1.8 + Math.random() * 2.4) + 's'; d.style.animationDelay = (0.3 + Math.random() * 1.2) + 's';
+    dripsEl.appendChild(d);
+  }
+  setTimeout(() => { dripsEl.textContent = ''; }, 5200);
+}
+// じぶんの いかだの まえから みずの かべが たちあがって、じぶんに ふりかかる
+function splashMe(f) {
+  for (let i = 0; i < 170 && dropsA.length < MAXD; i++) {
+    const side = (Math.random() - 0.5) * 3.4, ahead = 1.5 + Math.random() * 2.5;
+    const p = f.p.clone().addScaledVector(f.t, ahead).addScaledVector(f.sd, side).add(V(0, 0.2, 0));
+    const back = 2 + Math.random() * 4.5;
+    dropsA.push({ p, v: f.t.clone().multiplyScalar(-back).addScaledVector(f.sd, side * 0.6).setY(6.5 + Math.random() * 4.5), t: 0 });
+  }
+}
+
+// ================= ちゅうきゅう・じょうきゅう: ジャングル と きょうりゅう =================
+const story = [];      // まいフレーム よぶ (now, T, rafts, mine)
+let TREX = null;       // じょうきゅうの おおきな きょうりゅう（カメラが みる）
+if (LV > 1) {
+  const texBig = new Map();
+  const bigTex = (e) => { if (texBig.has(e)) return texBig.get(e); const c = document.createElement('canvas'); c.width = c.height = 384; const x = c.getContext('2d'); x.font = `300px ${getComputedStyle(document.body).fontFamily}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, 192, 210); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; texBig.set(e, t); return t; };
+  const spr = (e, s, p, big = false) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: big ? bigTex(e) : emojiTex(THREE, e, null, null), transparent: true })); sp.position.copy(p); sp.scale.set(s, s, s); scene.add(sp); return sp; };
+  const ptAt = (s, side, up = 0) => { const f = frameAt(s); return f.p.clone().addScaledVector(f.sd, side).add(V(0, up, 0)); };
+  const mid = (kind, i = 0) => { const r = (RANGES[kind] || [])[i]; return r ? (r[0] + r[1]) / 2 : -1; };
+  const dS = (a, b) => { const d = wrapS(a - b); return d > L / 2 ? d - L : d; }; // a が b より どれだけ まえ
+  // ---- ヤシの き（みちの りょうがわ、のりばと しせつの そば いがい） ----
+  {
+    const spots = [];
+    for (let s = 0; s < L; s += 4.5) {
+      if (Math.abs(dS(s, S0)) < 16 || inR('facility', s) || inR('lift', s) || inR('top', s) || inR('drop', s) || inR('gate', s)) continue;
+      for (const side of [-1, 1]) { if (hash(Math.floor(s * 7) + side) < 0.35) continue; const p = ptAt(s, side * (4 + hash(Math.floor(s * 3) + side) * 4)); p.y = 0; let ok = true; for (let i = 0; i < N; i += 6) if (Math.hypot(tp[i].x - p.x, tp[i].z - p.z) < 3.4) { ok = false; break; } if (ok) spots.push([p, hash(Math.floor(s * 11) + side)]); }
+    }
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 1, 7), mat('#9a6b3f'), spots.length);
+    const leafG = new THREE.ConeGeometry(0.55, 3, 4); leafG.rotateZ(-Math.PI / 2); leafG.translate(1.4, 0, 0); leafG.scale(1, 0.25, 1);
+    const leaf = new THREE.InstancedMesh(leafG, mat('#3fa34d', { flatShading: true }), spots.length * 6);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = V(1, 1, 1), c = new THREE.Color();
+    spots.forEach(([p, h], k) => {
+      const H = 4.5 + h * 3; m.compose(V(p.x, H / 2, p.z), q.setFromEuler(e.set((h - 0.5) * 0.2, 0, (h - 0.5) * 0.25)), sc.set(1, H, 1)); trunk.setMatrixAt(k, m);
+      for (let j = 0; j < 6; j++) { m.compose(V(p.x + (h - 0.5) * 0.25 * -H * 0.5, H, p.z), q.setFromEuler(e.set(0, j / 6 * Math.PI * 2 + h * 3, -0.35 - (j % 2) * 0.2)), sc.set(1, 1, 1)); leaf.setMatrixAt(k * 6 + j, m); leaf.setColorAt(k * 6 + j, c.setHSL(0.3 + h * 0.06, 0.6, 0.32 + (j % 3) * 0.05)); }
+    });
+    trunk.castShadow = leaf.castShadow = true; scene.add(trunk, leaf);
+    // オウム・ワニ・はな
+    for (let i = 0; i < Math.min(8, spots.length); i += 1) { const [p, h] = spots[Math.floor(i * spots.length / 8)]; spr(i % 2 ? '🦜' : '🌺', i % 2 ? 1.1 : 0.9, V(p.x, i % 2 ? 5.2 + h * 2 : 0.5, p.z)); }
+  }
+  // ---- ワニ（ジャングルの かわで ぷかぷか） ----
+  const crocs = [];
+  for (const [kind, f] of [['jungle', 0.35], ['jungle', 0.8], ['rapids', 0.5]]) { const r = (RANGES[kind] || [])[0]; if (!r) continue; const s = r[0] + (r[1] - r[0]) * f, side = crocs.length % 2 ? 1 : -1; crocs.push({ sp: spr('🐊', 1.6, ptAt(s, side * 2.3, 0.4)), base: ptAt(s, side * 2.3, 0.35), k: crocs.length }); }
+  story.push((now) => { for (const c of crocs) { c.sp.position.copy(c.base).add(V(0, Math.sin(now / 700 + c.k) * 0.08, 0)); c.sp.material.rotation = Math.sin(now / 900 + c.k) * 0.1; } });
+  // ---- おおきな もん（いかだが ちかづくと ギギギ と ひらく） ----
+  {
+    const s = mid('gate'), f = frameAt(s), g = new THREE.Group();
+    g.position.copy(f.p).setY(0); g.rotation.y = Math.atan2(-f.t.z, f.t.x) + Math.PI / 2;
+    const wood = mat('#8a5a32'), dark = mat('#5a3418');
+    for (const x of [-3.1, 3.1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9, 0.9), wood); post.position.set(x, 4.5, 0); post.castShadow = true; g.add(post); const fire = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffb020' })); fire.position.set(x, 9.3, 0); g.add(fire); }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(8.4, 1.1, 1), dark); lintel.position.y = 8.2; lintel.castShadow = true; g.add(lintel);
+    const sign = spr('🦕', 2.2, V(0, 0, 0)); g.add(sign); sign.position.set(0, 9.6, 0.2);
+    // さく（もんから よこへ）
+    for (const x of [-1, 1]) { const fence = new THREE.Mesh(new THREE.BoxGeometry(30, 5, 0.4), wood); fence.position.set(x * 18.6, 2.5, 0); fence.castShadow = true; g.add(fence); for (let k = 0; k < 8; k++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1, 4), dark); sp.position.set(x * (5 + k * 3.8), 5.4, 0); g.add(sp); } }
+    const doors = [];
+    for (const x of [-1, 1]) { const hinge = new THREE.Group(); hinge.position.set(x * 2.65, 0, 0); const d = new THREE.Mesh(new THREE.BoxGeometry(2.6, 6.4, 0.3), wood); d.position.set(-x * 1.3, 3.4, 0); d.castShadow = true; hinge.add(d); for (const y of [1.6, 3.4, 5.2]) { const band = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.25, 0.34), dark); band.position.set(-x * 1.3, y, 0); hinge.add(band); } g.add(hinge); doors.push({ hinge, x }); }
+    scene.add(g);
+    let open = 0, creak = 0;
+    story.push((now, T, rafts, mine) => {
+      let want = 0; for (const r of rafts) { const d = dS(s, r.s); if (d < 14 && d > -8) want = 1; }
+      const was = open; open += (want - open) * 0.03;
+      if (mine && Math.abs(dS(s, mine.s) - 11) < 0.5 && now - creak > 4000) { creak = now; snd(() => { Sfx.tone(90, 1.4, 'sawtooth', 0.05, 0, 70); Sfx.tone(140, 1.2, 'square', 0.03, 0.2, 110); }); }
+      for (const d of doors) d.hinge.rotation.y = d.x * open * 1.45;
+      void was;
+    });
+  }
+  // ---- たまご → あかちゃん きょうりゅう ----
+  {
+    const r = (RANGES.eggs || [])[0], eggs = [];
+    if (r) for (let k = 0; k < 4; k++) { const s = r[0] + (r[1] - r[0]) * (0.15 + k * 0.23), side = k % 2 ? 2.7 : -2.7, p = ptAt(s, side * 1.1); p.y = 0.45; const nest = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.25, 6, 14), mat('#b08850')); nest.rotation.x = Math.PI / 2; nest.position.copy(p).setY(0.25); scene.add(nest); eggs.push({ s, egg: spr('🥚', 0.9, p.clone().add(V(0, 0.2, 0))), baby: spr('🦖', 0.01, p.clone().add(V(0, 0.5, 0))), p, t: 0, k }); }
+    story.push((now, T, rafts, mine) => {
+      for (const e of eggs) {
+        const near = rafts.some(r => { const d = dS(e.s, r.s); return d < 5 && d > -10; });
+        if (near && !e.t) { e.t = now; if (mine && Math.abs(dS(e.s, mine.s)) < 12) snd(() => { Sfx.tone(1200, 0.08, 'square', 0.05); Sfx.tone(900, 0.2, 'triangle', 0.1, 0.1, 1400); }); }
+        if (!near && e.t && now - e.t > 15000) e.t = 0;
+        const k = e.t ? clamp((now - e.t) / 400, 0, 1) : 0;
+        e.egg.material.rotation = e.t ? 0 : Math.sin(now / 160 + e.k) * 0.15;
+        e.egg.scale.setScalar(0.9 * (1 - k) + 0.001);
+        const b = 0.01 + k * 1.1; e.baby.scale.set(b, b, b);
+        e.baby.position.y = e.p.y + 0.5 + (k ? Math.abs(Math.sin(now / 220 + e.k)) * 0.5 : 0);
+      }
+    });
+  }
+  // ---- くびの ながい きょうりゅうの たに（1ぴきは みずを かけてくる） ----
+  {
+    const r = (RANGES.dino || [])[0], dinos = [];
+    if (r) for (const [f, side, sc, e] of [[0.05, -8, 11, '🦕'], [0.45, 7.5, 12, '🦕'], [0.8, -7, 9, '🦕'], [0.6, -13, 6.5, '🦖'], [1.2, 8.5, 10, '🦕']]) {
+      const s = r[0] + (r[1] - r[0]) * f, p = ptAt(s, side); p.y = sc * 0.42;
+      dinos.push({ sp: spr(e, sc, p, true), base: p.clone(), sc, k: dinos.length, s, side });
+    }
+    const spray = dinos[1];
+    let sprayAt = 0;
+    story.push((now, T, rafts, mine) => {
+      for (const d of dinos) { d.sp.position.copy(d.base).add(V(0, Math.sin(now / 1300 + d.k) * 0.25, 0)); d.sp.material.rotation = Math.sin(now / 1700 + d.k * 2) * 0.06; }
+      if (spray && mine) {
+        const d = dS(spray.s, mine.s);
+        if (d < 4 && d > 0 && now - sprayAt > 6000) {
+          sprayAt = now;
+          const head = spray.base.clone().add(V(-Math.sign(spray.side) * 0, spray.sc * 0.35, 0)), to = frameAt(mine.s + 3).p.add(V(0, 1.6, 0));
+          for (let i = 0; i < 90 && dropsA.length < MAXD; i++) { const t = 0.9, v = to.clone().sub(head).divideScalar(t); v.y += 0.5 * 14 * t; v.x += (Math.random() - 0.5) * 1.6; v.z += (Math.random() - 0.5) * 1.6; v.y += (Math.random() - 0.5) * 1.5; dropsA.push({ p: head.clone(), v, t: -i * 0.006 }); }
+          snd(() => { Sfx.tone(160, 0.5, 'sine', 0.14, 0, 90); Sfx.noise(1.2, 0.25, 1400, 0.2); });
+          setTimeout(() => { wet(false); snd(() => Sfx.noise(0.6, 0.3, 2200)); }, 950);
+        }
+      }
+    });
+  }
+  // ---- たきの カーテン（くぐる） ----
+  {
+    const s = mid('fall'), f = frameAt(s);
+    const wt = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#7fd4ff'; x.fillRect(0, 0, 64, 128); for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.5})`; x.fillRect(Math.random() * 64, Math.random() * 128, 2 + Math.random() * 3, 10 + Math.random() * 30); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1); return t; })();
+    const curtain = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.2), new THREE.MeshStandardMaterial({ map: wt, transparent: true, opacity: 0.78, side: THREE.DoubleSide, roughness: 0.1 }));
+    curtain.position.copy(f.p).add(V(0, 3.4, 0)); curtain.lookAt(f.p.clone().add(f.t).add(V(0, 3.4, 0))); scene.add(curtain);
+    // がけ（りょうがわ と うえ）
+    for (const side of [-1, 1]) rock(f.p.x + f.sd.x * side * 5.4, 3.5, f.p.z + f.sd.z * side * 5.4, 2.8, 4.6, 3.2, rockM2);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(8, 1.6, 3), rockM); lip.position.copy(f.p).add(V(0, 7.1, 0)); lip.rotation.y = Math.atan2(-f.t.z, f.t.x); lip.castShadow = true; scene.add(lip);
+    let passK = -99;
+    story.push((now, T, rafts, mine) => {
+      wt.offset.y = (now / 600) % 1;
+      if (mine && passK !== mine.k && Math.abs(dS(s, mine.s)) < 0.8) { passK = mine.k; wet(false); snd(() => { Sfx.noise(1.4, 0.35, 1800); }); }
+    });
+  }
+  // ---- きゅうりゅう（いわ と あわ） ----
+  {
+    const r = (RANGES.rapids || [])[0];
+    if (r) {
+      for (let k = 0; k < 7; k++) { const s = r[0] + (r[1] - r[0]) * (k + 0.5) / 7, side = k % 2 ? 1 : -1, p = ptAt(s, side * 3.2); rock(p.x, 0.6, p.z, 1.3 + hash(k) * 0.8, 1 + hash(k * 3) * 0.8, 1.3, k % 2 ? rockM : rockM2, k); }
+      const n = Math.floor((r[1] - r[0]) / 0.8), foam = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 6, 4), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4, emissive: '#dff6ff', emissiveIntensity: 0.3 }), n), m = new THREE.Matrix4(), list = [];
+      for (let i = 0; i < n; i++) { const s = r[0] + i * 0.8, f = frameAt(s); list.push({ p: f.p.clone().addScaledVector(f.sd, (hash(i) - 0.5) * 1.8).add(V(0, -0.05, 0)), k: i }); }
+      scene.add(foam);
+      story.push((now) => { list.forEach((o, i) => { const sc = 0.7 + Math.sin(now / 180 + o.k) * 0.3; m.makeScale(sc, 0.35, sc).setPosition(o.p); foam.setMatrixAt(i, m); }); foam.instanceMatrix.needsUpdate = true; });
+    }
+  }
+  // ---- さいごの みずうみ ----
+  { const sp = SPLASH.length ? SPLASH[SPLASH.length - 1] : -1; if (sp > 0) { const f = frameAt(S0 + sp), pool = new THREE.Mesh(new THREE.CircleGeometry(7, 32), mat('#3fb6f0', { roughness: 0.1 })); pool.rotation.x = -Math.PI / 2; pool.position.set(f.p.x, 0.04, f.p.z); scene.add(pool); spr('🦕', 6, V(f.p.x + f.sd.x * 9, 2.6, f.p.z + f.sd.z * 9), true); } }
+  // ---- のぼりの いわやま（したに どて） ----
+  for (const kind of ['lift', 'top']) for (const [a, b] of RANGES[kind] || []) for (let s = a; s < b; s += 3) { const f = frameAt(s); if (f.p.y < 2.5 || inR('facility', s)) continue; for (const side of [-1, 1]) rock(f.p.x + f.sd.x * side * 3.4, f.p.y * 0.45, f.p.z + f.sd.z * side * 3.4, 2, f.p.y * 0.5, 2.2, side > 0 ? rockM : rockM2, s); }
+  // ---- じょうきゅう: サイレン・こわれた さく・くらい しせつ・おおきな きょうりゅう ----
+  if (LV === 3) {
+    const ra = (RANGES.alarm || [])[0], rf = (RANGES.facility || [])[0], rl = (RANGES.lift || [])[0], rt = (RANGES.top || [])[0];
+    // こわれた さく と 🚧
+    const beacons = [];
+    for (let k = 0; k < 5; k++) { const s = ra[0] + (ra[1] - ra[0]) * k / 4, side = k % 2 ? 1 : -1, p = ptAt(s, side * 4.2); p.y = 0;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4, 0.4), mat('#7a7a86')); post.position.copy(p).setY(2); post.rotation.z = (hash(k) - 0.5) * 0.9; post.castShadow = true; scene.add(post);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 0.12), mat('#c9c9d4', { metalness: 0.4 })); panel.position.copy(p).add(V(0, 0.4, 0)); panel.rotation.set(-1.2 + hash(k * 3) * 0.4, k, 0); scene.add(panel);
+      spr('🚧', 1.2, p.clone().add(V(0, 0.8, 0)));
+      const bc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.5, 10), new THREE.MeshStandardMaterial({ color: '#ff2a2a', emissive: '#ff0000', emissiveIntensity: 0.2 })); bc.position.copy(p).setY(4.3); scene.add(bc); beacons.push(bc); }
+    const redL = new THREE.PointLight('#ff2020', 0, 30, 1.2); redL.position.copy(ptAt((ra[0] + ra[1]) / 2, 0, 5)); scene.add(redL);
+    // しせつ（くらい トンネル）: のぼりの おわりまで
+    const prof = [[-2.3, -0.3], [-2.4, 3.2], [-1.6, 4.6], [0, 5.0], [1.6, 4.6], [2.4, 3.2], [2.3, -0.3]];
+    const a = Math.round((rf[0] - 4) / DS), b = Math.round(rl[1] / DS), pos = [], ind = [], M = prof.length; let n = 0;
+    for (let i = a; i <= b; i += 3, n++) { const j = ((i % N) + N) % N; for (const [x, y] of prof) { const v = tp[j].clone().addScaledVector(TR.SD[j], x).add(V(0, y, 0)); pos.push(v.x, v.y, v.z); } }
+    for (let k = 0; k < n - 1; k++) for (let j = 0; j < M - 1; j++) { const p = k * M + j; ind.push(p, p + M, p + 1, p + 1, p + M, p + M + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind); g.computeVertexNormals();
+    const shell = new THREE.Mesh(g, mat('#4a4f5c', { side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 })); shell.castShadow = true; scene.add(shell);
+    // いりぐちの かんばん
+    { const f = frameAt(rf[0] - 4); const frame = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.3, 6, 16, Math.PI), mat('#ffd23f')); frame.position.copy(f.p); frame.lookAt(f.p.clone().add(f.t)); scene.add(frame); spr('⚡', 1.4, f.p.clone().add(V(0, 5.8, 0))); spr('🦴', 1.4, f.p.clone().addScaledVector(f.sd, 1.6).add(V(0, 5.6, 0))); }
+    // なかの あかい ランプ と ゆげ と のぞく きょうりゅう
+    const lamps = []; for (let s = rf[0]; s < rl[1]; s += 3.5) lamps.push(ptAt(s, 0, 4.6));
+    const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), new THREE.MeshBasicMaterial({ color: '#ff3030' }), lamps.length), mm = new THREE.Matrix4();
+    lamps.forEach((p, k) => { mm.makeTranslation(p.x, p.y, p.z); lm.setMatrixAt(k, mm); }); scene.add(lm);
+    const inL = new THREE.PointLight('#ff3030', 0, 22, 1.3); inL.position.copy(ptAt((rf[0] + rl[1]) / 2, 0, 3.5)); scene.add(inL);
+    const peeks = []; for (let k = 0; k < 3; k++) { const s = rl[0] + (rl[1] - rl[0]) * (0.2 + k * 0.3), side = k % 2 ? 1.9 : -1.9; peeks.push({ sp: spr('🦖', 1.4, ptAt(s, side, 2.6)), base: ptAt(s, side, 2.6), k }); }
+    const steams = []; for (let k = 0; k < 4; k++) { const s = rf[0] + (rl[1] - rf[0]) * (k + 0.5) / 4; steams.push({ base: ptAt(s, k % 2 ? 1.8 : -1.8, 0.8), puffs: [] }); }
+    const puffM = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, roughness: 1 });
+    // おおきな きょうりゅう（うえで まっている）
+    const ts = (rt[0] + rt[1]) / 2, tf = frameAt(ts);
+    const trexBase = tf.p.clone().addScaledVector(tf.sd, 8).addScaledVector(tf.t, 5).add(V(0, 1, 0));
+    const trex = spr('🦖', 0.01, trexBase, true); TREX = trexBase.clone().add(V(0, 5, 0));
+    let sirenAt = 0, roarK = -99, trexT = 0;
+    story.push((now, T, rafts, mine) => {
+      const alarmOn = rafts.some(r => { const q = wrapS(r.s); return q > ra[0] - 4 && q < rt[1] + 2; });
+      const blink = alarmOn ? (Math.sin(now / 140) > 0 ? 1 : 0.15) : 0;
+      for (const bc of beacons) bc.material.emissiveIntensity = 0.2 + blink * 2.5;
+      redL.intensity = blink * 40; inL.intensity = alarmOn ? 18 + blink * 30 : 0;
+      lm.material.color.setRGB(alarmOn ? 0.4 + blink * 0.6 : 0.25, 0.06, 0.06);
+      for (const pk of peeks) pk.sp.position.copy(pk.base).add(V(0, Math.sin(now / 400 + pk.k) * 0.25, 0));
+      // ゆげ
+      for (const st of steams) {
+        if (alarmOn && Math.random() < 0.06) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), puffM.clone()); m.position.copy(st.base); scene.add(m); st.puffs.push({ m, t: 0 }); }
+        for (let i = st.puffs.length - 1; i >= 0; i--) { const p = st.puffs[i]; p.t += 1 / 60; p.m.position.y += 0.03; p.m.scale.setScalar(1 + p.t * 3); p.m.material.opacity = Math.max(0, 0.6 - p.t * 0.5); if (p.t > 1.2) { scene.remove(p.m); st.puffs.splice(i, 1); } }
+      }
+      // じぶんの いかだ: サイレン
+      if (mine) {
+        const q = wrapS(mine.s), inAlarm = q > ra[0] && q < rt[1];
+        if (inAlarm && now - sirenAt > 900) { sirenAt = now; snd(() => { Sfx.tone(880, 0.42, 'square', 0.035); Sfx.tone(660, 0.42, 'square', 0.035, 0.45); }); }
+        darkEl.style.opacity = q > rf[0] && q < rl[1] - 1 ? '0.55' : '0';
+      }
+      // おおきな きょうりゅう: だれかが うえに くると でてくる
+      const atTop = rafts.find(r => { const d = dS(r.s, rt[0]); return d > -1.5 && d < (rt[1] - rt[0]) + 3; });
+      trexT += ((atTop ? 1 : 0) - trexT) * (atTop ? 0.09 : 0.03); if (mine && atTop === mine) window.__trexMine = Math.max(window.__trexMine || 0, trexT);
+      const sc = 0.01 + trexT * 10; trex.scale.set(sc, sc, sc);
+      trex.position.copy(trexBase).add(V(0, sc * 0.42, 0)).addScaledVector(tf.sd, -trexT * 1.5 * Math.max(0, Math.sin(now / 260)));
+      trex.material.rotation = Math.sin(now / 200) * 0.08 * trexT;
+      if (mine && atTop === mine && roarK !== mine.k && trexT > 0.3) { roarK = mine.k; snd(() => { Sfx.noise(2.2, 0.5, 300); Sfx.tone(90, 1.6, 'sawtooth', 0.16, 0, 55); Sfx.tone(140, 1.2, 'sawtooth', 0.1, 0.1, 70); }); A.shake(0.9); flashEl.classList.add('on'); setTimeout(() => flashEl.classList.remove('on'), 120); }
+    });
+  }
+}
 
 // ================= れつ・ひと・かぞくべや =================
 let lastSnd = 0, lastClick = 0, screamK = -99, cheerK = -99;
 const speedEl = document.getElementById('speed');
 const A = createAttraction(THREE, {
-  key: 'ikada', scene, camera,
+  key: 'ikada' + ['', '', 'ni', 'san'][LV], scene, camera,
   // ならんでいる あいだは さいごの ざぶーん（おちる ところ）が みえる むき
   queueCam: (at, port) => ({ pos: at.clone().add(V(port ? -2 : -4, port ? 9.5 : 8, port ? 14 : 12)), look: at.clone().add(V(port ? -3 : -5, 4, -12)) }), NB, CAP, RIDE, LOAD, T0, LEAD, queuePath: QP, entrance: ENTRANCE, exit: EXIT, exitYaw: 0.9, exitColor: '#c98a4b',
   seatPose: (k, seat, T) => seatPose(k, seat, T),
@@ -274,10 +550,11 @@ const A = createAttraction(THREE, {
     if (lift && now - lastClick > 300) { lastClick = now; snd(() => Sfx.tone(900, 0.04, 'square', 0.04)); }
     if (v > 9 && screamK !== k) { screamK = k; snd(() => { Sfx.noise(1.6, 0.25, 900); }); }
     // やまの うえ では ゆうえんちを みわたす（そのあと おちる ほうを みる）
-    const top = clamp((f.p.y - 13.5) / 1.4, 0, 1) * (v < 3 ? 1 : 0);
-    const look = fa.p.clone().addScaledVector(fa.up, 0.3).lerp(V(-14, 1, 4), top * 0.7);
+    // ちゅうきゅう・じょうきゅう: うえでは みずうみ（じょうきゅうは おおきな きょうりゅう）を みる
+    const top = LV === 1 ? clamp((f.p.y - 13.5) / 1.4, 0, 1) * (v < 3 ? 1 : 0) : (inR('top', s) ? 1 : 0);
+    const look = fa.p.clone().addScaledVector(fa.up, 0.3).lerp(LV === 3 && TREX ? TREX : V(-14, 1, 4), top * (LV === 3 ? 0.6 : 0.7));
     return {
-      pos: f.p.clone().addScaledVector(f.up, 1.55 + top * 1.2 + (onWater(f.p) ? bob(k, T) : 0)).addScaledVector(f.sd, seat % 2 ? 0.3 : -0.3),
+      pos: f.p.clone().addScaledVector(f.up, 1.55 + top * 1.2 + (onWater(f.p) ? bob(k, T, s) : 0)).addScaledVector(f.sd, seat % 2 ? 0.3 : -0.3),
       look, up: V(0, 1, 0), follow: 0.35,
       fov: (innerWidth < innerHeight ? 64 : 54) + clamp((v - 4) * 1.8, 0, 22),
     };
@@ -286,6 +563,7 @@ const A = createAttraction(THREE, {
 
 // ================= まいフレーム =================
 const prevS = new Array(NB).fill(0);
+const darkEl = document.getElementById('dark'), flashEl = document.getElementById('flash');
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -303,9 +581,17 @@ function frame(now) {
       const mine = mr && mr[0] === k;
       const d = camera.position.distanceTo(f.p);
       if (mine || d < 40) snd(() => { Sfx.noise(big ? 1.4 : 0.8, mine ? 0.45 : 0.2, 700); Sfx.tone(160, 0.6, 'sine', mine ? 0.2 : 0.08, 0, 70); });
-      if (mine) { wet(); A.shake(big ? 0.5 : 0.25); }
+      if (mine) { wet(big); A.shake(big ? 0.8 : 0.25); if (big) { splashMe(f); snd(() => { Sfx.noise(2.2, 0.5, 500); Sfx.noise(1.2, 0.3, 2400, 0.15); }); } }
     }
     prevS[j] = sNow;
+  }
+  // ちゅうきゅう・じょうきゅうの おはなし
+  if (story.length) {
+    const rafts = []; for (let j = 0; j < NB; j++) { const k = A.vehicleK(j, T); rafts.push({ k, s: logS(k, T), mine: false }); }
+    let mine = mr && A.cam === 'ride' ? (rafts.find(r => r.k === mr[0]) || null) : null;
+    if (window.__view != null) { mine = { k: 9999, s: S0 + sOf(window.__view) }; rafts.push(mine); } // テスト むけ
+    if (!mine) darkEl.style.opacity = '0';
+    for (const f of story) f(now, T, rafts, mine);
   }
   // しぶき
   const im = new THREE.Matrix4(); let n = 0;
@@ -317,6 +603,13 @@ function frame(now) {
   for (const c of critters) { const w = now / 1000 + c.side; c.sp.position.copy(c.f.p).addScaledVector(c.f.sd, c.side * (1.9 + Math.sin(w) * 0.2)).add(V(0, 0.3 + Math.abs(Math.sin(w * 2)) * 0.15, 0)); }
   const s = A.update(dt, now);
   if (s.mode !== 'ride') speedEl.style.opacity = '0';
+  // テスト むけ: のっている めせんを tau で みる
+  if (window.__view != null) {
+    const tau = window.__view, k = A.vehicleK(0, T), Tv = tDep(k) + tau, f = frameAt(S0 + sOf(tau));
+    _m.makeBasis(f.t, f.up, f.sd); logs[0].quaternion.setFromRotationMatrix(_m); logs[0].position.copy(f.p);
+    const c = A.rideCam(k, 0, Tv, tau, dt, now);
+    camera.position.copy(c.pos); camera.up.copy(c.up || V(0, 1, 0)); camera.lookAt(c.look); camera.fov = c.fov; camera.updateProjectionMatrix();
+  }
   if (s.mr && s.myTau >= RIDE - 2.2 && cheerK !== s.mr[0]) { cheerK = s.mr[0]; snd(() => Sfx.yay()); }
   renderer.render(scene, camera);
 }
@@ -324,8 +617,9 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 requestAnimationFrame(frame);
 
 window.__ride = {
+  info: () => ({ calls: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }),
   get st() { return A.st; }, get T() { return A.T; }, get role() { return A.role; }, get myId() { return A.myId; }, get cam() { return A.cam; },
-  RIDE, DEP, T0, L, CAP, SPLASH, riding: A.riding, inQueue: A.inQueue, pos: A.pos, tDep, sOf, vOf,
+  LV, RANGES, frameAt, S0, RIDE, DEP, T0, L, CAP, SPLASH, riding: A.riding, inQueue: A.inQueue, pos: A.pos, tDep, sOf, vOf,
   y: (tau) => frameAt(S0 + sOf(tau)).p.y,
   get drops() { return dropsA.length; },
 };
