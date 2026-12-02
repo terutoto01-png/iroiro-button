@@ -28,7 +28,7 @@
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
 import { createAttraction, emojiTex, fontsReady, NPC_AV, warmUp } from './attr.js?v=4';
-import { buildPark } from './parkworld.js?v=3';
+import { buildPark, mergeStatic } from './parkworld.js?v=5';
 
 await fontsReady();
 const cv = document.getElementById('cv');
@@ -87,6 +87,7 @@ for (let i = 0; i < 14; i++) {
   for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(3 + hash(i * 11 + k) * 2.5, 10, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.35 })); b.position.set(k * 3.6 - 5, hash(i + k) * 1.5, hash(i * 5 + k) * 2); b.scale.y = 0.6; g.add(b); }
   g.position.set(x, y, z); scene.add(g); clouds.push({ g, sp: 0.6 + hash(i) * 0.8 });
 }
+mergeStatic(THREE, [G, ...clouds.map(c => c.g)]); // うごかない ものを まとめて かるく
 const balloons = [];
 for (let i = 0; i < 7; i++) balloons.push({ s: sprite('🎈', 0, 0, 0, 1.4), ph: i / 7, x: (hash(i * 9) - 0.5) * 30, z: (hash(i * 9 + 1) - 0.5) * 30 });
 // のっている ときは たてものの うえに えもじ（どれが どれか わかる ように）
@@ -165,7 +166,7 @@ function frame(now) {
   const s = A.update(dt, now);
   const riding = s.mode === 'ride';
   // じぶんの ゴンドラの はしらは けす（まえが よく みえる ように）
-  { const mj = window.__view != null ? 0 : riding && s.mr ? ((s.mr[0] % N) + N) % N : -1; WH.cabins.forEach((c, i) => { for (let k = 3; k < 7; k++) c.children[k].visible = i !== mj; }); }
+  { const mj = window.__view != null ? 0 : riding && s.mr ? ((s.mr[0] % N) + N) % N : -1; WH.cabins.forEach((c, i) => { c.userData.posts.visible = i !== mj; }); }
   for (const b of BADGES) {
     const k = b.pop ? clamp((now - b.pop) / 400, 0, 1) : 1, hop = b.pop && now - b.pop < 1200 ? Math.sin((now - b.pop) / 1200 * Math.PI) * 3 : 0;
     const want = riding ? 4.2 * (k < 1 ? 0.6 + 0.4 * k : 1) * (hop ? 1.25 : 1) : 0.01;

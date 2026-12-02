@@ -2,8 +2,60 @@
 // hiroba.html（ひろば）と daikanran.html（🎡 に のって ゆうえんちを みわたす）で おなじ ものを つかう
 // h: { scene, emojiTex, NPC_AV, wheelAnim（false なら 🎡 は よびだしがわが まわす） }
 export const WHEEL = { c: [30, 0, 20], R: 14, HUB: 17.2, N: 16, HANG: 1.5, ZOFF: 1.8 }; // 🎡 の ばしょ・はんけい・じくの たかさ・ゴンドラの かず
+// うごかない メッシュを まとめて えがく かいすうを へらす（いろは ちょうてんに やきこむ）
+// roots の したに ある メッシュを、おなじ おやの なかで しつかん・かげが おなじ もの ごとに 1つに する。
+// userData.dyn の ついた もの（うごく もの）と その こどもは そのまま。テクスチャ・とうめい・インスタンスも そのまま
+export function mergeStatic(THREE, roots) {
+  const m3 = new THREE.Matrix3(), v = new THREE.Vector3(), rel = new THREE.Matrix4(), inv = new THREE.Matrix4();
+  const keyOf = (m, o) => [m.type, m.roughness, m.metalness, m.flatShading, m.side, m.fog, m.emissive ? m.emissive.getHex() : '', m.emissiveIntensity, o.castShadow, o.receiveShadow].join('|');
+  const ok = (o) => o.isMesh && !o.isInstancedMesh && !o.userData.dyn && o.visible && !o.material.map && !o.material.transparent && !Array.isArray(o.material) && o.geometry.attributes.normal;
+  let before = 0, after = 0;
+  const visit = (parent) => {
+    parent.updateMatrixWorld(true);
+    inv.copy(parent.matrixWorld).invert();
+    const groups = new Map();
+    for (const o of [...parent.children]) {
+      if (o.userData.dyn) continue;
+      if (ok(o)) { const k = keyOf(o.material, o); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
+      else if (o.isGroup || (o.isObject3D && !o.isMesh && !o.isSprite && !o.isLight && o.children.length)) visit(o);
+    }
+    for (const list of groups.values()) {
+      before += list.length;
+      if (list.length < 2) { after++; continue; }
+      const P = [], N = [], C = [], I = []; let base = 0;
+      for (const o of list) {
+        const g = o.geometry, pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color, mc = o.material.color;
+        rel.multiplyMatrices(inv, o.matrixWorld); m3.getNormalMatrix(rel);
+        for (let i = 0; i < pa.count; i++) {
+          v.fromBufferAttribute(pa, i).applyMatrix4(rel); P.push(v.x, v.y, v.z);
+          v.fromBufferAttribute(na, i).applyMatrix3(m3).normalize(); N.push(v.x, v.y, v.z);
+          if (ca && o.material.vertexColors) C.push(ca.getX(i) * mc.r, ca.getY(i) * mc.g, ca.getZ(i) * mc.b); else C.push(mc.r, mc.g, mc.b);
+        }
+        // うらがえった（スケールが マイナス）ときは さんかくの むきを もどす
+        const flip = rel.determinant() < 0;
+        const idx = g.index ? g.index.array : null, n = idx ? idx.length : pa.count;
+        for (let i = 0; i < n; i += 3) { const a = idx ? idx[i] : i, b = idx ? idx[i + 1] : i + 1, c = idx ? idx[i + 2] : i + 2; if (flip) I.push(base + a, base + c, base + b); else I.push(base + a, base + b, base + c); }
+        base += pa.count;
+        parent.remove(o); g.dispose(); o.material.dispose();
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      geo.setIndex(base > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
+      geo.computeBoundingSphere();
+      const m0 = list[0].material, mat = new (m0.constructor)({ color: '#ffffff', vertexColors: true, side: m0.side, fog: m0.fog });
+      if (m0.isMeshStandardMaterial) { Object.assign(mat, { roughness: m0.roughness, metalness: m0.metalness, flatShading: m0.flatShading, emissiveIntensity: m0.emissiveIntensity }); mat.emissive.copy(m0.emissive); }
+      const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow;
+      parent.add(mesh); after++;
+    }
+  };
+  for (const r of roots) visit(r);
+  return { before, after };
+}
 export function buildPark(THREE, h) {
   const { scene, emojiTex, NPC_AV } = h;
+  const kids0 = new Set(scene.children);
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -113,8 +165,8 @@ export function buildPark(THREE, h) {
     for (let i = 0; i < 16; i++) { const p = curve.getPoint(i / 16); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, p.y, 6), mat('#ffffff')); s.position.set(p.x, p.y / 2, p.z); s.castShadow = true; g.add(s); }
     for (const x of [-4, 4]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 7, 8), mat('#ffffff')); s.position.set(x * 0.2, 3.5, -6.5); g.add(s); }
     const cars = [];
-    for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.9), mat(['#ff3b3b', '#3b8bff', '#ffd23f', '#8fce73'][i], { roughness: 0.4 })); b.castShadow = true; g.add(b); cars.push(b); }
-    const lc = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.9), mat('#ff6fae')); g.add(lc);
+    for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.9), mat(['#ff3b3b', '#3b8bff', '#ffd23f', '#8fce73'][i], { roughness: 0.4 })); b.castShadow = true; b.userData.dyn = true; g.add(b); cars.push(b); }
+    const lc = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.9), mat('#ff6fae')); lc.userData.dyn = true; g.add(lc);
     anim.push((t) => {
       cars.forEach((b, i) => { const u = ((t * 0.07 - i * 0.012) % 1 + 1) % 1; const p = curve.getPoint(u), q = curve.getPoint((u + 0.002) % 1); b.position.copy(p).add(V(0, 0.45, 0)); b.lookAt(q.x, q.y + 0.45, q.z); });
       const w = t * 1.6; lc.position.set(0, loopR + 1.4 - Math.cos(w) * loopR, -6.5 + Math.sin(w) * 0); lc.position.x = Math.sin(w) * loopR; lc.rotation.z = w;
@@ -138,9 +190,9 @@ export function buildPark(THREE, h) {
     const wt = new THREE.CanvasTexture(wc); wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(1, 4); wt.colorSpace = THREE.SRGBColorSpace;
     const water = new THREE.Mesh(new THREE.PlaneGeometry(2.1, slideLen), new THREE.MeshBasicMaterial({ map: wt })); water.rotation.x = ang - Math.PI / 2; water.position.set(0, 6.2 + Math.cos(ang) * 0.24, 9 + Math.sin(ang) * 0.24); g.add(water); // みぞの そこ（あつさ 0.15）より はっきり うえ
     const pool = new THREE.Mesh(new THREE.CircleGeometry(5, 32), mat('#3fb6f0', { roughness: 0.1 })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.06, 17); g.add(pool);
-    const log = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 1.6, 4, 10), mat('#8a5a32')); log.rotation.x = Math.PI / 2; g.add(log);
+    const log = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 1.6, 4, 10), mat('#8a5a32')); log.rotation.x = Math.PI / 2; log.userData.dyn = true; g.add(log);
     const drops = [];
-    for (let i = 0; i < 18; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), mat('#d8f4ff', { roughness: 0.2 })); d.visible = false; g.add(d); drops.push(d); }
+    for (let i = 0; i < 18; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), mat('#d8f4ff', { roughness: 0.2 })); d.visible = false; d.userData.dyn = true; g.add(d); drops.push(d); }
     const y0 = 12.4, z0 = 2.4, y1 = 0.4, z1 = 15.8;
     anim.push((t) => {
       wt.offset.y = -t * 1.2;
@@ -189,7 +241,7 @@ export function buildPark(THREE, h) {
       const k = new THREE.Group();
       const b = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.4, 1), mat(['#ff3b3b', '#3b8bff', '#ffd23f', '#8fce73', '#b388ff'][i], { roughness: 0.35 })); b.position.y = 0.35; b.castShadow = true; k.add(b);
       const d = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, NPC_AV[(i * 7 + 3) % NPC_AV.length]), transparent: true })); d.position.set(-0.2, 1.1, 0); d.scale.setScalar(0.8); k.add(d);
-      g.add(k); karts.push(k);
+      k.userData.dyn = true; g.add(k); karts.push(k);
     }
     anim.push((t) => {
       karts.forEach((k, i) => { const u = t * (0.5 + i * 0.04) + i * 1.25, x = Math.cos(u) * RX, z = Math.sin(u) * RZ; k.position.set(x, 0, z); k.rotation.y = Math.atan2(-(Math.cos(u) * RZ), -Math.sin(u) * RX) - Math.PI / 2; });
@@ -205,7 +257,7 @@ export function buildPark(THREE, h) {
     // まえの あしは ゴンドラより まえ
     for (const z of [-2.4, ZOFF + 1.8]) for (const s of [-1, 1]) { const len = Math.hypot(5.2, HUB), leg = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, len, 10), mat('#ffffff')); leg.position.set(s * 2.6, HUB / 2, z); leg.rotation.z = s * Math.atan2(5.2, HUB); leg.castShadow = true; g.add(leg); }
     const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, ZOFF + 4.4, 16), mat('#d9d9e6', { metalness: 0.5, roughness: 0.3 })); axle.rotation.x = Math.PI / 2; axle.position.set(0, HUB, ZOFF / 2 + 0.7); g.add(axle);
-    const wheel = new THREE.Group(); wheel.position.y = HUB; g.add(wheel);
+    const wheel = new THREE.Group(); wheel.position.y = HUB; wheel.userData.dyn = true; g.add(wheel);
     for (const z of [-0.5, 0.5]) { const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.2, 8, 96), mat('#ff6fae', { roughness: 0.4 })); rim.position.z = z; rim.castShadow = true; wheel.add(rim); }
     const rim2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.14, 6, 64), mat('#ffd23f', { roughness: 0.4 })); wheel.add(rim2);
     for (let i = 0; i < N; i++) { const an = i / N * Math.PI * 2; for (const z of [-0.5, 0.5]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.12, R, 0.12), mat('#ffffff')); sp.position.set(Math.cos(an) * R / 2, Math.sin(an) * R / 2, z); sp.rotation.z = an - Math.PI / 2; wheel.add(sp); } }
@@ -217,14 +269,16 @@ export function buildPark(THREE, h) {
     const cabins = [];
     for (let i = 0; i < N; i++) {
       const c = new THREE.Group(), col = COL[i % COL.length];
-      const fl = new THREE.Mesh(floorG, mat(col, { roughness: 0.5 })); fl.position.y = -0.86; fl.castShadow = true; c.add(fl);
-      const wl = new THREE.Mesh(wallG, mat(col, { roughness: 0.5, side: THREE.DoubleSide })); wl.position.y = -0.6; c.add(wl);
+      // ゆか・かべ・やね（あとで 1つに まとまる）
+      const fl = new THREE.Mesh(floorG, mat(col, { roughness: 0.5, side: THREE.DoubleSide })); fl.position.y = -0.86; fl.castShadow = true; c.add(fl);
+      const wl = new THREE.Mesh(wallG, mat(col, { roughness: 0.5, side: THREE.DoubleSide })); wl.position.y = -0.6; wl.castShadow = true; c.add(wl);
       const rf = new THREE.Mesh(roofG, mat(col, { roughness: 0.5, side: THREE.DoubleSide })); rf.position.y = 0.95; rf.scale.y = 0.4; rf.castShadow = true; c.add(rf);
-      for (let k = 0; k < 4; k++) { const an = k / 4 * Math.PI * 2 + Math.PI / 4, p = new THREE.Mesh(postG, mat('#ffffff')); p.position.set(Math.cos(an) * 0.98, 0.1, Math.sin(an) * 0.98); c.add(p); }
-      // つりさげ: やねの うえ → わの ところ（うしろ）へ
-      const hg = new THREE.Mesh(hangG, mat('#ffffff')); hg.position.y = 1.3 + Math.max(0.1, HANG - 1.3) / 2; c.add(hg);
-      const arm = new THREE.Mesh(armG, mat('#ffffff')); arm.position.set(0, HANG, -(ZOFF - 0.5) / 2); c.add(arm);
-      g.add(c); cabins.push(c);
+      // はしら と つりさげ（のって いる ゴンドラでは けす: c.userData.posts）
+      const pg = new THREE.Group(); c.add(pg); c.userData.posts = pg;
+      for (let k = 0; k < 4; k++) { const an = k / 4 * Math.PI * 2 + Math.PI / 4, p = new THREE.Mesh(postG, mat('#ffffff')); p.position.set(Math.cos(an) * 0.98, 0.1, Math.sin(an) * 0.98); pg.add(p); }
+      const hg = new THREE.Mesh(hangG, mat('#ffffff')); hg.position.y = 1.3 + Math.max(0.1, HANG - 1.3) / 2; pg.add(hg);
+      const arm = new THREE.Mesh(armG, mat('#ffffff')); arm.position.set(0, HANG, -(ZOFF - 0.5) / 2); pg.add(arm);
+      c.userData.dyn = true; g.add(c); cabins.push(c);
     }
     // ゴンドラ i の いち（g の なか）。w = くるまの かいてん。i = 0 は w = 0 で いちばん した
     const cabinLocal = (i, w, out = V(0, 0, 0)) => { const an = -Math.PI / 2 + w - i / N * Math.PI * 2; return out.set(Math.cos(an) * R, HUB + Math.sin(an) * R - HANG, ZOFF); };
@@ -283,5 +337,14 @@ export function buildPark(THREE, h) {
     const path = new THREE.Mesh(new THREE.PlaneGeometry(6, 24), mat('#ead2a2', { roughness: 1 })); path.rotation.x = -Math.PI / 2; path.position.set(0, 0.025, 27); path.receiveShadow = true; scene.add(path);
   }
 
+  // うごかない ものを まとめる（シーンの じかに ある ものは 1つの グループへ うつして から）
+  {
+    const loose = new THREE.Group(); loose.name = 'park-static';
+    for (const o of [...scene.children]) if (!kids0.has(o) && o.isMesh && !o.isInstancedMesh) loose.add(o);
+    scene.add(loose);
+    const roots = [loose, ...scene.children.filter(o => !kids0.has(o) && o !== loose && o.isGroup)];
+    const wh = WHEEL_OBJ.wheel; wh.userData.dyn = false; roots.push(wh);
+    mergeStatic(THREE, roots.concat(WHEEL_OBJ.cabins)); wh.userData.dyn = true;
+  }
   return { ATTR, anim, tapables, qPos, fountainR, sun, wheel: WHEEL_OBJ };
 }

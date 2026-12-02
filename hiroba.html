@@ -41,7 +41,7 @@
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
 import { emojiTex, fontsReady, NPC_AV, warmUp } from './attr.js?v=4';
-import { buildPark } from './parkworld.js?v=3';
+import { buildPark } from './parkworld.js?v=5';
 
 await fontsReady();
 const cv = document.getElementById('cv');
@@ -73,9 +73,16 @@ const { ATTR, anim, tapables, qPos, fountainR } = buildPark(THREE, { scene, emoj
 // ================= ひと（NPC と プレイヤー） =================
 const blobG = new THREE.CircleGeometry(0.42, 16); blobG.rotateX(-Math.PI / 2);
 const blobM = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false });
+// あしもとの かげは ぜんぶ まとめて 1かいで えがく（blob は いちと みえるか だけ もつ）
+const BLOBS = new Set(), blobIM = new THREE.InstancedMesh(blobG, blobM, 64); blobIM.frustumCulled = false; blobIM.count = 0; scene.add(blobIM);
+function drawBlobs() {
+  const m4 = drawBlobs.m || (drawBlobs.m = new THREE.Matrix4()); let n = 0;
+  for (const b of BLOBS) { if (!b.parent) { BLOBS.delete(b); continue; } if (!b.visible || n >= 64) continue; m4.makeTranslation(b.position.x, b.position.y, b.position.z); blobIM.setMatrixAt(n++, m4); }
+  blobIM.count = n; blobIM.instanceMatrix.needsUpdate = true;
+}
 function makeBody(av, ring) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, av, ring), transparent: true }));
-  const blob = new THREE.Mesh(blobG, blobM); scene.add(s, blob);
+  const blob = new THREE.Object3D(); BLOBS.add(blob); scene.add(s, blob);
   let rg = null; if (ring) { rg = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: ring })); rg.rotation.x = Math.PI / 2; scene.add(rg); }
   return { s, blob, rg };
 }
@@ -371,7 +378,7 @@ function frame(now) {
   camera.position.copy(camPos).add(V((rnd() - 0.5) * shake * 0.4, (rnd() - 0.5) * shake * 0.4, 0));
   camera.lookAt(camLook);
   if (Math.abs(camera.fov - c.fov) > 0.1) { camera.fov = lerp(camera.fov, c.fov, 0.1); camera.updateProjectionMatrix(); }
-  renderer.render(scene, camera);
+  drawBlobs(); renderer.render(scene, camera);
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 // さいしょの えの まえに シェーダーを まとめて よういする（1まいめで ながく とまらない ように）
