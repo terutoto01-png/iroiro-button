@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ぶっとばし</title>
+<link rel="stylesheet" href="common.css?v=23">
+<style>
+  html, body { background: #9fd8ff; touch-action: none; }
+  #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #blow { position: fixed; right: max(18px, var(--sar)); bottom: max(18px, var(--sab)); z-index: 20; width: 124px; height: 124px; --c1: #ff8a65; --c2: #c63f17; font-size: 32px; }
+  #blow .emoji { font-size: 2em; }
+  #blow::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(rgba(255,255,255,.85) calc(var(--cd, 0) * 360deg), transparent 0); pointer-events: none; }
+  #blow.wait { filter: saturate(.5) brightness(.9); }
+  #flash { position: fixed; inset: 0; z-index: 10; pointer-events: none; background: radial-gradient(circle at 50% 60%, rgba(255,255,255,.75), transparent 60%); opacity: 0; transition: opacity .4s; }
+  #flash.on { opacity: 1; transition: none; }
+</style>
+</head>
+<body class="no-scroll" data-back="hiroba">
+<!-- 💨 ぶっとばし: いけの うえの まるい ぶたいで どうぶつと ふきとばしあう。
+     じめんを タップすると そこへ あるく。💨 で まわりを ふきとばす。ぶたいから おちた どうぶつは その かいは おしまい。
+     じぶんが おちても 🎈 で もどって くる（まけ なし）。ぶたいは だんだん ちいさく なる。
+     どうぶつが みんな おちたら 🎉 👑。また どうぶつが 🎈 で おりてきて つぎの かい。
+     かぞくべや では ふたり おなじ ぶたいで（おたがいも ふきとばせる）。どうぶつは 子の きかいが うごかす。 -->
+<canvas id="cv"></canvas>
+<div id="flash"></div>
+<button id="blow" class="big-btn" aria-label="ふきとばす"><span class="emoji">💨</span></button>
+<script src="common.js?v=22"></script>
+<script src="multi.js?v=13"></script>
+<script type="module">
+import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
+import { emojiTex, fontsReady, NPC_AV, warmUp } from './attr.js?v=4';
+import { buildPark, ARENA } from './parkworld.js?v=7';
+
+await fontsReady();
+const cv = document.getElementById('cv');
+const renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: true });
+// ページを とじる とき: えを とめて GPU の メモリを すぐ かえす（GC を またない）
+const LIFE = { gone: false };
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { LIFE.gone = true; try { prev && prev(); } catch (e) {} try { const bk = renderer.backend, d = bk && bk.device; renderer.onDeviceLost = () => {}; renderer.dispose(); if (bk && bk.context) bk.context.unconfigure(); if (d) d.destroy(); cv.width = cv.height = 1; } catch (e) { console.warn(e); } }; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+await renderer.init();
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#d4f0ff', 70, 190);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 500);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const snd = (f) => { try { f(); } catch (e) {} };
+const hash = (n) => { let t = (n * 0x9E3779B1) >>> 0; t ^= t >>> 15; t = Math.imul(t, 0x85EBCA77) >>> 0; t ^= t >>> 13; return (t >>> 0) / 4294967296; };
+const rnd = Math.random;
+
+// ================= ゆうえんち（ひろばと おなじ せかい）と ぶたい =================
+const { anim, arena: AR, sun } = buildPark(THREE, { scene, emojiTex, NPC_AV, arenaAnim: false });
+const C = V(ARENA.c[0], 0, ARENA.c[2]), H = ARENA.H, R0 = ARENA.R, POOL = ARENA.POOL, WATER = 0.35;
+// かげは ぶたいの まわりだけ くっきり
+sun.position.set(C.x + 30, 60, C.z + 40); sun.target.position.set(C.x, 0, C.z);
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26 }); sun.shadow.camera.updateProjectionMatrix();
+const OUT = V(C.x, 0, C.z).normalize();                  // ひろばから みて そとむき（カメラは そとがわから ひろばの ほうを みる）
+let Rcur = R0;                                          // いまの ぶたいの はんけい（だんだん ちいさく）
+const setStage = (r) => { Rcur = r; AR.stage.scale.set(r / R0, 1, r / R0); };
+const flat = (p) => Math.hypot(p.x - C.x, p.z - C.z);
+
+// ================= ひと（どうぶつ と プレイヤー） =================
+const blobG = new THREE.CircleGeometry(0.42, 16); blobG.rotateX(-Math.PI / 2);
+const blobM = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false });
+const BLOBS = new Set(), blobIM = new THREE.InstancedMesh(blobG, blobM, 16); blobIM.frustumCulled = false; blobIM.count = 0; scene.add(blobIM);
+function drawBlobs() {
+  const m4 = drawBlobs.m || (drawBlobs.m = new THREE.Matrix4()); let n = 0;
+  for (const b of BLOBS) { if (!b.parent) { BLOBS.delete(b); continue; } if (!b.visible || n >= 16) continue; m4.makeTranslation(b.position.x, b.position.y, b.position.z); blobIM.setMatrixAt(n++, m4); }
+  blobIM.count = n; blobIM.instanceMatrix.needsUpdate = true;
+}
+const emo = (e, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, e), transparent: true })); sp.scale.setScalar(s); sp.visible = false; scene.add(sp); return sp; };
+function makeBody(av, ring) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, av, ring), transparent: true }));
+  const blob = new THREE.Object3D(); BLOBS.add(blob); scene.add(s, blob);
+  return { s, blob, bal: emo('🎈', 1.3), crown: emo('👑', 1.5), puff: emo('💨', 0.9) };
+}
+function dropBody(b) { scene.remove(b.s, b.blob, b.bal, b.crown, b.puff); }
+// u: { b, kind, pos, vel（ふきとばされた いきおい）, vy, st, wx/wz（あるく）, walk, safe, size }
+// st: play（ぶたいの うえ）| fall（おちている）| out（どうぶつ: この かいは おしまい）| back（プレイヤー: 🎈 で もどる）| drop（どうぶつ: 🎈 で おりてくる）| charge（どうぶつ: 💨 の ため）
+function newBody(av, ring, kind, size) { return { b: makeBody(av, ring), kind, pos: V(C.x, H, C.z), vel: V(0, 0, 0), vy: 0, st: 'play', wx: 0, wz: 0, walk: rnd() * 9, safe: 0, size, spin: 0, t: 0 }; }
+function placeBody(u, now) {
+  const b = u.b, hide = u.st === 'out';
+  b.s.visible = !hide;
+  const onStage = flat(u.pos) < Rcur + 0.05 && u.pos.y >= H - 0.5;
+  b.blob.visible = !hide && onStage && u.st !== 'back' && u.st !== 'drop'; b.blob.position.set(u.pos.x, H + 0.03, u.pos.z);
+  if (hide) { b.bal.visible = b.puff.visible = b.crown.visible = false; return; }
+  const moving = Math.hypot(u.wx, u.wz) > 0.3 && u.st === 'play';
+  const hop = moving ? Math.abs(Math.sin(u.walk * 9)) * 0.18 : 0;
+  let sz = u.size;
+  if (u.st === 'charge') sz *= 1 + 0.25 * Math.abs(Math.sin(now * 0.02));
+  b.s.position.set(u.pos.x, u.pos.y + u.size * 0.55 + hop, u.pos.z); b.s.scale.setScalar(sz);
+  b.s.material.rotation = u.st === 'fall' ? u.spin : 0;
+  b.s.material.opacity = u.safe > 0 ? 0.55 + 0.45 * Math.abs(Math.sin(now * 0.012)) : 1;
+  const bal = u.st === 'back' || u.st === 'drop';
+  b.bal.visible = bal; if (bal) b.bal.position.set(u.pos.x + 0.15, u.pos.y + u.size * 1.5 + 0.7, u.pos.z);
+  b.puff.visible = u.st === 'charge'; if (b.puff.visible) b.puff.position.set(u.pos.x + 0.7, u.pos.y + u.size * 0.9, u.pos.z);
+  b.crown.visible = phase === 'win' && u.kind !== 'npc'; if (b.crown.visible) b.crown.position.set(u.pos.x, u.pos.y + u.size * 1.55 + Math.abs(Math.sin(now * 0.006)) * 0.2, u.pos.z);
+}
+const NNPC = 7;
+const npcs = [];
+for (let i = 0; i < NNPC; i++) npcs.push(newBody(NPC_AV[Math.floor(hash(i * 13 + 5) * NPC_AV.length)], null, 'npc', 1.45));
+for (const u of npcs) { u.st = 'out'; u.think = 0; u.cool = 2 + rnd() * 2; u.to = null; u.chase = null; }
+const ringOf = (hu) => `hsl(${hu}, 95%, 55%)`;
+let me = newBody('🧒', ringOf(200), 'me', 1.6), other = null;
+me.pos.copy(C).add(OUT.clone().multiplyScalar(3)).setY(H);
+let target = null;
+
+// ================= カメラ（そとがわ から ぶたいと ひろばの ほうを みる） =================
+const camPos = V(0, 0, 0), camLook = V(0, 0, 0);
+function camWant() {
+  const port = innerWidth < innerHeight;
+  const f = C.clone().setY(H).lerp(V(me.pos.x, H, me.pos.z), 0.25);
+  return { pos: f.clone().addScaledVector(OUT, port ? 15 : 14.5).add(V(0, port ? 17 : 13, 0)), look: f.clone().addScaledVector(OUT, port ? 1.6 : 0.3).add(V(0, -0.5, 0)), fov: port ? 64 : 52 };
+}
+
+// ================= おと =================
+const sBlow = () => snd(() => { Sfx.noise(0.6, 0.35, 1800, 0, 'bandpass'); Sfx.tone(300, 0.4, 'triangle', 0.2, 0, 900); });
+const sFall = () => snd(() => Sfx.tone(700, 0.5, 'sine', 0.12, 0, 220));
+const sSplash = () => snd(() => { Sfx.noise(0.45, 0.3, 900, 0, 'lowpass'); Sfx.tone(260, 0.2, 'sine', 0.1, 0.05, 520); });
+
+// ================= 💨 =================
+const blowBtn = document.getElementById('blow'), flash = document.getElementById('flash');
+const BLOW_R = 4.2, BLOW_CD = 1300;
+let blowCool = 0, shake = 0;
+// c から まわりを ふきとばす（by は ふいた ひと）。k: つよさ。じぶんの きかいが うごかす ものだけ うごかす
+function push(u, c, k) {
+  if (u.st !== 'play' && u.st !== 'charge') return false;
+  if (u.safe > 0) return false;
+  const d = V(u.pos.x - c.x, 0, u.pos.z - c.z), L = d.length(); if (L > BLOW_R) return false;
+  if (L < 0.01) d.set(rnd() - 0.5, 0, rnd() - 0.5); d.normalize();
+  const s = lerp(12.5, 5.5, L / BLOW_R) * k;
+  u.vel.addScaledVector(d, s); u.vy = Math.max(u.vy, 2.8 * k); if (u.st === 'charge') u.st = 'play';
+  return true;
+}
+function blowAt(c, by, k) {
+  gust(c);
+  let n = 0;
+  if (auth()) for (const u of npcs) if (u !== by && push(u, c, k)) n++;
+  if (by !== me && push(me, c, by && by.kind === 'npc' ? 0.62 : 0.85)) { shake = Math.max(shake, 0.5); n++; }
+  if (n) snd(() => Sfx.tone(500 + rnd() * 400, 0.25, 'sine', 0.08, 0, 1200));
+}
+const gusts = [], gustM = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false });
+const gustG = new THREE.BoxGeometry(1.0, 0.06, 0.06);
+function gust(at) {
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Mesh(gustG, gustM.clone()); const a = i / 16 * Math.PI * 2;
+    m.position.set(at.x + Math.cos(a) * 0.6, H + 0.6 + (i % 3) * 0.3, at.z + Math.sin(a) * 0.6); m.rotation.y = -a; scene.add(m); gusts.push({ m, a, t: 0 });
+  }
+}
+blowBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  const now = performance.now(); if (now < blowCool || me.st !== 'play') return;
+  blowCool = now + BLOW_CD;
+  sBlow(); shake = 0.6; flash.classList.add('on'); requestAnimationFrame(() => flash.classList.remove('on'));
+  blowAt(me.pos, me, 1);
+  Multi.send({ a: 'g', i: 2, m: [Math.round(me.pos.x * 10), Math.round(me.pos.z * 10)] }, 0);
+});
+
+// ================= タップで あるく =================
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.6, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 })); tapMark.rotation.x = -Math.PI / 2; scene.add(tapMark);
+let tapT = 0;
+cv.addEventListener('pointerdown', (e) => {
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const d = ray.ray.direction; if (d.y >= -0.01) return;
+  const k = (H - ray.ray.origin.y) / d.y, p = ray.ray.origin.clone().addScaledVector(d, k);
+  // じぶんで あるいて おちる ことは ない（ふちの すこし うちがわまで）
+  const off = V(p.x - C.x, 0, p.z - C.z), L = off.length(), lim = Math.max(0.5, Rcur - 0.8);
+  if (L > lim) off.multiplyScalar(lim / L);
+  target = C.clone().add(off).setY(H);
+  tapMark.position.set(target.x, H + 0.05, target.z); tapT = performance.now();
+  snd(() => Sfx.pop());
+});
+
+// ================= じゅんばん（かい） =================
+// start: どうぶつが 🎈 で おりてくる → play: ふきとばしあい（25びょう から ぶたいが ちぢむ）→ win: 🎉 👑 → start …
+const PH = ['start', 'play', 'win'];
+let phase = 'start', phaseT = 0, round = 0;
+function startRound() {
+  phase = 'start'; phaseT = 0; round++; setStage(R0);
+  npcs.forEach((u, i) => {
+    const a = i / NNPC * Math.PI * 2 + rnd() * 0.5, r = 3 + rnd() * (R0 - 4.5);
+    u.pos.set(C.x + Math.cos(a) * r, H + 11 + rnd() * 4, C.z + Math.sin(a) * r); u.vel.set(0, 0, 0); u.vy = 0;
+    u.st = 'drop'; u.cool = 4 + rnd() * 4; u.think = 0; u.chase = null; u.to = null;
+  });
+  snd(() => Sfx.chime());
+}
+const stageAt = (t) => R0 * (1 - 0.4 * clamp((t - 25) / 40, 0, 1));
+const confetti = [];
+function celebrate() {
+  snd(() => { Sfx.yay(); setTimeout(() => snd(() => Sfx.chime()), 450); });
+  flash.classList.add('on'); requestAnimationFrame(() => flash.classList.remove('on'));
+  for (let i = 0; i < 26; i++) {
+    const s = emo(['🎉', '✨', '⭐', '🎊'][i % 4], 0.9 + rnd() * 0.6); s.visible = true;
+    const a = rnd() * Math.PI * 2; s.position.set(C.x + Math.cos(a) * 2, H + 2, C.z + Math.sin(a) * 2);
+    confetti.push({ s, v: V(Math.cos(a) * (2 + rnd() * 5), 7 + rnd() * 6, Math.sin(a) * (2 + rnd() * 5)), t: 0, spin: (rnd() - 0.5) * 8 });
+  }
+}
+
+// ================= どうぶつの うごき（子 / ひとりの ときだけ） =================
+const auth = () => role !== 'oya';
+function randomOnStage(f) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * Rcur * f; return V(C.x + Math.cos(a) * r, H, C.z + Math.sin(a) * r); }
+function npcAI(u, dt) {
+  u.wx = u.wz = 0;
+  if (u.st === 'charge') { u.chargeT -= dt; if (u.chargeT <= 0) { u.st = 'play'; u.cool = 4 + rnd() * 4; sBlow(); blowAt(u.pos, u, 0.55); Multi.send({ a: 'g', i: 4, m: [Math.round(u.pos.x * 10), Math.round(u.pos.z * 10)] }, 0); } return; }
+  if (u.st !== 'play' || phase !== 'play') return;
+  u.cool -= dt; u.think -= dt;
+  if (u.vel.length() > 1.5 || u.pos.y > H + 0.01) return; // ふきとばされて いる あいだは あるかない
+  if (u.think <= 0) {
+    u.think = 1 + rnd() * 1.6;
+    let best = null, bd = 1e9;
+    for (const v of [...npcs, me, other]) { if (!v || v === u || v.st !== 'play') continue; const d = v.pos.distanceTo(u.pos) + (v.kind !== 'npc' ? 2.5 : 0); if (d < bd) { bd = d; best = v; } }
+    u.chase = best && rnd() < 0.45 ? best : null;
+    if (!u.chase) u.to = randomOnStage(0.7);
+  }
+  if (u.chase && u.chase.st !== 'play') u.chase = null;
+  const to = u.chase ? u.chase.pos : (u.to || randomOnStage(0.7));
+  const dx = to.x - u.pos.x, dz = to.z - u.pos.z, L = Math.hypot(dx, dz);
+  if (u.chase && L < 2.6 && u.cool <= 0) { u.st = 'charge'; u.chargeT = 0.75; snd(() => Sfx.tone(420, 0.3, 'triangle', 0.05, 0, 640)); return; }
+  if (L < (u.chase ? 1.6 : 0.3)) { if (!u.chase) u.to = null; return; }
+  let sp = 2.3; const nx = u.pos.x + dx / L * sp * 0.4, nz = u.pos.z + dz / L * sp * 0.4;
+  if (Math.hypot(nx - C.x, nz - C.z) > Rcur - 1.1) { u.to = randomOnStage(0.5); u.chase = null; return; } // ふちには ちかよらない
+  u.wx = dx / L * sp; u.wz = dz / L * sp; u.walk += dt;
+}
+// ぶつり（じぶんの きかいが うごかす ひとだけ）
+function physics(u, dt) {
+  if (u.safe > 0) u.safe -= dt;
+  if (u.st === 'play' || u.st === 'charge') {
+    u.pos.x += (u.vel.x + u.wx) * dt; u.pos.z += (u.vel.z + u.wz) * dt;
+    u.vy -= 24 * dt; u.pos.y += u.vy * dt;
+    const onFloor = flat(u.pos) < Rcur;
+    if (u.pos.y <= H && onFloor) { u.pos.y = H; u.vy = 0; u.vel.multiplyScalar(Math.exp(-2.8 * dt)); }
+    if (!onFloor && u.pos.y <= H + 0.02) {
+      u.st = 'fall'; u.spin = 0; u.chase = null;
+      const o = V(u.pos.x - C.x, 0, u.pos.z - C.z).normalize(); u.vel.addScaledVector(o, 2);
+      sFall();
+    }
+  } else if (u.st === 'fall') {
+    u.vy -= 24 * dt; u.pos.addScaledVector(u.vel, dt); u.pos.y += u.vy * dt; u.spin += 9 * dt;
+    const o = V(u.pos.x - C.x, 0, u.pos.z - C.z), L = o.length();
+    if (L < Rcur + 0.5 && u.pos.y < H) { o.multiplyScalar((Rcur + 0.5) / Math.max(L, 0.01)); u.pos.x = C.x + o.x; u.pos.z = C.z + o.z; }  // ぶたいの したへ もぐらない
+    if (L > POOL - 0.9) { o.multiplyScalar((POOL - 0.9) / L); u.pos.x = C.x + o.x; u.pos.z = C.z + o.z; u.vel.multiplyScalar(0.3); } // いけの そとへ とばない
+    if (u.pos.y <= WATER) { u.pos.y = WATER; splash(u.pos); if (u.kind === 'npc') u.st = 'out'; else { u.st = 'back'; u.t = 0; u.from = u.pos.clone(); } }
+  } else if (u.st === 'back') {
+    // 🎈 で ういて ぶたいの うえへ → そっと おりる
+    u.t += dt; const k = clamp(u.t / 2.6, 0, 1), e = k * k * (3 - 2 * k);
+    const land = C.clone().addScaledVector(OUT, Math.min(2.5, Rcur * 0.3));
+    u.pos.x = lerp(u.from.x, land.x, e); u.pos.z = lerp(u.from.z, land.z, e);
+    u.pos.y = k < 0.7 ? lerp(WATER, H + 5, Math.sin(k / 0.7 * Math.PI / 2)) : lerp(H + 5, H, (k - 0.7) / 0.3);
+    if (k >= 1) { u.st = 'play'; u.pos.y = H; u.vel.set(0, 0, 0); u.vy = 0; u.safe = 1.6; snd(() => Sfx.pop()); }
+  } else if (u.st === 'drop') {
+    u.pos.y -= 4.5 * dt;
+    if (u.pos.y <= H) { u.pos.y = H; u.st = 'play'; snd(() => Sfx.pop()); }
+  }
+}
+// ぶつかったら おしあう
+function separate() {
+  const all = [...npcs, me, other].filter(u => u && (u.st === 'play' || u.st === 'charge'));
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const a = all[i], b = all[j], dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, L = Math.hypot(dx, dz), m = 1.25;
+    if (L >= m || L < 1e-4) continue;
+    const k = (m - L) / L * 0.5;
+    const mineA = a === me || (a.kind === 'npc' && auth()), mineB = b === me || (b.kind === 'npc' && auth());
+    if (mineA) { a.pos.x -= dx * k; a.pos.z -= dz * k; }
+    if (mineB) { b.pos.x += dx * k; b.pos.z += dz * k; }
+  }
+}
+const splashes = [];
+function splash(p) {
+  sSplash();
+  for (let i = 0; i < 3; i++) { const s = emo('💦', 1); s.visible = true; s.position.set(p.x + (i - 1) * 0.5, WATER + 0.3, p.z); splashes.push({ s, t: -i * 0.08 }); }
+}
+
+// ================= かぞくべや =================
+let role = 'solo', sentAt = 0, npcSentAt = 0;
+const NST = ['play', 'fall', 'out', 'back', 'drop', 'charge'];
+function sendNpcs() {
+  const m = [round, PH.indexOf(phase), Math.round(phaseT * 10), Math.round(Rcur * 100)];
+  for (const u of npcs) m.push(Math.round(u.pos.x * 10), Math.round(u.pos.y * 10), Math.round(u.pos.z * 10), NST.indexOf(u.st));
+  Multi.send({ a: 'g', i: 3, m }, 0);
+}
+function recvNpcs(m) {
+  const ph = PH[m[1]] || 'play';
+  if (ph === 'win' && phase !== 'win') celebrate();
+  if (ph === 'start' && phase !== 'start') snd(() => Sfx.chime());
+  round = m[0]; phase = ph; phaseT = m[2] / 10; setStage(m[3] / 100);
+  npcs.forEach((u, i) => {
+    const o = 4 + i * 4; if (o + 3 >= m.length) return;
+    const st = NST[m[o + 3]] || 'play';
+    u.net = V(m[o] / 10, m[o + 1] / 10, m[o + 2] / 10);
+    if (st === 'fall' && u.st !== 'fall') { u.spin = 0; sFall(); }
+    if (st === 'out' && u.st === 'fall') splash(u.pos);
+    if (u.st === 'out' && st !== 'out') u.pos.copy(u.net);
+    u.st = st;
+  });
+}
+function followNpcs(dt) {
+  for (const u of npcs) {
+    if (!u.net) continue;
+    const d = u.pos.distanceTo(u.net);
+    if (d > 6) u.pos.copy(u.net); else u.pos.lerp(u.net, 1 - Math.exp(-14 * dt));
+    u.wx = d > 0.05 ? 1 : 0; u.wz = 0; if (d > 0.05) u.walk += dt;
+    if (u.st === 'fall') u.spin += 9 * dt;
+  }
+}
+Multi.duo('buttobi', {
+  swap: false,
+  onRole(r, info) {
+    role = r;
+    const m = (info && info.me) || {}, o = (info && info.other) || {}, ko = (info && info.ko) || {};
+    const keep = me; dropBody(me.b); me = Object.assign(newBody(m.av || '🧒', ringOf(m.hu ?? 200), 'me', 1.6), { pos: keep.pos, st: keep.st === 'back' ? 'back' : 'play', t: keep.t, from: keep.from });
+    if (me.st === 'play') me.pos.y = H;
+    if (other) { dropBody(other.b); other = null; }
+    if (r !== 'solo') {
+      const oav = r === 'oya' ? ko.av : o.av, ohu = r === 'oya' ? ko.hu : o.hu;
+      other = newBody(oav || '🧒', ringOf(ohu ?? 330), 'other', 1.6); other.pos.copy(me.pos).add(V(1.2, 0, 0)); other.net = other.pos.clone();
+    }
+    for (const u of npcs) u.net = null;
+    if (r !== 'oya' && phase === 'start' && round === 0) startRound();
+  },
+  onMsg(msg) {
+    if (msg.a !== 'g' || !Array.isArray(msg.m)) return;
+    const m = msg.m.map(Number);
+    if (msg.i === 1 && other) { other.net = V(m[0] / 10, m[1] / 10, m[2] / 10); const st = NST[m[3]] || 'play'; if (st === 'fall' && other.st !== 'fall') { other.spin = 0; sFall(); } if (st === 'back' && other.st === 'fall') splash(other.pos); other.st = st; other.safe = m[4] ? 1 : 0; }
+    if (msg.i === 2) { const c = V(m[0] / 10, H, m[1] / 10); sBlow(); blowAt(c, other, 1); }
+    if (msg.i === 3 && role === 'oya') recvNpcs(m);
+    if (msg.i === 4 && role === 'oya') { const c = V(m[0] / 10, H, m[1] / 10); sBlow(); blowAt(c, { kind: 'npc' }, 0.55); }
+  },
+});
+
+// ================= まいフレーム =================
+let last = performance.now();
+const t0 = performance.now();
+function stepTo(pos, to, sp, dt) {
+  const dx = to.x - pos.x, dz = to.z - pos.z, L = Math.hypot(dx, dz);
+  if (L < 0.05) return [0, 0, true];
+  const v = Math.min(sp, L / Math.max(dt, 1e-3)); return [dx / L * v, dz / L * v, L - v * dt < 0.05];
+}
+function frame(now) {
+  if (LIFE.gone) return;
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = (now - t0) / 1000;
+  for (const f of anim) f(t);
+  // じゅんばん（子 / ひとり）
+  if (auth()) {
+    phaseT += dt;
+    if (phase === 'start' && npcs.every(u => u.st !== 'drop')) { phase = 'play'; phaseT = 0; }
+    if (phase === 'play') { setStage(stageAt(phaseT)); if (npcs.every(u => u.st === 'out')) { phase = 'win'; phaseT = 0; celebrate(); } }
+    if (phase === 'win' && phaseT > 4.5) startRound();
+    for (const u of npcs) { npcAI(u, dt); physics(u, dt); }
+    if (role === 'ko' && now - npcSentAt > 140) { npcSentAt = now; sendNpcs(); }
+  } else followNpcs(dt);
+  // じぶん
+  me.wx = me.wz = 0;
+  if (target && me.st === 'play' && me.vel.length() < 2.5 && me.pos.y <= H + 0.01) {
+    const [vx, vz, done] = stepTo(me.pos, target, 4.4, dt); me.wx = vx; me.wz = vz; me.walk += dt; if (done) target = null;
+  }
+  if (me.st !== 'play') target = null;
+  physics(me, dt);
+  separate();
+  // あいて
+  if (other && other.net) { const d = other.pos.distanceTo(other.net); if (d > 6) other.pos.copy(other.net); else other.pos.lerp(other.net, 1 - Math.exp(-14 * dt)); other.wx = d > 0.05 ? 1 : 0; if (d > 0.05) other.walk += dt; if (other.st === 'fall') other.spin += 9 * dt; }
+  if (role !== 'solo' && now - sentAt > 100) { sentAt = now; Multi.send({ a: 'g', i: 1, m: [Math.round(me.pos.x * 10), Math.round(me.pos.y * 10), Math.round(me.pos.z * 10), NST.indexOf(me.st), me.safe > 0 ? 1 : 0] }, 0); }
+  for (const u of npcs) placeBody(u, now);
+  placeBody(me, now); if (other) placeBody(other, now);
+  tapMark.material.opacity = Math.max(0, 0.8 - (now - tapT) / 900); tapMark.scale.setScalar(1 + (now - tapT) / 600);
+  // かぜ・しぶき・かみふぶき
+  for (let i = gusts.length - 1; i >= 0; i--) { const g = gusts[i]; g.t += dt; g.m.position.x += Math.cos(g.a) * 10 * dt; g.m.position.z += Math.sin(g.a) * 10 * dt; g.m.material.opacity = 0.8 * (1 - g.t / 0.45); if (g.t > 0.45) { scene.remove(g.m); g.m.material.dispose(); gusts.splice(i, 1); } }
+  for (let i = splashes.length - 1; i >= 0; i--) { const s = splashes[i]; s.t += dt; const k = clamp(s.t / 0.7, 0, 1); s.s.visible = s.t > 0; s.s.position.y = WATER + 0.3 + Math.sin(k * Math.PI) * 1.2; s.s.scale.setScalar(0.6 + k * 0.9); s.s.material.opacity = 1 - k; if (k >= 1) { scene.remove(s.s); s.s.material.dispose(); splashes.splice(i, 1); } }
+  for (let i = confetti.length - 1; i >= 0; i--) { const c = confetti[i]; c.t += dt; c.v.y -= 9 * dt; c.s.position.addScaledVector(c.v, dt); c.s.material.rotation += c.spin * dt; c.s.material.opacity = 1 - clamp((c.t - 2.6) / 0.8, 0, 1); if (c.t > 3.4) { scene.remove(c.s); c.s.material.dispose(); confetti.splice(i, 1); } }
+  // 💨 ボタン
+  const cd = clamp((blowCool - now) / BLOW_CD, 0, 1); blowBtn.style.setProperty('--cd', cd.toFixed(3)); blowBtn.classList.toggle('wait', cd > 0 || me.st !== 'play');
+  // カメラ
+  const c = camWant(), k = 1 - Math.pow(0.03, dt);
+  camPos.lerp(c.pos, k); camLook.lerp(c.look, k);
+  shake = Math.max(0, shake - dt * 2);
+  camera.position.copy(camPos).add(V((rnd() - 0.5) * shake * 0.4, (rnd() - 0.5) * shake * 0.4, 0));
+  camera.lookAt(camLook);
+  if (Math.abs(camera.fov - c.fov) > 0.1) { camera.fov = lerp(camera.fov, c.fov, 0.1); camera.updateProjectionMatrix(); }
+  drawBlobs(); renderer.render(scene, camera);
+}
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+if (role !== 'oya' && round === 0) startRound();
+{ const c = camWant(); camPos.copy(c.pos); camLook.copy(c.look); camera.position.copy(camPos); camera.lookAt(camLook); camera.fov = c.fov; camera.updateProjectionMatrix(); }
+for (const u of npcs) placeBody(u, 0); placeBody(me, 0);
+await warmUp(renderer, scene, camera);
+requestAnimationFrame(frame);
+
+// テスト むけ
+const scr = (p) => { const v = p.clone().project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; };
+window.__buttobi = {
+  get role() { return role; }, get phase() { return phase; }, get round() { return round; }, get Rcur() { return Rcur; },
+  me: () => [...me.pos.toArray(), me.st], other: () => other && [...other.pos.toArray(), other.st],
+  npcs: () => npcs.map(u => [...u.pos.toArray().map(v => +v.toFixed(2)), u.st]),
+  left: () => npcs.filter(u => u.st !== 'out').length,
+  stageScreen: (x, z) => scr(V(C.x + x, H, C.z + z)), meScreen: () => scr(me.pos), npcScreen: (i) => scr(npcs[i].pos),
+  ready: () => performance.now() >= blowCool && me.st === 'play',
+  kick: (vx, vz) => { me.vel.set(vx, 0, vz); me.vy = 4; },
+  C: [C.x, H, C.z], R0,
+};
+</script>
+</body>
+</html>

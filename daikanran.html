@@ -28,7 +28,7 @@
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
 import { createAttraction, emojiTex, fontsReady, NPC_AV, warmUp } from './attr.js?v=4';
-import { buildPark, mergeStatic } from './parkworld.js?v=5';
+import { buildPark, mergeStatic } from './parkworld.js?v=7';
 
 await fontsReady();
 const cv = document.getElementById('cv');
@@ -91,7 +91,7 @@ mergeStatic(THREE, [G, ...clouds.map(c => c.g)]); // うごかない ものを �
 const balloons = [];
 for (let i = 0; i < 7; i++) balloons.push({ s: sprite('🎈', 0, 0, 0, 1.4), ph: i / 7, x: (hash(i * 9) - 0.5) * 30, z: (hash(i * 9 + 1) - 0.5) * 30 });
 // のっている ときは たてものの うえに えもじ（どれが どれか わかる ように）
-const BADGES = ATTR.filter(a => !a.noLv).map(a => { const s = sprite(a.e, a.lm.x, 26, a.lm.z, 0.01); return { a, s, pop: 0 }; });
+const BADGES = ATTR.filter(a => a.page !== 'daikanran').map(a => { const s = sprite(a.e, a.lm.x, 26, a.lm.z, 0.01); return { a, s, pop: 0 }; });
 
 // ================= じかん・ゴンドラ =================
 // 16この ゴンドラが 64びょうで 1しゅう。4びょう ごとに 1こ したに くる（その ゴンドラが「しゅっぱつ k」）
@@ -111,8 +111,8 @@ function seatPose(k, seat, T) {
 const LOOK = [
   [0.0, V(0, 1, 0)], [0.12, V(6, 2, -4)],
   [0.24, ATTR[3].lm.clone().setY(3)], [0.36, ATTR[2].lm.clone().setY(5)],
-  [0.5, ATTR[1].lm.clone().setY(6)], [0.64, ATTR[0].lm.clone().setY(4)],
-  [0.8, V(0, 1, 2)], [1.0, ATTR[4].gate.clone().setY(1)],
+  [0.5, ATTR[1].lm.clone().setY(6)], [0.62, ATTR[0].lm.clone().setY(4)],
+  [0.74, ATTR[5].lm.clone().setY(4)], [0.86, V(0, 1, 2)], [1.0, ATTR[4].gate.clone().setY(1)],
 ];
 function lookAtU(u) {
   for (let i = 1; i < LOOK.length; i++) if (u <= LOOK[i][0]) { const [u0, a] = LOOK[i - 1], [u1, b] = LOOK[i]; const k = clamp((u - u0) / (u1 - u0), 0, 1); return a.clone().lerp(b, sm(sm(k))); }
@@ -141,7 +141,7 @@ addEventListener('pointerdown', (e) => {
   if (e.target !== cv || A.cam !== 'ride') return;
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
   let best = null, bd = 1e9;
-  for (const t of tapables) { if (t.a.noLv) continue; const hit = ray.intersectObject(t.obj, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = t.a; } }
+  for (const t of tapables) { if (t.a.page === 'daikanran') continue; const hit = ray.intersectObject(t.obj, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = t.a; } }
   // あたらなくても、えもじの ちかくを さわったら
   if (!best) for (const b of BADGES) { const v = b.s.position.clone().project(camera); if (v.z < 1 && Math.hypot((v.x + 1) / 2 * innerWidth - e.clientX, (1 - v.y) / 2 * innerHeight - e.clientY) < 70) { best = b.a; break; } }
   if (!best) { snd(() => Sfx.tone(520, 0.08, 'sine', 0.05)); return; }

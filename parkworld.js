@@ -1,6 +1,8 @@
-// ゆうえんちの せかい: そら・じめん・ひろば・4つの アトラクションの たてもの・🎡 かんらんしゃ・き・みなみの もん
+// ゆうえんちの せかい: そら・じめん・ひろば・4つの アトラクションの たてもの・🎡 かんらんしゃ・💨 ぶっとばしの ぶたい・き・みなみの もん
 // hiroba.html（ひろば）と daikanran.html（🎡 に のって ゆうえんちを みわたす）で おなじ ものを つかう
-// h: { scene, emojiTex, NPC_AV, wheelAnim（false なら 🎡 は よびだしがわが まわす） }
+// h: { scene, emojiTex, NPC_AV, wheelAnim（false なら 🎡 は よびだしがわが まわす）, arenaAnim（false なら 💨 の ぶたいの ちいさな どうぶつを ださない） }
+// 💨 ぶっとばし: いけの まんなかに たつ まるい ぶたい（c: ばしょ、H: ぶたいの たかさ、R: はんけい、POOL: いけの はんけい）
+export const ARENA = { c: [-32, 0, 22], H: 4.2, R: 7.5, POOL: 12.5 };
 export const WHEEL = { c: [30, 0, 20], R: 14, HUB: 17.2, N: 16, HANG: 1.5, ZOFF: 1.8 }; // 🎡 の ばしょ・はんけい・じくの たかさ・ゴンドラの かず
 // うごかない メッシュを まとめて えがく かいすうを へらす（いろは ちょうてんに やきこむ）
 // roots の したに ある メッシュを、おなじ おやの なかで しつかん・かげが おなじ もの ごとに 1つに する。
@@ -99,6 +101,7 @@ export function buildPark(THREE, h) {
     { page: 'yashiki', e: '👻', color: '#7e57c2', dark: '#4527a0', gate: V(8.9, 0, -19), lm: V(13, 0, -37), r: 10 },
     { page: 'kaato', e: '🏁', color: '#ff9f1c', dark: '#c47200', gate: V(17.2, 0, -12), lm: V(31, 0, -22), r: 12 },
   { page: 'daikanran', e: '🎡', color: '#ff6fae', dark: '#c4377a', gate: V(16.3, 0, 10.9), lm: V(30, 0, 20), r: 15, noLv: true },
+    { page: 'buttobi', e: '💨', color: '#ff7043', dark: '#c63f17', gate: V(-16.3, 0, 10.9), lm: V(ARENA.c[0], 0, ARENA.c[2]), r: 14, noLv: true },
   ];
   for (const a of ATTR) {
     a.out = a.gate.clone().setY(0).normalize();                     // ひろばから そとむき
@@ -288,6 +291,38 @@ export function buildPark(THREE, h) {
     if (h.wheelAnim !== false) anim.push((t) => setAngle(t * Math.PI * 2 / 64));
     tapables.push({ obj: g, a });
   }
+  // 💨 ぶっとばし: いけの うえの まるい ぶたい（h.arenaAnim が false でなければ ちいさな どうぶつが ふきとばしあう）
+  let ARENA_OBJ;
+  {
+    const a = ATTR[5], { H, R, POOL } = ARENA, g = new THREE.Group(); g.position.set(...ARENA.c); scene.add(g); a.lmG = g;
+    const water = new THREE.Mesh(new THREE.CircleGeometry(POOL, 48), mat('#3fb6f0', { roughness: 0.15 })); water.rotation.x = -Math.PI / 2; water.position.y = 0.35; water.receiveShadow = true; g.add(water);
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(POOL + 0.5, POOL + 0.6, 0.8, 48, 1, true), mat('#ffffff', { side: THREE.DoubleSide })); wall.position.y = 0.4; g.add(wall);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(POOL + 0.5, 0.22, 8, 64), mat('#ff7043')); lip.rotation.x = Math.PI / 2; lip.position.y = 0.8; g.add(lip);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3, H - 0.5, 16), mat('#e8d6b4')); col.position.y = (H - 0.5) / 2; col.castShadow = true; g.add(col);
+    // ぶたい（ぶっとばしの ページでは ちぢむので うごく もの あつかい）
+    const stage = new THREE.Group(); stage.position.y = H; stage.userData.dyn = true; g.add(stage);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.94, 0.6, 48), mat('#8fdc6a')); top.position.y = -0.3; top.castShadow = top.receiveShadow = true; stage.add(top);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(R * 0.5, R * 0.56, 48), mat('#b9ef9a', { roughness: 1 })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ring.receiveShadow = true; stage.add(ring);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.24, 8, 64), mat('#ff7043')); rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; stage.add(rim);
+    // まわりの はた（いけの ふち）
+    for (let i = 0; i < 8; i++) { const an = i / 8 * Math.PI * 2 + 0.2, x = Math.cos(an) * (POOL + 0.5), z = Math.sin(an) * (POOL + 0.5); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 6), mat('#ffffff')); p.position.set(x, 1.6, z); g.add(p); const f = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.1, 4), mat(['#ff7043', '#ffd23f', '#4fc3f7', '#8fce73'][i % 4])); f.rotation.z = -Math.PI / 2; f.position.set(x, 2.8, z); f.lookAt(0, 2.8, 0); f.rotateX(Math.PI / 2); g.add(f); }
+    if (h.arenaAnim !== false) {
+      // ちいさな どうぶつが うろうろ。ときどき ひとり ふきとんで いけへ（また もどる）
+      const figs = [];
+      for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, NPC_AV[(i * 3 + 1) % NPC_AV.length]), transparent: true })); s.scale.setScalar(1.3); g.add(s); figs.push(s); }
+      const puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, '💨'), transparent: true })); g.add(puff);
+      anim.push((t) => {
+        figs.forEach((s, i) => {
+          const cyc = (t + i * 2.2) % 11, an = t * 0.35 + i * 1.26, r0 = 3 + Math.sin(t * 0.7 + i) * 2;
+          if (cyc < 9.4) { s.position.set(Math.cos(an) * r0, H + 0.7 + Math.abs(Math.sin(t * 6 + i)) * 0.2, Math.sin(an) * r0); s.material.rotation = 0; s.visible = true; }
+          else { const k = (cyc - 9.4) / 1.6, r = lerp(r0, R + 3.2, k); s.position.set(Math.cos(an) * r, H + 0.7 + Math.sin(k * Math.PI) * 3 - k * k * (H + 0.3), Math.sin(an) * r); s.material.rotation = k * 9; s.visible = k < 0.97; }
+        });
+        const pk = (t % 2.2) / 2.2; puff.position.set(0, H + 2.4, 0); puff.scale.setScalar(pk < 0.3 ? 1 + pk * 6 : 0.01); puff.material.opacity = 1 - pk / 0.3;
+      });
+    }
+    ARENA_OBJ = { g, stage, H, R, POOL };
+    tapables.push({ obj: g, a });
+  }
   // ⛲ まんなかの ふんすい
   const fountainR = 3.6;
   {
@@ -346,5 +381,5 @@ export function buildPark(THREE, h) {
     const wh = WHEEL_OBJ.wheel; wh.userData.dyn = false; roots.push(wh);
     mergeStatic(THREE, roots.concat(WHEEL_OBJ.cabins)); wh.userData.dyn = true;
   }
-  return { ATTR, anim, tapables, qPos, fountainR, sun, wheel: WHEEL_OBJ };
+  return { ATTR, anim, tapables, qPos, fountainR, sun, wheel: WHEEL_OBJ, arena: ARENA_OBJ };
 }

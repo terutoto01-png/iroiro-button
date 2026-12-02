@@ -342,6 +342,8 @@ if (can.gpu) for (const [p, emoji, c1, c2] of [['jetto', '🚃', '#ff6fa3', '#c4
 }
 // 🎡 だいかんらんしゃ（むずかしさ なし。ひろばから だけ はいる）
 if (can.gpu) Shell.pages.set('daikanran', { emoji: '🎡', c1: '#ff6fae', c2: '#c4377a', el: null, pel: null });
+// 💨 ぶっとばし（むずかしさ なし。ひろばから だけ はいる）
+if (can.gpu) Shell.pages.set('buttobi', { emoji: '💨', c1: '#ff7043', c2: '#c63f17', el: null, pel: null });
 // 2にん いじょう つながった とき だけ ふたり せんよう ボタン・ジャンプを だす
 window.__syncDuoUi = (on) => {
   document.documentElement.classList.toggle('has-duo', !!on);
@@ -564,7 +566,7 @@ const Shell = (() => {
     const pageToPage = !!(here && p);
     here = p;
     // 3D の ページ（ひろば・アトラクション）は じゅんびに じかんが かかるので、ホームから でも まくを だす
-    const heavy = /^(hiroba|jetto|ikada|yashiki|kaato|daikanran)/.test(p);
+    const heavy = /^(hiroba|jetto|ikada|yashiki|kaato|daikanran|buttobi)/.test(p);
     if (pageToPage || heavy) showCurtain(); else if (!p) hideCurtain(0);
     // らんすうの たね: じぶんで えらんだら あたらしく、つれていかれたら なかまと おなじ もの
     seed = p ? ((!announce && s) || newSeed()) : 0;
