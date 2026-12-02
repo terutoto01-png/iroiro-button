@@ -300,12 +300,22 @@ export function createAttraction(THREE, o) {
       else if (rk) {
         const [k, seat] = rk, tau = T - tDep(k);
         const sp = o.seatPose(k, seat, T, id);
-        if (tau >= -0.4) sit = sp; else { target = sp.p.clone(); target.y = o.groundY ?? 0; speed = 3.2; }
+        if (tau >= -0.4) { sit = sp; p.rode = true; p.wi = 0; p.wfrom = null; } else { target = sp.p.clone(); target.y = o.groundY ?? 0; speed = 3.2; }
       } else if (!st.blown.some(b => b[0] === id)) {
+        // おりた ひとは o.exitWay（だいの うえ → かいだん など）を とおって でぐちへ。たかさは みちに そって なめらかに
+        const way = p.rode && o.exitWay ? o.exitWay : null;
+        if (way && p.wi < way.length) {
+          const w = way[p.wi], dh = Math.hypot(w.x - p.pos.x, w.z - p.pos.z);
+          if (dh < 0.2) { p.wfrom = w; p.wi++; }
+          target = w.clone(); speed = 2.6;
+          if (p.wfrom) { const seg = Math.hypot(w.x - p.wfrom.x, w.z - p.wfrom.z) || 1; target.y = p.wfrom.y + (w.y - p.wfrom.y) * Math.min(1, Math.max(0, 1 - dh / seg)); p.exactY = true; }
+        } else {
+        p.exactY = false;
         target = EXIT; speed = 3;
         if (p.pos.distanceTo(EXIT) < 0.7) {
           if (id === myId) leave();
           else if (!isP(id)) { dropPerson(id); continue; }
+        }
         }
       }
       if (sit) { p.pos.copy(sit.p); p.sitUp = sit.up; }
@@ -313,7 +323,7 @@ export function createAttraction(THREE, o) {
         p.sitUp = null;
         tmp.copy(target).sub(p.pos); tmp.y = 0; const d = tmp.length();
         if (d > 0.02) { p.pos.addScaledVector(tmp.normalize(), Math.min(d, speed * dt)); p.walk += dt * 9; } else p.walk = 0;
-        const gy = target.y; p.pos.y = p.pos.y > gy ? Math.max(gy, p.pos.y - dt * 6) : gy;
+        const gy = target.y; p.pos.y = p.exactY ? gy : p.pos.y > gy ? Math.max(gy, p.pos.y - dt * 6) : gy;
         p.spin *= 0.85;
       }
       const bob = p.sitUp ? 0 : Math.abs(Math.sin(p.walk)) * 0.12;
