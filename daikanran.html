@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>だいかんらんしゃ</title>
+<link rel="stylesheet" href="common.css?v=23">
+<style>
+  html, body { background: #9fdcff; touch-action: none; }
+  #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #blow { position: fixed; right: max(18px, var(--sar)); bottom: max(18px, var(--sab)); z-index: 20; width: 112px; height: 112px; --c1: #ff7ab8; --c2: #c94585; font-size: 30px; }
+  #blow .emoji { font-size: 2em; }
+  #blow::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(rgba(255,255,255,.85) calc(var(--cd, 0) * 360deg), transparent 0); pointer-events: none; }
+  #blow.wait { filter: saturate(.5) brightness(.9); }
+  #flash { position: fixed; inset: 0; z-index: 10; pointer-events: none; background: radial-gradient(circle at 50% 60%, rgba(255,255,255,.85), rgba(255,220,240,.3) 60%, transparent 80%); opacity: 0; transition: opacity .5s; }
+  #flash.on { opacity: 1; transition: none; }
+</style>
+</head>
+<body class="no-scroll" data-back="hiroba">
+<!-- だいかんらんしゃ: ひろばの よこの おおきな 🎡 に のって、ゆうえんちを ぜんぶ みわたす。
+     ゆっくり 1しゅう（やく 1ぷん）。うえに いくと ジェットコースター・いかだ・おばけやしき・ゴーカートが みえる。
+     たてものを タップすると そっちを みる（うえに えもじが ぴょん）。 -->
+<canvas id="cv"></canvas>
+<div id="flash"></div>
+<button id="blow" class="big-btn" aria-label="ふきとばす"><span class="emoji">💨</span></button>
+<script src="common.js?v=22"></script>
+<script src="multi.js?v=13"></script>
+<script type="module">
+import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
+import { createAttraction, emojiTex, fontsReady, NPC_AV, warmUp } from './attr.js?v=4';
+import { buildPark } from './parkworld.js?v=3';
+
+await fontsReady();
+const cv = document.getElementById('cv');
+const renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: true });
+// ページを とじる とき: えを とめて GPU の メモリを すぐ かえす（GC を またない）
+const LIFE = { gone: false };
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { LIFE.gone = true; try { prev && prev(); } catch (e) {} try { const bk = renderer.backend, d = bk && bk.device; renderer.onDeviceLost = () => {}; renderer.dispose(); if (bk && bk.context) bk.context.unconfigure(); if (d) d.destroy(); cv.width = cv.height = 1; } catch (e) { console.warn(e); } }; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+await renderer.init();
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#d4f0ff', 90, 260);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 600);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const sm = (u) => u * u * (3 - 2 * u);
+const snd = (f) => { try { f(); } catch (e) {} };
+const hash = (n) => { let t = (n * 0x9E3779B1) >>> 0; t ^= t >>> 15; t = Math.imul(t, 0x85EBCA77) >>> 0; t ^= t >>> 13; return (t >>> 0) / 4294967296; };
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
+function sprite(e, x, y, z, s = 1) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(THREE, e, null, null), transparent: true })); sp.position.set(x, y, z); sp.scale.set(s, s, s); scene.add(sp); return sp; }
+
+// ================= ゆうえんち（ひろばと おなじ せかい） =================
+const { ATTR, anim, tapables, sun, wheel: WH } = buildPark(THREE, { scene, emojiTex, NPC_AV, wheelAnim: false });
+// うえから みるので かげの はんいを ひろく
+Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, far: 240 }); sun.shadow.camera.updateProjectionMatrix();
+const G = WH.g; G.updateMatrixWorld(true);
+const W = (x, y, z) => G.localToWorld(V(x, y, z));                     // 🎡 の なかの ざひょう → せかい
+const FWD = W(0, 0, 1).sub(G.position).normalize(), SIDE = W(1, 0, 0).sub(G.position).normalize();
+
+// のりば（ゴンドラが いちばん したに くる ところ）と かいだん
+{
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.74, 3.4), mat('#e9d7b4', { roughness: 0.9 })); deck.position.set(0, 0.37, WH.ZOFF); deck.castShadow = deck.receiveShadow = true; G.add(deck);
+  for (let i = 0; i < 3; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25 * (3 - i), 0.5), mat('#d9c39a')); st.position.set(0, 0.125 * (3 - i), WH.ZOFF + 1.95 + i * 0.5); st.receiveShadow = true; G.add(st); }
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.08, 0.08), mat('#ff6fae')); rail.position.set(0, 1.2, WH.ZOFF - 1.7); G.add(rail);
+  for (const x of [-3.6, 3.6]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6), mat('#ffffff')); p.position.set(x, 1.0, WH.ZOFF - 1.7); G.add(p); }
+  // やね（のりばの うえ。ゴンドラが とおる まんなかは あける）
+  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 3.6), mat('#ff6fae')); r.position.set(s * 4.4, 3.4, WH.ZOFF); r.castShadow = true; G.add(r); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.7, 8), mat('#ffffff')); p.position.set(s * 5.3, 2.05, WH.ZOFF + 1.5); G.add(p); }
+}
+// れつ（のりばの まえ。ひろばの ほうへ ジグザグ）
+const QL = [[0, 2.6], [0, 3.6], [4.2, 3.6], [4.2, 4.8], [-4.2, 4.8], [-4.2, 6.0], [4.2, 6.0], [4.2, 7.2], [-4.2, 7.2], [-4.2, 9.5]];
+const QP = QL.map(([x, z]) => W(x, 0, z + WH.ZOFF));
+{
+  const posts = [];
+  for (const z of [4.2, 5.4, 6.6]) { const x0 = z === 5.4 ? -3.4 : -5, x1 = z === 5.4 ? 5 : 3.4; for (let x = x0; x <= x1 + 0.01; x += 1.4) posts.push(W(x, 0.5, z + WH.ZOFF)); const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.08, 0.08), mat('#ff6fae')); b.position.set((x0 + x1) / 2, 0.9, z + WH.ZOFF); G.add(b); }
+  const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.08, 1.0, 6), mat('#ffffff'), posts.length), m = new THREE.Matrix4();
+  posts.forEach((p, k) => { m.makeTranslation(p.x, p.y, p.z); pm.setMatrixAt(k, m); }); pm.castShadow = true; scene.add(pm);
+}
+const ENTRANCE = W(-4.2, 0, 11.5 + WH.ZOFF), EXIT = W(7.6, 0, 3.2 + WH.ZOFF);
+
+// くも と ふうせん（うえに いくと そばを とおる）
+const clouds = [];
+for (let i = 0; i < 14; i++) {
+  const g = new THREE.Group(), x = -110 + hash(i * 3 + 1) * 220, z = -120 + hash(i * 3 + 2) * 200, y = 42 + hash(i * 7) * 22;
+  for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(3 + hash(i * 11 + k) * 2.5, 10, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.35 })); b.position.set(k * 3.6 - 5, hash(i + k) * 1.5, hash(i * 5 + k) * 2); b.scale.y = 0.6; g.add(b); }
+  g.position.set(x, y, z); scene.add(g); clouds.push({ g, sp: 0.6 + hash(i) * 0.8 });
+}
+const balloons = [];
+for (let i = 0; i < 7; i++) balloons.push({ s: sprite('🎈', 0, 0, 0, 1.4), ph: i / 7, x: (hash(i * 9) - 0.5) * 30, z: (hash(i * 9 + 1) - 0.5) * 30 });
+// のっている ときは たてものの うえに えもじ（どれが どれか わかる ように）
+const BADGES = ATTR.filter(a => !a.noLv).map(a => { const s = sprite(a.e, a.lm.x, 26, a.lm.z, 0.01); return { a, s, pop: 0 }; });
+
+// ================= じかん・ゴンドラ =================
+// 16この ゴンドラが 64びょうで 1しゅう。4びょう ごとに 1こ したに くる（その ゴンドラが「しゅっぱつ k」）
+const N = WH.N, PERIOD = 64, NB = N, CAP = 2, RIDE = PERIOD, DEP = PERIOD / N, T0 = 7, LEAD = 3;
+const tDep = (k) => T0 + k * DEP;
+const wAt = (T) => (T - T0) / PERIOD * Math.PI * 2;                       // くるまの かいてん
+const _c = V(0, 0, 0);
+function seatPose(k, seat, T) {
+  const j = ((k % N) + N) % N;
+  WH.cabinLocal(j, wAt(T), _c);
+  const p = W(_c.x + (seat ? 0.42 : -0.42), _c.y - 0.5, _c.z - 0.42);
+  return { p, up: V(0, 1, 0), t: FWD.clone() };
+}
+
+// ================= れつ・ひと・かぞくべや =================
+// みる ところ（のっている あいだ じゅんばんに ゆっくり みわたす。たてものを タップすると そっちを みる）
+const LOOK = [
+  [0.0, V(0, 1, 0)], [0.12, V(6, 2, -4)],
+  [0.24, ATTR[3].lm.clone().setY(3)], [0.36, ATTR[2].lm.clone().setY(5)],
+  [0.5, ATTR[1].lm.clone().setY(6)], [0.64, ATTR[0].lm.clone().setY(4)],
+  [0.8, V(0, 1, 2)], [1.0, ATTR[4].gate.clone().setY(1)],
+];
+function lookAtU(u) {
+  for (let i = 1; i < LOOK.length; i++) if (u <= LOOK[i][0]) { const [u0, a] = LOOK[i - 1], [u1, b] = LOOK[i]; const k = clamp((u - u0) / (u1 - u0), 0, 1); return a.clone().lerp(b, sm(sm(k))); }
+  return LOOK[LOOK.length - 1][1].clone();
+}
+let focus = null; // { p, until }
+const A = createAttraction(THREE, {
+  key: 'daikanran', scene, camera, NB, CAP, RIDE, DEP, LOAD: 0, T0, LEAD, queuePath: QP, entrance: ENTRANCE, exit: EXIT, exitYaw: Math.atan2(SIDE.x, SIDE.z), exitColor: '#ff6fae',
+  initQueue: [2, 9], maxQueue: 10, arrive: 3, groundY: 0.75,
+  seatPose: (k, seat, T) => seatPose(k, seat, T), sitLift: 0.35,
+  // ならんでいる あいだ: ななめ まえから（まえの あしの そとがわ）のりばと 🎡 を みあげる
+  queueCam: (at, port) => ({ pos: at.clone().addScaledVector(FWD, port ? 9 : 8).addScaledVector(SIDE, port ? -8 : -7).add(V(0, port ? 4.5 : 4, 0)), look: G.position.clone().addScaledVector(FWD, WH.ZOFF + 2).add(V(0, port ? 7 : 5.5, 0)), fov: port ? 68 : 56 }),
+  rideCamRange: (tau) => tau > 0.3 && tau < RIDE - 1.2,
+  rideCam(k, seat, T, tau) {
+    const p = seatPose(k, seat, T).p.add(V(0, 0.95, 0)).addScaledVector(FWD, 0.55); // まどの ちかくから（かべが じゃまに ならない たかさ）
+    let look = lookAtU(clamp(tau / RIDE, 0, 1));
+    if (focus && performance.now() < focus.until) { const kf = clamp((focus.until - performance.now()) / 600, 0, 1) * clamp((performance.now() - focus.at) / 600, 0, 1); look = look.lerp(focus.p, sm(kf)); }
+    return { pos: p, look, fov: innerWidth < innerHeight ? 72 : 58, follow: 0.12 };
+  },
+  onMsg() {},
+});
+
+// たてものを タップ → そっちを みる（のっている とき）
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+addEventListener('pointerdown', (e) => {
+  if (e.target !== cv || A.cam !== 'ride') return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  let best = null, bd = 1e9;
+  for (const t of tapables) { if (t.a.noLv) continue; const hit = ray.intersectObject(t.obj, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = t.a; } }
+  // あたらなくても、えもじの ちかくを さわったら
+  if (!best) for (const b of BADGES) { const v = b.s.position.clone().project(camera); if (v.z < 1 && Math.hypot((v.x + 1) / 2 * innerWidth - e.clientX, (1 - v.y) / 2 * innerHeight - e.clientY) < 70) { best = b.a; break; } }
+  if (!best) { snd(() => Sfx.tone(520, 0.08, 'sine', 0.05)); return; }
+  const now = performance.now();
+  focus = { p: best.lm.clone().setY(5), at: now, until: now + 4200 };
+  const b = BADGES.find(b => b.a === best); if (b) b.pop = now;
+  snd(() => { Sfx.pop(); Sfx.tone(660, 0.15, 'triangle', 0.12, 0.05, 990); });
+});
+
+// ================= まいフレーム =================
+let last = performance.now(), topK = -99, fcount = 0;
+const t0 = performance.now();
+function frame(now) {
+  if (LIFE.gone) return; fcount++;
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = (now - t0) / 1000, T = A.T;
+  for (const f of anim) f(t);
+  WH.setAngle(wAt(T));
+  for (const c of clouds) { c.g.position.x += c.sp * dt; if (c.g.position.x > 130) c.g.position.x = -130; }
+  for (const b of balloons) { const u = ((t / 40 + b.ph) % 1); b.s.position.set(G.position.x + b.x + Math.sin(t * 0.5 + b.ph * 9) * 2, 2 + u * 50, G.position.z + b.z); b.s.material.rotation = Math.sin(t + b.ph * 7) * 0.2; }
+  const s = A.update(dt, now);
+  const riding = s.mode === 'ride';
+  // じぶんの ゴンドラの はしらは けす（まえが よく みえる ように）
+  { const mj = window.__view != null ? 0 : riding && s.mr ? ((s.mr[0] % N) + N) % N : -1; WH.cabins.forEach((c, i) => { for (let k = 3; k < 7; k++) c.children[k].visible = i !== mj; }); }
+  for (const b of BADGES) {
+    const k = b.pop ? clamp((now - b.pop) / 400, 0, 1) : 1, hop = b.pop && now - b.pop < 1200 ? Math.sin((now - b.pop) / 1200 * Math.PI) * 3 : 0;
+    const want = riding ? 4.2 * (k < 1 ? 0.6 + 0.4 * k : 1) * (hop ? 1.25 : 1) : 0.01;
+    const sc = lerp(b.s.scale.x, want, Math.min(1, dt * 5)); b.s.scale.set(sc, sc, sc);
+    b.s.position.y = 24 + hop + Math.sin(now / 700 + b.a.lm.x) * 0.5;
+  }
+  // てっぺんで きらきら
+  if (riding && s.mr && Math.abs(s.myTau - RIDE / 2) < 0.5 && topK !== s.mr[0]) { topK = s.mr[0]; snd(() => Sfx.yay()); const fl = document.getElementById('flash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 60); }
+  // テスト むけ: tau の ところに のっている つもりで みる
+  if (window.__view != null) { const k = A.vehicleK(0, T), c = A.rideCam(k, 0, tDep(k) + window.__view, window.__view); camera.position.copy(c.pos); camera.up.set(0, 1, 0); camera.lookAt(c.look); camera.fov = c.fov; camera.updateProjectionMatrix(); WH.setAngle(wAt(tDep(k) + window.__view)); for (const b of BADGES) b.s.scale.setScalar(4.2); }
+  renderer.render(scene, camera);
+}
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+await warmUp(renderer, scene, camera);
+requestAnimationFrame(frame);
+
+window.__ride = {
+  info: () => ({ calls: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }),
+  get st() { return A.st; }, get T() { return A.T; }, get role() { return A.role; }, get myId() { return A.myId; }, get cam() { return A.cam; },
+  RIDE, DEP, T0, CAP, riding: A.riding, inQueue: A.inQueue, pos: A.pos, tDep, vOf: () => 1,
+  get focus() { return focus; }, camPos: () => [...camera.position.toArray(), camera.fov], frames: () => fcount,
+  badgeScreen: (i) => { const v = BADGES[i].s.position.clone().project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; },
+  lmScreen: (i) => { const v = ATTR[i].lm.clone().setY(4).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; },
+  cabinY: (k) => seatPose(k, 0, A.T).p.y,
+};
+</script>
+</body>
+</html>

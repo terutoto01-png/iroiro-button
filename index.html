@@ -82,8 +82,10 @@
                 opacity: 0; pointer-events: none; transition: opacity .15s; }
   iframe.page.shown { opacity: 1; pointer-events: auto; }
   /* ページから ページへ いく あいだ（ひろば ⇄ アトラクション）は ホームを みせずに しろで おおう */
-  #curtain { position: fixed; inset: 0; z-index: 999; background: #fff; pointer-events: auto; touch-action: none; transition: opacity .35s; }
+  #curtain { position: fixed; inset: 0; z-index: 1010; background: #fff; pointer-events: auto; touch-action: none; transition: opacity .35s; }
   #curtain.out { opacity: 0; pointer-events: none; }
+  #curtain::after { content: '🎡'; position: absolute; left: 50%; top: 50%; font-size: 72px; line-height: 1; transform: translate(-50%, -50%); animation: curtainSpin 2.4s linear infinite; opacity: 0; animation-delay: .4s; animation-fill-mode: both; }
+  @keyframes curtainSpin { from { opacity: .9; transform: translate(-50%, -50%) rotate(0deg); } to { opacity: .9; transform: translate(-50%, -50%) rotate(360deg); } }
   /* ページを ひらいている あいだ、したの メニューは みえなくして うごきも とめる（スクロールの いちは そのまま） */
   html.playing #grid, html.playing #jump, html.playing #more, html.playing #fade, html.playing body > .vol { visibility: hidden; }
   html.playing .grid a, html.playing #more { animation-play-state: paused !important; }
@@ -338,6 +340,8 @@ if (can.gpu) for (const [p, emoji, c1, c2] of [['jetto', '🚃', '#ff6fa3', '#c4
   Shell.pages.set(p, { emoji, c1, c2, el: null, pel: null });
   for (const [lv, sf] of [[2, 'ni'], [3, 'san']]) Shell.pages.set(p + sf, { emoji, c1, c2, el: null, pel: null, file: p, q: '?lv=' + lv });
 }
+// 🎡 だいかんらんしゃ（むずかしさ なし。ひろばから だけ はいる）
+if (can.gpu) Shell.pages.set('daikanran', { emoji: '🎡', c1: '#ff6fae', c2: '#c4377a', el: null, pel: null });
 // 2にん いじょう つながった とき だけ ふたり せんよう ボタン・ジャンプを だす
 window.__syncDuoUi = (on) => {
   document.documentElement.classList.toggle('has-duo', !!on);
@@ -559,7 +563,9 @@ const Shell = (() => {
     }
     const pageToPage = !!(here && p);
     here = p;
-    if (pageToPage) showCurtain(); else if (!p) hideCurtain(0);
+    // 3D の ページ（ひろば・アトラクション）は じゅんびに じかんが かかるので、ホームから でも まくを だす
+    const heavy = /^(hiroba|jetto|ikada|yashiki|kaato|daikanran)/.test(p);
+    if (pageToPage || heavy) showCurtain(); else if (!p) hideCurtain(0);
     // らんすうの たね: じぶんで えらんだら あたらしく、つれていかれたら なかまと おなじ もの
     seed = p ? ((!announce && s) || newSeed()) : 0;
     if (push) history.pushState({ p }, '', p ? '#/' + p : location.pathname + location.search);
@@ -593,8 +599,8 @@ const Shell = (() => {
           clearFollow();
           f.classList.add('shown');
           document.documentElement.classList.add('playing');
-          // 3D の ページは じゅんびが できて（__hiroba / __attr が できて）から しろを とる。さいだい 5びょう
-          if (curtainEl) { const t0 = performance.now(); const poll = () => { if (token !== navToken) return; let ok = false; try { const w = f.contentWindow; ok = !!(w.__hiroba || w.__attr); } catch (e) {} if (ok || performance.now() - t0 > 5000) hideCurtain(ok ? 250 : 0); else setTimeout(poll, 100); }; poll(); }
+          // 3D の ページは さいしょの えの じゅんび（シェーダー）が できて（__ready3d）から しろを とる。さいだい 12びょう
+          if (curtainEl) { const t0 = performance.now(); const poll = () => { if (token !== navToken) return; let ok = !heavy; try { const w = f.contentWindow; ok = ok || !!w.__ready3d; } catch (e) {} if (ok || performance.now() - t0 > 12000) hideCurtain(ok ? 250 : 0); else setTimeout(poll, 100); }; poll(); }
           try { f.contentWindow.focus(); } catch (e) {}
         });
       };

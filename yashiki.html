@@ -42,7 +42,7 @@
 <script src="multi.js?v=13"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
-import { createAttraction, emojiTex, fontsReady } from './attr.js?v=3';
+import { createAttraction, emojiTex, fontsReady, warmUp } from './attr.js?v=4';
 import { makeTrack, timeTable, sweep } from './track.js?v=1';
 
 await fontsReady();
@@ -51,7 +51,7 @@ const renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: true });
 // ページを とじる とき: えを とめて GPU の メモリを すぐ かえす（GC を またない）
 const LIFE = { gone: false };
 { const prev = window.__iroTeardown; window.__iroTeardown = () => { LIFE.gone = true; try { prev && prev(); } catch (e) {} try { const bk = renderer.backend, d = bk && bk.device; renderer.onDeviceLost = () => {}; renderer.dispose(); if (bk && bk.context) bk.context.unconfigure(); if (d) d.destroy(); cv.width = cv.height = 1; } catch (e) { console.warn(e); } }; }
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); // くらい へやは こまかく なくても わからないので かるく
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 await renderer.init();
@@ -147,7 +147,7 @@ scene.add(sweep(THREE, TR, [[-0.5, 0.02], [-0.42, 0.06], [0.42, 0.06], [0.5, 0.0
 
 // ================= やしき =================
 const wallM = mat('#6a5a8a'), wallM2 = mat('#4a3a6a'), roofM = mat('#2e2244');
-const roomLights = [], books = [];
+const roomLights = [], books = [], ROOML = [];
 if (LV === 1) { // ---- しょきゅう の やしき ----
 {
   const X0 = 10, X1 = 42, Z0 = -24, Z1 = 8, H = 7;
@@ -176,7 +176,7 @@ if (LV === 1) { // ---- しょきゅう の やしき ----
   sprite('👻', 9.4, 5.6, 0, 1.6); sprite('🦇', 9.4, 5.4, -1.8, 0.9); sprite('🦇', 9.4, 5.4, 1.8, 0.9);
 }
 // なかの かざり と あかり（へや ごとに いろ）
-for (const [x, z, c] of [[18, 2, '#ffb36a'], [31, -2, '#b388ff'], [30, -15, '#7af0b0'], [33, -19, '#ff6a8a'], [16, -18, '#6ab8ff']]) { const l = new THREE.PointLight(c, 0, 14, 1.4); l.position.set(x, 4.5, z); scene.add(l); roomLights.push(l); }
+if (LV === 1) for (const [x, z, c] of [[18, 2, '#ffb36a'], [31, -2, '#b388ff'], [30, -15, '#7af0b0'], [33, -19, '#ff6a8a'], [16, -18, '#6ab8ff']]) { const l = new THREE.PointLight(c, 0, 14, 1.4); l.position.set(x, 4.5, z); scene.add(l); roomLights.push(l); }
 // あかい じゅうたん と シャンデリア
 {
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.2), mat('#a8324a', { roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(16.5, 0.04, 0.6); rug.receiveShadow = true; scene.add(rug);
@@ -228,7 +228,9 @@ if (LV > 1) {
   if (LV === 2) { cut(0, ['hall', 'kitchen']); cut(1, ['library', 'dance']); cut(2, ['grave']); cut(3, ['boss']); }
   else { cut(0, ['hall', 'kitchen', 'mirror']); cut(1, ['library', 'vortex', 'dance']); cut(2, ['grave', 'attic', 'grave2']); cut(3, ['boss']); }
   const ROOMC = { hall: '#ffb36a', kitchen: '#ff8a5a', mirror: '#9ad8ff', library: '#7af0b0', vortex: '#d08aff', dance: '#b388ff', grave: '#6ab8ff', attic: '#c9a06a', grave2: '#6ab8ff', boss: '#ff6a8a' };
-  for (const r of ROOMS) { const l = new THREE.PointLight(ROOMC[r.kind], 0, 16, 1.4); l.position.set((r.x0 + r.x1) / 2, H - 2.2, r.z); scene.add(l); roomLights.push(l); }
+  // へやの あかりは ちかくの 3つ だけ（ライトが おおいと iPad で おもい）。まいフレーム ちかい へやへ うごかす
+  for (const r of ROOMS) ROOML.push({ p: V((r.x0 + r.x1) / 2, H - 2.2, r.z), c: new THREE.Color(ROOMC[r.kind]) });
+  for (let i = 0; i < 3; i++) { const l = new THREE.PointLight('#ffffff', 0, 16, 1.4); scene.add(l); roomLights.push(l); }
   // かざり
   const deco = (r) => {
     const cx = (r.x0 + r.x1) / 2, z = r.z, w = r.x1 - r.x0;
@@ -268,7 +270,7 @@ for (let i = 0; i < 16; i++) {
   t.position.set(x, 0, z); t.traverse(m => { if (m.isMesh) m.castShadow = true; }); scene.add(t);
 }
 const pumpkins = [];
-for (const [x, z] of [[-9, 3.5], [10, 4.4], [-10, -3], [6, -4], [-4, -9], [9, 7.5], [-14, 7]]) { const s = sprite('🎃', x, 0.6, z, 1.1); pumpkins.push(s); const l = new THREE.PointLight('#ff9a3a', 6, 5, 1.6); l.position.set(x, 0.8, z); scene.add(l); }
+for (const [x, z] of [[-9, 3.5], [10, 4.4], [-10, -3], [6, -4], [-4, -9], [9, 7.5], [-14, 7]]) { const s = sprite('🎃', x, 0.6, z, 1.1); pumpkins.push(s); if (LV === 1) { const l = new THREE.PointLight('#ff9a3a', 6, 5, 1.6); l.position.set(x, 0.8, z); scene.add(l); } }
 
 // ================= おばけ（タップすると おかしに なる） =================
 const GH = [
@@ -443,7 +445,7 @@ for (let j = 0; j < NB; j++) {
   const back = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.9, 1.6), mat('#2e2244')); back.position.set(-0.75, 1.2, 0); g.add(back);
   scene.add(g); carts.push(g);
 }
-const _m = new THREE.Matrix4();
+const _m = new THREE.Matrix4(), _cw = new THREE.Vector3();
 const cartS = (k, T) => { const tau = T - tDep(k); return S0 + (tau > 0 ? sOf(tau) : 0); };
 function placeCart(g, k, T) { const f = frameAt(cartS(k, T)); _m.makeBasis(f.t, f.up, f.sd); g.quaternion.setFromRotationMatrix(_m); g.position.copy(f.p); }
 function seatPose(k, seat, T) { const f = frameAt(cartS(k, T)); return { p: f.p.clone().addScaledVector(f.up, 0.7).addScaledVector(f.sd, seat ? 0.38 : -0.38), up: f.up, t: f.t }; }
@@ -516,17 +518,20 @@ function frame(now) {
     }
     updateShooting(dt, now, ride, f ? f.p : null, f ? f.t : null, myTau);
     if (jarEl) jarEl.classList.toggle('on', !!(mr && (myTau > -2) && myTau < RIDE + 2));
-    if (ride && myTau > RIDE - 3 && cheerK !== mr[0]) { cheerK = mr[0]; snd(() => Sfx.yay()); jarEl.classList.add('bump'); }
+    if (ride && mr && myTau > RIDE - 3 && cheerK !== mr[0]) { cheerK = mr[0]; snd(() => Sfx.yay()); jarEl.classList.add('bump'); }
   }
   // やしきの なかは くらく（ライトを つける）
   const camIn = inside(camera.position) ? 1 : 0;
   inAmt += (camIn - inAmt) * Math.min(1, dt * 2.5);
   hemi.intensity = lerp(1.2, 0.12, inAmt); moon.intensity = lerp(1.6, 0.05, inAmt); head.intensity = lerp(0, 60, inAmt);
+  if (ROOML.length) { const cp = camera.getWorldPosition(_cw); ROOML.sort((a, b) => a.p.distanceToSquared(cp) - b.p.distanceToSquared(cp)); roomLights.forEach((l, i) => { l.position.copy(ROOML[i].p); l.color.copy(ROOML[i].c); }); }
   for (const l of roomLights) l.intensity = lerp(0, 22, inAmt);
+  moon.shadow.autoUpdate = inAmt < 0.7; // なかでは つきの かげは ほとんど みえないので かきなおさない
   fogC.copy(FOG_OUT).lerp(FOG_IN, inAmt); scene.fog.color.copy(fogC); scene.fog.near = lerp(30, 6, inAmt); scene.fog.far = lerp(120, 32, inAmt);
   renderer.render(scene, camera);
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+await warmUp(renderer, scene, camera);
 requestAnimationFrame(frame);
 
 window.__ride = {

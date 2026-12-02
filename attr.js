@@ -31,6 +31,15 @@ export function emojiTex(THREE, e, ring, bg = '#ffffff') {
   texCache.set(key, t); return t;
 }
 // えもじの フォントが よめるまで まつ（Apple 以外は Noto の きりだし）
+// さいしょの えの まえに シェーダーを まとめて よういする（1まいめで ながく とまらない ように）。おわったら シェルの まくを とる
+export async function warmUp(renderer, scene, camera) {
+  const fc = []; scene.traverse(o => { if (o.frustumCulled) { fc.push(o); o.frustumCulled = false; } });
+  // three r170 の compileAsync は とうめいな ものが あると ひきすうが ずれて おちる（そのあと えが でなく なる）ので、とうめいな ものは 1まいめで つくる
+  const tr = renderer.transparent; renderer.transparent = false;
+  try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('warmUp', e); } finally { renderer.transparent = tr; }
+  for (const o of fc) o.frustumCulled = true;
+  window.__ready3d = true;
+}
 export async function fontsReady() {
   try { await document.fonts.ready; if (document.documentElement.classList.contains('emoji-font')) await document.fonts.load('76px "IroEmoji"', '🐶🐱🐰👻'); } catch (e) {}
 }
@@ -131,10 +140,18 @@ export function createAttraction(THREE, o) {
     Multi.send({ a: 'g', i: 2, m: m2.slice(0, 96) }, 0);
     sentAt = performance.now();
   }
+  // とけいあわせ: とどいた じかんは おくれて つく（つうしんの まち じかんが まいかい ちがう）。
+  // さいきん 20びょうで いちばん はやく ついた もの（おくれが いちばん すくない もの）を しんじて、
+  // とけいは とばさずに すこしずつ よせる（のりものが がたがた とばない ように）
+  const clk = []; let offWant = null;
   function syncClock(T) {
-    const want = T + 0.04 - (performance.now() - clock0) / 1000;
-    off = Math.abs(want - off) > 1.5 ? want : lerp(off, want, 0.3);
+    const loc = (performance.now() - clock0) / 1000, smp = T + 0.03 - loc;
+    clk.push([loc, smp]); while (clk.length > 1 && loc - clk[0][0] > 20) clk.shift();
+    let best = -Infinity; for (const c of clk) if (c[1] > best) best = c[1];
+    if (offWant === null || Math.abs(best - off) > 1.5) off = best;
+    offWant = best;
   }
+  function slewClock(dt) { if (offWant === null || role === 'solo' || auth()) return; const d = offWant - off, m = 0.08 * dt; off += Math.max(-m, Math.min(m, d)); }
   function decode1(m) {
     let i = 0; const T = m[i++];
     st.nextId = m[i++]; st.boarded = m[i++]; st.unloaded = m[i++];
@@ -233,7 +250,7 @@ export function createAttraction(THREE, o) {
       for (const id of [1, 2]) if (people.has(id)) { const p = people.get(id); dropPerson(id); makePerson(id, p.pos); }
       if (o.onRole) o.onRole(r);
       if (r === 'oya') { Multi.send({ a: 'g', i: 3, m: [1] }, 0); return; } // いまの れつを ください
-      if (was === 'oya' && r !== 'oya') { clock0 = performance.now() - nowT() * 1000; off = 0; }
+      if (was === 'oya' && r !== 'oya') { clock0 = performance.now() - nowT() * 1000; off = 0; clk.length = 0; offWant = null; }
       if (r !== 'solo') broadcast(nowT());
     },
     onMsg(msg) {
@@ -255,6 +272,7 @@ export function createAttraction(THREE, o) {
   const qCam = o.queueCam || ((at, port) => ({ pos: at.clone().add(V(port ? 1.5 : 3, port ? 7.5 : 6.5, port ? 13 : 11)), look: at.clone().add(V(port ? 3 : 5, 2.6, -9)) }));
   const rideRange = o.rideCamRange || ((tau) => tau > 0 && tau < RIDE - 2.2);
   function update(dt, now) {
+    slewClock(dt);
     const T = nowT();
     if (auth() && authTick(T)) broadcast(T);
     if (role !== 'solo' && auth() && performance.now() - sentAt > 1500) broadcast(T);
@@ -302,9 +320,9 @@ export function createAttraction(THREE, o) {
       p.mesh.position.copy(p.pos);
       if (p.sitUp) p.mesh.position.addScaledVector(p.sitUp, o.sitLift ?? 0.35); else p.mesh.position.y += 0.62 * p.s + bob;
       p.mesh.quaternion.copy(camera.quaternion);
-      // のっている あいだは じぶんと おなじ れつの NPC を うつさない（めの まえで おおきく なって じゃまに なる）
+      // のっている あいだは じぶんと おなじ れつの ひと（NPC も もう ひとりの プレイヤーも）を うつさない（めの まえで おおきく なって じゃまに なる）
       const myR = camMode === 'ride' ? riding(myId) : null;
-      p.mesh.visible = !(myR && ((id === myId && o.hideMeInRide !== false) || (o.hideRowMates !== false && rk && !isP(id) && rk[0] === myR[0] && Math.floor(rk[1] / 2) === Math.floor(myR[1] / 2))));
+      p.mesh.visible = !(myR && ((id === myId && o.hideMeInRide !== false) || (o.hideRowMates !== false && rk && rk[0] === myR[0] && Math.floor(rk[1] / 2) === Math.floor(myR[1] / 2))));
       let wob = p.spin;
       if (p.sitUp && rk && o.riderWobble) wob += o.riderWobble(rk[0], rk[1], T, id, now);
       else if (!p.sitUp) wob += Math.sin(p.walk) * 0.08;
