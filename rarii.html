@@ -47,11 +47,37 @@ const GOAL_T = 0.22, GOAL_B = 0.78;
 const PR = 0.052; // パック はんけい
 const MR = 0.088; // マレット はんけい
 const CR = 0.13;  // よすみ の まるみ はんけい（かどに はさまらない！）
-const MIN_V = 1.45;
-const MAX_V = 3.45;
+// はやさ: サーブ した ときは ゆっくり。ラリーが つづくと じわじわ はやく なる（ゴールで また ゆっくりに もどる）
+const V0_MIN = 0.5,  V0_MAX = 1.0;  // さいしょ
+const V1_MIN = 1.25, V1_MAX = 2.9;  // いちばん はやい とき
+const RAMP_SEC = 40;                // なんびょうで いちばん はやく なるか
+let rallyT = 0;
+const lv = () => Math.min(1, rallyT / RAMP_SEC);
+const vMin = () => V0_MIN + (V1_MIN - V0_MIN) * lv();
+const vMax = () => V0_MAX + (V1_MAX - V0_MAX) * lv();
+const vs = () => vMax() / V1_MAX; // かくど ほせいの おおきさも はやさに あわせる
 
 let role = 'solo', info = null;
 let puck = { x: 0.98, y: 0.5, vx: 0, vy: 0, hue: 36, spin: 0 };
+// つうしんで いちが なおった ときは、みため だけ ずらして すーっと おいつかせる（パッと ワープ しない）
+const drawOff = { x: 0, y: 0 };
+// 親が うった かいすう。子は うけとった ばんごうを かえすので、親は うつ まえの ふるい いちを むしできる
+let oyaHitSeq = 0, koAckSeq = 0;
+// とどく までの おくれ（びょう）。親が うった とき → 子の へんじ が かえる までの じかん から はかる
+let netLag = 0.06;
+const hitSentAt = {};
+function correctPuck(x, y, vx, vy) {
+  const ox = puck.x, oy = puck.y;
+  // とどいた いちは すこし まえの もの なので、おくれた ぶん さきへ すすめて から つかう
+  puck.x = x + vx * netLag;
+  puck.y = y + vy * netLag;
+  if (puck.y < PR) { puck.y = 2 * PR - puck.y; puck.vy = Math.abs(vy); }
+  if (puck.y > LH - PR) { puck.y = 2 * (LH - PR) - puck.y; puck.vy = -Math.abs(vy); }
+  puck.y = Math.max(PR, Math.min(LH - PR, puck.y));
+  puck.vx = vx; if (puck.y > PR && puck.y < LH - PR && Math.sign(puck.vy) === Math.sign(vy)) puck.vy = vy;
+  drawOff.x += ox - puck.x; drawOff.y += oy - puck.y;
+  if (Math.hypot(drawOff.x, drawOff.y) > 0.8) drawOff.x = drawOff.y = 0;
+}
 // ko(みぎ) と oya(ひだり) の マレット
 const mKo  = { x: 1.28, y: 0.5, vx: 0, vy: 0, tx: 1.28, ty: 0.5 };
 const mOya = { x: 0.22, y: 0.5, vx: 0, vy: 0, tx: 0.22, ty: 0.5 };
@@ -109,11 +135,14 @@ function resetServe(serveToKo) {
   puck.x = 0.75;
   puck.y = 0.5;
   idleSec = 0;
+  rallyT = 0;
+  drawOff.x = drawOff.y = 0;
   // はじめから ななめに げんきよく うごきだす（ほうち しても かならず けっちゃく！）
   const ang = (Math.random() < 0.5 ? 1 : -1) * rand(0.24, 0.52);
   const dir = serveToKo ? 1 : -1;
-  puck.vx = dir * Math.cos(ang) * 1.55;
-  puck.vy = Math.sin(ang) * 1.55;
+  const v0 = V0_MIN * 1.15;
+  puck.vx = dir * Math.cos(ang) * v0;
+  puck.vy = Math.sin(ang) * v0;
   trail = [];
 }
 
@@ -186,17 +215,18 @@ function collideMallet(m, isMine, now) {
   puck.vx += m.vx * 0.52;
   puck.vy += m.vy * 0.58;
   // まっすぐ すぎたら すこし かくどを つける
-  if (Math.abs(puck.vy) < 0.42) puck.vy += (ny >= 0 ? 1 : -1) * jit(0.42, 0.68, isMine);
-  if (Math.abs(puck.vx) < 0.65) puck.vx += (nx >= 0 ? 1 : -1) * 0.65;
+  const k = vs();
+  if (Math.abs(puck.vy) < 0.42 * k) puck.vy += (ny >= 0 ? 1 : -1) * jit(0.42, 0.68, isMine) * k;
+  if (Math.abs(puck.vx) < 0.65 * k) puck.vx += (nx >= 0 ? 1 : -1) * 0.65 * k;
   let sp = Math.hypot(puck.vx, puck.vy);
-  const hitMin = 1.75;
+  const hitMin = Math.min(vMax(), vMin() * 1.3);
   if (sp < hitMin) {
     const s = sp > 0.05 ? hitMin / sp : hitMin;
     puck.vx = sp > 0.05 ? puck.vx * s : nx * hitMin;
     puck.vy = sp > 0.05 ? puck.vy * s : ny * hitMin;
     sp = hitMin;
   }
-  if (sp > MAX_V) { puck.vx = puck.vx / sp * MAX_V; puck.vy = puck.vy / sp * MAX_V; }
+  if (sp > vMax()) { puck.vx = puck.vx / sp * vMax(); puck.vy = puck.vy / sp * vMax(); }
   puck.hue = (puck.hue + 52) % 360;
   if (now - lastHitAt > 90) {
     lastHitAt = now;
@@ -209,11 +239,12 @@ function collideMallet(m, isMine, now) {
 
 function nudgeBounceAngle(keepSignX, keepSignY) {
   // おなじ きたく 軌道（ちょうほうけい ループ）に はまらないよう、かべ バウンドごとに 少し 角度を ずらす
-  const sp = Math.max(MIN_V, Math.min(MAX_V, Math.hypot(puck.vx, puck.vy)));
+  const sp = Math.max(vMin(), Math.min(vMax(), Math.hypot(puck.vx, puck.vy)));
+  const k = vs();
   let a = Math.atan2(puck.vy, puck.vx) + jsign(false) * jit(0.08, 0.17, false);
   let vx = Math.cos(a) * sp, vy = Math.sin(a) * sp;
-  if (keepSignX && vx * keepSignX < 0.72) vx = keepSignX * Math.max(0.75, Math.abs(vx));
-  if (keepSignY && vy * keepSignY < 0.42) vy = keepSignY * Math.max(0.45, Math.abs(vy));
+  if (keepSignX && vx * keepSignX < 0.72 * k) vx = keepSignX * Math.max(0.75 * k, Math.abs(vx));
+  if (keepSignY && vy * keepSignY < 0.42 * k) vy = keepSignY * Math.max(0.45 * k, Math.abs(vy));
   // ほうち されている ときは ゴール の あいている がわ（上下よせ）へ ほんのり ねらう
   if (idleSec > 1.4 && role === 'ko') {
     const tx = vx >= 0 ? LW : 0;
@@ -238,7 +269,7 @@ function escapePinch(m) {
   const ex = cx / cl, ey = cy / cl;
   puck.x = Math.max(PR + 0.004, Math.min(LW - PR - 0.004, m.x + ex * (minD + 0.012)));
   puck.y = Math.max(PR + 0.004, Math.min(LH - PR - 0.004, m.y + ey * (minD + 0.012)));
-  const sp = Math.max(MIN_V + 0.25, Math.min(MAX_V, Math.hypot(puck.vx, puck.vy)));
+  const sp = Math.max(Math.min(vMax(), vMin() * 1.2), Math.min(vMax(), Math.hypot(puck.vx, puck.vy)));
   const a = Math.atan2(ey, ex) + jit(-0.28, 0.28, false);
   puck.vx = Math.cos(a) * sp;
   puck.vy = Math.sin(a) * sp;
@@ -250,12 +281,12 @@ function resolveWallsAndCorners(now) {
   if (puck.y < PR) {
     puck.y = PR; puck.vy = Math.abs(puck.vy);
     nudgeBounceAngle(0, 1);
-    if (Math.abs(puck.vx) < 0.75) puck.vx = (puck.vx >= 0 ? 1 : -1) * jit(0.85, 1.05, false);
+    if (Math.abs(puck.vx) < 0.75 * vs()) puck.vx = (puck.vx >= 0 ? 1 : -1) * jit(0.85, 1.05, false) * vs();
     hit = true;
   } else if (puck.y > LH - PR) {
     puck.y = LH - PR; puck.vy = -Math.abs(puck.vy);
     nudgeBounceAngle(0, -1);
-    if (Math.abs(puck.vx) < 0.75) puck.vx = (puck.vx >= 0 ? 1 : -1) * jit(0.85, 1.05, false);
+    if (Math.abs(puck.vx) < 0.75 * vs()) puck.vx = (puck.vx >= 0 ? 1 : -1) * jit(0.85, 1.05, false) * vs();
     hit = true;
   }
 
@@ -267,7 +298,7 @@ function resolveWallsAndCorners(now) {
     } else {
       puck.x = PR; puck.vx = Math.abs(puck.vx);
       nudgeBounceAngle(1, 0);
-      if (Math.abs(puck.vy) < 0.45) puck.vy = (puck.vy >= 0 ? 1 : -1) * jit(0.55, 0.85, false);
+      if (Math.abs(puck.vy) < 0.45 * vs()) puck.vy = (puck.vy >= 0 ? 1 : -1) * jit(0.55, 0.85, false) * vs();
       hit = true;
     }
   } else if (puck.x > LW - PR) {
@@ -276,7 +307,7 @@ function resolveWallsAndCorners(now) {
     } else {
       puck.x = LW - PR; puck.vx = -Math.abs(puck.vx);
       nudgeBounceAngle(-1, 0);
-      if (Math.abs(puck.vy) < 0.45) puck.vy = (puck.vy >= 0 ? 1 : -1) * jit(0.55, 0.85, false);
+      if (Math.abs(puck.vy) < 0.45 * vs()) puck.vy = (puck.vy >= 0 ? 1 : -1) * jit(0.55, 0.85, false) * vs();
       hit = true;
     }
   }
@@ -322,7 +353,7 @@ Multi.duo('rarii', {
     waitEl.classList.toggle('on', r === 'solo');
     wAv.textContent = (inf && inf.me && inf.me.av) || Multi.myAvatar || '🐶';
     if (changed) {
-      score = { ko: 0, oya: 0 }; goalPause = 0;
+      score = { ko: 0, oya: 0 }; goalPause = 0; oyaHitSeq = 0; koAckSeq = 0;
       mKo.x = mKo.tx = 1.28; mKo.y = mKo.ty = 0.5; mKo.vx = mKo.vy = 0;
       mOya.x = mOya.tx = 0.22; mOya.y = mOya.ty = 0.5; mOya.vx = mOya.vy = 0;
       resetServe(true);
@@ -340,14 +371,24 @@ Multi.duo('rarii', {
         pm.ty = Math.max(MR, Math.min(LH - MR, my));
       }
     } else if (m.i === 1 && role === 'ko' && Array.isArray(m.m) && m.m.length >= 4) {
-      puck.x = m.m[0]; puck.y = m.m[1]; puck.vx = m.m[2]; puck.vy = m.m[3];
+      if (typeof m.m[4] === 'number') koAckSeq = Math.max(koAckSeq, m.m[4]);
+      if (typeof m.m[5] === 'number') netLag = Math.max(0.02, Math.min(0.25, m.m[5]));
+      syncAt = 0; // すぐ 親へ へんじ
+      if (goalPause > 0) return; // もう ゴールで サーブ しなおした あと
+      correctPuck(m.m[0], m.m[1], m.m[2], m.m[3]);
       puck.hue = (puck.hue + 52) % 360;
       Sfx.tone(420, 0.09, 'triangle', 0.16, 0, 580);
       addSparks(puck.x, puck.y, 14, puck.hue);
     } else if (m.i === 3 && role === 'oya' && Array.isArray(m.m) && m.m.length >= 4) {
-      puck.x += (m.m[0] - puck.x) * 0.55;
-      puck.y += (m.m[1] - puck.y) * 0.55;
-      puck.vx = m.m[2]; puck.vy = m.m[3];
+      // じぶんが うった あとに とどいた「うつ まえ」の いちは むし（これが ワープして もどる げんいん だった）
+      if (typeof m.m[4] === 'number' && m.m[4] < oyaHitSeq) return;
+      if (typeof m.m[4] === 'number' && hitSentAt[m.m[4]]) {
+        const rtt = (performance.now() - hitSentAt[m.m[4]]) / 1000;
+        delete hitSentAt[m.m[4]];
+        netLag = Math.max(0.02, Math.min(0.25, netLag * 0.6 + (rtt / 2) * 0.4));
+      }
+      if (goalPause > 0) return;
+      correctPuck(m.m[0], m.m[1], m.m[2], m.m[3]);
     } else if (m.i === 4 && role === 'oya') {
       if (Array.isArray(m.m)) { score.ko = m.m[0] | 0; score.oya = m.m[1] | 0; }
       const scorer = m.k ? 'ko' : 'oya';
@@ -380,12 +421,13 @@ let last = performance.now();
       stepMallet(mOya, sdt);
       if (goalPause > 0) continue;
       idleSec += sdt;
+      rallyT += sdt;
       puck.x += puck.vx * sdt;
       puck.y += puck.vy * sdt;
       // エアホッケー なので とまらない（さいしょう そくどを キープしつつ じわっと かそく！）
       const spNow = Math.hypot(puck.vx, puck.vy);
       if (spNow > 0.05) {
-        const target = Math.max(MIN_V, Math.min(MAX_V, spNow * Math.pow(1.09, sdt)));
+        const target = Math.max(vMin(), Math.min(vMax(), spNow * Math.pow(1.03, sdt)));
         puck.vx = puck.vx / spNow * target;
         puck.vy = puck.vy / spNow * target;
       }
@@ -404,9 +446,13 @@ let last = performance.now();
         resolveWallsAndCorners(now);
         if (goalPause <= 0) { escapePinch(mOya); escapePinch(mKo); }
         if (oyaHit) {
+          oyaHitSeq++;
+          for (const k in hitSentAt) delete hitSentAt[k];
+          hitSentAt[oyaHitSeq] = now;
           Multi.send({ a: 'g', i: 1, m: [
             Math.round(puck.x * 1000) / 1000, Math.round(puck.y * 1000) / 1000,
-            Math.round(puck.vx * 1000) / 1000, Math.round(puck.vy * 1000) / 1000,
+            Math.round(puck.vx * 1000) / 1000, Math.round(puck.vy * 1000) / 1000, oyaHitSeq,
+            Math.round(netLag * 1000) / 1000,
           ] }, 0);
         }
       }
@@ -415,10 +461,12 @@ let last = performance.now();
       syncAt = now;
       Multi.send({ a: 'g', i: 3, m: [
         Math.round(puck.x * 1000) / 1000, Math.round(puck.y * 1000) / 1000,
-        Math.round(puck.vx * 1000) / 1000, Math.round(puck.vy * 1000) / 1000,
+        Math.round(puck.vx * 1000) / 1000, Math.round(puck.vy * 1000) / 1000, koAckSeq,
       ] }, 0);
     }
   }
+  const dk = Math.exp(-dt * 12);
+  drawOff.x *= dk; drawOff.y *= dk;
 
   // ---- びょうが ----
   const T = tableRect();
@@ -449,7 +497,7 @@ let last = performance.now();
   ctx.restore();
 
   // パック の きせき
-  const px = T.x + toViewX(puck.x) * T.s, py = T.y + puck.y * T.s;
+  const px = T.x + toViewX(puck.x + drawOff.x) * T.s, py = T.y + (puck.y + drawOff.y) * T.s;
   trail.push({ x: px, y: py, h: puck.hue });
   if (trail.length > 10) trail.shift();
   trail.forEach((tr, idx) => {
