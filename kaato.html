@@ -54,6 +54,9 @@ import { makeTrack, sweep } from './track.js?v=1';
 await fontsReady();
 const cv = document.getElementById('cv');
 const renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: true });
+// ページを とじる とき: えを とめて GPU の メモリを すぐ かえす（GC を またない）
+const LIFE = { gone: false };
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { LIFE.gone = true; try { prev && prev(); } catch (e) {} try { const bk = renderer.backend, d = bk && bk.device; renderer.onDeviceLost = () => {}; renderer.dispose(); if (bk && bk.context) bk.context.unconfigure(); if (d) d.destroy(); cv.width = cv.height = 1; } catch (e) { console.warn(e); } }; }
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -413,6 +416,7 @@ let last = performance.now(), sentAt = 0, beepAt = -1, goalK = -99, engineAt = 0
 const _kb = new THREE.Matrix4();
 const lightsEl = document.getElementById('lights'), lamps = [...lightsEl.children];
 function frame(now) {
+  if (LIFE.gone) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const T = A.T, k = A.vehicleK(0, T), tau = T - tDep(k);

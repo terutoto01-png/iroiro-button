@@ -45,6 +45,9 @@ import { emojiTex, fontsReady, NPC_AV } from './attr.js?v=3';
 await fontsReady();
 const cv = document.getElementById('cv');
 const renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: true });
+// ページを とじる とき: えを とめて GPU の メモリを すぐ かえす（GC を またない）
+const LIFE = { gone: false };
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { LIFE.gone = true; try { prev && prev(); } catch (e) {} try { const bk = renderer.backend, d = bk && bk.device; renderer.onDeviceLost = () => {}; renderer.dispose(); if (bk && bk.context) bk.context.unconfigure(); if (d) d.destroy(); cv.width = cv.height = 1; } catch (e) { console.warn(e); } }; }
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -495,6 +498,7 @@ function stepTo(pos, to, sp, dt) {
   const mv = Math.min(L, sp * dt); pos.addScaledVector(d.divideScalar(L), mv); return L - mv < 0.05;
 }
 function frame(now) {
+  if (LIFE.gone) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = (now - t0) / 1000;

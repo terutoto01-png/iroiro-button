@@ -64,6 +64,9 @@ import { makeTrack, timeTable, sweep } from './track.js?v=1';
 await fontsReady();
 const cv = document.getElementById('cv');
 const renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: true });
+// ページを とじる とき: えを とめて GPU の メモリを すぐ かえす（GC を またない）
+const LIFE = { gone: false };
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { LIFE.gone = true; try { prev && prev(); } catch (e) {} try { const bk = renderer.backend, d = bk && bk.device; renderer.onDeviceLost = () => {}; renderer.dispose(); if (bk && bk.context) bk.context.unconfigure(); if (d) d.destroy(); cv.width = cv.height = 1; } catch (e) { console.warn(e); } }; }
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -566,6 +569,7 @@ const prevS = new Array(NB).fill(0);
 const darkEl = document.getElementById('dark'), flashEl = document.getElementById('flash');
 let last = performance.now();
 function frame(now) {
+  if (LIFE.gone) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const T = A.T;
