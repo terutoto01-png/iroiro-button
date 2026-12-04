@@ -478,6 +478,10 @@ function draw() {
   const g = U * 0.75;
   for (let y = TRAY.y + TRAY.h + (cy() - TRAY.y - TRAY.h) % g; y < H; y += g) for (let x = (cx() % g); x < W; x += g) { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.fill(); }
 
+  if (duo()) { // ふたりの ときに つかう ところ
+    ctx.strokeStyle = 'rgba(120,100,70,.22)'; ctx.lineWidth = 3; ctx.setLineDash([10, 10]);
+    const e = (SHARED + 0.28) * U; rr(cx() - e, cy() - e, e * 2, e * 2, 24); ctx.stroke(); ctx.setLineDash([]);
+  }
   layoutAll();
   drawList = [];
   for (const r of roots()) {
@@ -634,7 +638,7 @@ function endPointer(e) {
   const sub = new Set(subtree(p));
   const target = partAt(p.M[4], p.M[5], sub);
   if (target) { stick(p, target); stickSound(); p.jump = 0.6; }
-  else { Sfx.tone(300, 0.12, 'sine', 0.15); belowTray(p); }
+  else { Sfx.tone(300, 0.12, 'sine', 0.15); belowTray(p); intoShared(p); }
   netPart(p, target ? 2 : 0);
   save();
 }
@@ -648,6 +652,12 @@ function belowTray(r) {
   for (const p of subtree(r)) { const h = T[p.t].hit; const pts = h[0] === 'c' ? [[0, -h[1]]] : [[h[1], h[2]], [h[3], h[2]], [h[1], h[4]], [h[3], h[4]]]; for (const [lx, ly] of pts) top = Math.min(top, app(p.M, lx, ly)[1]); }
   const lim = TRAY.y + TRAY.h + 10;
   if (top < lim) r.oy += (lim - top) / U;
+}
+// ふたりの ときは どの がめんにも かならず はいる まんなかの しかく（9×9 の すこし うちがわ）に おく
+const SHARED = 4.2;
+function intoShared(r) {
+  if (!duo() || r.par) return;
+  r.ox = clamp(r.ox, -SHARED, SHARED); r.oy = clamp(r.oy, -SHARED, SHARED);
 }
 function stickSound() { Sfx.tone(380, 0.08, 'square', 0.08); Sfx.tone(760, 0.12, 'sine', 0.15, 0.03); }
 function removePart(p, fromNet) {
