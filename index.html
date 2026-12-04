@@ -88,6 +88,7 @@
   @keyframes curtainSpin { from { opacity: .9; transform: translate(-50%, -50%) rotate(0deg); } to { opacity: .9; transform: translate(-50%, -50%) rotate(360deg); } }
   /* ページを ひらいている あいだ、したの メニューは みえなくして うごきも とめる（スクロールの いちは そのまま） */
   html.playing #grid, html.playing #jump, html.playing #more, html.playing #fade, html.playing body > .vol { visibility: hidden; }
+  html.playing { overflow: hidden; } /* PC: うしろの メニューの スクロールバーを かくす */
   html.playing .grid a, html.playing #more { animation-play-state: paused !important; }
   html.playing .grid a::after { animation: none !important; }
   #insets-probe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
@@ -166,6 +167,7 @@ const PAGES = [
   ['kao', '🙂', '#ffd23f', '#d19e00'], ['kuruma', '🚗', '#2e86ff', '#1655b8'],
   ['onara', '💨', '#9ccc3d', '#678a1f'], ['taiko', '🥁', '#c0392b', '#7a1f14'],
   ['densha', '🚃', '#2bb24c', '#187a31'], ['fumikiri', '🚸', '#ffcc00', '#b38f00'],
+  ['kankan', '🤖', '#ffb703', '#b37a00'],
   ['nami', '🌊', '#20b2e8', '#0d6f99', 'gpu'], ['tamago', '🥚', '#f3d9a8', '#c4a167'],
   ['roketto', '🚀', '#ff3b3b', '#a81c1c'], ['kyouryuu', '🦖', '#4caf50', '#2e7031'],
   ['keeki', '🎂', '#ff8fb8', '#c95a85'], ['obake', '👻', '#b388ff', '#6a3fc2'],
@@ -235,7 +237,7 @@ function onTap(el, fn) {
 const GROUPS = [
   { e: '🎆', bg: '#fff1c2', bd: '#f2c94c', items: ['hanabi', 'niji', 'purupuru', 'uchuu', 'nagareboshi', 'kaminari', 'nami', 'hotaru', 'sakura', 'funsui', 'uzumaki', 'aurora', 'shinkai', 'biidama', 'kazan', 'amefuri', 'oyasumi', 'ufo', 'mahounoki'] },
   { e: '🎉', bg: '#ffd9e8', bd: '#f28bb5', items: ['kamifubuki', 'shabondama', 'fuusen', 'bikkuri', 'popcorn', 'hakushon', 'toire', 'obake', 'saikoro', 'gacha', 'okashi', 'keeki', 'oryouri', 'yukidaruma', 'tsurii', 'ohana', 'tejina', 'aisu', 'obentou', 'kureen', 'sunaba', 'kanransha', 'doonatsu'] },
-  { e: '🚗', bg: '#d6ecff', bd: '#7fb6ef', items: ['kuruma', 'densha', 'fumikiri', 'drive', 'roketto', 'shoberu', 'hashire', 'shoubou', 'senro', 'kouji', 'sensha', 'shingou', 'hikouki'] },
+  { e: '🚗', bg: '#d6ecff', bd: '#7fb6ef', items: ['kuruma', 'densha', 'fumikiri', 'drive', 'roketto', 'shoberu', 'hashire', 'shoubou', 'senro', 'kouji', 'sensha', 'shingou', 'hikouki', 'kankan'] },
   { e: '🐶', bg: '#ffe6cc', bd: '#f0ac6a', items: ['doubutsu', 'nigeru', 'sakana', 'nadenade', 'kyouryuu', 'tamago', 'osanpo', 'tsuri', 'kaeru', 'mushitori', 'suberidai', 'iruka'] },
   { e: '👆', bg: '#e2f7d9', bd: '#8fce73', items: ['fukifuki', 'nijipen', 'katachi', 'mizuyari', 'biyoon', 'awaawa', 'domino', 'sentaku', 'hamigaki', 'tako', 'sutanpu', 'karakuri', 'aiueo'] },
   { e: '🎵', bg: '#eadfff', bd: '#ae8ff0', items: ['ongaku', 'taiko', 'onara', 'kao', 'kusuguri', 'beru', 'korokoro'] },
@@ -254,7 +256,7 @@ async function hasWebGPU() {
 const can = { gpu: await hasWebGPU(), hic: HIC.supported, mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder), duo: true };
 // ---- ひらいた ことの ある ボタン（この ブラウザに おぼえておく） ----
 // はじめて この しくみが うごく ときは、ふるい ボタンは「ひらいた こと あり」に しておき、さいきん ふえた ぶんだけ ✨ に する
-const NEWEST = ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
+const NEWEST = ['kankan', 'pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
 let seen;
 try { seen = JSON.parse(localStorage.getItem('iroiro-seen')); } catch (e) {}
 if (!Array.isArray(seen)) { seen = PAGES.map(p => p[0]).filter(f => !NEWEST.includes(f)); saveSeen(); }
