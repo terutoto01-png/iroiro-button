@@ -379,19 +379,53 @@ const T = {
       ctx.restore();
       gloss(-0.2, -0.32, 0.3, 0.07, 0.35);
     } },
+  // ぐるぐる ライト: わっかに ランプが 8こ。ひかりが ぐるぐる おいかけっこ
+  ring: { hit: ['c', 1.2], orient: 'up', nv: LAMPC.length, lamps: 1,
+    draw(p, sh, A) {
+      const R = 0.88;
+      ctx.strokeStyle = sh ? SH : '#1a1a1a'; ctx.lineWidth = 0.2;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+      if (!sh) { ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.arc(0, 0, R + 0.05, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke(); }
+      for (let j = 0; j < 8; j++) { const a = p.wave * 0.15 + j * TAU / 8; lens(Math.cos(a) * R, Math.sin(a) * R, 0.2, p.v, A > 0 && lit(p, j), sh); }
+      ctx.fillStyle = sh ? SH : rad(-0.05, -0.05, 0.02, 0.22, ['#ddd', '#666', '#222']); ctx.beginPath(); ctx.arc(0, 0, 0.2, 0, TAU); ctx.fill();
+    },
+    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; for (let j = 0; j < 8; j++) if (lit(p, j)) { const a = p.wave * 0.15 + j * TAU / 8; halo(Math.cos(a) * 0.88, Math.sin(a) * 0.88, 0.65, c, 0.5); } } },
+  // ひこうき: つばさ と プロペラ。ついている ロボットは とぶ（こうえんでは そらを とんで ふみきりも とびこえる）
+  plane: { hit: ['r', -2.0, -1.2, 2.0, 0.55], orient: 'up', nv: 4,
+    draw(p, sh) {
+      const [c1, c2] = [['#ff5a4a', '#c0261d'], ['#4fb0ff', '#1b5fb8'], ['#ffd84a', '#d19a00'], ['#ffffff', '#a8b0b8']][p.v % 4];
+      // つばさ（さきが うしろへ ながれる）
+      ctx.fillStyle = sh ? SH : lin(0, -0.3, 0, 0.45, ['#fff', c1, c2]);
+      ctx.beginPath(); ctx.moveTo(-0.35, -0.28); ctx.lineTo(-1.75, -0.02); ctx.quadraticCurveTo(-2.0, 0.08, -1.8, 0.4); ctx.lineTo(-0.35, 0.36);
+      ctx.lineTo(0.35, 0.36); ctx.lineTo(1.8, 0.4); ctx.quadraticCurveTo(2.0, 0.08, 1.75, -0.02); ctx.lineTo(0.35, -0.28); ctx.closePath(); ctx.fill();
+      if (!sh) { ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 0.05; ctx.stroke(); ctx.fillStyle = '#fff'; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * 1.2, 0.12, 0.13, 0, TAU); ctx.fill(); ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(sx * 1.2, 0.12, 0.07, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; } }
+      // はな と プロペラ
+      ctx.fillStyle = sh ? SH : rad(-0.1, -0.2, 0.03, 0.45, ['#fff', c1, c2]); ctx.beginPath(); ctx.arc(0, 0, 0.42, 0, TAU); ctx.fill();
+      if (sh) return;
+      const fast = Math.min(1, Math.max(0, (p.pspd || 0) - 8) / 14);
+      if (fast > 0) { ctx.globalAlpha = 0.45 * fast; ctx.strokeStyle = '#9aa6b2'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.arc(0, 0, 1.05, 0, TAU); ctx.stroke(); ctx.fillStyle = 'rgba(210,220,230,.5)'; ctx.beginPath(); ctx.arc(0, 0, 1.05, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.globalAlpha = 1 - 0.55 * fast; ctx.fillStyle = '#2e2e2e';
+      for (let i = 0; i < 2; i++) { ctx.save(); ctx.rotate(p.spin + i * Math.PI); ctx.beginPath(); ctx.ellipse(0.55, 0, 0.52, 0.13, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = rad(-0.04, -0.04, 0.02, 0.16, ['#fff', '#aaa', '#555']); ctx.beginPath(); ctx.arc(0, 0, 0.15, 0, TAU); ctx.fill();
+      gloss(-0.15, -0.25, 0.18, 0.06, 0.5);
+    } },
 };
 const CHIPC = ['#ff4848', '#ffd23a', '#39ff7a', '#4dc3ff', '#ff6bd6'];
 const MOVEC = ['#ff8a1f', '#a06bff', '#1fa8ff', '#ff3d6e', '#2ecc71'];
 // ランプの たま の かず（ひかりかた チップは たま 1こ ずつ に きく）
-const LENS = { lamp: 1, lamp2: 2, arrow: 2, cord: 3 };
+const LENS = { lamp: 1, lamp2: 2, arrow: 2, cord: 3, ring: 8 };
 // たま j が ついているか: p.mask（チップの とき）か、p.blink（ふだんの こうご: 0 / 1）
-const lit = (p, j) => p.mask ? !!p.mask[j] : p.t === 'cord' ? (j + p.blink) % 2 === 0 : (j === 0 ? p.blink === 0 : p.blink === 1);
+const lit = (p, j) => p.mask ? !!p.mask[j] : p.t === 'ring' ? (p.flash > 0 ? p.blink === 0 : (p.head - j + 8) % 8 < 2) : p.t === 'cord' ? (j + p.blink) % 2 === 0 : (j === 0 ? p.blink === 0 : p.blink === 1);
 // ひかりかた（v: チップの しゅるい）。k: ロボットの なかで なんばんめの たまか、n: たまの かず
 function lensOn(v, k, n, t, bt) {
   switch (v % 5) {
     case 0: return bt % 2 === 0; // いっせいに
     case 1: return Math.floor(t * 7) % Math.max(1, n) === k; // じゅんばんに
-    case 2: { const h = Math.sin((Math.floor(t * 6) * 13.1 + k * 7.7) * 12.9898) * 43758.5; return h - Math.floor(h) < 0.55; } // きらきら
+    case 2: { // たまる: はしから 1こずつ ついて ふえていき、ぜんぶ ついたら 2かい ピカピカ して きえる
+      const N = Math.max(1, n), ph = Math.floor(t / 0.13) % (N + 7);
+      return ph < N ? k <= ph : ph - N < 4 ? (ph - N) % 2 === 0 : false;
+    }
     case 3: return true; // つきっぱなし
     default: return (Math.floor(t * 8) + k) % 2 === 0; // はやい こうご
   }
@@ -401,11 +435,11 @@ const isGim = (p) => !!T[p.t].gim;
 function hinge(sh) { ctx.fillStyle = sh ? SH : rad(-0.04, -0.04, 0.02, 0.2, ['#eee', '#777', '#333']); ctx.beginPath(); ctx.arc(0, 0, 0.17, 0, TAU); ctx.fill(); }
 
 // はこの なかみ（えもじは ぜんぶ ならべる）
-const TRAYITEMS = [['lamp2', 0], ['cross', 0], ['num', 0], ['lamp', 0], ['pole', 0], ['leg', 0], ['stand', 0], ['box', 0], ['wheel', 0], ['eye', 0],
-  ['cord', 0], ['stick', 1], ['spring', 0], ['arrow', 0], ['speaker', 0],
+const TRAYITEMS = [['lamp2', 0], ['cross', 0], ['num', 0], ['lamp', 0], ['pole', 0], ['leg', 0], ['stand', 0], ['box', 0], ['wheel', 0], ['plane', 0], ['eye', 0],
+  ['cord', 0], ['ring', 0], ['stick', 1], ['spring', 0], ['arrow', 0], ['speaker', 0],
   ['blinkp', 0], ['blinkp', 1], ['blinkp', 2], ['blinkp', 3], ['blinkp', 4], ['movep', 3], ['movep', 0], ['movep', 1], ['movep', 2], ['movep', 4], ['sign', 0], ['sign', 1], ['lamp', 1], ['cross', 1],
   ...EMOJIS.map((e, i) => ['emo', i])];
-const TRAYSIZE = { lamp2: 0.82, cross: 0.95, num: 1.1, lamp: 1.4, pole: 0.62, leg: 0.8, box: 0.92, wheel: 1.4, eye: 1.7, cord: 0.72, stick: 1.05, spring: 1.05, stand: 0.78, jump: 0.85, pit: 0.85, tunnel: 0.5, cannon: 0.6, ball: 0.8, arrow: 0.85, blinkp: 1.8, movep: 1.87, speaker: 1.25, sign: 1.1, emo: 1.15 };
+const TRAYSIZE = { lamp2: 0.82, cross: 0.95, num: 1.1, lamp: 1.4, pole: 0.62, leg: 0.8, box: 0.92, wheel: 1.4, plane: 0.6, eye: 1.7, cord: 0.72, stick: 1.05, spring: 1.05, stand: 0.78, jump: 0.85, pit: 0.85, tunnel: 0.5, cannon: 0.6, ball: 0.8, arrow: 0.85, blinkp: 1.8, movep: 1.87, ring: 0.85, speaker: 1.25, sign: 1.1, emo: 1.15 };
 const TRAYOFF = { pole: [-1.6, 0.9], stick: [-0.8, 0.4], leg: [0, -1.05], stand: [0, -1.0], jump: [0, 0.75], pit: [0, 0.2], tunnel: [0, 1.5], cannon: [0, 1.45], ball: [0, 0.9], cord: [-1.3, 0], spring: [0, -0.75] };
 const TRAYROT = { pole: -0.55, stick: -0.5 };
 const CENTER = { pole: [1.65, 0], stick: [0.85, 0], cord: [1.3, 0], leg: [0, 1.0], stand: [0, 1.0], spring: [0, 0.7] }; // ねもとから みた まんなか
@@ -582,7 +616,7 @@ function update(dt) {
   const t = clockT;
   for (const r of roots()) {
     const sub = subtree(r);
-    let legs = 0, wheels = 0, springs = 0, lampI = 0;
+    let legs = 0, wheels = 0, springs = 0, planes = 0, lampI = 0;
     const mps = new Set(); for (const p of sub) if (p.t === 'movep') mps.add(p.v % 5);
     lightGroups(r);
     for (const p of sub) {
@@ -598,6 +632,8 @@ function update(dt) {
         if (G > 0 && p.M) { const base = nrm(p.wr - prev); p.ar += G * nrm((Math.abs(base) < Math.PI / 2 ? 0 : Math.PI) - base); }
       }
       else if (k === 'cord') { p.wave += dt * (1 + A * 5); p.ar = A * 0.25 * Math.sin(t * 2.3 + p.seed); }
+      else if (k === 'plane') { p.pspd = 4 + A * 26; p.spin += dt * p.pspd; planes++; p.ar = 0; }
+      else if (k === 'ring') { p.wave += dt * A * 3; p.ar = A * 0.15 * Math.sin(t * 2 + p.seed); p.head = alive ? Math.floor(t * 12 + p.seed) % 8 : 0; }
       else if (k === 'emo') p.ar = A * 0.16 * Math.sin(t * 6 + p.seed);
       else if (k === 'cross') p.ar = A * 0.12 * Math.sin(t * 3 + p.seed);
       else if (k === 'wheel') { p.spin += dt * A * 7 * (r.dir || 1); wheels++; }
@@ -625,6 +661,13 @@ function update(dt) {
     if (legs) { sp = Math.max(sp, 0.9); r.by = -A * 0.14 * Math.abs(Math.sin(t * 7)); }
     if (wheels) { sp = Math.max(sp, 1.8); r.by += A * 0.03 * Math.sin(t * 30); }
     if (springs) { sp = Math.max(sp, 1.3); r.by = -A * 0.9 * Math.max(0, Math.sin(t * 7 / 2) ** 2); }
+    // ひこうき: うきあがって ゆらゆら（こうえんでは たかく とぶ。でんしゃでも とまらない）
+    // こうえんでは せんろより うえの そらまで（じめんの いちから きめる）
+    const ground = r.gnd !== undefined ? (r.gnd - cy()) / U : 0;
+    const fly = park() ? Math.max(3, ground - trackY() + 1.2) : 1.1;
+    r.alt = (r.alt || 0) + ((planes ? A * fly : 0) - (r.alt || 0)) * Math.min(1, dt * 1.5);
+    if (r.alt > 0.02) r.by = -r.alt - (planes ? A * 0.25 * Math.sin(t * 2.4 + r.id) : 0);
+    if (planes) sp = Math.max(sp, 1.5);
     // うごきかた チップ（あしが なくても うごく。ちがう しゅるいは かさねがけ できる）
     if (mps.size && !sp) sp = 0.9;
     if (mps.has(0)) r.by = -A * 1.2 * Math.abs(Math.sin(t * 4.5)); // ぴょんぴょん
@@ -644,7 +687,7 @@ function update(dt) {
     r.dir = r.dir || (Math.random() < 0.5 ? -1 : 1);
     if (mp !== 2) r.dash = 0;
     if (r.dash > 0 && role !== 'oya') { r.dash -= dt * (1 - G); if (r.dash <= 0) r.dash = -1; continue; } // ダッシュ: がめんの そとで すこし まつ
-    r.ox += r.dir * sp * A * (1 - G) * dt;
+    r.ox += r.dir * sp * A * (planes ? 1 : 1 - G) * dt; // とんで いると ふみきりで とまらない
     // ふたりの とき 親は 子の いちに なめらかに よせる（ひきかえしも 子が きめる）
     if (role === 'oya') { if (r.err) { const k = Math.min(1, dt * 5); r.ox += r.err * k; r.err *= 1 - k; } continue; }
     // はしで ひきかえす（まえの フレームの ひろがりで しらべる）
@@ -742,15 +785,21 @@ function draw() {
   layoutAll();
   drawList = [];
   // こうえんでは おくの ロボットから じゅんに（あしもとが うえの ものが おく）
-  const key = (r) => (r.botY || 0) - (isGim(r) ? U * 1.2 : 0);
+  const key = (r) => (r.alt > 0.3 ? 1e6 : 0) + (r.botY || 0) + (r.alt || 0) * U - (isGim(r) ? U * 1.2 : 0);
   const rs = roots(); if (park()) rs.sort((a, b) => key(a) - key(b));
   for (const r of rs) {
     const list = order(r, []);
     const bb = bboxOf(list);
-    r.minX = bb[0]; r.maxX = bb[2]; r.botY = bb[3];
+    r.minX = bb[0]; r.maxX = bb[2]; r.botY = bb[3]; r.gnd = bb[3] - (r.by || 0) * U; // gnd: とんで いない ときの あしもと
     drawList.push(...list);
   }
   if (park() && train) drawTrain();
+  // とんで いる ロボットの じめんの かげ（たかい ほど ちいさく うすく）
+  for (const r of rs) if (r.alt > 0.15 && r.minX !== undefined) {
+    const k = 1 / (1 + r.alt * 0.25), gy = r.gnd;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = `rgba(0,0,0,${0.18 * k})`;
+    ctx.beginPath(); ctx.ellipse((r.minX + r.maxX) / 2, gy, (r.maxX - r.minX) * 0.35 * k, U * 0.25 * k + 2, 0, 0, TAU); ctx.fill();
+  }
   // かげ（ななめ したに ずらす）
   ctx.globalAlpha = 0.16;
   const so = [U * 0.16, U * 0.24];
@@ -1169,7 +1218,7 @@ function gimTap(p) {
 function checkGims() {
   const gs = roots().filter(isGim); if (!gs.length) return;
   for (const r of roots()) {
-    if (isGim(r) || r.fx || (r.cd > 0) || (dragging && dragging.part === r) || r.fy || r.minX === undefined) continue;
+    if (isGim(r) || r.fx || (r.cd > 0) || (dragging && dragging.part === r) || r.fy || r.minX === undefined || r.alt > 0.3) continue;
     const x = ((r.minX + r.maxX) / 2 - cx()) / U, b = (r.botY - cy()) / U;
     for (const g of gs) {
       if (g.botY === undefined || Math.abs(b - (g.botY - cy()) / U) > 1.1) continue;
@@ -1194,7 +1243,7 @@ function kickBall(b, dir, kicker) {
   // けった さきに ロボットが いる レーンへ（パス）。だれも いなければ その レーンの まま
   const ahead = new Set();
   for (const r of roots()) {
-    if (isGim(r) || r === kicker || r.fx || r.minX === undefined) continue;
+    if (isGim(r) || r === kicker || r.fx || r.minX === undefined || r.alt > 0.3) continue;
     const x = ((r.minX + r.maxX) / 2 - cx()) / U;
     if ((x - b.ox) * dir > 0.5) ahead.add(laneOf((r.botY - cy()) / U));
   }
