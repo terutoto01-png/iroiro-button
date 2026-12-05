@@ -421,10 +421,10 @@ function update(dt) {
     // はしで ひきかえす（まえの フレームの ひろがりで しらべる）
     if (r.minX !== undefined) {
       // がめんより おおきい ときは まんなかの あたりを いったり きたり
-      // ふたりの ときは どちらの がめんにも はいる まんなかの しかく（±4.4）の なかで
+      // ふたりの ときは ふたりの がめんの かさなる ところの なかで
       const toU = (x) => (x - cx()) / U;
       let L = toU(12), Rr = toU(W - 12);
-      if (duo()) { L = Math.max(L, -4.4); Rr = Math.min(Rr, 4.4); }
+      if (duo()) { const [sx] = shared(); L = Math.max(L, -sx + 0.1); Rr = Math.min(Rr, sx - 0.1); }
       const mn = toU(r.minX), mx = toU(r.maxX), wide = mx - mn > Rr - L - 1.6, mid = (mn + mx) / 2;
       const lo = wide ? -0.8 : L, hi = wide ? 0.8 : Rr;
       if ((wide ? mid : mn) < lo && r.dir < 0) r.dir = 1;
@@ -478,9 +478,12 @@ function draw() {
   const g = U * 0.75;
   for (let y = TRAY.y + TRAY.h + (cy() - TRAY.y - TRAY.h) % g; y < H; y += g) for (let x = (cx() % g); x < W; x += g) { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.fill(); }
 
-  if (duo()) { // ふたりの ときに つかう ところ
-    ctx.strokeStyle = 'rgba(120,100,70,.22)'; ctx.lineWidth = 3; ctx.setLineDash([10, 10]);
-    const e = (SHARED + 0.28) * U; rr(cx() - e, cy() - e, e * 2, e * 2, 24); ctx.stroke(); ctx.setLineDash([]);
+  if (duo()) { // ふたりの ときに つかう ところ（じぶんの がめんより せまい ときだけ）
+    const [sx, sy] = shared(), [mx, my] = myExt();
+    if (sx < mx - 0.1 || sy < my - 0.1) {
+      ctx.strokeStyle = 'rgba(120,100,70,.22)'; ctx.lineWidth = 3; ctx.setLineDash([10, 10]);
+      const ex = (sx - 0.04) * U, ey = (sy - 0.04) * U; rr(cx() - ex, cy() - ey, ex * 2, ey * 2, 24); ctx.stroke(); ctx.setLineDash([]);
+    }
   }
   layoutAll();
   drawList = [];
@@ -653,12 +656,18 @@ function belowTray(r) {
   const lim = TRAY.y + TRAY.h + 10;
   if (top < lim) r.oy += (lim - top) / U;
 }
-// ふたりの ときは どの がめんにも かならず はいる まんなかの しかく（9×9 の すこし うちがわ）に おく
-const SHARED = 4.2;
+// ふたりの ときは ふたりの がめんの かさなる ところ（U たんい・まんなかから）に おく
+// あいての おおきさが まだ わからない ときは どの がめんにも はいる 9×9 の しかく
+const myExt = () => [W / 2 / U, (H - TRAY.y - TRAY.h) / 2 / U];
+let peerExt = null;
+const shared = () => { const m = myExt(), q = peerExt || [4.5, 4.5]; return [Math.min(m[0], q[0]), Math.min(m[1], q[1])]; };
 function intoShared(r) {
-  if (!duo() || r.par) return;
-  r.ox = clamp(r.ox, -SHARED, SHARED); r.oy = clamp(r.oy, -SHARED, SHARED);
+  if (!duo() || r.par) return false;
+  const [sx, sy] = shared(), ox = r.ox, oy = r.oy;
+  r.ox = clamp(r.ox, -(sx - 0.3), sx - 0.3); r.oy = clamp(r.oy, -(sy - 0.3), sy - 0.3);
+  return ox !== r.ox || oy !== r.oy;
 }
+function sendExt() { net(5, myExt().map(r2)); }
 function stickSound() { Sfx.tone(380, 0.08, 'square', 0.08); Sfx.tone(760, 0.12, 'sine', 0.15, 0.03); }
 function removePart(p, fromNet) {
   if (!fromNet) net(3, [p.id]);
@@ -744,7 +753,7 @@ function starter() {
   const head = add('lamp2', 0, 0, -1.25, body);
   add('cross', 0, 0, -1.25, head, 0, 0.9);
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => { resize(); if (duo()) sendExt(); });
 resize();
 if (!load()) starter();
 for (const r of roots()) belowTray(r);
@@ -752,7 +761,7 @@ lastRoot = roots()[0] || null;
 
 // ---- ふたりで（家族部屋）----
 // ゆびの うつしでは なく、パーツ そのものを おくりあう（らんすうで きまった いちも、がめんの おおきさが ちがっても そろう）。
-// いちは U たんい（まんなかから）。i: 1 ぜんぶ（子→親）/ 2 ひっぱり ちゅう / 6 おいた・かえた / 3 けした / 4 🔔 / 7 あるく いち（子）/ 8 ぜんぶ ちょうだい
+// いちは U たんい（まんなかから）。i: 1 ぜんぶ（子→親）/ 2 ひっぱり ちゅう / 6 おいた・かえた / 3 けした / 4 🔔 / 7 あるく いち（子）/ 8 ぜんぶ ちょうだい / 5 がめんの ひろさ
 const TYPES = Object.keys(T);
 let role = 'solo';
 const duo = () => role !== 'solo';
@@ -816,6 +825,7 @@ Multi.duo('kankan', {
       allParts().forEach((p, j) => { p.id = j + 1; }); nid = parts.length;
       sendAll();
     } else if (r === 'oya' && prev !== 'oya') net(8, [1]);
+    if (r === 'solo') peerExt = null; else if (r !== prev) sendExt();
   },
   onMsg(msg) {
     if (msg.a !== 'g' || !Array.isArray(msg.m)) return;
@@ -827,6 +837,12 @@ Multi.duo('kankan', {
     else if (msg.i === 7 && role === 'oya') gotWalk(m);
     else if (msg.i === 9 && role === 'oya') gotWalk(m, true);
     else if (msg.i === 8 && role === 'ko') sendAll();
+    else if (msg.i === 5 && m.length >= 2) {
+      const first = !peerExt; peerExt = [m[0] / 100, m[1] / 100];
+      if (first) sendExt();
+      // せまく なったら はみでた ものを なかへ（子が きめて おくる）
+      if (role === 'ko') { let ch = false; for (const r of roots()) ch = intoShared(r) || ch; if (ch) { sendAll(); save(); } }
+    }
   },
 });
 let walkT = 0, wasMoving = false;
@@ -851,7 +867,7 @@ requestAnimationFrame(frame);
 // テスト よう
 window.__kankan = {
   get n() { return parts.length; }, get roots() { return roots().length; }, get alive() { return alive; }, get U() { return U; },
-  tray: (i) => trayItemPos(i), trayRect: () => TRAY, items: TRAYITEMS,
+  tray: (i) => trayItemPos(i), trayRect: () => TRAY, items: TRAYITEMS, shared: () => shared(), peer: () => peerExt,
   find: (t) => parts.findIndex(p => p.t === t),
   at: (i) => { layoutAll(); const p = parts[i]; return p ? [p.M[4], p.M[5]] : null; },
   info: (i) => { const p = parts[i]; return p && { t: p.t, v: p.v, par: p.par ? parts.indexOf(p.par) : -1, ws: p.ws, root: (() => { let r = p; while (r.par) r = r.par; return parts.indexOf(r); })(), ox: p.ox }; },
