@@ -13,20 +13,28 @@
   #go { position: fixed; right: max(14px, var(--sar)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
   #go .big-btn { --c1: #ffcc00; --c2: #b38f00; width: 112px; height: 112px; font-size: 26px; }
   #go .big-btn.on { --c1: #ff4040; --c2: #a81c1c; }
+  #mode { position: fixed; left: max(14px, var(--sal)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
+  #mode .big-btn { --c1: #5ccf6a; --c2: #2c8a39; width: 84px; height: 84px; font-size: 20px; }
+  #mode .big-btn.park { --c1: #ffb703; --c2: #b37a00; }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="go"><button id="btn" class="big-btn"><span class="emoji">🔔</span></button></div>
+<div id="mode"><button id="mbtn" class="big-btn"><span class="emoji">🌳</span></button></div>
 <script src="common.js?v=21"></script>
 <script src="multi.js?v=13"></script>
 <script>
 // ---- なんでも ふみきり こうさく ----
 // したの はこから パーツを ひっぱりだして、どこにでも くっつける（さわった パーツの こどもに なる）。
 // 🔔 で うごきだす: ランプが こうごに ひかって カンカン、ぼうが あがりさがり、あしで あるく。
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const btn = document.getElementById('btn');
-let W = 0, H = 0, DPR = 1, U = 60, TH = 120, TRAY = { x: 0, y: 0, w: 0, h: 0 };
+// 🌳 で こうえんへ: つくった ロボットは おもちゃばこに はいって、こうえんで あるく。🔔 で でんしゃが くると みんなで カンカン。
+const cv = document.getElementById('cv');
+let ctx = cv.getContext('2d');
+const btn = document.getElementById('btn'), mbtn = document.getElementById('mbtn');
+let W = 0, H = 0, DPR = 1, U = 60, UM = 60, UP = 30, TH = 120, TRAY = { x: 0, y: 0, w: 0, h: 0 };
+let mode = 'make'; // make: つくる / park: こうえん
+const park = () => mode === 'park';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2;
 
@@ -271,15 +279,63 @@ const T = {
       }
       hinge(sh);
     } },
+  // ---- こうえんの しかけ（じめんに おく。まんなかの した が じめん）----
+  jump: { hit: ['r', -1.4, -1.5, 1.4, 0], orient: 'up', nv: 1, gim: 1,
+    draw(p, sh) {
+      const k = 1 - 0.45 * p.pulse, top = -0.32 - 0.75 * k;
+      ctx.fillStyle = sh ? SH : lin(0, -0.32, 0, 0, ['#555', '#222']); rr(-1.2, -0.32, 2.4, 0.32, 0.12); ctx.fill();
+      ctx.strokeStyle = sh ? SH : lin(-0.3, 0, 0.3, 0, ['#888', '#eee', '#777']); ctx.lineWidth = 0.1; ctx.lineJoin = 'round';
+      for (const sx of [-0.7, 0.7]) { ctx.beginPath(); ctx.moveTo(sx, -0.32); for (let i = 1; i <= 6; i++) ctx.lineTo(sx + (i % 2 ? 0.22 : -0.22), -0.32 + (top + 0.32) * i / 6); ctx.lineTo(sx, top); ctx.stroke(); }
+      ctx.save(); ctx.translate(-1.4, top - 0.16); stripes(2.8, 0.34, 3, sh, 0.3); ctx.restore();
+    } },
+  pit: { hit: ['r', -1.45, -0.6, 1.45, 0.1], orient: 'up', nv: 1, gim: 1,
+    draw(p, sh) {
+      if (sh) return;
+      ctx.fillStyle = '#6b4a2b'; ctx.beginPath(); ctx.ellipse(0, -0.12, 1.45, 0.5, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = rad(0, -0.05, 0.1, 1.3, ['#000', '#1b1108', '#3a2814']); ctx.beginPath(); ctx.ellipse(0, -0.1, 1.25, 0.38, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#8a6a44'; for (const [x, y, r] of [[-1.3, 0.05, 0.12], [1.25, 0.02, 0.1], [0.9, -0.48, 0.08], [-0.7, -0.5, 0.09]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+      if (p.pulse > 0) { ctx.fillStyle = `rgba(160,130,90,${0.6 * p.pulse})`; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(-1 + i * 0.5, -0.4 - (1 - p.pulse) * 1.2, 0.25 + (1 - p.pulse) * 0.3, 0, TAU); ctx.fill(); } }
+    } },
+  tunnel: { hit: ['r', -2.8, -3.1, 2.8, 0], orient: 'up', nv: 1, gim: 1,
+    draw(p, sh) {
+      ctx.fillStyle = sh ? SH : lin(0, -3.1, 0, 0, ['#7fcf5a', '#4e9a37']);
+      ctx.beginPath(); ctx.moveTo(-2.8, 0); ctx.bezierCurveTo(-2.6, -3.6, 2.6, -3.6, 2.8, 0); ctx.closePath(); ctx.fill();
+      if (sh) return;
+      for (const sx of [-1, 1]) {
+        ctx.fillStyle = '#9b9488'; ctx.beginPath(); ctx.ellipse(sx * 2.25, 0, 0.62, 1.95, 0, Math.PI, TAU); ctx.fill();
+        ctx.fillStyle = '#120d08'; ctx.beginPath(); ctx.ellipse(sx * 2.25, 0, 0.42, 1.65, 0, Math.PI, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 0.05; for (let a = 0.2; a < Math.PI; a += 0.45) { ctx.beginPath(); ctx.moveTo(sx * 2.25 + Math.cos(Math.PI + a) * 0.42, -Math.sin(a) * 1.65); ctx.lineTo(sx * 2.25 + Math.cos(Math.PI + a) * 0.62, -Math.sin(a) * 1.95); ctx.stroke(); }
+      }
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(-0.6, -2.4, 1.2, 0.25, -0.15, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#3f8a2c'; for (const x of [-1.2, -0.2, 0.9]) { ctx.beginPath(); ctx.moveTo(x, -2.55); ctx.lineTo(x + 0.12, -2.95); ctx.lineTo(x + 0.24, -2.55); ctx.fill(); }
+    } },
+  cannon: { hit: ['r', -2.2, -3.0, 2.2, 0], orient: 'up', nv: 2, gim: 1,
+    draw(p, sh) {
+      ctx.save(); if (p.v % 2) ctx.scale(-1, 1);
+      const rc = p.pulse * 0.35;
+      ctx.save(); ctx.translate(-0.1 - rc * 0.8, -1.15 + rc * 0.4); ctx.rotate(-0.65);
+      ctx.fillStyle = sh ? SH : lin(0, -0.5, 0, 0.5, ['#666', '#2a2a2a', '#111']); rr(-0.6, -0.5, 2.75, 1.0, 0.48); ctx.fill();
+      if (!sh) { ctx.fillStyle = '#3a3a3a'; rr(1.95, -0.6, 0.38, 1.2, 0.16); ctx.fill(); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(2.33, 0, 0.12, 0.42, 0, 0, TAU); ctx.fill(); gloss(0.6, -0.28, 0.9, 0.08, 0.3); }
+      ctx.restore();
+      ctx.fillStyle = sh ? SH : rad(-0.25, -0.75, 0.05, 0.66, ['#c98a4b', '#8b5a2b', '#5a3615']); ctx.beginPath(); ctx.arc(-0.2, -0.64, 0.64, 0, TAU); ctx.fill();
+      if (!sh) {
+        ctx.strokeStyle = '#4a2c10'; ctx.lineWidth = 0.08; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(-0.2, -0.64); ctx.lineTo(-0.2 + Math.cos(a) * 0.55, -0.64 + Math.sin(a) * 0.55); ctx.stroke(); }
+        ctx.fillStyle = '#ddd'; ctx.beginPath(); ctx.arc(-0.2, -0.64, 0.12, 0, TAU); ctx.fill();
+        if (p.pulse > 0) { const e = 1 - p.pulse; ctx.fillStyle = `rgba(230,230,230,${0.85 * p.pulse})`; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(1.75 + e * (0.6 + i * 0.5), -2.45 - e * (0.5 + i * 0.4), 0.35 + e * 0.5, 0, TAU); ctx.fill(); } }
+      }
+      ctx.restore();
+    } },
 };
+const GIMS = [['jump', 0], ['pit', 0], ['tunnel', 0], ['cannon', 0]];
+const isGim = (p) => !!T[p.t].gim;
 function hinge(sh) { ctx.fillStyle = sh ? SH : rad(-0.04, -0.04, 0.02, 0.2, ['#eee', '#777', '#333']); ctx.beginPath(); ctx.arc(0, 0, 0.17, 0, TAU); ctx.fill(); }
 
 // はこの なかみ（えもじは ぜんぶ ならべる）
 const TRAYITEMS = [['lamp2', 0], ['cross', 0], ['num', 0], ['lamp', 0], ['pole', 0], ['leg', 0], ['stand', 0], ['box', 0], ['wheel', 0], ['eye', 0],
   ['cord', 0], ['stick', 1], ['spring', 0], ['arrow', 0], ['speaker', 0], ['sign', 0], ['sign', 1], ['lamp', 1], ['cross', 1],
   ...EMOJIS.map((e, i) => ['emo', i])];
-const TRAYSIZE = { lamp2: 0.82, cross: 0.95, num: 1.1, lamp: 1.4, pole: 0.62, leg: 0.8, box: 0.92, wheel: 1.4, eye: 1.7, cord: 0.72, stick: 1.05, spring: 1.05, stand: 0.78, arrow: 0.85, speaker: 1.25, sign: 1.1, emo: 1.15 };
-const TRAYOFF = { pole: [-1.6, 0.9], stick: [-0.8, 0.4], leg: [0, -1.05], stand: [0, -1.0], cord: [-1.3, 0], spring: [0, -0.75] };
+const TRAYSIZE = { lamp2: 0.82, cross: 0.95, num: 1.1, lamp: 1.4, pole: 0.62, leg: 0.8, box: 0.92, wheel: 1.4, eye: 1.7, cord: 0.72, stick: 1.05, spring: 1.05, stand: 0.78, jump: 0.85, pit: 0.85, tunnel: 0.5, cannon: 0.6, arrow: 0.85, speaker: 1.25, sign: 1.1, emo: 1.15 };
+const TRAYOFF = { pole: [-1.6, 0.9], stick: [-0.8, 0.4], leg: [0, -1.05], stand: [0, -1.0], jump: [0, 0.75], pit: [0, 0.2], tunnel: [0, 1.5], cannon: [0, 1.45], cord: [-1.3, 0], spring: [0, -0.75] };
 const TRAYROT = { pole: -0.55, stick: -0.5 };
 const CENTER = { pole: [1.65, 0], stick: [0.85, 0], cord: [1.3, 0], leg: [0, 1.0], stand: [0, 1.0], spring: [0, 0.7] }; // ねもとから みた まんなか
 
@@ -303,14 +359,18 @@ const app = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]
 const cx = () => W / 2, cy = () => (TRAY.y + TRAY.h + H) / 2;
 function layout(p, M, wr, ws) {
   const pp = p.pop < 1 ? easeBack(p.pop) : 1, js = 1 + p.jump * 0.25;
-  const rot = p.r + p.ar;
+  const rot = p.r + p.ar + (p.vr || 0);
   p.M = mul(M, loc(p.ox, p.oy, rot, p.s * pp * js)); p.wr = wr + rot; p.ws = ws * p.s;
   for (const k of p.kids) layout(k, p.M, p.wr, p.ws);
 }
 function easeBack(t) { const c = 2.2; t = clamp(t, 0, 1); return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
 function layoutAll() {
   const B = [U, 0, 0, U, cx(), cy()];
-  for (const r of roots()) layout(r, mul(B, [1, 0, 0, 1, 0, r.by || 0]), 0, 1);
+  for (const r of roots()) {
+    const ps = (park() ? parkScale(r) : 1) * Math.max(0.001, 1 - (r.hide || 0)), dy = (r.by || 0) + (r.fy || 0);
+    // こうえんでは ロボット ぜんたいを ねっこの ところで ちぢめる（ps）
+    layout(r, mul(B, [ps, 0, 0, ps, r.ox * (1 - ps), r.oy * (1 - ps) + dy]), 0, ps);
+  }
 }
 function hitLocal(p, x, y, pad = 0.25) {
   const h = T[p.t].hit, q = app(inv(p.M), x, y), [lx, ly] = q;
@@ -395,7 +455,9 @@ function tapSound(p) {
 let alive = false, A = 0, beat = 0, beatT = 0, lastT = performance.now(), clockT = 0;
 function update(dt) {
   clockT += dt;
-  A = clamp(A + (alive ? dt : -dt) / 0.35, 0, 1);
+  A = clamp(A + (alive || park() ? dt : -dt) / 0.35, 0, 1);
+  G = clamp(G + (park() && alive ? dt : -dt) / 0.7, 0, 1); // こうえんの ふみきり（バーが おりる）
+  if (park()) parkTick(dt);
   if (alive) {
     beatT += dt;
     if (beatT >= 0.42) { beatT -= 0.42; beat++; onBeat(); }
@@ -410,7 +472,12 @@ function update(dt) {
       p.flick = 0.5 + 0.5 * Math.sin(t * 9 + p.seed * 3);
       const k = p.t;
       if (k === 'leg') { p.ar = A * 0.5 * Math.sin(t * 7 + (legs % 2) * Math.PI); legs++; }
-      else if (k === 'pole' || k === 'stick') p.ar = A * 0.4 * Math.sin(t * 1.7 + p.seed);
+      else if (k === 'pole' || k === 'stick') {
+        const prev = p.ar;
+        p.ar = A * 0.4 * Math.sin(t * 1.7 + p.seed) * (1 - G);
+        // でんしゃが くると バーを よこに おろす
+        if (G > 0 && p.M) { const base = nrm(p.wr - prev); p.ar += G * nrm((Math.abs(base) < Math.PI / 2 ? 0 : Math.PI) - base); }
+      }
       else if (k === 'cord') { p.wave += dt * (1 + A * 5); p.ar = A * 0.25 * Math.sin(t * 2.3 + p.seed); }
       else if (k === 'emo') p.ar = A * 0.16 * Math.sin(t * 6 + p.seed);
       else if (k === 'cross') p.ar = A * 0.12 * Math.sin(t * 3 + p.seed);
@@ -419,17 +486,22 @@ function update(dt) {
       else p.ar = 0;
       if (k === 'eye') { const a = t * 1.3 + p.seed; p.lx = Math.cos(a * (1 + A)) * (0.4 + A * 0.6); p.ly = Math.sin(a * 1.7) * (0.4 + A * 0.6); }
       if (T[k].lamps || k === 'arrow') { p.blink = alive ? (beat + lampI) % 2 : 0; lampI++; }
+      if (p.flash > 0) { p.flash -= dt; p.blink = Math.floor(p.flash * 8) % 2; } // こうえんで タップした とき
     }
     // あるく / ころがる / はねる
     r.by = 0;
+    // おとした ときの おちる うごき（みため だけ）
+    if (r.fy) { r.vy = (r.vy || 0) + 60 * dt; r.fy += r.vy * dt; if (r.fy >= 0) { r.fy = 0; if (r.vy > 6) { r.vy = -r.vy * 0.3; r.fy = -0.001; Sfx.tone(140, 0.12, 'sine', 0.12); } else r.vy = 0; } }
     if (dragging && dragging.part === r) continue;
+    if (r.fx) { runFx(r, dt); continue; }
+    if (isGim(r)) continue;
     let sp = 0;
     if (legs) { sp = Math.max(sp, 0.9); r.by = -A * 0.14 * Math.abs(Math.sin(t * 7)); }
     if (wheels) { sp = Math.max(sp, 1.8); r.by += A * 0.03 * Math.sin(t * 30); }
     if (springs) { sp = Math.max(sp, 1.3); r.by = -A * 0.9 * Math.max(0, Math.sin(t * 7 / 2) ** 2); }
     if (!sp) { r.by = -A * 0.05 * Math.abs(Math.sin(t * 6)); continue; }
     r.dir = r.dir || (Math.random() < 0.5 ? -1 : 1);
-    r.ox += r.dir * sp * A * dt;
+    r.ox += r.dir * sp * A * (1 - G) * dt;
     // ふたりの とき 親は 子の いちに なめらかに よせる（ひきかえしも 子が きめる）
     if (role === 'oya') { if (r.err) { const k = Math.min(1, dt * 5); r.ox += r.err * k; r.err *= 1 - k; } continue; }
     // はしで ひきかえす（まえの フレームの ひろがりで しらべる）
@@ -483,25 +555,31 @@ function resize() {
     TH = 76;
     TRAY = { x: sl, y: top + 50, w: W - sl - sr, h: TH };
   } else TRAY = { x: L, y: top, w: W - L - R, h: TH };
-  U = Math.min(W, H - TRAY.y - TRAY.h + 8) / 9;
+  UM = Math.min(W, H - TRAY.y - TRAY.h + 8) / 9;
+  UP = UM / 2.4; // こうえんは ちいさく（たくさん ならぶ ように）
+  U = park() ? UP : UM;
   trayScroll(0);
 }
 function ins(k) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(k)) || 0; }
 function setM(m) { ctx.setTransform(DPR * m[0], DPR * m[1], DPR * m[2], DPR * m[3], DPR * m[4], DPR * m[5]); }
 let trayX = 0, trayV = 0;
 const slot = () => TRAY.h * 0.8;
-function trayScroll(d) { trayX = clamp(trayX + d, Math.min(0, TRAY.w - 16 - TRAYITEMS.length * slot()), 0); }
+const items = () => park() ? [...GIMS, ...box] : TRAYITEMS;
+function trayScroll(d) { trayX = clamp(trayX + d, Math.min(0, TRAY.w - 16 - items().length * slot()), 0); }
 function trayItemPos(i) { return [TRAY.x + 8 + trayX + (i + 0.5) * slot(), TRAY.y + TRAY.h / 2]; }
 
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = lin(0, 0, 0, H, ['#f6f1e7', '#e8e0d0']); ctx.fillRect(0, 0, W, H);
-  // うすい てんてん
-  ctx.fillStyle = 'rgba(120,100,70,.12)';
-  const g = U * 0.75;
-  for (let y = TRAY.y + TRAY.h + (cy() - TRAY.y - TRAY.h) % g; y < H; y += g) for (let x = (cx() % g); x < W; x += g) { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.fill(); }
+  if (park()) drawPark();
+  else {
+    ctx.fillStyle = lin(0, 0, 0, H, ['#f6f1e7', '#e8e0d0']); ctx.fillRect(0, 0, W, H);
+    // うすい てんてん
+    ctx.fillStyle = 'rgba(120,100,70,.12)';
+    const g = U * 0.75;
+    for (let y = TRAY.y + TRAY.h + (cy() - TRAY.y - TRAY.h) % g; y < H; y += g) for (let x = (cx() % g); x < W; x += g) { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.fill(); }
+  }
 
-  if (duo()) { // ふたりの ときに つかう ところ（じぶんの がめんより せまい ときだけ）
+  if (duo() && !park()) { // ふたりの ときに つかう ところ（じぶんの がめんより せまい ときだけ）
     const [sx, sy] = shared(), [mx, my] = myExt();
     if (sx < mx - 0.1 || sy < my - 0.1) {
       ctx.strokeStyle = 'rgba(120,100,70,.22)'; ctx.lineWidth = 3; ctx.setLineDash([10, 10]);
@@ -510,28 +588,28 @@ function draw() {
   }
   layoutAll();
   drawList = [];
-  for (const r of roots()) {
+  // こうえんでは おくの ロボットから じゅんに（あしもとが うえの ものが おく）
+  const key = (r) => (r.botY || 0) - (isGim(r) ? U * 1.2 : 0);
+  const rs = roots(); if (park()) rs.sort((a, b) => key(a) - key(b));
+  for (const r of rs) {
     const list = order(r, []);
-    let mn = Infinity, mx = -Infinity;
-    for (const p of list) {
-      const h = T[p.t].hit;
-      if (h[0] === 'c') { const rd = U * p.ws * h[1]; mn = Math.min(mn, p.M[4] - rd); mx = Math.max(mx, p.M[4] + rd); }
-      else for (const [lx, ly] of [[h[1], h[2]], [h[3], h[2]], [h[1], h[4]], [h[3], h[4]]]) { const q = app(p.M, lx, ly); mn = Math.min(mn, q[0]); mx = Math.max(mx, q[0]); }
-    }
-    r.minX = mn; r.maxX = mx;
+    const bb = bboxOf(list);
+    r.minX = bb[0]; r.maxX = bb[2]; r.botY = bb[3];
     drawList.push(...list);
   }
+  if (park() && train) drawTrain();
   // かげ（ななめ したに ずらす）
   ctx.globalAlpha = 0.16;
   const so = [U * 0.16, U * 0.24];
   for (const p of drawList) { const m = p.M.slice(); m[4] += so[0] * (1 + (p === dragShadowOf ? 1.5 : 0)); m[5] += so[1] * (1 + (p === dragShadowOf ? 1.5 : 0)); setM(m); T[p.t].draw(p, true, A); }
   ctx.globalAlpha = 1;
-  for (const p of drawList) { setM(p.M); T[p.t].draw(p, false, A); }
+  const LA = park() ? (alive ? 1 : 0) : A; // こうえんでは でんしゃの ときだけ ひかる
+  for (const p of drawList) { setM(p.M); T[p.t].draw(p, false, p.flash > 0 ? 1 : LA); }
   // ひかり
   ctx.globalCompositeOperation = 'lighter';
   for (const p of drawList) {
     const gl = T[p.t].glow; if (!gl) continue;
-    if (p.t !== 'num' && A <= 0) continue;
+    if (p.t !== 'num' && LA <= 0 && !(p.flash > 0)) continue;
     setM(p.M); gl(p);
   }
   ctx.globalCompositeOperation = 'source-over';
@@ -541,7 +619,17 @@ function draw() {
   ctx.fillStyle = 'rgba(255,255,255,.72)'; rr(TRAY.x, TRAY.y, TRAY.w, TRAY.h, 22); ctx.fill();
   ctx.strokeStyle = 'rgba(150,120,70,.35)'; ctx.lineWidth = 3; ctx.stroke();
   ctx.save(); rr(TRAY.x + 4, TRAY.y, TRAY.w - 8, TRAY.h, 20); ctx.clip();
-  TRAYITEMS.forEach(([t, v], i) => {
+  if (park()) {
+    box.forEach((b, j) => {
+      const [x, y] = trayItemPos(j + GIMS.length);
+      if (x < TRAY.x - slot() || x > TRAY.x + TRAY.w + slot()) return;
+      const s = slot() * 0.92; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.drawImage(thumb(b), x - s / 2, y - s / 2, s, s);
+    });
+    // しかけ と ロボットの さかい
+    const [x] = trayItemPos(GIMS.length - 0.5); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = 'rgba(150,120,70,.3)'; rr(x - 2, TRAY.y + TRAY.h * 0.18, 4, TRAY.h * 0.64, 2); ctx.fill();
+  }
+  (park() ? GIMS : TRAYITEMS).forEach(([t, v], i) => {
     const [x, y] = trayItemPos(i);
     if (x < TRAY.x - slot() || x > TRAY.x + TRAY.w + slot()) return;
     const s = slot() * 0.34 * TRAYSIZE[t], off = TRAYOFF[t] || [0, 0];
@@ -560,8 +648,9 @@ function draw() {
   }
   // ひっぱり ちゅうの パーツは はこより うえ
   if (dragging && dragging.part) {
-    for (const p of order(dragging.part, [])) { setM(p.M); T[p.t].draw(p, false, A); }
+    for (const p of order(dragging.part, [])) { setM(p.M); T[p.t].draw(p, false, LA); }
   }
+  if (park() && dragging && dragging.part) drawBin();
   // くっつく てん（パーツの うえに）
   if (dragging && dragging.part && dragging.tg) {
     const p = dragging.part, k = 0.5 + 0.5 * Math.sin(clockT * 10);
@@ -590,7 +679,8 @@ cv.addEventListener('pointerdown', (e) => {
   if (dragging) return;
   if (inTray(x, y)) { trayG = { id: e.pointerId, x, y, x0: trayX, mode: null, item: trayHit(x) }; trayV = 0; return; }
   layoutAll();
-  const p = partAt(x, y);
+  let p = partAt(x, y);
+  if (p && park()) while (p.par) p = p.par; // こうえんでは ロボット まるごと
   if (p) dragging = { id: e.pointerId, part: null, cand: p, sx: x, sy: y };
 });
 cv.addEventListener('pointermove', (e) => {
@@ -604,6 +694,13 @@ cv.addEventListener('pointermove', (e) => {
       else if (Math.abs(dx) > 10) trayG.mode = 'scroll';
     }
     if (trayG.mode === 'scroll') { const px = trayX; trayScroll(x - trayG.x - (trayX - trayG.x0)); trayV = trayX - px; }
+    else if (trayG.mode === 'pull' && park()) {
+      const gi = GIMS[trayG.item], r = gi ? mk(gi[0], gi[1]) : spawnRobot(box[trayG.item - GIMS.length], 0, 0);
+      if (gi) { r.pop = 0.3; parts.push(r); }
+      layoutAll(); const bb = bboxOf(subtree(r));
+      dragging = { id: e.pointerId, part: r, gx: (r.M[4] - (bb[0] + bb[2]) / 2) / U, gy: (r.M[5] - (bb[1] + bb[3]) / 2) / U, r0: r.r };
+      moveDrag(x, y); Sfx.pop(); trayG = null; sendGroup(r);
+    }
     else if (trayG.mode === 'pull') {
       const [t, v] = TRAYITEMS[trayG.item];
       const p = mk(t, v); parts.push(p); p.pop = 0.4;
@@ -628,6 +725,7 @@ cv.addEventListener('pointermove', (e) => {
   if (!dragging.part) {
     if (Math.hypot(x - dragging.sx, y - dragging.sy) < 9) return;
     const p = dragging.cand; layoutAll(); unstick(p); bringTop(p);
+    if (p.fx) { p.fx = null; p.hide = 0; p.vr = 0; p.fy = 0; } // しかけの とちゅうでも つかめる
     layoutAll();
     dragging.part = p; dragging.gx = (p.M[4] - x) / U; dragging.gy = (p.M[5] - y) / U; dragging.r0 = p.r;
     Sfx.tone(500, 0.1, 'sine', 0.2, 0, 800);
@@ -639,7 +737,7 @@ function moveDrag(x, y) {
   const p = dragging.part; p.ox = (x - cx()) / U + dragging.gx; p.oy = (y - cy()) / U + dragging.gy; dragShadowOf = p;
   // どこに くっつくか: さきに しらべて ひからせる。むきも その ばで かえて みせる
   layoutAll();
-  const tg = inTray(x, y) ? null : partAt(p.M[4], p.M[5], new Set(subtree(p)));
+  const tg = inTray(x, y) || park() ? null : partAt(p.M[4], p.M[5], new Set(subtree(p)));
   if (tg !== dragging.tg) { dragging.tg = tg; if (tg) Sfx.tone(900, 0.05, 'sine', 0.05); }
   if (!p.man) {
     if (tg) p.r = wantRot(p, tg, p.M[4], p.M[5], p.r);
@@ -661,6 +759,10 @@ function endPointer(e) {
   const p = d.part;
   layoutAll();
   if (inTray(e.clientX, e.clientY) || e.clientY < 6) { removePart(p); return; }
+  if (park()) {
+    if (onBin(e.clientX, e.clientY)) { boxRemove(treeKey(p)); removePart(p); Sfx.noise(0.4, 0.3, 600); return; }
+    land(p); intoShared(p); netPart(p, 4); save(); return;
+  }
   const sub = new Set(subtree(p));
   const target = partAt(p.M[4], p.M[5], sub);
   if (target) { stick(p, target); stickSound(); p.jump = 0.6; }
@@ -670,7 +772,7 @@ function endPointer(e) {
 }
 cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
-function trayHit(x) { const i = Math.floor((x - TRAY.x - 8 - trayX) / slot()); return i >= 0 && i < TRAYITEMS.length ? i : -1; }
+function trayHit(x) { const i = Math.floor((x - TRAY.x - 8 - trayX) / slot()); return i >= 0 && i < items().length ? i : -1; }
 // パレットに かさなって おかれたら、パレットの したまで おろす
 function belowTray(r) {
   layoutAll();
@@ -681,16 +783,21 @@ function belowTray(r) {
 }
 // ふたりの ときは ふたりの がめんの かさなる ところ（U たんい・まんなかから）に おく
 // あいての おおきさが まだ わからない ときは どの がめんにも はいる 9×9 の しかく
-const myExt = () => [W / 2 / U, (H - TRAY.y - TRAY.h) / 2 / U];
+// ひろさは つくる ときの たんい（UM）と こうえんの たんい（UP）の ふたつ
+const extIn = (u) => [W / 2 / u, (H - TRAY.y - TRAY.h) / 2 / u];
+const myExt = () => extIn(U);
 let peerExt = null;
-const shared = () => { const m = myExt(), q = peerExt || [4.5, 4.5]; return [Math.min(m[0], q[0]), Math.min(m[1], q[1])]; };
+const shared = () => {
+  const m = myExt(), q = peerExt ? (park() ? peerExt.slice(2) : peerExt) : (park() ? [10.8, 10.8] : [4.5, 4.5]);
+  return [Math.min(m[0], q[0]), Math.min(m[1], q[1])];
+};
 function intoShared(r) {
   if (!duo() || r.par) return false;
   const [sx, sy] = shared(), ox = r.ox, oy = r.oy;
   r.ox = clamp(r.ox, -(sx - 0.3), sx - 0.3); r.oy = clamp(r.oy, -(sy - 0.3), sy - 0.3);
   return ox !== r.ox || oy !== r.oy;
 }
-function sendExt() { net(5, myExt().map(r2)); }
+function sendExt() { if (duo()) Multi.send({ a: 'g', i: 5, m: [...extIn(UM), ...extIn(UP)].map(r2) }); }
 function stickSound() { Sfx.tone(380, 0.08, 'square', 0.08); Sfx.tone(760, 0.12, 'sine', 0.15, 0.03); }
 function removePart(p, fromNet) {
   if (!fromNet) net(3, [p.id]);
@@ -700,6 +807,8 @@ function removePart(p, fromNet) {
   save();
 }
 function tapPart(p) {
+  if (park() && isGim(p)) { if (p.t === 'cannon') p.v = (p.v + 1) % 2; gimTap(p); netPart(p, 1); save(); return; }
+  if (park()) { p.jump = 1; kan(1.1); for (const q of subtree(p)) if (T[q.t].lamps || q.t === 'arrow') q.flash = 0.6; netPart(p, 1); return; }
   if (p.t === 'num') { p.v = (p.v + 1) % 10; if (p.v === 0) p.c++; }
   else if (p.t === 'eye') p.wink = 0.35;
   else if (T[p.t].nv > 1) p.v = (p.v + 1) % T[p.t].nv;
@@ -710,6 +819,12 @@ function tapPart(p) {
 }
 // はこの パーツを タップ: いま いる ふみきりの どこかに ペタッ（なにも なければ まんなかに）
 function spawnTap(i) {
+  if (park()) { // しかけ / はこの ロボットを こうえんの どこかへ（そらから おちてくる）
+    const sx = ext()[0], gi = GIMS[i];
+    let r; if (gi) { r = mk(gi[0], gi[1], { ox: rand(-sx * 0.7, sx * 0.7) }); r.pop = 0.3; parts.push(r); } else r = spawnRobot(box[i - GIMS.length], rand(-sx * 0.7, sx * 0.7), 0);
+    land(r, Math.floor(Math.random() * 3)); r.fy = -8; r.vy = 0; Sfx.pop();
+    sendGroup(r); save(); return;
+  }
   const [t, v] = TRAYITEMS[i];
   const p = mk(t, v); p.pop = 0;
   layoutAll();
@@ -736,34 +851,316 @@ cv.addEventListener('pointerdown', () => { if (dragging && dragging.cand) { let 
 
 btn.addEventListener('pointerdown', (e) => {
   e.stopPropagation(); flashPress(btn);
+  if (park()) { if (!train) { const d = Math.random() < 0.5 ? 1 : -1, c = Math.floor(Math.random() * TRAINC.length); startTrain(d, c); net(12, [d, c]); } return; }
   setAlive(!alive); net(4, [alive ? 1 : 0]);
+});
+mbtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation(); flashPress(mbtn);
+  const m = park() ? 'make' : 'park';
+  if (duo()) Multi.send({ a: 'g', i: 10, m: [m === 'park' ? 1 : 0] });
+  setMode(m);
 });
 function setAlive(on) {
   alive = on; btn.classList.toggle('on', alive);
   if (alive) { beat = 0; beatT = 0.42; } else Sfx.tone(520, 0.2, 'sine', 0.15, 0, 300);
 }
 
+// ---- おもちゃばこ と こうえん ----
+// おもちゃばこ: つくった ロボットを とっておく（この iPad の なか。ふたりの ときは ふたりとも じぶんの はこに はいる）
+// こうえん: はこの ロボットを ちいさく して あるかせる。🔔 で でんしゃが きて、みんなで カンカン・バーを おろす
+let G = 0, train = null, autoT = 30;
+const TRAINC = [['#e53935', '#ffffff'], ['#1e88e5', '#ffd23a'], ['#43a047', '#ffffff'], ['#fdd835', '#1e5bbf'], ['#8e24aa', '#ffffff']];
+const CAR = 6.4, CGAP = 0.3, TRAIN_L = 3 * CAR + 2 * CGAP;
+const ext = () => duo() ? shared() : myExt();
+const lanes = () => { const sy = ext()[1]; return [sy * 0.36, sy * 0.6, sy * 0.84]; };
+const trackY = () => ext()[1] * 0.14;
+function bboxOf(list, u = U) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const p of list) {
+    const h = T[p.t].hit;
+    if (h[0] === 'c') { const rd = u * p.ws * h[1]; a = Math.min(a, p.M[4] - rd); c = Math.max(c, p.M[4] + rd); b = Math.min(b, p.M[5] - rd); d = Math.max(d, p.M[5] + rd); }
+    else for (const [lx, ly] of [[h[1], h[2]], [h[3], h[2]], [h[1], h[4]], [h[3], h[4]]]) { const q = app(p.M, lx, ly); a = Math.min(a, q[0]); c = Math.max(c, q[0]); b = Math.min(b, q[1]); d = Math.max(d, q[1]); }
+  }
+  return [a, b, c, d];
+}
+// こうえんでの ちぢめかた: ふつうは そのまま（こうえんは はんぶんの たんい）。
+// せが 6 より たかい ロボットは たかい ぶんを ちぢめて（さいだい 9）、はばも ひろさの 65% まで
+function parkScale(r) {
+  if (r.ps !== undefined) return r.ps;
+  layout(r, [1, 0, 0, 1, 0, 0], 0, 1);
+  const bb = bboxOf(subtree(r), 1), w = Math.max(0.5, bb[2] - bb[0]), h = Math.max(0.5, bb[3] - bb[1]);
+  let g = h <= 6 ? 1 : Math.min(9, 6 + (h - 6) * 0.35) / h;
+  g = Math.min(g, ext()[0] * 1.3 / w);
+  r.ps = clamp(g, 0.15, 1);
+  return r.ps;
+}
+// ロボットの あしもとを レーンに のせる（みための いちは そのまま → おちる）
+function land(r, lane) {
+  const fy = r.fy || 0, by = r.by || 0; r.fy = 0; r.by = 0;
+  layoutAll();
+  const b = (bboxOf(subtree(r))[3] - cy()) / U, L = lanes();
+  if (lane === undefined) { lane = 0; for (let k = 1; k < L.length; k++) if (Math.abs(L[k] - b) < Math.abs(L[lane] - b)) lane = k; }
+  const d = L[lane] - b;
+  r.oy += d; r.fy = fy - d; r.vy = 0; r.by = by;
+}
+const treeRows = (r) => { const rows = rowsOf(subtree(r)); rows[0][3] = 0; rows[0][4] = 0; return rows; };
+const treeKey = (r) => JSON.stringify(treeRows(r));
+function spawnRobot(item, x, y) {
+  const made = build(item.rows); if (!made.length) return null;
+  const r = made[0]; r.ox = x; r.oy = y; r.ps = undefined;
+  for (const p of made) p.pop = 0.3;
+  parts.push(...made);
+  return r;
+}
+function sendGroup(r) {
+  if (!duo() || !r) return;
+  const list = subtree(r), per = 10, n = Math.ceil(list.length / per), seq = (Date.now() + 7) % 90000;
+  for (let k = 0; k < n; k++) net(11, [seq, k, n, ...list.slice(k * per, k * per + per).flatMap(pack)]);
+}
+// はこ
+let box = [];
+function boxLoad() {
+  try { const d = JSON.parse(localStorage.getItem(BKEY)); if (Array.isArray(d)) box = d.filter(Array.isArray).map(rows => ({ rows, key: JSON.stringify(rows) })); } catch (e) {}
+}
+function boxSave() { try { localStorage.setItem(BKEY, JSON.stringify(box.map(b => b.rows))); } catch (e) {} }
+function boxAdd(rows) {
+  if (!rows.length) return;
+  rows = rows.map(d => d.slice()); rows[0][3] = 0; rows[0][4] = 0;
+  const key = JSON.stringify(rows), i = box.findIndex(b => b.key === key);
+  const it = i >= 0 ? box.splice(i, 1)[0] : { rows, key };
+  box.unshift(it); // いくつでも（え は みえる ものだけ つくる）
+  boxSave();
+}
+function boxRemove(key) { const i = box.findIndex(b => b.key === key); if (i >= 0) { box.splice(i, 1); boxSave(); trayScroll(0); } }
+boxLoad();
+if (document.fonts) document.fonts.ready.then(() => box.forEach(b => { b.th = null; }));
+// はこの え（ちいさい キャンバスに かいて とっておく）
+const thumbs = []; // え を もっている はこ（ふるい ものから すてる）
+function thumb(b) {
+  if (b.th) return b.th;
+  thumbs.push(b); while (thumbs.length > 60) thumbs.shift().th = null;
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const c0 = ctx, d0 = DPR; ctx = c.getContext('2d'); DPR = 1;
+  try {
+    const made = build(b.rows), r = made[0];
+    if (r) {
+      r.ox = 0; r.oy = 0;
+      layout(r, [1, 0, 0, 1, 0, 0], 0, 1);
+      const list = order(r, []), bb = bboxOf(list, 1);
+      const k = 136 / Math.max(bb[2] - bb[0], bb[3] - bb[1], 0.5);
+      layout(r, [k, 0, 0, k, 80 - k * (bb[0] + bb[2]) / 2, 80 - k * (bb[1] + bb[3]) / 2], 0, 1);
+      for (const p of list) { setM(p.M); T[p.t].draw(p, false, 0); }
+    }
+  } finally { ctx = c0; DPR = d0; }
+  b.th = c; return c;
+}
+// つくった ロボット（パーツ 2こ いじょう。なければ ぜんぶ）を はこへ
+function workspaceRobots() {
+  const rs = roots(), big = rs.filter(r => subtree(r).length >= 2);
+  return (big.length ? big : rs).map(treeRows);
+}
+function setMode(m, fromNet) {
+  if (m === mode) return;
+  let fresh = [];
+  save();
+  if (m === 'park') { fresh = workspaceRobots(); for (const rows of fresh.slice().reverse()) boxAdd(rows); }
+  dragging = null; dragShadowOf = null; pinch = null; trayG = null; train = null;
+  if (alive) { alive = false; btn.classList.remove('on'); }
+  A = 0; G = 0;
+  mode = m; U = park() ? UP : UM; trayX = 0; trayV = 0; parts = [];
+  mbtn.querySelector('.emoji').textContent = park() ? '🔨' : '🌳'; mbtn.classList.toggle('park', park());
+  Sfx.tone(park() ? 520 : 660, 0.12, 'triangle', 0.15); Sfx.tone(park() ? 780 : 440, 0.16, 'triangle', 0.15, 0.1);
+  if (role !== 'oya') {
+    if (!load() && !park()) starter();
+    if (park()) {
+      for (const r of roots()) land(r);
+      for (const r of roots()) r.fy = 0;
+      const have = new Set(roots().map(treeKey)), sx = ext()[0];
+      fresh = fresh.filter(rows => !have.has(JSON.stringify(rows)));
+      fresh.forEach((rows, k) => {
+        const r = spawnRobot({ rows }, -sx * 0.6 + (k + 0.5) * (sx * 1.2 / fresh.length), 0); if (!r) return;
+        land(r, k % 3); r.fy = -10 - k * 2; r.vy = 0;
+      });
+      autoT = rand(25, 35);
+    } else for (const r of roots()) belowTray(r);
+    if (role === 'ko') sendAll();
+    save();
+  } else net(8, [1]);
+  lastRoot = roots()[0] || null;
+}
+// ---- しかけ ----
+// ロボットが しかけの うえに くると うごきが はじまる（きめるのは 子 / ひとり。あいてには [ロボ, しかけ, いち, むき] を おくる）
+const FXR = { jump: 1.0, pit: 0.9, tunnel: 2.4, cannon: 1.0 };
+function gimTap(p) {
+  p.pulse = 1;
+  if (p.t === 'jump') Sfx.boing();
+  else if (p.t === 'pit') Sfx.tone(500, 0.3, 'sine', 0.15, 0, 160);
+  else if (p.t === 'tunnel') { Sfx.tone(300, 0.15, 'triangle', 0.12); Sfx.tone(300, 0.15, 'triangle', 0.06, 0.18); Sfx.tone(300, 0.15, 'triangle', 0.03, 0.36); }
+  else if (p.t === 'cannon') { Sfx.noise(0.25, 0.3, 300); }
+}
+function checkGims() {
+  const gs = roots().filter(isGim); if (!gs.length) return;
+  for (const r of roots()) {
+    if (isGim(r) || r.fx || (r.cd > 0) || (dragging && dragging.part === r) || r.fy || r.minX === undefined) continue;
+    const x = ((r.minX + r.maxX) / 2 - cx()) / U, b = (r.botY - cy()) / U;
+    for (const g of gs) {
+      if (g.botY === undefined || Math.abs(b - (g.botY - cy()) / U) > 1.1) continue;
+      const dx = x - g.ox; if (Math.abs(dx) > FXR[g.t]) continue;
+      const dir = r.dir || (dx < 0 ? 1 : -1);
+      net(13, [r.id, g.id, r2(r.ox), dir]);
+      startFx(r, g, dir);
+      break;
+    }
+  }
+}
+function startFx(r, g, dir) {
+  const sx = ext()[0], lim = (x) => clamp(x, -sx + 1.2, sx - 1.2);
+  const f = { k: g.t, g, t: 0, x0: r.ox, gx: g.ox, dir: dir < 0 ? -1 : 1, ph: 0 };
+  // ねっこ と ロボットの まんなかの ずれ（しかけの うえに まんなかを あわせる）
+  f.off = r.minX !== undefined ? r.ox - ((r.minX + r.maxX) / 2 - cx()) / U : 0;
+  if (f.k === 'jump') { f.x1 = lim(r.ox + f.dir * 4.5); Sfx.boing(); Sfx.tone(400, 0.5, 'sine', 0.12, 0, 900); }
+  else if (f.k === 'pit') { f.x1 = lim(g.ox + f.off + f.dir * 2.8); Sfx.tone(700, 0.45, 'sine', 0.15, 0, 150); }
+  else if (f.k === 'tunnel') { f.ent = g.ox + f.off - f.dir * 2.1; f.x1 = lim(g.ox + f.off + f.dir * 2.9); Sfx.noise(0.3, 0.12, 700); }
+  else { let x1 = (g.v % 2 ? -1 : 1) * sx * 0.72; if (Math.abs(x1 - g.ox) < 4) x1 = -x1; f.x1 = lim(x1 + f.off); f.dir = x1 > g.ox ? 1 : -1; Sfx.tone(300, 0.15, 'square', 0.06); }
+  g.pulse = 1; r.fx = f; r.vy = 0;
+}
+const lerp = (a, b, u) => a + (b - a) * clamp(u, 0, 1);
+const arc = (u, h) => -h * 4 * u * (1 - u);
+function runFx(r, dt) {
+  const f = r.fx; f.t += dt; const t = f.t;
+  if (f.k === 'jump') {
+    const u = t / 1.1; r.ox = lerp(f.x0, f.x1, u); r.fy = arc(clamp(u, 0, 1), 5); r.vr = f.dir * TAU * clamp(u, 0, 1);
+    if (u >= 1) endFx(r);
+  } else if (f.k === 'pit') {
+    const gx = f.gx + f.off;
+    if (t < 0.45) { const u = t / 0.45; r.ox = lerp(f.x0, gx, u * 2); r.hide = u; r.fy = u * 0.8; }
+    else if (t < 1.3) { r.ox = gx; r.hide = 1; if (f.ph === 0) { f.ph = 1; f.g.pulse = 1; Sfx.noise(0.2, 0.2, 300); } }
+    else { const u = (t - 1.3) / 0.75; if (f.ph === 1) { f.ph = 2; f.g.pulse = 1; Sfx.pop(); Sfx.boing(); }
+      r.ox = lerp(gx, f.x1, u); r.hide = 1 - clamp(u * 4, 0, 1); r.fy = arc(clamp(u, 0, 1), 4); r.vr = f.dir * TAU * clamp(u, 0, 1);
+      if (u >= 1) endFx(r); }
+  } else if (f.k === 'tunnel') {
+    const L = Math.abs(f.x1 - f.ent), tm = 0.35 + L / 3.2;
+    if (t < 0.35) { const u = t / 0.35; r.ox = lerp(f.x0, f.ent, u); r.hide = u; }
+    else if (t < tm) { r.hide = 1; r.ox = lerp(f.ent, f.x1, (t - 0.35) / (tm - 0.35)); if (f.ph === 0) { f.ph = 1; f.g.pulse = 1; Sfx.tone(260, 0.5, 'triangle', 0.08, 0, 200); } }
+    else { const u = (t - tm) / 0.35; r.ox = f.x1; r.hide = 1 - clamp(u, 0, 1); if (f.ph === 1) { f.ph = 2; Sfx.pop(); } if (u >= 1) endFx(r); }
+  } else {
+    const gx = f.gx + f.off;
+    if (t < 0.3) { const u = t / 0.3; r.ox = lerp(f.x0, gx, u); r.hide = u; }
+    else if (t < 0.9) { r.ox = gx; r.hide = 1; f.g.pulse = Math.max(f.g.pulse, 0.25 * (Math.sin(t * 60) > 0 ? 1 : 0)); }
+    else {
+      const u = (t - 0.9) / 1.4;
+      if (f.ph === 0) { f.ph = 1; f.g.pulse = 1; Sfx.noise(0.6, 0.5, 220); Sfx.tone(90, 0.5, 'sawtooth', 0.12, 0, 40); }
+      r.ox = lerp(gx, f.x1, u); r.hide = 1 - clamp(u * 6, 0, 1); r.fy = arc(clamp(u, 0, 1), 10) - (1 - clamp(u, 0, 1)) * 1.6; r.vr = f.dir * TAU * 1.5 * clamp(u, 0, 1);
+      if (u >= 1) { endFx(r); r.fy = -0.001; r.vy = -7; }
+    }
+  }
+}
+function endFx(r) {
+  const f = r.fx; r.fx = null; r.ox = f.x1; r.vr = 0; r.hide = 0; r.fy = 0; r.vy = 0; r.cd = 1.2;
+  if (r.dir) r.dir = f.dir;
+  if (role !== 'oya') { netPart(r, 0); save(); }
+}
+function startTrain(d, c) {
+  train = { t0: clockT, d: d < 0 ? -1 : 1, c: c | 0, x: -999, sT: 0, k: 0 };
+  setAlive(true);
+  Sfx.tone(392, 0.6, 'square', 0.05, 1.6); Sfx.tone(494, 0.6, 'square', 0.04, 1.6);
+}
+function parkTick(dt) {
+  for (const r of roots()) if (r.cd > 0) r.cd -= dt;
+  if (role !== 'oya') checkGims();
+  if (train) {
+    const t = clockT - train.t0, sx = ext()[0], v = 10, lead = 2.2 * v;
+    train.x = train.d * (-(sx + lead) + v * t);
+    const tail = train.x - train.d * TRAIN_L;
+    const vis = Math.min(Math.abs(train.x), Math.abs(tail)) < sx + 2 || Math.sign(train.x) !== Math.sign(tail);
+    if (vis) { train.sT -= dt; if (train.sT <= 0) { train.sT = 0.3; train.k++; Sfx.noise(0.07, 0.25, train.k % 2 ? 260 : 400); } }
+    if (t > (2 * sx + lead + TRAIN_L + v * 1.2) / v) { train = null; setAlive(false); autoT = rand(30, 45); }
+  } else if (role !== 'oya' && roots().some(r => !isGim(r)) && !dragging) {
+    autoT -= dt;
+    if (autoT <= 0) { const d = Math.random() < 0.5 ? 1 : -1, c = Math.floor(Math.random() * TRAINC.length); startTrain(d, c); net(12, [d, c]); }
+  }
+}
+function drawPark() {
+  const ty = cy() + trackY() * U, sx = ext()[0];
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = lin(0, 0, 0, ty, ['#a9dcff', '#e6f6ff']); ctx.fillRect(0, 0, W, ty);
+  // くも
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  for (let i = 0; i < 4; i++) {
+    const span = W + 300, x = ((i * 397 + clockT * (8 + i * 3)) % span) - 150, y = TRAY.y + TRAY.h + 30 + (i * 53) % Math.max(40, ty - TRAY.y - TRAY.h - 120);
+    for (const [dx, dy, r] of [[0, 0, 34], [36, 6, 26], [-34, 8, 24], [14, -16, 26]]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, TAU); ctx.fill(); }
+  }
+  // とおくの おか と き
+  ctx.fillStyle = '#9fd47e';
+  for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.ellipse(cx() + i * W * 0.22, ty + 4, W * 0.16, U * 2.6, 0, Math.PI, TAU); ctx.fill(); }
+  const tree = EmojiSprite('🌳'), ts = U * 3.2;
+  for (let i = -8; i <= 8; i++) { const x = cx() + (i * 5.3 + ((i * 7 + 20) % 3)) * U; if (x < -ts || x > W + ts) continue; ctx.drawImage(tree, x - ts / 2, ty - ts * 0.92 - U * 0.5, ts, ts); }
+  // じめん
+  ctx.fillStyle = lin(0, ty, 0, H, ['#8fd16a', '#62b548']); ctx.fillRect(0, ty, W, H - ty);
+  ctx.fillStyle = 'rgba(255,255,255,.12)';
+  for (const l of lanes()) { const y = cy() + l * U; ctx.fillRect(0, y - U * 0.5, W, U * 0.9); }
+  // せんろ
+  ctx.fillStyle = '#b9ab92'; ctx.fillRect(0, ty - U * 0.25, W, U * 0.7);
+  ctx.fillStyle = '#7a5a3a'; for (let x = (cx() % (U * 1.1)) - U; x < W; x += U * 1.1) ctx.fillRect(x, ty - U * 0.12, U * 0.55, U * 0.45);
+  ctx.fillStyle = lin(0, ty - U * 0.3, 0, ty - U * 0.05, ['#eee', '#777']); ctx.fillRect(0, ty - U * 0.3, W, U * 0.22);
+  // ふたりの ときの はし（ここから そとへは いかない）
+  if (duo() && sx < W / 2 / U - 0.2) {
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 3; ctx.setLineDash([10, 10]);
+    for (const s of [-1, 1]) { const x = cx() + s * sx * U; ctx.beginPath(); ctx.moveTo(x, ty + U); ctx.lineTo(x, H); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
+}
+function drawTrain() {
+  const ty = trackY(), d = train.d, [c1, c2] = TRAINC[train.c % TRAINC.length];
+  for (let k = 0; k < 3; k++) {
+    const front = train.x - d * k * (CAR + CGAP), x0 = d > 0 ? front - CAR : front;
+    setM([U, 0, 0, U, cx() + x0 * U, cy() + ty * U]);
+    ctx.fillStyle = '#222'; for (const wx of [1.0, 1.8, 4.6, 5.4]) { ctx.beginPath(); ctx.arc(wx, -0.55, 0.42, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = lin(0, -3.4, 0, -0.7, [c1, c1, 'rgba(0,0,0,.25)']); rr(0, -3.4, CAR, 2.75, 0.55); ctx.fill();
+    ctx.fillStyle = c1; rr(0, -3.4, CAR, 2.75, 0.55); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(0.1, -1.0, CAR - 0.2, 0.3);
+    ctx.fillStyle = c2; ctx.fillRect(0, -1.55, CAR, 0.32);
+    ctx.fillStyle = '#cfefff'; for (let i = 0; i < 4; i++) { rr(0.55 + i * 1.38, -2.95, 1.0, 0.95, 0.2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; for (let i = 0; i < 4; i++) ctx.fillRect(0.65 + i * 1.38, -2.85, 0.25, 0.75);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; rr(0.3, -3.3, CAR - 0.6, 0.25, 0.12); ctx.fill();
+    if (k === 0) { const hx = d > 0 ? CAR - 0.35 : 0.35; ctx.fillStyle = '#fff6a8'; ctx.beginPath(); ctx.arc(hx, -1.0, 0.22, 0, TAU); ctx.fill(); }
+  }
+}
+const binXY = () => [Math.max(14, ins('--sal')) + 84 + 70, H - Math.max(10, ins('--sab') + 6) - 46];
+function onBin(x, y) { const [bx, by] = binXY(); return Math.hypot(x - bx, y - by) < 56; }
+function drawBin() {
+  const [bx, by] = binXY(), f = dragging && pts.get(dragging.id), over = f && onBin(f[0], f[1]), k = over ? 1.25 : 1;
+  ctx.setTransform(DPR * k, 0, 0, DPR * k, DPR * bx, DPR * by);
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(4, 40, 30, 7, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = over ? '#ff6b6b' : '#9aa3ad';
+  ctx.beginPath(); ctx.moveTo(-26, -18); ctx.lineTo(26, -18); ctx.lineTo(20, 38); ctx.lineTo(-20, 38); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = 4; for (const x of [-10, 0, 10]) { ctx.beginPath(); ctx.moveTo(x * 1.1, -10); ctx.lineTo(x * 0.85, 30); ctx.stroke(); }
+  ctx.save(); ctx.rotate(over ? -0.35 : 0); ctx.fillStyle = over ? '#e04848' : '#7d8791'; rr(-31, -30, 62, 12, 6); ctx.fill(); rr(-8, -38, 16, 9, 4); ctx.fill(); ctx.restore();
+}
+
 // ---- おぼえる ----
-const KEY = 'kankan-v1';
+const KEY = 'kankan-v1', PKEY = 'kankan-park-v1', BKEY = 'kankan-box-v1';
+const rowsOf = (list) => { const idx = new Map(list.map((p, j) => [p, j])); return list.map(p => [p.t, p.v, p.c, +p.ox.toFixed(3), +p.oy.toFixed(3), +p.r.toFixed(3), +p.s.toFixed(3), p.par && idx.has(p.par) ? idx.get(p.par) : -1, p.man ? 1 : 0]); };
 function save() {
   if (role === 'oya') return; // おやの iPad では じぶんの さくひんを うわがき しない
-  try {
-    const list = []; const idx = new Map();
-    for (const r of roots()) for (const p of subtree(r)) { idx.set(p, list.length); list.push(p); }
-    localStorage.setItem(KEY, JSON.stringify(list.map(p => [p.t, p.v, p.c, +p.ox.toFixed(3), +p.oy.toFixed(3), +p.r.toFixed(3), +p.s.toFixed(3), p.par ? idx.get(p.par) : -1, p.man ? 1 : 0])));
-  } catch (e) {}
+  try { localStorage.setItem(park() ? PKEY : KEY, JSON.stringify(rowsOf(allParts()))); } catch (e) {}
 }
-function load() {
-  let data = null;
-  try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  if (!Array.isArray(data) || !data.length) return false;
+// rows から パーツを つくる（made を かえす。parts には いれない）
+function build(data) {
   const made = [];
   for (const d of data) {
     if (!T[d[0]]) { made.push(null); continue; }
     const p = mk(d[0], d[1], { c: d[2], ox: d[3], oy: d[4], r: d[5], s: d[6], man: !!d[8] });
-    made.push(p); parts.push(p);
+    made.push(p);
     const par = d[7] >= 0 ? made[d[7]] : null; if (par) attach(p, par);
   }
+  return made.filter(Boolean);
+}
+function load() {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(park() ? PKEY : KEY)); } catch (e) {}
+  if (!Array.isArray(data) || !data.length) return false;
+  parts.push(...build(data));
   return parts.length > 0;
 }
 // はじめての ときの おてほん
@@ -776,7 +1173,7 @@ function starter() {
   const head = add('lamp2', 0, 0, -1.25, body);
   add('cross', 0, 0, -1.25, head, 0, 0.9);
 }
-window.addEventListener('resize', () => { resize(); if (duo()) sendExt(); });
+window.addEventListener('resize', () => { resize(); sendExt(); });
 resize();
 if (!load()) starter();
 for (const r of roots()) belowTray(r);
@@ -792,7 +1189,8 @@ const byId = (id) => parts.find(p => p.id === id);
 const r2 = (v) => Math.round(v * 100);
 const nrm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pack = (p) => [p.id, TYPES.indexOf(p.t), p.v, p.c % NEON.length, r2(p.ox), r2(p.oy), r2(nrm(p.r)), r2(p.s), p.par ? p.par.id : 0];
-function net(i, m, gap = 0) { if (duo()) Multi.send({ a: 'g', i, m }, gap); }
+// こうえんの ときは i に 20 を たす（まざらない ように）
+function net(i, m, gap = 0) { if (duo()) Multi.send({ a: 'g', i: i + (park() ? 20 : 0), m }, gap); }
 function netPart(p, fx = 0, live = false) { if (duo()) net(live ? 2 : 6, [...pack(p), fx, p.man ? 1 : 0], live ? 70 : 0); }
 const allParts = () => { const l = []; for (const r of roots()) l.push(...subtree(r)); return l; };
 function sendAll() {
@@ -802,18 +1200,21 @@ function sendAll() {
   net(4, [alive ? 1 : 0]);
 }
 let inbox = null;
-function gotAll(m) {
+function gotAll(m, add) {
   const [seq, k, n] = m;
   if (!inbox || inbox.seq !== seq) inbox = { seq, n, got: new Map() };
   inbox.got.set(k, m.slice(3));
   if (inbox.got.size < n) return;
   const rows = []; for (let j = 0; j < n; j++) { const d = inbox.got.get(j) || []; for (let q = 0; q + 9 <= d.length; q += 9) rows.push(d.slice(q, q + 9)); }
   inbox = null;
-  dragging = null; dragShadowOf = null; pinch = null;
-  parts = [];
-  for (const d of rows) { const t = TYPES[d[1]]; if (!t) continue; parts.push(mk(t, d[2], { id: d[0], c: d[3], ox: d[4] / 100, oy: d[5] / 100, r: d[6] / 100, s: d[7] / 100 })); }
-  rows.forEach((d, j) => { const p = byId(d[0]), par = d[8] ? byId(d[8]) : null; if (p && par && par !== p) attach(p, par); });
-  lastRoot = roots()[0] || null;
+  if (!add) { dragging = null; dragShadowOf = null; pinch = null; parts = []; }
+  const made = [];
+  for (const d of rows) { const t = TYPES[d[1]]; if (!t || byId(d[0])) continue; const p = mk(t, d[2], { id: d[0], c: d[3], ox: d[4] / 100, oy: d[5] / 100, r: d[6] / 100, s: d[7] / 100 }); parts.push(p); made.push(p); }
+  rows.forEach((d) => { const p = byId(d[0]), par = d[8] ? byId(d[8]) : null; if (p && par && par !== p) attach(p, par); });
+  if (add) { // あいてが こうえんに だした ロボット: そらから おちてきて、じぶんの はこにも はいる
+    for (const r of made.filter(p => !p.par)) { r.fy = -8; r.vy = 0; boxAdd(rowsOf(subtree(r))); }
+    Sfx.pop(); save();
+  } else lastRoot = roots()[0] || null;
 }
 function gotPart(m) {
   const [id, ti, v, c, ox, oy, r, s, par, fx, man] = m, t = TYPES[ti];
@@ -821,17 +1222,21 @@ function gotPart(m) {
   let p = byId(id);
   if (p && dragging && dragging.part && subtree(dragging.part).includes(p)) return; // じぶんが いま もっている もの
   if (!p) { p = mk(t, v, { id }); p.pop = 0.3; parts.push(p); }
+  const oy0 = p.oy;
   p.t = t; p.v = v; p.c = c; p.ox = ox / 100; p.oy = oy / 100; p.r = r / 100; p.s = s / 100; p.man = !!man;
   const pp = par ? byId(par) || null : null;
   if (pp !== p.par && !(pp && subtree(p).includes(pp))) { attach(p, pp); if (!pp) bringTop(p); }
-  if (fx === 1) { p.jump = 1; tapSound(p); }
+  if (fx === 4) { p.fy = (p.fy || 0) + (oy0 - p.oy); p.vy = 0; } // こうえんで おとした
+  if (fx === 1 && park() && isGim(p)) gimTap(p);
+  else if (fx === 1 && park()) { p.jump = 1; kan(1.1); for (const q of subtree(p)) if (T[q.t].lamps || q.t === 'arrow') q.flash = 0.6; }
+  else if (fx === 1) { p.jump = 1; tapSound(p); }
   else if (fx === 2) { p.jump = 0.6; stickSound(); }
   else if (fx === 3) { tapSound(p); Sfx.pop(); }
   save();
 }
 function gotWalk(m, snap) {
   for (let q = 0; q + 3 <= m.length; q += 3) {
-    const r = byId(m[q]); if (!r || r.par || (dragging && dragging.part === r)) continue;
+    const r = byId(m[q]); if (!r || r.par || r.fx || (dragging && dragging.part === r)) continue;
     const x = m[q + 1] / 100, d = x - r.ox;
     if (snap || Math.abs(d) > 1.5) { r.ox = x; r.err = 0; } else r.err = d; // ずれは すこしずつ なおす
     r.dir = m[q + 2] < 0 ? -1 : 1;
@@ -845,8 +1250,9 @@ Multi.duo('kankan', {
     const prev = role; role = r;
     idBase = r === 'oya' ? 50000 : 0; nid = 0;
     if (r === 'ko' && prev !== 'ko') {
-      // ばんごうを 1〜 に そろえなおしてから ぜんぶ おくる
+      // ばんごうを 1〜 に そろえなおしてから ぜんぶ おくる（いまの ばしょも）
       allParts().forEach((p, j) => { p.id = j + 1; }); nid = parts.length;
+      Multi.send({ a: 'g', i: 10, m: [park() ? 1 : 0] });
       sendAll();
     } else if (r === 'oya' && prev !== 'oya') net(8, [1]);
     if (r === 'solo') peerExt = null; else if (r !== prev) sendExt();
@@ -854,28 +1260,39 @@ Multi.duo('kankan', {
   onMsg(msg) {
     if (msg.a !== 'g' || !Array.isArray(msg.m)) return;
     const m = msg.m;
-    if (msg.i === 1 && role === 'oya') gotAll(m);
+    if (msg.i === 10) { setMode(m[0] ? 'park' : 'make', true); return; }
+    if (msg.i === 5) { gotExt(m); return; }
+    // ちがう ばしょの メッセージは つかわない
+    const pm = msg.i >= 20, i = pm ? msg.i - 20 : msg.i;
+    if (pm !== park()) return;
+    msg = { i, m };
+    if (msg.i === 11) gotAll(m, true);
+    else if (msg.i === 12) { if (!train) startTrain(m[0], m[1]); }
+    else if (msg.i === 13) { const r = byId(m[0]), g = byId(m[1]); if (r && g && !r.fx) { r.ox = m[2] / 100; startFx(r, g, m[3]); } }
+    else if (msg.i === 1 && role === 'oya') gotAll(m);
     else if (msg.i === 2 || msg.i === 6) gotPart(m);
     else if (msg.i === 3) { const p = byId(m[0]); if (p) removePart(p, true); }
     else if (msg.i === 4) { if (!!m[0] !== alive) setAlive(!!m[0]); }
     else if (msg.i === 7 && role === 'oya') gotWalk(m);
     else if (msg.i === 9 && role === 'oya') gotWalk(m, true);
     else if (msg.i === 8 && role === 'ko') sendAll();
-    else if (msg.i === 5 && m.length >= 2) {
-      const first = !peerExt; peerExt = [m[0] / 100, m[1] / 100];
-      if (first) sendExt();
-      // せまく なったら はみでた ものを なかへ（子が きめて おくる）
-      if (role === 'ko') { let ch = false; for (const r of roots()) ch = intoShared(r) || ch; if (ch) { sendAll(); save(); } }
-    }
   },
 });
+function gotExt(m) {
+  if (m.length < 4) return;
+  const first = !peerExt; peerExt = m.map(v => v / 100);
+  if (first) sendExt();
+  // せまく なったら はみでた ものを なかへ（子が きめて おくる）
+  if (park()) for (const r of roots()) r.ps = undefined;
+  if (role === 'ko') { let ch = false; for (const r of roots()) ch = intoShared(r) || ch; if (ch) { sendAll(); save(); } }
+}
 let walkT = 0, wasMoving = false;
 function netTick(dt) {
   if (role !== 'ko') return;
   // とまりきったら（A が 0 に なったら）さいごの いちを ぴったり あわせる
   if (A > 0) wasMoving = true;
   else if (wasMoving) { wasMoving = false; net(9, walkMsg()); save(); }
-  if (!alive) return;
+  if (!alive && !park()) return;
   walkT += dt; if (walkT < 0.4) return; walkT = 0;
   net(7, walkMsg());
 }
@@ -901,6 +1318,11 @@ window.__kankan = {
   get role() { return role; },
   state: () => allParts().map(pack).sort((a, b) => a[0] - b[0]),
   walk: () => roots().map(r => [r.id, r.ox]),
+  get mode() { return mode; }, get box() { return box.length; }, get train() { return !!train; }, get G() { return G; },
+  setMode: (m) => setMode(m),
+  robots: () => { layoutAll(); return roots().map(r => { const b = bboxOf(subtree(r)); return { id: r.id, n: subtree(r).length, ps: r.ps, ox: r.ox, x0: b[0], y0: b[1], x1: b[2], y1: b[3], fy: r.fy || 0 }; }); },
+  lanes: () => lanes().map(l => cy() + l * U),
+  bin: () => binXY(),
 };
 </script>
 </body>
