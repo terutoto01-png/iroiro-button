@@ -430,17 +430,23 @@ function update(dt) {
     if (!sp) { r.by = -A * 0.05 * Math.abs(Math.sin(t * 6)); continue; }
     r.dir = r.dir || (Math.random() < 0.5 ? -1 : 1);
     r.ox += r.dir * sp * A * dt;
+    // ふたりの とき 親は 子の いちに なめらかに よせる（ひきかえしも 子が きめる）
+    if (role === 'oya') { if (r.err) { const k = Math.min(1, dt * 5); r.ox += r.err * k; r.err *= 1 - k; } continue; }
     // はしで ひきかえす（まえの フレームの ひろがりで しらべる）
     if (r.minX !== undefined) {
-      // がめんより おおきい ときは まんなかの あたりを いったり きたり
+      // おおきい ときは すこし はみだして よいので、すくなくとも ±2.5 は あるく
       // ふたりの ときは ふたりの がめんの かさなる ところの なかで
       const toU = (x) => (x - cx()) / U;
       let L = toU(12), Rr = toU(W - 12);
       if (duo()) { const [sx] = shared(); L = Math.max(L, -sx + 0.1); Rr = Math.min(Rr, sx - 0.1); }
-      const mn = toU(r.minX), mx = toU(r.maxX), wide = mx - mn > Rr - L - 1.6, mid = (mn + mx) / 2;
-      const lo = wide ? -0.8 : L, hi = wide ? 0.8 : Rr;
-      if ((wide ? mid : mn) < lo && r.dir < 0) r.dir = 1;
-      if ((wide ? mid : mx) > hi && r.dir > 0) r.dir = -1;
+      const mn = toU(r.minX), mx = toU(r.maxX), w = mx - mn, mid = (mn + mx) / 2;
+      const over = clamp(2.5 - (Rr - L - w) / 2, 0, w * 0.4);
+      let lo = L + w / 2 - over, hi = Rr - w / 2 + over;
+      if (hi - lo < 1.6) { const c = (lo + hi) / 2; lo = c - 0.8; hi = c + 0.8; }
+      const d0 = r.dir;
+      if (mid < lo && r.dir < 0) r.dir = 1;
+      if (mid > hi && r.dir > 0) r.dir = -1;
+      if (r.dir !== d0) walkT = 1; // ひきかえしたら すぐ あいてに しらせる
     }
   }
 }
@@ -469,10 +475,15 @@ function resize() {
   DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
   cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
   TH = clamp(Math.min(W, H) * 0.15, 104, 128);
-  U = Math.min(W, H - TH) / 9;
   // うえの まんなか（🏠 と 🔊 の あいだ）
-  const L = Math.max(12, ins('--sal')) + 76, R = Math.max(12, ins('--sar')) + 66;
-  TRAY = { x: L, y: Math.max(8, ins('--sat') + 4), w: W - L - R, h: TH };
+  const sl = Math.max(12, ins('--sal')), sr = Math.max(12, ins('--sar')), top = Math.max(8, ins('--sat') + 4);
+  const L = sl + 76, R = sr + 66;
+  if (W - L - R < 5 * 0.8 * TH) {
+    // スマホの たてなど せまい とき: すこし ちいさくして 🏠・🔊 の したの だんに よこいっぱい
+    TH = 76;
+    TRAY = { x: sl, y: top + 50, w: W - sl - sr, h: TH };
+  } else TRAY = { x: L, y: top, w: W - L - R, h: TH };
+  U = Math.min(W, H - TRAY.y - TRAY.h + 8) / 9;
   trayScroll(0);
 }
 function ins(k) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(k)) || 0; }
@@ -822,7 +833,8 @@ function gotWalk(m, snap) {
   for (let q = 0; q + 3 <= m.length; q += 3) {
     const r = byId(m[q]); if (!r || r.par || (dragging && dragging.part === r)) continue;
     const x = m[q + 1] / 100, d = x - r.ox;
-    r.ox = snap || Math.abs(d) > 1 ? x : r.ox + d * 0.5; r.dir = m[q + 2] < 0 ? -1 : 1;
+    if (snap || Math.abs(d) > 1.5) { r.ox = x; r.err = 0; } else r.err = d; // ずれは すこしずつ なおす
+    r.dir = m[q + 2] < 0 ? -1 : 1;
   }
   if (snap) save();
 }
