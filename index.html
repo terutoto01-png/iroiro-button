@@ -423,6 +423,34 @@ let saveTimer = 0;
 addEventListener('scroll', () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveScroll, 150); }, { passive: true });
 addEventListener('pagehide', saveScroll);
 
+// ---- あたらしい メニューが でたら じどうで よみなおす ----
+// sw.js の ばんごうを あげなくても、ボタンが ふえた index.html に きづく。
+// アプリに もどった とき・メニューに もどった ときに しらべる（あそんでいる とちゅうでは よみなおさない）。
+(() => {
+  let tag = null, lastT = 0, pending = false;
+  const getTag = async () => {
+    const r = await fetch('index.html', { cache: 'no-cache' }); if (!r.ok) return null;
+    return r.headers.get('etag') || r.headers.get('last-modified') || String((await r.text()).length);
+  };
+  const playing = () => document.documentElement.classList.contains('playing');
+  function reload() {
+    try { if (Date.now() - (+sessionStorage.getItem('iroiro-autoreload') || 0) < 30000) return; sessionStorage.setItem('iroiro-autoreload', String(Date.now())); } catch (e) {}
+    saveScroll(); location.reload();
+  }
+  async function check() {
+    if (Date.now() - lastT < 30000) return; lastT = Date.now();
+    try {
+      const t = await getTag(); if (!t) return;
+      if (tag === null) { tag = t; return; }
+      if (t !== tag) { if (playing()) pending = true; else reload(); }
+    } catch (e) {}
+  }
+  check();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { lastT = 0; check(); } });
+  addEventListener('iro-home', () => { if (pending) reload(); else check(); });
+  window.__menuCheck = () => { lastT = 0; return check(); }; // テスト用
+})();
+
 // ---- したに まだ ボタンが あるときは ⬇️、いちばん したでは ⬆️ ----
 const more = document.getElementById('more'), fade = document.getElementById('fade');
 function updateMore() {
