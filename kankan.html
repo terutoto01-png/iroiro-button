@@ -106,13 +106,13 @@ const T = {
     draw(p, sh, A) {
       ctx.fillStyle = sh ? SH : lin(0, -0.62, 0, 0.62, ['#4a4a4a', '#1c1c1c', '#050505']); rr(-1.28, -0.62, 2.56, 1.24, 0.62); ctx.fill();
       const b = p.blink;
-      lens(-0.64, 0, 0.44, p.v, A > 0 && b === 0, sh); lens(0.64, 0, 0.44, p.v, A > 0 && b === 1, sh);
+      lens(-0.64, 0, 0.44, p.v, A > 0 && lit(p, 0), sh); lens(0.64, 0, 0.44, p.v, A > 0 && lit(p, 1), sh);
       if (!sh) gloss(-0.5, -0.45, 0.5, 0.08, 0.25);
     },
-    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; halo(p.blink ? 0.64 : -0.64, 0, 1.3, c, 0.55); } },
+    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; if (lit(p, 0)) halo(-0.64, 0, 1.3, c, 0.55); if (lit(p, 1)) halo(0.64, 0, 1.3, c, 0.55); } },
   lamp: { hit: ['c', 0.62], orient: 'up', nv: LAMPC.length, lamps: 1,
-    draw(p, sh, A) { lens(0, 0, 0.5, p.v, A > 0 && p.blink === 0, sh); },
-    glow(p) { if (p.blink === 0) halo(0, 0, 1.3, LAMPC[p.v % LAMPC.length][0], 0.55); } },
+    draw(p, sh, A) { lens(0, 0, 0.5, p.v, A > 0 && lit(p, 0), sh); },
+    glow(p) { if (lit(p, 0)) halo(0, 0, 1.3, LAMPC[p.v % LAMPC.length][0], 0.55); } },
   cross: { hit: ['c', 1.0], orient: 'up', nv: STRIPE.length,
     draw(p, sh) {
       for (const a of [Math.PI / 4, -Math.PI / 4]) { ctx.save(); ctx.rotate(a); ctx.translate(-1.08, 0); stripes(2.16, 0.4, p.v, sh, 0.3); ctx.restore(); }
@@ -211,12 +211,12 @@ const T = {
       if (sh) return;
       const c = NEON[p.v % NEON.length];
       for (const s of [-1, 1]) {
-        const on = A > 0 && (s < 0 ? p.blink === 0 : p.blink === 1);
+        const on = A > 0 && lit(p, s < 0 ? 0 : 1);
         ctx.fillStyle = on ? c : 'rgba(255,255,255,.12)';
         ctx.beginPath(); ctx.moveTo(s * 0.95, 0); ctx.lineTo(s * 0.35, -0.3); ctx.lineTo(s * 0.35, -0.12); ctx.lineTo(s * 0.1, -0.12); ctx.lineTo(s * 0.1, 0.12); ctx.lineTo(s * 0.35, 0.12); ctx.lineTo(s * 0.35, 0.3); ctx.closePath(); ctx.fill();
       }
     },
-    glow(p) { halo(p.blink ? 0.5 : -0.5, 0, 0.9, NEON[p.v % NEON.length], 0.45); } },
+    glow(p) { const c = NEON[p.v % NEON.length]; if (lit(p, 0)) halo(-0.5, 0, 0.9, c, 0.45); if (lit(p, 1)) halo(0.5, 0, 0.9, c, 0.45); } },
   speaker: { hit: ['r', -0.75, -0.6, 0.75, 0.6], orient: 'up', nv: 1,
     draw(p, sh) {
       const k = 1 + p.pulse * 0.15;
@@ -258,10 +258,10 @@ const T = {
       const P = (s) => [s * 2.6, Math.sin(s * 5 + w) * 0.32 * s];
       ctx.strokeStyle = sh ? SH : '#1a1a1a'; ctx.lineWidth = 0.12; ctx.lineCap = 'round';
       ctx.beginPath(); for (let i = 0; i <= 16; i++) { const [x, y] = P(i / 16); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
-      [0.4, 0.7, 1].forEach((s, i) => { const [x, y] = P(s); lens(x, y, 0.22, p.v, A > 0 && (i + p.blink) % 2 === 0, sh); });
+      [0.4, 0.7, 1].forEach((s, i) => { const [x, y] = P(s); lens(x, y, 0.22, p.v, A > 0 && lit(p, i), sh); });
       hinge(sh);
     },
-    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; [0.4, 0.7, 1].forEach((s, i) => { if ((i + p.blink) % 2) return; halo(s * 2.6, Math.sin(s * 5 + p.wave) * 0.32 * s, 0.7, c, 0.5); }); } },
+    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; [0.4, 0.7, 1].forEach((s, i) => { if (!lit(p, i)) return; halo(s * 2.6, Math.sin(s * 5 + p.wave) * 0.32 * s, 0.7, c, 0.5); }); } },
   emo: { hit: ['c', 0.75], orient: 'up', nv: EMOJIS.length,
     draw(p, sh) {
       const e = EMOJIS[p.v % EMOJIS.length], s = 1.7;
@@ -339,16 +339,73 @@ const T = {
       ctx.fillStyle = rad(-0.2, -0.25, 0.05, R * 1.1, ['rgba(255,255,255,.55)', 'rgba(255,255,255,0)', 'rgba(0,0,0,.28)']); ctx.fillRect(-R, -R, R * 2, R * 2);
       ctx.restore();
     } },
+  // ひかりかた チップ: つけた ロボットの ランプの ひかりかたが かわる（チップの 3つの ランプが その ひかりかたで ひかる）
+  blinkp: { hit: ['r', -0.56, -0.4, 0.56, 0.4], orient: 'up', nv: 5,
+    draw(p, sh) {
+      ctx.save(); ctx.scale(0.75, 0.75); this.body(p, sh); ctx.restore();
+    },
+    body(p, sh) {
+      ctx.fillStyle = sh ? SH : lin(0, -0.4, 0, 0.4, ['#3a3a3a', '#111']); rr(-0.62, -0.4, 1.24, 0.8, 0.16); ctx.fill();
+      if (sh) return;
+      ctx.fillStyle = '#9a9a9a'; for (let i = 0; i < 4; i++) { ctx.fillRect(-0.45 + i * 0.28, 0.38, 0.08, 0.1); ctx.fillRect(-0.45 + i * 0.28, -0.48, 0.08, 0.1); }
+      const c = CHIPC[p.v % CHIPC.length];
+      for (let i = 0; i < 3; i++) {
+        const on = lensOn(p.v, i, 3, clockT, Math.floor(clockT / 0.42)), x = -0.36 + i * 0.36;
+        ctx.fillStyle = on ? rad(x, 0, 0.02, 0.15, ['#fff', c, c]) : '#222'; ctx.beginPath(); ctx.arc(x, 0, 0.13, 0, TAU); ctx.fill();
+        if (!on) { ctx.globalAlpha = 0.3; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; }
+        if (on) { ctx.globalAlpha = 0.35; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, 0, 0.22, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+      }
+      gloss(-0.3, -0.3, 0.35, 0.05, 0.25);
+    } },
+  // うごきかた チップ: つけた ロボットの うごきかたが かわる（まるの なかの たまが その うごきかたで うごく）
+  movep: { hit: ['c', 0.52], orient: 'up', nv: 5,
+    draw(p, sh) {
+      ctx.save(); ctx.scale(0.75, 0.75); this.body(p, sh); ctx.restore();
+    },
+    body(p, sh) {
+      const v = p.v % 5, c = MOVEC[v];
+      ctx.fillStyle = sh ? SH : rad(-0.18, -0.2, 0.05, 0.62, ['#fff', c, c]); ctx.beginPath(); ctx.arc(0, 0, 0.58, 0, TAU); ctx.fill();
+      if (sh) return;
+      ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 0.05; ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.arc(0, 0, 0.5, 0, TAU); ctx.clip();
+      const t = clockT; let x = 0, y = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 0.05; ctx.lineCap = 'round';
+      if (v === 0) { x = -0.42 + 0.84 * ((t * 0.45) % 1); y = 0.24 - 0.5 * Math.abs(Math.sin(t * 4.5)); ctx.beginPath(); ctx.moveTo(-0.5, 0.36); ctx.lineTo(0.5, 0.36); ctx.stroke(); }
+      else if (v === 1) { x = Math.cos(t * 4) * 0.28; y = Math.sin(t * 4) * 0.28; ctx.beginPath(); ctx.arc(0, 0, 0.28, 0, TAU); ctx.stroke(); }
+      else if (v === 3) { x = 0.3 * Math.sin(t * 2.5); y = 0.1; ctx.beginPath(); ctx.moveTo(-0.4, 0.26); ctx.lineTo(0.4, 0.26); ctx.stroke(); }
+      else if (v === 2) { const k = (t * 1.6) % 1; x = -0.6 + 1.2 * k; y = 0.08; for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(x - 0.15 - i * 0.12, y - 0.12 + i * 0.06); ctx.lineTo(x - 0.15 - i * 0.12 - 0.18, y - 0.12 + i * 0.06); ctx.stroke(); } }
+      else { x = 0.12 * Math.sin(t * 5); y = 0.12 - 0.22 * Math.abs(Math.sin(t * 8)); ctx.beginPath(); ctx.moveTo(-0.3, 0.3); ctx.lineTo(0.3, 0.3); ctx.stroke(); }
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 0.13, 0, TAU); ctx.fill();
+      ctx.restore();
+      gloss(-0.2, -0.32, 0.3, 0.07, 0.35);
+    } },
 };
+const CHIPC = ['#ff4848', '#ffd23a', '#39ff7a', '#4dc3ff', '#ff6bd6'];
+const MOVEC = ['#ff8a1f', '#a06bff', '#1fa8ff', '#ff3d6e', '#2ecc71'];
+// ランプの たま の かず（ひかりかた チップは たま 1こ ずつ に きく）
+const LENS = { lamp: 1, lamp2: 2, arrow: 2, cord: 3 };
+// たま j が ついているか: p.mask（チップの とき）か、p.blink（ふだんの こうご: 0 / 1）
+const lit = (p, j) => p.mask ? !!p.mask[j] : p.t === 'cord' ? (j + p.blink) % 2 === 0 : (j === 0 ? p.blink === 0 : p.blink === 1);
+// ひかりかた（v: チップの しゅるい）。k: ロボットの なかで なんばんめの たまか、n: たまの かず
+function lensOn(v, k, n, t, bt) {
+  switch (v % 5) {
+    case 0: return bt % 2 === 0; // いっせいに
+    case 1: return Math.floor(t * 7) % Math.max(1, n) === k; // じゅんばんに
+    case 2: { const h = Math.sin((Math.floor(t * 6) * 13.1 + k * 7.7) * 12.9898) * 43758.5; return h - Math.floor(h) < 0.55; } // きらきら
+    case 3: return true; // つきっぱなし
+    default: return (Math.floor(t * 8) + k) % 2 === 0; // はやい こうご
+  }
+}
 const GIMS = [['jump', 0], ['pit', 0], ['tunnel', 0], ['cannon', 0], ['ball', 0]];
 const isGim = (p) => !!T[p.t].gim;
 function hinge(sh) { ctx.fillStyle = sh ? SH : rad(-0.04, -0.04, 0.02, 0.2, ['#eee', '#777', '#333']); ctx.beginPath(); ctx.arc(0, 0, 0.17, 0, TAU); ctx.fill(); }
 
 // はこの なかみ（えもじは ぜんぶ ならべる）
 const TRAYITEMS = [['lamp2', 0], ['cross', 0], ['num', 0], ['lamp', 0], ['pole', 0], ['leg', 0], ['stand', 0], ['box', 0], ['wheel', 0], ['eye', 0],
-  ['cord', 0], ['stick', 1], ['spring', 0], ['arrow', 0], ['speaker', 0], ['sign', 0], ['sign', 1], ['lamp', 1], ['cross', 1],
+  ['cord', 0], ['stick', 1], ['spring', 0], ['arrow', 0], ['speaker', 0],
+  ['blinkp', 0], ['blinkp', 1], ['blinkp', 2], ['blinkp', 3], ['blinkp', 4], ['movep', 3], ['movep', 0], ['movep', 1], ['movep', 2], ['movep', 4], ['sign', 0], ['sign', 1], ['lamp', 1], ['cross', 1],
   ...EMOJIS.map((e, i) => ['emo', i])];
-const TRAYSIZE = { lamp2: 0.82, cross: 0.95, num: 1.1, lamp: 1.4, pole: 0.62, leg: 0.8, box: 0.92, wheel: 1.4, eye: 1.7, cord: 0.72, stick: 1.05, spring: 1.05, stand: 0.78, jump: 0.85, pit: 0.85, tunnel: 0.5, cannon: 0.6, ball: 0.8, arrow: 0.85, speaker: 1.25, sign: 1.1, emo: 1.15 };
+const TRAYSIZE = { lamp2: 0.82, cross: 0.95, num: 1.1, lamp: 1.4, pole: 0.62, leg: 0.8, box: 0.92, wheel: 1.4, eye: 1.7, cord: 0.72, stick: 1.05, spring: 1.05, stand: 0.78, jump: 0.85, pit: 0.85, tunnel: 0.5, cannon: 0.6, ball: 0.8, arrow: 0.85, blinkp: 1.8, movep: 1.87, speaker: 1.25, sign: 1.1, emo: 1.15 };
 const TRAYOFF = { pole: [-1.6, 0.9], stick: [-0.8, 0.4], leg: [0, -1.05], stand: [0, -1.0], jump: [0, 0.75], pit: [0, 0.2], tunnel: [0, 1.5], cannon: [0, 1.45], ball: [0, 0.9], cord: [-1.3, 0], spring: [0, -0.75] };
 const TRAYROT = { pole: -0.55, stick: -0.5 };
 const CENTER = { pole: [1.65, 0], stick: [0.85, 0], cord: [1.3, 0], leg: [0, 1.0], stand: [0, 1.0], spring: [0, 0.7] }; // ねもとから みた まんなか
@@ -396,8 +453,41 @@ function hitLocal(p, x, y, pad = 0.25) {
 function order(p, out) {
   for (const k of p.kids) if (T[k.t].back) order(k, out);
   out.push(p);
-  for (const k of p.kids) if (!T[k.t].back) order(k, out);
+  for (const k of p.kids) if (!T[k.t].back && !inside(k)) order(k, out);
   return out;
+}
+// ひかりかた チップは ロボット ぜんぶに きく（1たいに 1こ）。
+// ランプごとに p.lg = { v, n: たまの かず }、p.lk = なんばんめの たまから か
+function lightGroups(r) {
+  const sub = subtree(r), c = sub.find(q => q.t === 'blinkp'), g = c ? { v: c.v % 5, n: 0 } : null;
+  for (const p of sub) if (LENS[p.t]) { p.lg = g; p.lk = g ? g.n : 0; if (g) g.n += LENS[p.t]; }
+}
+// チップ: くっつけると ギュイーンと ロボットの なかへ すいこまれて みえなくなる（ききめ だけ のこる）
+const isChip = (p) => p.t === 'blinkp' || p.t === 'movep';
+const inside = (p) => isChip(p) && p.par && !(p.suck > 0) && p.ox === 0 && p.oy === 0;
+function chipTick(p, r, dt) {
+  p.ar = 0;
+  if (!p.par) { p.suck = undefined; return; }
+  if (!(p.suck > 0)) {
+    if (p.ox === 0 && p.oy === 0) { p.suck = 0; return; }
+    // すいこみ はじめ: チップに ついて いる ものは おやへ うつす
+    if (p.kids.length) { layoutAll(); for (const k of p.kids.slice()) { unstick(k); stick(k, p.par); } }
+    p.suck = 1; p.c0 = [p.ox, p.oy, p.s];
+    Sfx.tone(240, 0.5, 'sawtooth', 0.06, 0, 1500); Sfx.tone(480, 0.5, 'triangle', 0.07, 0, 2800);
+  }
+  p.suck = Math.max(0, p.suck - dt / 0.55);
+  const k = p.suck * p.suck; // さいごに すっと はいる
+  p.ox = p.c0[0] * k; p.oy = p.c0[1] * k; p.s = p.c0[2] * (0.1 + 0.9 * Math.sqrt(p.suck)); p.ar = (1 - p.suck) * 14;
+  if (p.suck > 0) return;
+  p.ox = 0; p.oy = 0; p.s = p.c0[2]; p.ar = 0;
+  // いれかわる もの: ひかりかた → まえの チップ（1たいに 1こ）。
+  // うごきかた → おなじ しゅるい と、はしりかた どうし（ふつう・ダッシュ・おどる は どれか 1つ）。ぴょんぴょん・くるくる は かさねられる
+  const v = p.v % 5, RUN = [2, 3, 4], clash = (q) => q.t === 'blinkp' || q.v % 5 === v || (RUN.includes(v) && RUN.includes(q.v % 5));
+  for (const q of subtree(r)) if (q !== p && q.t === p.t && inside(q) && clash(q)) { attach(q, null); parts = parts.filter(x => x !== q); }
+  // かわった ことが わかる よう: ひかりかた → きく ところの ランプが ピカピカ、うごきかた → ぴょん
+  if (p.t === 'blinkp') { for (const q of subtree(r)) if (LENS[q.t]) q.flash = 0.7; kan(1.2); }
+  else { r.jump = 1; Sfx.boing(); }
+  save();
 }
 let drawList = [];
 function partAt(x, y, skip) {
@@ -405,13 +495,26 @@ function partAt(x, y, skip) {
   for (let i = drawList.length - 1; i >= 0; i--) { const p = drawList[i]; if (skip && skip.has(p)) continue; if (hitLocal(p, x, y)) return p; }
   return null;
 }
+// くっつく さき: うえに のって いなくても ちかく（SNAP まで）に あれば いちばん ちかい もの（いちは そのまま）
+const SNAP = 0.8;
+function shapeGap(p, x, y) { // かたちの ふちまでの きょり（U）。なかなら 0
+  const h = T[p.t].hit, [lx, ly] = app(inv(p.M), x, y);
+  const d = h[0] === 'c' ? Math.max(0, Math.hypot(lx, ly) - h[1]) : Math.hypot(Math.max(h[1] - lx, 0, lx - h[3]), Math.max(h[2] - ly, 0, ly - h[4]));
+  return d * p.ws;
+}
+function attachAt(x, y, skip) {
+  const hit = partAt(x, y, skip); if (hit && !isChip(hit)) return hit;
+  let best = null, bd = SNAP;
+  for (let i = drawList.length - 1; i >= 0; i--) { const p = drawList[i]; if (skip && skip.has(p) || isGim(p) || isChip(p)) continue; const d = shapeGap(p, x, y); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
 
 // ---- くっつける ----
 // p は いま ねっこ（world と おなじ）。(ax, ay) px の ところに ある おやへ くっつける
 function stick(p, target) {
   const wx = p.M[4], wy = p.M[5], wr = p.wr, ws = p.ws;
   if (!target) { return; }
-  const q = app(inv(target.M), wx, wy);
+  const q = app(inv(target.M), wx, wy); // はなした ところの まま（うごかさない）
   attach(p, target);
   p.ox = q[0]; p.oy = q[1]; p.s = ws / target.ws;
   const want = p.man ? wr : wantRot(p, target, wx, wy, wr);
@@ -480,6 +583,8 @@ function update(dt) {
   for (const r of roots()) {
     const sub = subtree(r);
     let legs = 0, wheels = 0, springs = 0, lampI = 0;
+    const mps = new Set(); for (const p of sub) if (p.t === 'movep') mps.add(p.v % 5);
+    lightGroups(r);
     for (const p of sub) {
       p.pop = Math.min(1, p.pop + dt / 0.35);
       p.jump = Math.max(0, p.jump - dt * 3); p.pulse = Math.max(0, p.pulse - dt * 4); p.wink = Math.max(0, p.wink - dt);
@@ -497,10 +602,15 @@ function update(dt) {
       else if (k === 'cross') p.ar = A * 0.12 * Math.sin(t * 3 + p.seed);
       else if (k === 'wheel') { p.spin += dt * A * 7 * (r.dir || 1); wheels++; }
       else if (k === 'spring') { springs++; p.sq = 1 - A * 0.35 * Math.max(0, Math.cos(t * 7)); }
+      else if (isChip(p)) chipTick(p, r, dt);
       else p.ar = 0;
       if (k === 'eye') { const a = t * 1.3 + p.seed; p.lx = Math.cos(a * (1 + A)) * (0.4 + A * 0.6); p.ly = Math.sin(a * 1.7) * (0.4 + A * 0.6); }
-      if (T[k].lamps || k === 'arrow') { p.blink = alive ? (beat + lampI) % 2 : 0; lampI++; }
-      if (p.flash > 0) { p.flash -= dt; p.blink = Math.floor(p.flash * 8) % 2; } // こうえんで タップした とき
+      if (LENS[k]) {
+        p.blink = alive ? (beat + lampI) % 2 : 0; p.mask = null;
+        const g = p.lg; if (alive && g) { p.mask = []; for (let j = 0; j < LENS[k]; j++) p.mask.push(lensOn(g.v, p.lk + j, g.n, t, beat)); }
+        lampI++;
+      }
+      if (p.flash > 0) { p.flash -= dt; p.blink = Math.floor(p.flash * 8) % 2; p.mask = null; } // こうえんで タップした とき
     }
     // あるく / ころがる / はねる
     r.by = 0;
@@ -511,11 +621,29 @@ function update(dt) {
     if (r.fx) { runFx(r, dt); continue; }
     if (isGim(r)) continue;
     let sp = 0;
+    r.vr = 0;
     if (legs) { sp = Math.max(sp, 0.9); r.by = -A * 0.14 * Math.abs(Math.sin(t * 7)); }
     if (wheels) { sp = Math.max(sp, 1.8); r.by += A * 0.03 * Math.sin(t * 30); }
     if (springs) { sp = Math.max(sp, 1.3); r.by = -A * 0.9 * Math.max(0, Math.sin(t * 7 / 2) ** 2); }
+    // うごきかた チップ（あしが なくても うごく。ちがう しゅるいは かさねがけ できる）
+    if (mps.size && !sp) sp = 0.9;
+    if (mps.has(0)) r.by = -A * 1.2 * Math.abs(Math.sin(t * 4.5)); // ぴょんぴょん
+    if (mps.has(2)) sp *= 2.5; // ダッシュ（3 は ふつうに あるく）
+    if (mps.has(1)) { // くるくる（とまる ときは まっすぐに もどる）
+      r.sv = (r.sv || 0) + dt * 5 * A * (1 - G) * (r.dir || 1);
+      if (A * (1 - G) < 0.99) { const tg = Math.round(r.sv / TAU) * TAU; r.sv += (tg - r.sv) * Math.min(1, dt * 5 * (1 - A * (1 - G))); }
+      r.vr = r.sv;
+    } else r.sv = 0;
+    if (mps.has(4)) { // その ばで おどる（あるかない）
+      if (!mps.has(0)) r.by = -A * 0.35 * Math.abs(Math.sin(t * 8));
+      if (!mps.has(1)) r.vr = A * 0.3 * Math.sin(t * 5 + r.id);
+      r.dash = 0; continue;
+    }
+    const mp = mps.has(2) ? 2 : -1;
     if (!sp) { r.by = -A * 0.05 * Math.abs(Math.sin(t * 6)); continue; }
     r.dir = r.dir || (Math.random() < 0.5 ? -1 : 1);
+    if (mp !== 2) r.dash = 0;
+    if (r.dash > 0 && role !== 'oya') { r.dash -= dt * (1 - G); if (r.dash <= 0) r.dash = -1; continue; } // ダッシュ: がめんの そとで すこし まつ
     r.ox += r.dir * sp * A * (1 - G) * dt;
     // ふたりの とき 親は 子の いちに なめらかに よせる（ひきかえしも 子が きめる）
     if (role === 'oya') { if (r.err) { const k = Math.min(1, dt * 5); r.ox += r.err * k; r.err *= 1 - k; } continue; }
@@ -527,6 +655,16 @@ function update(dt) {
       let L = toU(12), Rr = toU(W - 12);
       if (duo()) { const [sx] = shared(); L = Math.max(L, -sx + 0.1); Rr = Math.min(Rr, sx - 0.1); }
       const mn = toU(r.minX), mx = toU(r.maxX), w = mx - mn, mid = (mn + mx) / 2;
+      if (mp === 2) { // ダッシュ: はしで ひきかえさず、そとへ はしりぬけて、すこし あとで はんたいがわから でてくる
+        // ふたりの がめんの どちらからも みえない ところ（かげ・ひかりの ぶん すこし よけいに）
+        const pe = peerExt ? (park() ? peerExt[2] : peerExt[0]) : 0, XR = Math.max(toU(W), pe) + 1, XL = Math.min(toU(0), -pe) - 1;
+        if (r.dash < 0) { // まちおわり: はんたいがわの そとへ
+          r.ox += (r.dir > 0 ? XL - w : XR + w) - mid; r.dash = 0; walkT = 1;
+        } else if (A < 0.05 && (mn > Rr || mx < L)) { // とまった ときに そとに いたら なかへ
+          r.ox += clamp(mid, L + w / 2, Rr - w / 2) - mid; r.dash = 0; walkT = 1;
+        } else if (r.dir > 0 ? mn > XR + w / 2 : mx < XL - w / 2) { r.dash = rand(2.5, 4.5); } // ゆれて ひろがっても みえない ところまで
+        continue;
+      }
       const over = clamp(2.5 - (Rr - L - w) / 2, 0, w * 0.4);
       let lo = L + w / 2 - over, hi = Rr - w / 2 + over;
       if (hi - lo < 1.6) { const c = (lo + hi) / 2; lo = c - 0.8; hi = c + 0.8; }
@@ -753,7 +891,7 @@ function moveDrag(x, y) {
   const p = dragging.part; p.ox = (x - cx()) / U + dragging.gx; p.oy = (y - cy()) / U + dragging.gy; dragShadowOf = p;
   // どこに くっつくか: さきに しらべて ひからせる。むきも その ばで かえて みせる
   layoutAll();
-  const tg = inTray(x, y) || park() ? null : partAt(p.M[4], p.M[5], new Set(subtree(p)));
+  const tg = inTray(x, y) || park() ? null : attachAt(p.M[4], p.M[5], new Set(subtree(p)));
   if (tg !== dragging.tg) { dragging.tg = tg; if (tg) Sfx.tone(900, 0.05, 'sine', 0.05); }
   if (!p.man) {
     if (tg) p.r = wantRot(p, tg, p.M[4], p.M[5], p.r);
@@ -780,7 +918,7 @@ function endPointer(e) {
     land(p); intoShared(p); netPart(p, 4); save(); return;
   }
   const sub = new Set(subtree(p));
-  const target = partAt(p.M[4], p.M[5], sub);
+  const target = attachAt(p.M[4], p.M[5], sub);
   if (target) { stick(p, target); stickSound(); p.jump = 0.6; }
   else { Sfx.tone(300, 0.12, 'sine', 0.15); belowTray(p); intoShared(p); }
   netPart(p, target ? 2 : 0);
@@ -851,8 +989,9 @@ function spawnTap(i) {
   if (!rs.length || !drawList.length) { p.ox = 0; p.oy = 0; parts.push(p); }
   else {
     const home = lastRoot && parts.includes(lastRoot) && !lastRoot.par ? lastRoot : rs[rs.length - 1];
-    const cand = subtree(home).filter(q => !['leg', 'stand', 'spring', 'wheel'].includes(q.t) || Math.random() < 0.2);
-    const tg = pick(cand.length ? cand : subtree(home));
+    const all = subtree(home).filter(q => !inside(q) && !isChip(q));
+    const cand = all.filter(q => !['leg', 'stand', 'spring', 'wheel'].includes(q.t) || Math.random() < 0.2);
+    const tg = isChip(p) ? home : pick(cand.length ? cand : all.length ? all : [home]); // チップは ねもとへ（ロボット ぜんぶに きく）
     const h = T[tg.t].hit; let lx, ly;
     if (h[0] === 'c') { const a = rand(0, TAU); lx = Math.cos(a) * h[1] * 0.85; ly = Math.sin(a) * h[1] * 0.85; }
     else { const side = Math.floor(Math.random() * 4), u = Math.random(); [lx, ly] = [[h[1] + (h[3] - h[1]) * u, h[2]], [h[3], h[2] + (h[4] - h[2]) * u], [h[1] + (h[3] - h[1]) * u, h[4]], [h[1], h[2] + (h[4] - h[2]) * u]][side]; lx *= 0.9; ly *= 0.9; }
