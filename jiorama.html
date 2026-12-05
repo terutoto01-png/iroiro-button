@@ -36,6 +36,7 @@
   <button data-tool="sapling"><canvas></canvas></button>
 </div>
 <script src="common.js?v=22"></script>
+<script src="multi.js?v=15"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
 import { fontsReady, warmUp } from './attr.js?v=5';
@@ -71,6 +72,8 @@ const KEY = 'iroiro-shimazukuri';
 const PCOL = [null, '#5fbf3a', '#8b5a2b', '#8a8f98', '#e8d49a', '#c8955a', '#cfefff', '#6b4a2a', '#3f9a32', '#e0443a', '#3a8cff', '#ffcc33', '#5fbf3a'];
 let T, WL, WS, seed;
 const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// マスごとに きまる らんすう（ふたりの きかいで おなじ けっかに する）
+const hr = (i, k = 0) => { let h = Math.imul((i + 1) * 2654435761 ^ (seed | 0), 0x85ebca6b) ^ Math.imul(k + 7, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296; };
 
 function rng(s) { return () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function topY(x, z) { for (let y = H - 1; y >= 0; y--) { const t = T[idx(x, y, z)]; if (SOLID(t) && t !== LEAF) return y; } return -1; }
@@ -310,8 +313,11 @@ function burst(x, y, z, col, n = 10, sp = 3, up = 1) {
 
 // ================= ほぞん =================
 let dirtyB = true, dirtyW = true, dirtySave = false, time = 0;
+const lit = new Map(); // i → のこり びょう（ばくだん）
+let role = 'solo', netWait = false; // マルチ: 'ko' が しまを もつ、'oya' は おじゃまする
 const waterCells = new Set();
 function save() {
+  if (role === 'oya') return; // ひとの しまは じぶんの セーブに かかない
   try {
     const b64 = (a) => { let s = ''; for (let k = 0; k < a.length; k++) s += String.fromCharCode(a[k]); return btoa(s); };
     localStorage.setItem(KEY, JSON.stringify({ v: 1, seed, T: b64(T), WL: b64(WL), WS: b64(WS) }));
@@ -328,7 +334,12 @@ function load() {
   } catch (e) { return false; }
 }
 if (!load()) gen((Math.random() * 1e9) | 0);
-for (let i = 0; i < N; i++) { if (T[i] === WATER) waterCells.add(i); if (T[i] === TORCH || T[i] === SAPLING) objMesh(i); if (T[i] === SAPLING) saplings.set(i, 6 + Math.random() * 6); }
+function adoptWorld() { // T から みず・たいまつ・なえぎ を つくりなおす
+  for (const [, g] of OBJ) scene.remove(g); OBJ.clear(); waterCells.clear(); saplings.clear(); lit.clear();
+  for (let i = 0; i < N; i++) { if (T[i] === WATER) waterCells.add(i); if (T[i] === TORCH || T[i] === SAPLING) objMesh(i); if (T[i] === SAPLING) saplings.set(i, 6 + hr(i, 2) * 6); }
+  dirtyB = dirtyW = true;
+}
+adoptWorld();
 for (const k of ['chick', 'chick', 'pig', 'pig', 'sheep']) animals.push(spawnAnimal(k));
 // どうぶつは さいしょ じめんに たって いる
 for (const an of animals) { const x = Math.floor(an.x), z = Math.floor(an.z), y = topY(x, z); if (y >= 0) { an.y = y + 1; an.falling = false; } }
@@ -370,7 +381,6 @@ function sandStep() {
   }
   if (moved) { dirtyB = true; dirtySave = true; }
 }
-const lit = new Map(); // i → のこり びょう
 function ignite(i, t = 1.6) { if (lit.has(i)) return; lit.set(i, t); snd(() => Sfx.noise(t, 0.12, 3000, 0, 'highpass')); }
 let shake = 0;
 function explode(c) {
@@ -380,7 +390,7 @@ function explode(c) {
     const r = dx * dx + dy * dy + dz * dz; if (r > 6.5) continue;
     const x = x0 + dx, y = y0 + dy, z = z0 + dz; if (!inb(x, y, z)) continue;
     const i = idx(x, y, z), t = T[i]; if (t === A) continue;
-    if (t === BOMB) { ignite(i, 0.2 + Math.random() * 0.25); continue; }
+    if (t === BOMB) { ignite(i, 0.2 + hr(i, 1) * 0.25); continue; }
     if (t === WATER) { waterCells.delete(i); WS[i] = 0; WL[i] = 0; }
     T[i] = A; syncObj(i); saplings.delete(i);
     if (Math.random() < 0.35) burst(x + 0.5, y + 0.5, z + 0.5, PCOL[t], 2, 7, 3);
@@ -417,7 +427,7 @@ function placeAt(c, t) {
   if (t === WATER) { WS[c] = 1; WL[c] = 8; waterCells.add(c); dirtyW = true; snd(() => { Sfx.noise(0.3, 0.2, 1600); Sfx.tone(600, 0.15, 'sine', 0.12, 0, 300); }); }
   else {
     dirtyB = true; syncObj(c);
-    if (t === SAPLING) saplings.set(c, 8 + Math.random() * 6);
+    if (t === SAPLING) saplings.set(c, 8 + hr(c, 2) * 6);
     snd(() => Sfx.tone(t === GLASS ? 900 : t === STONE ? 220 : t === SAND ? 380 : 300, 0.08, 'triangle', 0.25, 0, t === GLASS ? 1200 : 200));
     if (t === TORCH) snd(() => Sfx.tone(700, 0.2, 'sine', 0.12, 0.05, 1000));
   }
@@ -457,8 +467,9 @@ function pick(px, py) {
 }
 let tool = 'grass';
 function act(h, drag) {
+  if (netWait) return false;
   const i = h.i, t = T[i];
-  if (tool === 'pick') return breakAt(i);
+  if (tool === 'pick') { const ok = breakAt(i); if (ok) netOp(2, i, 0); return ok; }
   if (drag && drag.has(i)) return false;
   const tt = TOOL_T[tool];
   let c;
@@ -467,6 +478,7 @@ function act(h, drag) {
   else { const x = cxOf(i) + h.n[0], y = cyOf(i) + h.n[1], z = czOf(i) + h.n[2]; if (!inb(x, y, z)) return false; c = idx(x, y, z); }
   if (drag && drag.has(c)) return false;
   const ok = placeAt(c, tt);
+  if (ok) netOp(1, c, tt);
   if (ok && drag) drag.add(c);
   return ok;
 }
@@ -475,7 +487,8 @@ function pokeAnimal(px, py) {
   const v = new THREE.Vector3();
   for (const an of animals) { v.set(an.x, an.y + 0.45, an.z).project(camera); if (v.z > 1) continue; const d = Math.hypot((v.x + 1) / 2 * innerWidth - px, (1 - v.y) / 2 * innerHeight - py); if (d < bd) { bd = d; best = an; } }
   if (!best) return false;
-  if (!best.falling) launchAnimal(best, 6);
+  if (role === 'oya') netNow(6, [animals.indexOf(best)]); // どうぶつは 子の きかいが うごかす
+  else if (!best.falling) launchAnimal(best, 6);
   animalSound(best); burst(best.x, best.y + 1, best.z, '#ff7ab8', 6, 2, 2);
   return true;
 }
@@ -676,11 +689,115 @@ function cameraUpdate(dt) {
   camera.lookAt(tx, ty, tz);
 }
 
+// ================= マルチ（家族部屋で 2にん） =================
+// ・はいった ときだけ 子の しまを まるごと もらう。あとは「おいた・こわした」だけを おくりあう。
+// ・みず・すな・ばくだん・なえぎ は それぞれの きかいで おなじ ように うごく（らんすうは マスで きまる）。
+// ・4びょう ごとに しまの まとめ（ハッシュ）を くらべ、2かい つづけて ちがったら まるごと もらいなおす。
+// ・どうぶつ と ひるよる は 子の きかいに あわせる。
+const netQ = []; let netTok = 6, opBuf = [], hashT = 0, animT = 0, miss = 0, reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [], peerMsg = null;
+function netNow(i, m) { if (role === 'solo') return; if (netTok >= 1) { netTok--; Multi.send({ a: 'g', i, m }, 0); } else netQ.push([i, m]); }
+function netOp(k, c, t) { if (role !== 'solo' && !netWait) opBuf.push(k, c, t); }
+function netFlush(dt) {
+  netTok = Math.min(6, netTok + dt * 34); // サーバーは 1びょう 45かい まで
+  if (opBuf.length) { for (let k = 0; k < opBuf.length; k += 93) netQ.push([5, opBuf.slice(k, k + 93)]); opBuf = []; }
+  while (netQ.length && netTok >= 1) { const [i, m] = netQ.shift(); netTok--; Multi.send({ a: 'g', i, m }, 0); }
+}
+function worldHash() { let h = 0; for (let i = 0; i < N; i++) h = (Math.imul(h, 31) + T[i]) | 0; return h >>> 0; }
+const T_CH = Math.ceil(Math.ceil(N / 4) / 93);
+function sendSnapshot() {
+  snapT = time; snapId = (snapId + 1) % 1000; netQ.length = 0; opBuf = [];
+  const v = []; for (let i = 0; i < N; i += 4) { let n = 0; for (let k = 3; k >= 0; k--) n = n * 13 + (i + k < N ? T[i + k] : 0); v.push(n); }
+  const w = []; for (const c of waterCells) w.push(c, WL[c] * 2 + WS[c]);
+  const wCh = Math.ceil(w.length / 92);
+  netQ.push([3, [snapId, Math.floor(seed / 100000), seed % 100000, Math.round(dayT * 10000), wCh]]);
+  for (let k = 0, c = 0; k < v.length; k += 93, c++) netQ.push([4, [snapId, 0, c, ...v.slice(k, k + 93)]]);
+  for (let k = 0, c = 0; k < w.length; k += 92, c++) netQ.push([4, [snapId, 1, c, ...w.slice(k, k + 92)]]);
+}
+function recvSnap(i, m) {
+  if (i === 3) { snapIn = { id: m[0], seed: m[1] * 100000 + m[2], day: m[3] / 10000, nW: m[4], A: [], B: [], n: 0 }; deltaBuf = []; return; }
+  if (!snapIn || m[0] !== snapIn.id) return;
+  const arr = m[1] ? snapIn.B : snapIn.A; if (arr[m[2]] === undefined) snapIn.n++; arr[m[2]] = m.slice(3);
+  if (snapIn.n < T_CH + snapIn.nW) return;
+  const v = [].concat(...snapIn.A), w = [].concat(...snapIn.B);
+  T = new Uint8Array(N); WL = new Uint8Array(N); WS = new Uint8Array(N);
+  for (let k = 0; k < v.length; k++) { let n = v[k]; for (let q = 0; q < 4; q++) { const j = k * 4 + q; if (j < N) T[j] = n % 13; n = Math.floor(n / 13); } }
+  for (let k = 0; k + 1 < w.length; k += 2) { const c = w[k]; if (c >= 0 && c < N && T[c] === WATER) { WL[c] = w[k + 1] >> 1; WS[c] = w[k + 1] & 1; } }
+  seed = snapIn.seed; dayT = snapIn.day;
+  adoptWorld(); miss = 0;
+  netWait = false; snapIn = null;
+  for (const [ii, mm, msg] of deltaBuf) onNet(ii, mm, msg); deltaBuf = [];
+}
+function showPeerAt(c, msg) { // なかまが さわった ところに なかまの アイコン
+  if (!msg) return;
+  const v = new THREE.Vector3(cxOf(c) + 0.5, cyOf(c) + 0.5, czOf(c) + 0.5).project(camera);
+  if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;
+  try { Multi.showPeer(msg, (v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight); } catch (e) {}
+}
+function applyOps(m, msg) {
+  let shown = 0;
+  for (let k = 0; k + 2 < m.length; k += 3) {
+    const kd = m[k], c = m[k + 1], t = m[k + 2]; if (!(c >= 0 && c < N)) continue;
+    const ok = kd === 1 ? placeAt(c, t) : breakAt(c);
+    if (ok && shown++ === 0) showPeerAt(c, msg);
+  }
+}
+function onNet(i, m, msg) {
+  if (role === 'ko') {
+    if (i === 2) { if (time - snapT > 2.5) sendSnapshot(); return; }
+    if (i === 5) return applyOps(m, msg);
+    if (i === 6) { const an = animals[m[0]]; if (an) { if (!an.falling) launchAnimal(an, 6); animalSound(an); burst(an.x, an.y + 1, an.z, '#ff7ab8', 6, 2, 2); } return; }
+    return;
+  }
+  if (role !== 'oya') return;
+  if (i === 3 || i === 4) return recvSnap(i, m);
+  if (netWait || snapIn) { deltaBuf.push([i, m, msg]); return; }
+  if (i === 5) applyOps(m, msg);
+  else if (i === 7) { // どうぶつ: [x, y, z, むき, うごき] × かず
+    for (let k = 0; k * 5 + 4 < m.length && k < animals.length; k++) {
+      const an = animals[k], [x, y, z, f, fl] = m.slice(k * 5, k * 5 + 5);
+      an.nx = x / 100; an.ny = y / 100; an.nz = z / 100; an.face = f / 100; an.mvF = fl & 1; an.falling = !!(fl & 2);
+      if (an.nx0 === undefined || Math.hypot(an.nx - an.x, an.nz - an.z) > 3) { an.x = an.nx; an.y = an.ny; an.z = an.nz; }
+      an.nx0 = 1;
+    }
+  } else if (i === 8) { // しまの まとめ と ひるよる
+    dayT = m[2] / 10000;
+    if ((worldHash() >>> 16) === m[0] && (worldHash() & 0xffff) === m[1]) miss = 0;
+    else if (++miss >= 2) { miss = 0; netWait = true; reqT = 0; } // ずれた → もらいなおす（そのあいだも がめんは そのまま）
+  }
+}
+function netUpdate(dt) {
+  if (role === 'solo') return;
+  if (role === 'ko') {
+    hashT -= dt; if (hashT <= 0) { hashT = 4; const h = worldHash(); netQ.push([8, [h >>> 16, h & 0xffff, Math.round(dayT * 10000)]]); }
+    animT -= dt; if (animT <= 0 && netTok >= 1) { animT = 0.15; const m = []; for (const an of animals) m.push(Math.round(an.x * 100), Math.round(an.y * 100), Math.round(an.z * 100), Math.round((an.face % 6.283) * 100), (an.mv ? 1 : 0) | (an.falling ? 2 : 0)); netNow(7, m); }
+  } else if (netWait) { reqT -= dt; if (reqT <= 0) { reqT = 2; netNow(2, [1]); } }
+  netFlush(dt);
+}
+function setRole(r) {
+  const prev = role;
+  if (r === 'oya' && prev !== 'oya') save(); // じぶんの しまを しまってから おじゃまする
+  role = r;
+  if (r === 'solo') { netQ.length = 0; opBuf = []; }
+  if (r === 'oya' && prev !== 'oya') { netWait = true; reqT = 0; snapIn = null; deltaBuf = []; for (const an of animals) an.nx0 = undefined; }
+  if (prev === 'oya' && r !== 'oya') { // じぶんの しまに もどる
+    netWait = false; snapIn = null;
+    if (!load()) gen((Math.random() * 1e9) | 0);
+    adoptWorld();
+    for (const an of animals) { spawnAnimal(an.kind, an); const x = Math.floor(an.x), z = Math.floor(an.z), y = topY(x, z); if (y >= 0) { an.y = y + 1; an.falling = false; } }
+  }
+}
+Multi.duo('jiorama', {
+  swap: false,
+  onRole(r) { setRole(r); },
+  onMsg(msg) { if (msg.a === 'g' && Array.isArray(msg.m)) onNet(msg.i, msg.m.map(Number), msg); },
+});
+
 let lastDt = 0.016, prevT = performance.now(), saveT = 0, wT = 0, sT = 0;
 function frame() {
   if (LIFE.gone) return;
   const now = performance.now(); let dt = Math.min(0.05, (now - prevT) / 1000); prevT = now; lastDt = dt;
   dt *= SPEED; time += dt;
+  netUpdate(dt);
   wT += dt; if (wT > 0.16) { wT = 0; waterStep(); }
   sT += dt; if (sT > 0.09) { sT = 0; sandStep(); }
   if (lit.size) { dirtyB = true; for (const [i, t] of [...lit]) { const r = t - dt; if (r <= 0) explode(i); else lit.set(i, r); } }
@@ -688,11 +805,17 @@ function frame() {
     const r = t - dt; if (r > 0) { saplings.set(i, r); continue; }
     saplings.delete(i); if (T[i] !== SAPLING) continue;
     T[i] = A; syncObj(i);
-    if (growTree(cxOf(i), cyOf(i), czOf(i))) { dirtyB = true; dirtySave = true; burst(cxOf(i) + 0.5, cyOf(i) + 4, czOf(i) + 0.5, '#5fbf3a', 20, 4, 2); snd(() => Sfx.chime()); }
+    if (growTree(cxOf(i), cyOf(i), czOf(i), rng((seed ^ Math.imul(i + 1, 40503)) | 0))) { dirtyB = true; dirtySave = true; burst(cxOf(i) + 0.5, cyOf(i) + 4, czOf(i) + 0.5, '#5fbf3a', 20, 4, 2); snd(() => Sfx.chime()); }
     else { T[i] = SAPLING; syncObj(i); saplings.set(i, 5); }
   }
   shake = Math.max(0, shake - dt * 1.5);
-  for (const an of animals) { animalUpdate(an, dt); animalDraw(an, dt); }
+  for (const an of animals) {
+    if (role === 'oya' && an.nx0) { // 子の きかいの いちを なめらかに おいかける
+      const k = Math.min(1, dt * 10); an.x += (an.nx - an.x) * k; an.y += (an.ny - an.y) * k; an.z += (an.nz - an.z) * k;
+      an.mv = an.mvF ? (an.mv || {}) : null; if (an.mv) an.walk += dt * 12;
+    } else animalUpdate(an, dt);
+    animalDraw(an, dt);
+  }
   if (dirtyB) { rebuildB(); dirtyB = false; dirtyW = true; }
   if (dirtyW) { rebuildW(); dirtyW = false; }
   partsUpdate(dt);
@@ -718,7 +841,7 @@ requestAnimationFrame(frame);
 // テスト用
 window.__J = { camera, get T() { return T; }, idx, cxOf, cyOf, czOf, topY, pick, act, placeAt, breakAt, animals, get waterCells() { return waterCells; },
   setSpeed: (s) => { SPEED = s; }, setTool: (t) => { tool = t; paintPal(); }, setDay: (d) => { dayT = d; }, setCam: (o) => { if (o.theta != null) theta = o.theta; if (o.dist != null) dist = o.dist; if (o.tx != null) tx = o.tx; if (o.tz != null) tz = o.tz; },
-  get theta() { return theta; }, get dist() { return dist; }, save, get saplings() { return saplings; }, get lit() { return lit; } };
+  get theta() { return theta; }, get dist() { return dist; }, save, get saplings() { return saplings; }, get lit() { return lit; }, get role() { return role; }, get netWait() { return netWait; }, get seed() { return seed; }, worldHash, get dayT() { return dayT; } };
 </script>
 </body>
 </html>
