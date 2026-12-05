@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>しまづくり</title>
+<link rel="stylesheet" href="common.css?v=23">
+<style>
+  html, body { background: #9fdcff; touch-action: none; }
+  #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+  #pal { position: fixed; bottom: max(10px, var(--sab)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; gap: 6px;
+         --pb: min(62px, calc((100vw - 30px) / 11 - 6px)); padding: 6px; border-radius: 20px; background: rgba(255,255,255,.35); }
+  #pal button { position: relative; width: var(--pb); height: var(--pb); padding: 0; border: none; border-radius: 14px;
+                background: rgba(255,255,255,.7); box-shadow: 0 3px 0 rgba(0,0,0,.25); cursor: pointer; transition: transform .1s; }
+  #pal button.sel { background: #fff; box-shadow: 0 0 0 4px #ffd23f, 0 3px 0 rgba(0,0,0,.25); transform: translateY(-4px) scale(1.08); }
+  #pal button canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+</style>
+</head>
+<body class="no-scroll">
+<!-- しまづくり: そらに うかぶ 30×30 の しまで ブロックを おいたり こわしたり。
+     パレット: ✥ うごかす / ⛏️ こわす / くさ・いた・いし・ガラス・すな・みず・たいまつ・ばくだん・なえぎ。
+     みずは ながれて ひろがる、すなは おちる、ばくだんは ⛏️ で ドカン、なえぎは きに そだつ。どうぶつが あるきまわる。
+     そらを なぞると まわる、2ほんゆびで ずらす・ちかづく。ひると よるが くる（よるは たいまつが ひかる）。 -->
+<canvas id="cv"></canvas>
+<div id="pal">
+  <button data-tool="hand"><canvas></canvas></button>
+  <button data-tool="pick"><canvas></canvas></button>
+  <button data-tool="grass"><canvas></canvas></button>
+  <button data-tool="plank"><canvas></canvas></button>
+  <button data-tool="stone"><canvas></canvas></button>
+  <button data-tool="glass"><canvas></canvas></button>
+  <button data-tool="sand"><canvas></canvas></button>
+  <button data-tool="water"><canvas></canvas></button>
+  <button data-tool="torch"><canvas></canvas></button>
+  <button data-tool="bomb"><canvas></canvas></button>
+  <button data-tool="sapling"><canvas></canvas></button>
+</div>
+<script src="common.js?v=22"></script>
+<script type="module">
+import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
+import { fontsReady, warmUp } from './attr.js?v=5';
+
+await fontsReady();
+const cv = document.getElementById('cv');
+const renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: true });
+const LIFE = { gone: false };
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { LIFE.gone = true; try { save(); } catch (e) {} try { prev && prev(); } catch (e) {} try { const bk = renderer.backend, d = bk && bk.device; renderer.onDeviceLost = () => {}; renderer.dispose(); if (bk && bk.context) bk.context.unconfigure(); if (d) d.destroy(); cv.width = cv.height = 1; } catch (e) { console.warn(e); } }; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+await renderer.init();
+const scene = new THREE.Scene();
+const SKY_DAY = new THREE.Color('#9fdcff'), SKY_NIGHT = new THREE.Color('#141a3c'), SKY_DUSK = new THREE.Color('#ffb38a');
+scene.background = SKY_DAY.clone();
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 300);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); paintPal(); });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const snd = (f) => { try { f(); } catch (e) {} };
+let SPEED = 1; // テスト用
+
+// ================= せかい =================
+const X = 30, Z = 30, H = 18, L = X * Z, N = L * H;
+const idx = (x, y, z) => x + z * X + y * L;
+const cxOf = (i) => i % X, czOf = (i) => ((i / X) | 0) % Z, cyOf = (i) => (i / L) | 0;
+const inb = (x, y, z) => x >= 0 && x < X && z >= 0 && z < Z && y >= 0 && y < H;
+const A = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, PLANK = 5, GLASS = 6, LOG = 7, LEAF = 8, BOMB = 9, WATER = 10, TORCH = 11, SAPLING = 12;
+const NBLK = 9; // 1〜9 は ふつうの ブロック（インスタンスで かく）
+const SOLID = (t) => t >= 1 && t <= 9;
+const SEE = (t) => !SOLID(t) || t === GLASS || t === LEAF; // むこうが みえる
+const KEY = 'iroiro-shimazukuri';
+const PCOL = [null, '#5fbf3a', '#8b5a2b', '#8a8f98', '#e8d49a', '#c8955a', '#cfefff', '#6b4a2a', '#3f9a32', '#e0443a', '#3a8cff', '#ffcc33', '#5fbf3a'];
+let T, WL, WS, seed;
+const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function rng(s) { return () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function topY(x, z) { for (let y = H - 1; y >= 0; y--) { const t = T[idx(x, y, z)]; if (SOLID(t) && t !== LEAF) return y; } return -1; }
+function growTree(x, y, z, R = Math.random) { // y = みきの いちばん した
+  const h = 4 + (R() < 0.5 ? 1 : 0);
+  if (y + h + 2 >= H) return false;
+  for (let k = 0; k < h; k++) { const i = idx(x, y + k, z); if (T[i] !== A && T[i] !== SAPLING && T[i] !== LEAF) return false; }
+  for (let k = 0; k < h; k++) T[idx(x, y + k, z)] = LOG;
+  const cy = y + h - 1;
+  for (let dy = -1; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+    const r = dx * dx + dz * dz + (dy > 0 ? dy * dy * 1.5 : 0);
+    if (r > (dy === 2 ? 1.5 : 5.2) || (Math.abs(dx) === 2 && Math.abs(dz) === 2 && R() < 0.6)) continue;
+    const xx = x + dx, yy = cy + dy, zz = z + dz; if (!inb(xx, yy, zz)) continue;
+    const i = idx(xx, yy, zz); if (T[i] === A) T[i] = LEAF;
+  }
+  return true;
+}
+function gen(sd) {
+  seed = sd; const R = rng(sd);
+  T = new Uint8Array(N); WL = new Uint8Array(N); WS = new Uint8Array(N);
+  const ph = [...Array(8)].map(() => R() * 6.28);
+  const nz = (x, z) => Math.sin(x * 0.35 + ph[0]) * Math.cos(z * 0.3 + ph[1]) + 0.5 * Math.sin(x * 0.8 + z * 0.6 + ph[2]) + 0.4 * Math.cos(z * 0.9 - x * 0.4 + ph[3]);
+  const hill = (x, z) => Math.max(0, Math.round((Math.sin(x * 0.27 + ph[4]) + Math.cos(z * 0.23 + ph[5]) + 0.4) * 1.3));
+  for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
+    const r = Math.hypot(x - 14.5, z - 14.5) + nz(x, z) * 1.1;
+    if (r > 13.6) continue;
+    const beach = r > 11.6;
+    const top = 6 + (r < 10.5 ? hill(x, z) : 0);
+    const bot = Math.max(0, Math.round(6 - (13.6 - r) * 0.8 - R()));
+    // すなの したは かならず つち/いし（そうしないと すなが おちて しまう）
+    for (let y = bot; y <= top; y++) T[idx(x, y, z)] = y === top ? (beach && y > bot ? SAND : GRASS) : y >= top - 2 && y > bot ? (beach ? SAND : DIRT) : STONE;
+  }
+  // いけ
+  for (let tries = 0; tries < 40; tries++) {
+    const px = 9 + ((R() * 12) | 0), pz = 9 + ((R() * 12) | 0), w = 3, d = 2;
+    let ok = true; const y0 = topY(px, pz);
+    for (let x = px - 1; x <= px + w; x++) for (let z = pz - 1; z <= pz + d; z++) if (topY(x, z) !== y0) ok = false;
+    if (!ok) continue;
+    for (let x = px; x < px + w; x++) for (let z = pz; z < pz + d; z++) { const i = idx(x, y0, z); T[i] = WATER; WL[i] = 8; WS[i] = 1; T[idx(x, y0 - 1, z)] = SAND; }
+    break;
+  }
+  // き
+  let made = 0;
+  for (let tries = 0; tries < 80 && made < 5; tries++) {
+    const x = 4 + ((R() * 22) | 0), z = 4 + ((R() * 22) | 0), y = topY(x, z);
+    if (y < 0 || T[idx(x, y, z)] !== GRASS) continue;
+    let near = false; for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) { const yy = topY(x + dx, z + dz); if (yy >= 0 && T[idx(x + dx, yy + 1, z + dz)] === WATER) near = true; }
+    if (near) continue;
+    if (growTree(x, y + 1, z, R)) made++;
+  }
+}
+
+// ================= ブロックの え（ドット） =================
+function pixCanvas(draw, n = 16) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); draw(g, n); return c; }
+function toTex(c) { const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; return t; }
+const TR = rng(77);
+function noiseFill(g, n, base, vary) { const col = new THREE.Color(base); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = col.clone().offsetHSL(0, 0, (TR() - 0.5) * vary); g.fillStyle = '#' + c.getHexString(); g.fillRect(x, y, 1, 1); } }
+const PIX = {
+  grassTop: pixCanvas((g, n) => noiseFill(g, n, '#5fbf3a', 0.12)),
+  grassSide: pixCanvas((g, n) => { noiseFill(g, n, '#8b5a2b', 0.1); for (let x = 0; x < n; x++) { const h = 3 + ((TR() * 3) | 0); for (let y = 0; y < h; y++) { g.fillStyle = TR() < 0.5 ? '#5fbf3a' : '#52ad31'; g.fillRect(x, y, 1, 1); } } }),
+  dirt: pixCanvas((g, n) => { noiseFill(g, n, '#8b5a2b', 0.12); for (let k = 0; k < 5; k++) { g.fillStyle = '#6e4420'; g.fillRect((TR() * n) | 0, (TR() * n) | 0, 2, 1); } }),
+  stone: pixCanvas((g, n) => { noiseFill(g, n, '#8a8f98', 0.1); for (let k = 0; k < 6; k++) { g.fillStyle = '#70757e'; g.fillRect((TR() * n) | 0, (TR() * n) | 0, 3, 1); } }),
+  sand: pixCanvas((g, n) => noiseFill(g, n, '#e8d49a', 0.08)),
+  plank: pixCanvas((g, n) => { noiseFill(g, n, '#c8955a', 0.06); g.fillStyle = '#9a6a38'; for (let y = 3; y < n; y += 4) g.fillRect(0, y, n, 1); for (let k = 0; k < 4; k++) g.fillRect(((k * 5 + 3) % n), k * 4, 1, 3); }),
+  glass: pixCanvas((g, n) => { g.clearRect(0, 0, n, n); g.fillStyle = 'rgba(200,240,255,.22)'; g.fillRect(0, 0, n, n); g.fillStyle = '#e8f8ff'; g.fillRect(0, 0, n, 1); g.fillRect(0, n - 1, n, 1); g.fillRect(0, 0, 1, n); g.fillRect(n - 1, 0, 1, n); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(3, 3, 1, 3); g.fillRect(4, 3, 2, 1); g.fillRect(10, 9, 1, 2); }),
+  bark: pixCanvas((g, n) => { noiseFill(g, n, '#6b4a2a', 0.1); g.fillStyle = '#54381e'; for (let x = 1; x < n; x += 3) for (let y = 0; y < n; y++) if (TR() < 0.7) g.fillRect(x, y, 1, 1); }),
+  ring: pixCanvas((g, n) => { noiseFill(g, n, '#c8955a', 0.05); g.strokeStyle = '#9a6a38'; g.lineWidth = 1; for (const r of [2, 4.5, 7]) { g.beginPath(); g.arc(8, 8, r, 0, 6.3); g.stroke(); } g.fillStyle = '#6b4a2a'; g.fillRect(0, 0, n, 1); g.fillRect(0, n - 1, n, 1); g.fillRect(0, 0, 1, n); g.fillRect(n - 1, 0, 1, n); }),
+  leaf: pixCanvas((g, n) => { noiseFill(g, n, '#3f9a32', 0.18); for (let k = 0; k < 14; k++) g.clearRect((TR() * n) | 0, (TR() * n) | 0, 1, 1); }),
+  bombSide: pixCanvas((g, n) => { noiseFill(g, n, '#e0443a', 0.08); g.fillStyle = '#3a2a2a'; g.fillRect(0, 6, n, 4); g.fillStyle = '#ffd23f'; for (let x = 1; x < n; x += 4) g.fillRect(x, 7, 2, 2); }),
+  bombTop: pixCanvas((g, n) => { noiseFill(g, n, '#e0443a', 0.08); g.fillStyle = '#3a2a2a'; g.fillRect(6, 6, 4, 4); g.fillStyle = '#ffd23f'; g.fillRect(7, 7, 2, 2); }),
+};
+const TEX = Object.fromEntries(Object.entries(PIX).map(([k, c]) => [k, toTex(c)]));
+const sm = (map, o = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.9, ...o });
+const MATS = [ // T-1 の じゅん
+  [sm(TEX.grassSide), sm(TEX.grassSide), sm(TEX.grassTop), sm(TEX.dirt), sm(TEX.grassSide), sm(TEX.grassSide)],
+  sm(TEX.dirt), sm(TEX.stone), sm(TEX.sand), sm(TEX.plank),
+  sm(TEX.glass, { transparent: true, roughness: 0.1 }),
+  [sm(TEX.bark), sm(TEX.bark), sm(TEX.ring), sm(TEX.ring), sm(TEX.bark), sm(TEX.bark)],
+  sm(TEX.leaf, { alphaTest: 0.5, side: THREE.DoubleSide }),
+  [sm(TEX.bombSide), sm(TEX.bombSide), sm(TEX.bombTop), sm(TEX.bombSide), sm(TEX.bombSide), sm(TEX.bombSide)],
+];
+const boxG = new THREE.BoxGeometry(1, 1, 1);
+const MESH = MATS.map((m, k) => { const im = new THREE.InstancedMesh(boxG, m, N); im.count = 0; im.frustumCulled = false; im.castShadow = k !== GLASS - 1; im.receiveShadow = true; scene.add(im); return im; });
+const waterMesh = new THREE.InstancedMesh(boxG, new THREE.MeshStandardMaterial({ color: '#3a8cff', transparent: true, opacity: 0.72, roughness: 0.08, metalness: 0.1 }), N);
+waterMesh.count = 0; waterMesh.frustumCulled = false; waterMesh.renderOrder = 2; scene.add(waterMesh);
+
+// あかり・そら
+const hemi = new THREE.HemisphereLight('#ffffff', '#8a7a66', 1.5); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff4dd', 2.2);
+sun.position.set(15 + 14, 40, 15 + 10); sun.target.position.set(15, 4, 15); scene.add(sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 }); sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.001;
+scene.add(sun);
+const torchLights = []; for (let k = 0; k < 6; k++) { const p = new THREE.PointLight('#ffb050', 0, 9, 1.6); scene.add(p); torchLights.push(p); }
+const clouds = new THREE.Group(); scene.add(clouds);
+const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.95 });
+{ const R = rng(5);
+  for (let k = 0; k < 9; k++) { const g = new THREE.Group(); const a = k / 9 * Math.PI * 2, r = 30 + R() * 12; g.position.set(Math.cos(a) * r, 2 + R() * 18, Math.sin(a) * r);
+    for (let j = 0; j < 3; j++) { const b = new THREE.Mesh(new THREE.BoxGeometry(3 + R() * 3, 1.2, 2 + R() * 2), cloudMat); b.position.set(j * 2 - 2, R() * 0.5, R() - 0.5); g.add(b); }
+    clouds.add(g); } }
+clouds.position.set(15, 0, 15);
+const starMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 }), 120);
+{ const R = rng(11), m = new THREE.Matrix4(); for (let k = 0; k < 120; k++) { const a = R() * 6.28, e = 0.15 + R() * 1.2, r = 120; m.makeTranslation(15 + Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r - 10, 15 + Math.sin(a) * Math.cos(e) * r); starMesh.setMatrixAt(k, m); } }
+starMesh.frustumCulled = false; scene.add(starMesh);
+
+// ================= もの（たいまつ・なえぎ） =================
+const OBJ = new Map(); // i → Group
+const flameMat = new THREE.MeshStandardMaterial({ color: '#ffcc33', emissive: new THREE.Color('#ff9a20'), emissiveIntensity: 2 });
+const stickMat = new THREE.MeshStandardMaterial({ color: '#7a4f25', roughness: 0.8 });
+const leafMat = new THREE.MeshStandardMaterial({ color: '#5fbf3a', roughness: 0.8 });
+function objMesh(i) {
+  const g = new THREE.Group(), t = T[i];
+  if (t === TORCH) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), stickMat); s.position.y = -0.22; g.add(s);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.18), flameMat); f.position.y = 0.12; g.add(f); g.userData.flame = f;
+  } else {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.08), stickMat); s.position.y = -0.3; g.add(s);
+    for (const [x, y, z] of [[0.12, -0.12, 0], [-0.12, -0.02, 0.05], [0, 0.05, -0.12]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.2), leafMat); l.position.set(x, y, z); g.add(l); }
+  }
+  g.traverse(o => { o.castShadow = true; });
+  g.position.set(cxOf(i) + 0.5, cyOf(i) + 0.5, czOf(i) + 0.5);
+  scene.add(g); OBJ.set(i, g); return g;
+}
+function syncObj(i) { const g = OBJ.get(i); if (g && T[i] !== TORCH && T[i] !== SAPLING) { scene.remove(g); OBJ.delete(i); } if (!OBJ.has(i) && (T[i] === TORCH || T[i] === SAPLING)) objMesh(i); }
+const saplings = new Map(); // i → そだつ までの びょう
+
+// ================= どうぶつ =================
+const animals = [];
+function animalModel(kind) {
+  const g = new THREE.Group(), legs = [];
+  const m = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+  const add = (w, h, d, c, x, y, z, p = g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m(c)); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
+  const head = new THREE.Group(); g.add(head);
+  if (kind === 'chick') {
+    add(0.36, 0.34, 0.44, '#ffffff', 0, 0.34, 0);
+    head.position.set(0, 0.6, 0.18); add(0.24, 0.26, 0.22, '#ffffff', 0, 0, 0, head);
+    add(0.1, 0.07, 0.1, '#ffb020', 0, -0.02, 0.15, head); add(0.06, 0.1, 0.12, '#e83a3a', 0, 0.17, 0.02, head);
+    for (const s of [-0.08, 0.08]) add(0.04, 0.05, 0.02, '#222', s, 0.05, 0.115, head);
+    for (const s of [-0.08, 0.08]) legs.push(add(0.05, 0.18, 0.05, '#ffb020', s, 0.09, 0));
+    for (const s of [-0.2, 0.2]) add(0.04, 0.2, 0.28, '#f2f2f2', s, 0.36, -0.02);
+  } else if (kind === 'pig') {
+    add(0.48, 0.42, 0.72, '#ffaabb', 0, 0.42, 0);
+    head.position.set(0, 0.5, 0.45); add(0.42, 0.38, 0.32, '#ffaabb', 0, 0, 0, head);
+    add(0.2, 0.13, 0.06, '#ff8aa0', 0, -0.05, 0.18, head);
+    for (const s of [-0.11, 0.11]) add(0.05, 0.06, 0.02, '#222', s, 0.07, 0.165, head);
+    for (const s of [-0.13, 0.13]) add(0.1, 0.06, 0.08, '#ff8aa0', s, 0.2, 0.05, head);
+    for (const [x, z] of [[-0.15, 0.22], [0.15, 0.22], [-0.15, -0.22], [0.15, -0.22]]) legs.push(add(0.13, 0.22, 0.13, '#ff98ad', x, 0.11, z));
+  } else {
+    add(0.58, 0.5, 0.78, '#f4f1ea', 0, 0.48, 0);
+    head.position.set(0, 0.6, 0.46); add(0.3, 0.32, 0.3, '#6b6158', 0, 0, 0, head);
+    add(0.38, 0.12, 0.22, '#f4f1ea', 0, 0.18, -0.04, head);
+    for (const s of [-0.08, 0.08]) add(0.05, 0.05, 0.02, '#111', s, 0.04, 0.155, head);
+    for (const [x, z] of [[-0.16, 0.24], [0.16, 0.24], [-0.16, -0.24], [0.16, -0.24]]) legs.push(add(0.12, 0.24, 0.12, '#6b6158', x, 0.12, z));
+  }
+  scene.add(g);
+  return { g, head, legs };
+}
+const standable = (x, y, z) => inb(x, y, z) && !SOLID(T[idx(x, y, z)]) && (y + 1 >= H || !SOLID(T[idx(x, y + 1, z)]) || T[idx(x, y + 1, z)] === LEAF);
+const supported = (x, y, z) => y > 0 && (SOLID(T[idx(x, y - 1, z)]) || T[idx(x, y, z)] === WATER);
+function spawnAnimal(kind, a) {
+  let x = 15, z = 15;
+  for (let k = 0; k < 200; k++) { x = 3 + ((Math.random() * 24) | 0); z = 3 + ((Math.random() * 24) | 0); const y = topY(x, z); if (y >= 0 && standable(x, y + 1, z)) break; }
+  const an = a || { kind, ...animalModel(kind), mv: null, wait: Math.random() * 2, face: Math.random() * 6, walk: 0 };
+  an.mv = null; an.x = x + 0.5; an.y = H + 2; an.z = z + 0.5; an.vy = 0; an.falling = true;
+  return an;
+}
+function animalSound(an) {
+  snd(() => {
+    if (an.kind === 'chick') { Sfx.tone(1200, 0.06, 'square', 0.08, 0, 1500); Sfx.tone(1300, 0.08, 'square', 0.07, 0.09, 900); }
+    else if (an.kind === 'pig') { Sfx.tone(160, 0.18, 'sawtooth', 0.12, 0, 120); Sfx.tone(190, 0.14, 'sawtooth', 0.1, 0.2, 140); }
+    else { Sfx.tone(420, 0.45, 'triangle', 0.14, 0, 380); }
+  });
+}
+function animalUpdate(an, dt) {
+  const cx = clamp(Math.floor(an.x), 0, X - 1), cz = clamp(Math.floor(an.z), 0, Z - 1);
+  if (an.mv) {
+    const mv = an.mv; mv.t += dt / mv.dur; const u = Math.min(1, mv.t);
+    an.x = mv.fx + (mv.tx - mv.fx) * u; an.z = mv.fz + (mv.tz - mv.fz) * u; an.y = mv.fy + (mv.ty - mv.fy) * u + Math.sin(Math.PI * u) * mv.arc;
+    an.walk += dt * 12;
+    if (u >= 1) an.mv = null;
+    return;
+  }
+  if (an.falling) {
+    an.vy -= 20 * dt; an.y += an.vy * dt;
+    const fy = Math.floor(an.y);
+    if (an.vy < 0 && fy >= 0 && fy < H) {
+      const t = T[idx(cx, fy, cz)];
+      if (SOLID(t)) { an.y = fy + 1; an.vy = 0; an.falling = false; snd(() => Sfx.tone(200, 0.06, 'sine', 0.12)); }
+      else if (t === WATER) { an.y = fy; an.vy = 0; an.falling = false; snd(() => Sfx.noise(0.15, 0.15, 1800)); }
+    }
+    if (an.y < -12) spawnAnimal(an.kind, an);
+    return;
+  }
+  const cy = Math.round(an.y);
+  if (cy >= H || !standable(cx, cy, cz)) { let y = Math.min(cy, H - 1); while (y < H - 1 && !standable(cx, y, cz)) y++; an.y = y; return; } // うまった → うえへ
+  if (!supported(cx, cy, cz)) { an.falling = true; an.vy = 0; return; }
+  an.y = cy;
+  an.wait -= dt;
+  if (an.wait > 0) return;
+  an.wait = 0.6 + Math.random() * 2.2;
+  const order = D4.slice().sort(() => Math.random() - 0.5);
+  for (const [dx, dz] of order) {
+    const nx = cx + dx, nz = cz + dz;
+    for (const dy of [0, 1, -1, -2, -3]) {
+      const ny = cy + dy;
+      if (!standable(nx, ny, nz) || !supported(nx, ny, nz)) continue;
+      if (dy > 0 && !standable(cx, cy + 1, cz)) continue;
+      if (dy < 0) { let ok = true; for (let k = 0; k > dy; k--) if (!standable(nx, cy + k, nz)) ok = false; if (!ok) continue; }
+      an.face = Math.atan2(dx, dz);
+      an.mv = { fx: an.x, fy: an.y, fz: an.z, tx: nx + 0.5, ty: ny, tz: nz + 0.5, t: 0, dur: an.kind === 'chick' ? 0.32 : 0.45, arc: dy > 0 ? 0.5 : 0.12 };
+      if (Math.random() < 0.12) animalSound(an);
+      return;
+    }
+  }
+}
+function launchAnimal(an, power) { an.mv = null; an.vy = power; an.falling = true; an.y += 0.01; }
+function animalDraw(an, dt) {
+  const ci = idx(clamp(Math.floor(an.x), 0, X - 1), clamp(Math.round(an.y), 0, H - 1), clamp(Math.floor(an.z), 0, Z - 1));
+  const inW = !an.falling && !an.mv && T[ci] === WATER;
+  an.g.position.set(an.x, an.y + (inW ? 0.45 + Math.sin(time * 3 + an.x) * 0.04 : 0), an.z);
+  let df = an.face - an.g.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); an.g.rotation.y += df * Math.min(1, dt * 10);
+  const w = an.mv ? Math.sin(an.walk) * 0.7 : an.falling ? 0.8 : 0;
+  an.legs.forEach((l, k) => { l.rotation.x = (k % 2 ? w : -w) * (k >= 2 ? -1 : 1); });
+  an.head.rotation.x = an.mv ? 0 : Math.sin(time * 1.3 + an.x) * 0.15 + (an.kind === 'chick' ? Math.max(0, Math.sin(time * 4 + an.z)) * 0.5 : 0);
+}
+
+// かけら
+const PN = 400;
+const partMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.13, 0.13), new THREE.MeshStandardMaterial({ roughness: 0.8 }), PN);
+partMesh.frustumCulled = false; scene.add(partMesh);
+for (let k = 0; k < PN; k++) partMesh.setColorAt(k, new THREE.Color('#fff'));
+const parts = [];
+function burst(x, y, z, col, n = 10, sp = 3, up = 1) {
+  for (let k = 0; k < n; k++) { if (parts.length >= PN) parts.shift(); parts.push({ x, y, z, vx: (Math.random() - 0.5) * sp, vy: Math.random() * sp + up, vz: (Math.random() - 0.5) * sp, life: 0.5 + Math.random() * 0.5, col: new THREE.Color(col) }); }
+}
+
+// ================= ほぞん =================
+let dirtyB = true, dirtyW = true, dirtySave = false, time = 0;
+const waterCells = new Set();
+function save() {
+  try {
+    const b64 = (a) => { let s = ''; for (let k = 0; k < a.length; k++) s += String.fromCharCode(a[k]); return btoa(s); };
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, seed, T: b64(T), WL: b64(WL), WS: b64(WS) }));
+    dirtySave = false;
+  } catch (e) {}
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!d || d.v !== 1) return false;
+    const un = (s) => { const b = atob(s), a = new Uint8Array(b.length); for (let k = 0; k < b.length; k++) a[k] = b.charCodeAt(k); return a; };
+    seed = d.seed; T = un(d.T); WL = un(d.WL); WS = un(d.WS);
+    return T.length === N;
+  } catch (e) { return false; }
+}
+if (!load()) gen((Math.random() * 1e9) | 0);
+for (let i = 0; i < N; i++) { if (T[i] === WATER) waterCells.add(i); if (T[i] === TORCH || T[i] === SAPLING) objMesh(i); if (T[i] === SAPLING) saplings.set(i, 6 + Math.random() * 6); }
+for (const k of ['chick', 'chick', 'pig', 'pig', 'sheep']) animals.push(spawnAnimal(k));
+// どうぶつは さいしょ じめんに たって いる
+for (const an of animals) { const x = Math.floor(an.x), z = Math.floor(an.z), y = topY(x, z); if (y >= 0) { an.y = y + 1; an.falling = false; } }
+
+// ================= うごく ブロック（みず・すな・ばくだん・なえぎ） =================
+const nb6 = (c, out) => { out.length = 0; const x = cxOf(c), y = cyOf(c), z = czOf(c); for (const [dx, dz] of D4) if (inb(x + dx, y, z + dz)) out.push(c + dx + dz * X); if (y > 0) out.push(c - L); if (y < H - 1) out.push(c + L); return out; };
+function waterStep() {
+  const cand = new Set(), nb = [];
+  for (const c of waterCells) { cand.add(c); nb6(c, nb); for (const n of nb) cand.add(n); }
+  const upd = [];
+  for (const c of cand) {
+    const t = T[c]; if ((t !== A && t !== WATER) || WS[c]) continue;
+    const x = cxOf(c), y = cyOf(c), z = czOf(c);
+    let lv = 0;
+    if (y + 1 < H && T[c + L] === WATER) lv = 8;
+    else for (const [dx, dz] of D4) {
+      if (!inb(x + dx, y, z + dz)) continue;
+      const n = c + dx + dz * X; if (T[n] !== WATER) continue;
+      const bl = y > 0 ? T[n - L] : A;
+      // よこへ ひろがるのは、その みずの したが ふさがって いる とき（または みなもと）
+      if (WS[n] || SOLID(bl) || (bl === WATER && WS[n - L])) lv = Math.max(lv, WL[n] - 2);
+    }
+    if (lv !== (t === WATER ? WL[c] : 0)) upd.push(c, lv);
+  }
+  for (let k = 0; k < upd.length; k += 2) {
+    const c = upd[k], lv = upd[k + 1];
+    if (lv > 0) { T[c] = WATER; WL[c] = lv; waterCells.add(c); }
+    else { T[c] = A; WL[c] = 0; waterCells.delete(c); }
+  }
+  if (upd.length) { dirtyW = true; dirtySave = true; }
+}
+function sandStep() {
+  let moved = false;
+  for (let y = 1; y < H; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
+    const i = idx(x, y, z); if (T[i] !== SAND) continue;
+    const b = i - L; if (T[b] !== A && T[b] !== WATER) continue;
+    if (T[b] === WATER) { waterCells.delete(b); WS[b] = 0; WL[b] = 0; dirtyW = true; }
+    T[b] = SAND; T[i] = A; moved = true;
+  }
+  if (moved) { dirtyB = true; dirtySave = true; }
+}
+const lit = new Map(); // i → のこり びょう
+function ignite(i, t = 1.6) { if (lit.has(i)) return; lit.set(i, t); snd(() => Sfx.noise(t, 0.12, 3000, 0, 'highpass')); }
+let shake = 0;
+function explode(c) {
+  const x0 = cxOf(c), y0 = cyOf(c), z0 = czOf(c);
+  T[c] = A; lit.delete(c);
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+    const r = dx * dx + dy * dy + dz * dz; if (r > 6.5) continue;
+    const x = x0 + dx, y = y0 + dy, z = z0 + dz; if (!inb(x, y, z)) continue;
+    const i = idx(x, y, z), t = T[i]; if (t === A) continue;
+    if (t === BOMB) { ignite(i, 0.2 + Math.random() * 0.25); continue; }
+    if (t === WATER) { waterCells.delete(i); WS[i] = 0; WL[i] = 0; }
+    T[i] = A; syncObj(i); saplings.delete(i);
+    if (Math.random() < 0.35) burst(x + 0.5, y + 0.5, z + 0.5, PCOL[t], 2, 7, 3);
+  }
+  burst(x0 + 0.5, y0 + 0.5, z0 + 0.5, '#ffd23f', 24, 9, 4); burst(x0 + 0.5, y0 + 0.5, z0 + 0.5, '#ff7a1a', 16, 7, 3); burst(x0 + 0.5, y0 + 0.5, z0 + 0.5, '#555', 12, 5, 4);
+  snd(() => { Sfx.noise(0.9, 0.6, 500); Sfx.tone(90, 0.6, 'sine', 0.5, 0, 40); });
+  shake = 0.6;
+  for (const an of animals) { const d = Math.hypot(an.x - x0 - 0.5, an.y - y0, an.z - z0 - 0.5); if (d < 5) { launchAnimal(an, 9 - d); an.face += 3; } }
+  dirtyB = dirtyW = true; dirtySave = true;
+}
+
+// ================= こわす・おく =================
+function breakAt(i) {
+  const t = T[i]; if (!t) return false;
+  const x = cxOf(i), y = cyOf(i), z = czOf(i);
+  if (t === BOMB) { if (lit.has(i)) return false; ignite(i); return true; }
+  if (t === WATER) { waterCells.delete(i); WS[i] = 0; WL[i] = 0; T[i] = A; dirtyW = true; dirtySave = true; snd(() => Sfx.noise(0.2, 0.2, 1500)); burst(x + 0.5, y + 0.6, z + 0.5, PCOL[WATER], 6, 2); return true; }
+  T[i] = A; syncObj(i); saplings.delete(i);
+  burst(x + 0.5, y + 0.5, z + 0.5, PCOL[t], 10, 3.5);
+  snd(() => { Sfx.noise(0.14, 0.35, t === GLASS ? 4000 : 500 + t * 120, 0, t === GLASS ? 'highpass' : 'lowpass'); if (t === GLASS) Sfx.tone(2400, 0.15, 'triangle', 0.1, 0, 1800); });
+  dirtyB = true; dirtySave = true;
+  return true;
+}
+const TOOL_T = { grass: GRASS, plank: PLANK, stone: STONE, glass: GLASS, sand: SAND, water: WATER, torch: TORCH, bomb: BOMB, sapling: SAPLING };
+function placeAt(c, t) {
+  const x = cxOf(c), y = cyOf(c), z = czOf(c);
+  const cur = T[c];
+  if (cur !== A && cur !== WATER) return false;
+  if (cur === WATER && WS[c] && t === WATER) return false;
+  if (t === SAPLING) { const b = y > 0 ? T[c - L] : A; if (b !== GRASS && b !== DIRT) return false; }
+  if (t === TORCH && !(y > 0 && SOLID(T[c - L]))) { let ok = false; for (const [dx, dz] of D4) if (inb(x + dx, y, z + dz) && SOLID(T[c + dx + dz * X])) ok = true; if (!ok) return false; }
+  if (cur === WATER) { waterCells.delete(c); WS[c] = 0; WL[c] = 0; dirtyW = true; }
+  T[c] = t;
+  if (t === WATER) { WS[c] = 1; WL[c] = 8; waterCells.add(c); dirtyW = true; snd(() => { Sfx.noise(0.3, 0.2, 1600); Sfx.tone(600, 0.15, 'sine', 0.12, 0, 300); }); }
+  else {
+    dirtyB = true; syncObj(c);
+    if (t === SAPLING) saplings.set(c, 8 + Math.random() * 6);
+    snd(() => Sfx.tone(t === GLASS ? 900 : t === STONE ? 220 : t === SAND ? 380 : 300, 0.08, 'triangle', 0.25, 0, t === GLASS ? 1200 : 200));
+    if (t === TORCH) snd(() => Sfx.tone(700, 0.2, 'sine', 0.12, 0.05, 1000));
+  }
+  burst(x + 0.5, y + 0.4, z + 0.5, PCOL[t], 5, 2);
+  // どうぶつが いたら うえへ ぴょん
+  if (SOLID(t)) for (const an of animals) if (Math.floor(an.x) === x && Math.floor(an.z) === z && Math.abs(Math.round(an.y) - y) < 1) { an.y = y + 1; launchAnimal(an, 4); animalSound(an); }
+  dirtySave = true;
+  return true;
+}
+
+// ================= タップ（ます を さがす） =================
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(px, py) {
+  ndc.set(px / innerWidth * 2 - 1, -(py / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  const lo = [0, 0, 0], hi = [X, H, Z], O = [o.x, o.y, o.z], D = [d.x, d.y, d.z];
+  let t0 = 0, t1 = 1e9, ax = -1;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(D[a]) < 1e-9) { if (O[a] < lo[a] || O[a] > hi[a]) return null; continue; }
+    let ta = (lo[a] - O[a]) / D[a], tb = (hi[a] - O[a]) / D[a]; if (ta > tb) [ta, tb] = [tb, ta];
+    if (ta > t0) { t0 = ta; ax = a; } if (tb < t1) t1 = tb;
+  }
+  if (t0 > t1) return null;
+  const P = [0, 1, 2].map(a => O[a] + D[a] * (t0 + 1e-4));
+  const C = P.map(Math.floor), S = D.map(v => v > 0 ? 1 : -1);
+  const tM = [0, 1, 2].map(a => Math.abs(D[a]) < 1e-9 ? 1e9 : ((S[a] > 0 ? C[a] + 1 : C[a]) - P[a]) / D[a] + t0);
+  const tD = D.map(v => Math.abs(v) < 1e-9 ? 1e9 : Math.abs(1 / v));
+  let n = [0, 0, 0]; if (ax >= 0) n[ax] = -S[ax];
+  for (let k = 0; k < 160; k++) {
+    if (inb(C[0], C[1], C[2])) { const i = idx(C[0], C[1], C[2]); if (T[i]) return { i, n }; }
+    else if (k > 0) return null;
+    const a = tM[0] < tM[1] ? (tM[0] < tM[2] ? 0 : 2) : (tM[1] < tM[2] ? 1 : 2);
+    C[a] += S[a]; tM[a] += tD[a]; n = [0, 0, 0]; n[a] = -S[a];
+  }
+  return null;
+}
+let tool = 'grass';
+function act(h, drag) {
+  const i = h.i, t = T[i];
+  if (tool === 'pick') return breakAt(i);
+  if (drag && drag.has(i)) return false;
+  const tt = TOOL_T[tool];
+  let c;
+  if (t === WATER && SOLID(tt)) c = i; // みずの ところに おくと うめる
+  else if (t === TORCH || t === SAPLING) return false;
+  else { const x = cxOf(i) + h.n[0], y = cyOf(i) + h.n[1], z = czOf(i) + h.n[2]; if (!inb(x, y, z)) return false; c = idx(x, y, z); }
+  if (drag && drag.has(c)) return false;
+  const ok = placeAt(c, tt);
+  if (ok && drag) drag.add(c);
+  return ok;
+}
+function pokeAnimal(px, py) {
+  let best = null, bd = 50;
+  const v = new THREE.Vector3();
+  for (const an of animals) { v.set(an.x, an.y + 0.45, an.z).project(camera); if (v.z > 1) continue; const d = Math.hypot((v.x + 1) / 2 * innerWidth - px, (1 - v.y) / 2 * innerHeight - py); if (d < bd) { bd = d; best = an; } }
+  if (!best) return false;
+  if (!best.falling) launchAnimal(best, 6);
+  animalSound(best); burst(best.x, best.y + 1, best.z, '#ff7ab8', 6, 2, 2);
+  return true;
+}
+
+// ================= カメラ・ゆび =================
+let theta = 0.7, thVel = 0, dist = 0, tx = 15, tz = 15, ty = 7;
+const PHI = 0.86;
+function baseDist() { const vf = THREE.MathUtils.degToRad(camera.fov), tw = Math.tan(vf / 2) * camera.aspect; return 10 / Math.max(0.2, tw); }
+dist = baseDist();
+const ptrs = new Map(); let gest = null, one = null;
+function pan(dx, dy) {
+  const k = dist * 0.0016;
+  const rx = Math.cos(theta), rz = -Math.sin(theta), fx = -Math.sin(theta), fz = -Math.cos(theta);
+  tx = clamp(tx - rx * dx * k + fx * dy * k * 1.3, 0, X); tz = clamp(tz - rz * dx * k + fz * dy * k * 1.3, 0, Z);
+}
+cv.addEventListener('pointerdown', (e) => {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  if (ptrs.size === 2) { // 2ほんゆび: ずらす・ちかづく・まわす
+    one = null;
+    const [a, b] = [...ptrs.values()];
+    gest = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    return;
+  }
+  if (ptrs.size > 2) return;
+  thVel = 0;
+  if (tool === 'hand') { one = { mode: 'pan' }; return; }
+  if (pokeAnimal(e.clientX, e.clientY)) { one = { mode: 'none' }; return; }
+  const h = pick(e.clientX, e.clientY);
+  if (!h) { one = { mode: 'rot' }; return; }
+  const drag = new Set();
+  if (tool !== 'pick') { // おいた ブロックの うえには つづけて おかない（よこへ ぬる）
+    drag.add(h.i);
+    const x = cxOf(h.i) + h.n[0], y = cyOf(h.i) + h.n[1], z = czOf(h.i) + h.n[2];
+    act(h, null);
+    if (inb(x, y, z)) drag.add(idx(x, y, z));
+  } else act(h, null);
+  one = { mode: 'act', drag, t: time, last: h.i };
+});
+cv.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (gest && ptrs.size >= 2) {
+    const [a, b] = [...ptrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    dist = clamp(dist * gest.d / Math.max(10, d), 10, 70);
+    let da = ang - gest.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); theta -= da;
+    pan(mx - gest.mx, my - gest.my);
+    gest.d = d; gest.ang = ang; gest.mx = mx; gest.my = my;
+    return;
+  }
+  if (!one) return;
+  if (one.mode === 'pan') { pan(dx, dy); return; }
+  if (one.mode === 'rot') { theta -= dx * 0.007; thVel = clamp(thVel * 0.5 - dx * 0.007 / Math.max(0.016, lastDt) * 0.5, -2.5, 2.5); return; }
+  if (one.mode === 'act') {
+    if (time - one.t < 0.07) return;
+    const h = pick(e.clientX, e.clientY); if (!h) return;
+    if (tool === 'pick' && h.i === one.last) return;
+    if (act(h, tool === 'pick' ? null : one.drag)) { one.t = time; one.last = h.i; }
+  }
+});
+const up = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) gest = null; if (ptrs.size === 0) one = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', (e) => { dist = clamp(dist * (1 + e.deltaY * 0.001), 10, 70); }, { passive: true });
+
+// ================= パレット =================
+function isoCube(g, s, top, side, dark = 0.25) {
+  const k = s * 0.87, faces = [
+    [top, [0, -s], [k / 16, s / 32], [-k / 16, s / 32], 0],
+    [side, [-k, -s / 2], [k / 16, s / 32], [0, s / 16], dark * 0.6],
+    [side, [0, 0], [k / 16, -s / 32], [0, s / 16], dark],
+  ];
+  for (const [img, [ox, oy], [ax, ay], [bx, by], dk] of faces) {
+    g.save(); g.transform(ax, ay, bx, by, ox, oy); g.imageSmoothingEnabled = false;
+    g.drawImage(img, 0, 0, 16, 16);
+    if (dk) { g.fillStyle = `rgba(0,0,0,${dk})`; g.fillRect(0, 0, 16, 16); }
+    g.restore();
+  }
+}
+const WPIX = pixCanvas((q, n) => { noiseFill(q, n, '#3a8cff', 0.1); q.fillStyle = 'rgba(255,255,255,.6)'; q.fillRect(3, 4, 5, 1); q.fillRect(9, 10, 4, 1); });
+function drawIcon(g, kind, cx, cy, s) {
+  g.save(); g.translate(cx, cy); const u = s / 100; g.lineCap = 'round'; g.lineJoin = 'round';
+  const cube = (top, side) => { g.translate(0, 18 * u); isoCube(g, 40 * u, top, side); };
+  if (kind === 'pick') {
+    g.rotate(-0.5);
+    g.strokeStyle = '#8a5a2e'; g.lineWidth = 11 * u; g.beginPath(); g.moveTo(-6 * u, 40 * u); g.lineTo(4 * u, -26 * u); g.stroke();
+    g.strokeStyle = '#3a3a44'; g.lineWidth = 18 * u; g.beginPath(); g.arc(4 * u, 8 * u, 40 * u, -Math.PI * 0.78, -Math.PI * 0.22); g.stroke();
+    g.strokeStyle = '#9aa3ad'; g.lineWidth = 12 * u; g.beginPath(); g.arc(4 * u, 8 * u, 40 * u, -Math.PI * 0.76, -Math.PI * 0.24); g.stroke();
+  } else if (kind === 'hand') {
+    g.strokeStyle = '#4a6fa8'; g.fillStyle = '#4a6fa8'; g.lineWidth = 9 * u;
+    g.beginPath(); g.moveTo(-30 * u, 0); g.lineTo(30 * u, 0); g.moveTo(0, -30 * u); g.lineTo(0, 30 * u); g.stroke();
+    for (let k = 0; k < 4; k++) { g.save(); g.rotate(k * Math.PI / 2); g.beginPath(); g.moveTo(44 * u, 0); g.lineTo(26 * u, -15 * u); g.lineTo(26 * u, 15 * u); g.closePath(); g.fill(); g.restore(); }
+  } else if (kind === 'grass') cube(PIX.grassTop, PIX.grassSide);
+  else if (kind === 'plank') cube(PIX.plank, PIX.plank);
+  else if (kind === 'stone') cube(PIX.stone, PIX.stone);
+  else if (kind === 'sand') cube(PIX.sand, PIX.sand);
+  else if (kind === 'bomb') cube(PIX.bombTop, PIX.bombSide);
+  else if (kind === 'water') cube(WPIX, WPIX);
+  else if (kind === 'glass') {
+    g.translate(0, 18 * u); const s2 = 40 * u, k2 = s2 * 0.87;
+    g.fillStyle = 'rgba(150,215,255,.55)'; g.beginPath(); g.moveTo(0, -s2); g.lineTo(k2, -s2 / 2); g.lineTo(k2, s2 / 2); g.lineTo(0, s2); g.lineTo(-k2, s2 / 2); g.lineTo(-k2, -s2 / 2); g.closePath(); g.fill();
+    isoCube(g, s2, PIX.glass, PIX.glass, 0.05);
+  } else if (kind === 'torch') {
+    g.fillStyle = '#7a4f25'; g.fillRect(-6 * u, -6 * u, 12 * u, 50 * u);
+    g.fillStyle = '#ff9a20'; g.beginPath(); g.ellipse(0, -18 * u, 15 * u, 20 * u, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffe066'; g.beginPath(); g.ellipse(0, -14 * u, 8 * u, 12 * u, 0, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'sapling') {
+    g.fillStyle = '#8b5a2b'; g.beginPath(); g.ellipse(0, 34 * u, 30 * u, 10 * u, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#6b4a2a'; g.lineWidth = 7 * u; g.beginPath(); g.moveTo(0, 32 * u); g.lineTo(0, -10 * u); g.stroke();
+    g.fillStyle = '#5fbf3a';
+    for (const [x, y, r] of [[-14, -6, 0.5], [14, -14, -0.5], [0, -28, 0]]) { g.save(); g.translate(x * u, y * u); g.rotate(r); g.beginPath(); g.ellipse(0, 0, 14 * u, 9 * u, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
+  }
+  g.restore();
+}
+const pal = document.getElementById('pal'), palBtns = [...pal.querySelectorAll('button')];
+function paintPal() {
+  for (const b of palBtns) {
+    b.classList.toggle('sel', b.dataset.tool === tool);
+    const cnv = b.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d);
+    const g = cnv.getContext('2d'); g.clearRect(0, 0, cnv.width, cnv.height);
+    drawIcon(g, b.dataset.tool, cnv.width / 2, cnv.height / 2 - cnv.height * 0.04, cnv.width * 0.8);
+  }
+}
+for (const b of palBtns) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); tool = b.dataset.tool; snd(() => Sfx.tone(700, 0.06, 'sine', 0.2)); paintPal(); });
+paintPal();
+
+// ================= まいフレーム =================
+const M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3();
+function exposedB(x, y, z, t) {
+  const chk = (xx, yy, zz) => { if (!inb(xx, yy, zz)) return true; const n = T[idx(xx, yy, zz)]; return SEE(n) && !(n === t && (t === GLASS || t === LEAF)); };
+  return chk(x + 1, y, z) || chk(x - 1, y, z) || chk(x, y + 1, z) || chk(x, y - 1, z) || chk(x, y, z + 1) || chk(x, y, z - 1);
+}
+function rebuildB() {
+  const cnt = new Array(NBLK).fill(0);
+  for (let i = 0; i < N; i++) {
+    const t = T[i]; if (!SOLID(t)) continue;
+    const x = cxOf(i), y = cyOf(i), z = czOf(i);
+    if (!exposedB(x, y, z, t)) continue;
+    let sc = 1; const l = lit.get(i);
+    if (l !== undefined) sc = 1 + 0.14 * Math.abs(Math.sin(l * 14));
+    V3.set(x + 0.5, y + 0.5, z + 0.5); S3.set(sc, sc, sc); M4.compose(V3, Q0, S3);
+    MESH[t - 1].setMatrixAt(cnt[t - 1]++, M4);
+  }
+  MESH.forEach((m, k) => { m.count = cnt[k]; m.visible = cnt[k] > 0; m.instanceMatrix.needsUpdate = true; });
+}
+function rebuildW() {
+  let n = 0;
+  for (const i of waterCells) {
+    const x = cxOf(i), y = cyOf(i), z = czOf(i);
+    const above = y + 1 < H && T[i + L] === WATER;
+    let vis = !above;
+    if (!vis) for (const [dx, dz] of D4) { if (!inb(x + dx, y, z + dz)) { vis = true; break; } const t = T[i + dx + dz * X]; if (t !== WATER && SEE(t)) { vis = true; break; } }
+    if (!vis) continue;
+    const h = above ? 1 : WS[i] ? 0.88 : Math.max(0.15, WL[i] / 8 * 0.85);
+    V3.set(x + 0.5, y + h / 2, z + 0.5); S3.set(0.999, h, 0.999); M4.compose(V3, Q0, S3);
+    waterMesh.setMatrixAt(n++, M4);
+  }
+  waterMesh.count = n; waterMesh.visible = n > 0; waterMesh.instanceMatrix.needsUpdate = true;
+}
+function partsUpdate(dt) {
+  for (let k = parts.length - 1; k >= 0; k--) { const p = parts[k]; p.life -= dt; if (p.life <= 0) { parts.splice(k, 1); continue; } p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
+  for (let k = 0; k < parts.length; k++) { const p = parts[k]; const s = Math.min(1, p.life * 3); V3.set(p.x, p.y, p.z); S3.set(s, s, s); M4.compose(V3, Q0, S3); partMesh.setMatrixAt(k, M4); partMesh.setColorAt(k, p.col); }
+  partMesh.count = parts.length; partMesh.visible = parts.length > 0; partMesh.instanceMatrix.needsUpdate = true; if (partMesh.instanceColor) partMesh.instanceColor.needsUpdate = true;
+}
+// ひる と よる（1しゅう 4ぷん。0〜0.62 ひる、〜0.7 ゆうがた、〜0.92 よる、〜1 あさ）
+const DAY_LEN = 240;
+let dayT = 0.1;
+const tmpC = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
+function dayUpdate(dt) {
+  dayT = (dayT + dt / DAY_LEN) % 1;
+  const p = dayT;
+  let k = 1, dusk = 0;
+  if (p > 0.62 && p < 0.7) { k = 1 - (p - 0.62) / 0.08; dusk = Math.sin(Math.PI * (p - 0.62) / 0.08); }
+  else if (p >= 0.7 && p < 0.92) k = 0;
+  else if (p >= 0.92) { k = (p - 0.92) / 0.08; dusk = Math.sin(Math.PI * k) * 0.6; }
+  const kk = k * k * (3 - 2 * k);
+  scene.background.copy(SKY_NIGHT).lerp(SKY_DAY, kk).lerp(SKY_DUSK, dusk * 0.6);
+  sun.intensity = 0.15 + 2.05 * kk; hemi.intensity = 0.45 + 1.05 * kk;
+  hemi.color.copy(tmpC.set('#8090ff').lerp(WHITE, kk));
+  starMesh.material.opacity = 1 - kk; starMesh.visible = kk < 0.98;
+  cloudMat.color.copy(tmpC.set('#3a4070').lerp(WHITE, kk));
+  // たいまつの あかり: みている ところに ちかい 6こ
+  const night = 1 - kk;
+  const list = []; for (const [i] of OBJ) if (T[i] === TORCH) list.push(i);
+  list.sort((a, b) => Math.hypot(cxOf(a) - tx, czOf(a) - tz) - Math.hypot(cxOf(b) - tx, czOf(b) - tz));
+  torchLights.forEach((pl, k2) => { const i = list[k2]; if (i === undefined) { pl.intensity = 0; return; } pl.position.set(cxOf(i) + 0.5, cyOf(i) + 0.8, czOf(i) + 0.5); pl.intensity = (3 + night * 20) * (0.92 + Math.sin(time * 13 + k2) * 0.08); });
+  flameMat.emissiveIntensity = 1.2 + night * 2.5;
+}
+function cameraUpdate(dt) {
+  if (window.__camFreeze) return;
+  if (!one || one.mode !== 'rot') { theta += thVel * dt; thVel *= Math.pow(0.01, dt); }
+  // みている ところの じめんの たかさに ゆっくり あわせる
+  const gx = clamp(Math.floor(tx), 0, X - 1), gz = clamp(Math.floor(tz), 0, Z - 1); const gy = topY(gx, gz);
+  ty += ((gy >= 0 ? gy + 1 : 6) - ty) * Math.min(1, dt * 2);
+  const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.6 : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.6 : 0;
+  camera.position.set(tx + dist * Math.cos(PHI) * Math.sin(theta) + sx, ty + dist * Math.sin(PHI) + sy, tz + dist * Math.cos(PHI) * Math.cos(theta));
+  camera.lookAt(tx, ty, tz);
+}
+
+let lastDt = 0.016, prevT = performance.now(), saveT = 0, wT = 0, sT = 0;
+function frame() {
+  if (LIFE.gone) return;
+  const now = performance.now(); let dt = Math.min(0.05, (now - prevT) / 1000); prevT = now; lastDt = dt;
+  dt *= SPEED; time += dt;
+  wT += dt; if (wT > 0.16) { wT = 0; waterStep(); }
+  sT += dt; if (sT > 0.09) { sT = 0; sandStep(); }
+  if (lit.size) { dirtyB = true; for (const [i, t] of [...lit]) { const r = t - dt; if (r <= 0) explode(i); else lit.set(i, r); } }
+  for (const [i, t] of [...saplings]) {
+    const r = t - dt; if (r > 0) { saplings.set(i, r); continue; }
+    saplings.delete(i); if (T[i] !== SAPLING) continue;
+    T[i] = A; syncObj(i);
+    if (growTree(cxOf(i), cyOf(i), czOf(i))) { dirtyB = true; dirtySave = true; burst(cxOf(i) + 0.5, cyOf(i) + 4, czOf(i) + 0.5, '#5fbf3a', 20, 4, 2); snd(() => Sfx.chime()); }
+    else { T[i] = SAPLING; syncObj(i); saplings.set(i, 5); }
+  }
+  shake = Math.max(0, shake - dt * 1.5);
+  for (const an of animals) { animalUpdate(an, dt); animalDraw(an, dt); }
+  if (dirtyB) { rebuildB(); dirtyB = false; dirtyW = true; }
+  if (dirtyW) { rebuildW(); dirtyW = false; }
+  partsUpdate(dt);
+  dayUpdate(dt);
+  cameraUpdate(dt);
+  for (const [, g] of OBJ) if (g.userData.flame) g.userData.flame.scale.setScalar(0.9 + Math.sin(time * 15 + g.position.x) * 0.1);
+  clouds.rotation.y += dt * 0.01;
+  saveT += dt; if (saveT > 3 && dirtySave) { saveT = 0; save(); }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+cameraUpdate(0);
+// three r170: InstancedMesh は さいしょに かく ときの count で うつわが きまる（1000いか → uniform、64KB を こえると うつらない／すくないと その かずしか かかない）。さいだいで つくらせる
+for (const m of [...MESH, waterMesh]) { m.count = N; m.visible = true; }
+partMesh.count = PN; partMesh.visible = true;
+await warmUp(renderer, scene, camera);
+renderer.render(scene, camera); // かげの パスも
+rebuildB(); rebuildW();
+requestAnimationFrame(frame);
+
+// テスト用
+window.__J = { camera, get T() { return T; }, idx, cxOf, cyOf, czOf, topY, pick, act, placeAt, breakAt, animals, get waterCells() { return waterCells; },
+  setSpeed: (s) => { SPEED = s; }, setTool: (t) => { tool = t; paintPal(); }, setDay: (d) => { dayT = d; }, setCam: (o) => { if (o.theta != null) theta = o.theta; if (o.dist != null) dist = o.dist; if (o.tx != null) tx = o.tx; if (o.tz != null) tz = o.tz; },
+  get theta() { return theta; }, get dist() { return dist; }, save, get saplings() { return saplings; }, get lit() { return lit; } };
+</script>
+</body>
+</html>
