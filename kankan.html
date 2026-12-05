@@ -118,12 +118,12 @@ const T = {
       for (const a of [Math.PI / 4, -Math.PI / 4]) { ctx.save(); ctx.rotate(a); ctx.translate(-1.08, 0); stripes(2.16, 0.4, p.v, sh, 0.3); ctx.restore(); }
       ctx.fillStyle = sh ? SH : rad(-0.05, -0.05, 0.02, 0.18, ['#ddd', '#777']); ctx.beginPath(); ctx.arc(0, 0, 0.15, 0, TAU); ctx.fill();
     } },
-  num: { hit: ['r', -0.7, -0.88, 0.7, 0.88], orient: 'up', nv: 10,
+  num: { hit: ['r', -0.7, -0.88, 0.7, 0.88], orient: 'up', nv: 11,
     draw(p, sh) {
       ctx.fillStyle = sh ? SH : lin(0, -0.85, 0, 0.85, ['#3a3a3a', '#141414', '#050505']); rr(-0.68, -0.86, 1.36, 1.72, 0.32); ctx.fill();
       if (sh) return;
       ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 0.05; rr(-0.62, -0.8, 1.24, 1.6, 0.28); ctx.stroke();
-      const c = NEON[p.c % NEON.length], d = String((p.v % 10) + 1); // 1〜10
+      const c = NEON[p.c % NEON.length], d = p.v % 11 === 10 ? '0' : String((p.v % 11) + 1); // v=10 が 0（0→1→…→10→0）
       ctx.save(); ctx.scale(d.length > 1 ? 0.0062 : 0.01, 0.01); ctx.font = 'bold 128px "Arial Rounded MT Bold", "Helvetica Neue", Arial, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       ctx.strokeStyle = c; ctx.globalAlpha = 0.35; ctx.lineWidth = 26; ctx.strokeText(d, 0, 6);
@@ -435,7 +435,7 @@ const isGim = (p) => !!T[p.t].gim;
 function hinge(sh) { ctx.fillStyle = sh ? SH : rad(-0.04, -0.04, 0.02, 0.2, ['#eee', '#777', '#333']); ctx.beginPath(); ctx.arc(0, 0, 0.17, 0, TAU); ctx.fill(); }
 
 // はこの なかみ（えもじは ぜんぶ ならべる）
-const TRAYITEMS = [['lamp2', 0], ['cross', 0], ['num', 0], ['lamp', 0], ['pole', 0], ['leg', 0], ['stand', 0], ['box', 0], ['wheel', 0], ['plane', 0], ['eye', 0],
+const TRAYITEMS = [['lamp2', 0], ['cross', 0], ['num', 10], ['lamp', 0], ['pole', 0], ['leg', 0], ['stand', 0], ['box', 0], ['wheel', 0], ['plane', 0], ['eye', 0],
   ['cord', 0], ['ring', 0], ['stick', 1], ['spring', 0], ['arrow', 0], ['speaker', 0],
   ['blinkp', 0], ['blinkp', 1], ['blinkp', 2], ['blinkp', 3], ['blinkp', 4], ['movep', 3], ['movep', 0], ['movep', 1], ['movep', 2], ['movep', 4], ['sign', 0], ['sign', 1], ['lamp', 1], ['cross', 1],
   ...EMOJIS.map((e, i) => ['emo', i])];
@@ -515,8 +515,9 @@ function chipTick(p, r, dt) {
   if (p.suck > 0) return;
   p.ox = 0; p.oy = 0; p.s = p.c0[2]; p.ar = 0;
   // いれかわる もの: ひかりかた → まえの チップ（1たいに 1こ）。
-  // うごきかた → おなじ しゅるい と、はしりかた どうし（ふつう・ダッシュ・おどる は どれか 1つ）。ぴょんぴょん・くるくる は かさねられる
-  const v = p.v % 5, RUN = [2, 3, 4], clash = (q) => q.t === 'blinkp' || q.v % 5 === v || (RUN.includes(v) && RUN.includes(q.v % 5));
+  // うごきかた → おなじ しゅるい と、はしりかた どうし（ふつう・ダッシュ・おどる は どれか 1つ）。ぴょんぴょん・くるくる は かさねられる。
+  // あか（ふつう）は ぜんぶ はずして ふつうに もどす
+  const v = p.v % 5, RUN = [2, 3, 4], clash = (q) => q.t === 'blinkp' || v === 3 || q.v % 5 === v || (RUN.includes(v) && RUN.includes(q.v % 5));
   for (const q of subtree(r)) if (q !== p && q.t === p.t && inside(q) && clash(q)) { attach(q, null); parts = parts.filter(x => x !== q); }
   // かわった ことが わかる よう: ひかりかた → きく ところの ランプが ピカピカ、うごきかた → ぴょん
   if (p.t === 'blinkp') { for (const q of subtree(r)) if (LENS[q.t]) q.flash = 0.7; kan(1.2); }
@@ -595,7 +596,7 @@ function tapSound(p) {
   const t = p.t;
   if (t === 'emo') voice(EMOJIS[p.v % EMOJIS.length]);
   else if (T[t].lamps || t === 'arrow') kan(1 + (p.v % 6) * 0.06);
-  else if (t === 'num') Sfx.tone(523 * Math.pow(2, (p.v % 10) / 12), 0.25, 'square', 0.08);
+  else if (t === 'num') Sfx.tone(523 * Math.pow(2, (p.v % 11 === 10 ? -2 : p.v % 11) / 12), 0.25, 'square', 0.08);
   else if (t === 'speaker') { kan(0.7, 0, 1.4); kan(0.7, 0.12, 0.8); }
   else if (t === 'spring') Sfx.boing();
   else if (t === 'wheel') Sfx.tone(300, 0.3, 'triangle', 0.15, 0, 700);
@@ -1015,7 +1016,7 @@ function tapPart(p) {
   if (park() && p.t === 'ball') { kickBall(p, Math.random() < 0.5 ? 1 : -1); return; }
   if (park() && isGim(p)) { if (p.t === 'cannon') p.v = (p.v + 1) % 2; gimTap(p); netPart(p, 1); save(); return; }
   if (park()) { p.jump = 1; kan(1.1); for (const q of subtree(p)) if (T[q.t].lamps || q.t === 'arrow') q.flash = 0.6; netPart(p, 1); return; }
-  if (p.t === 'num') { p.v = (p.v + 1) % 10; if (p.v === 0) p.c++; }
+  if (p.t === 'num') { p.v = (p.v + 1) % 11; if (p.v === 10) p.c++; }
   else if (p.t === 'eye') p.wink = 0.35;
   else if (T[p.t].nv > 1) p.v = (p.v + 1) % T[p.t].nv;
   p.jump = 1;
@@ -1438,7 +1439,7 @@ function starter() {
   const body = add('box', 0, 0, 0.6, null);
   add('leg', 0, -0.55, 0.55, body); add('leg', 0, 0.55, 0.55, body);
   add('pole', 0, 0.95, -0.2, body, -0.35); add('pole', 0, -0.95, -0.2, body, Math.PI + 0.35);
-  add('num', 0, 0, 0.02, body, 0, 0.62);
+  add('num', 10, 0, 0.02, body, 0, 0.62);
   const head = add('lamp2', 0, 0, -1.25, body);
   add('cross', 0, 0, -1.25, head, 0, 0.9);
 }
