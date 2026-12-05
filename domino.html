@@ -35,7 +35,10 @@ fitAll();
 addEventListener('resize', fitAll);
 
 const MAX = 600; // がめんが ほぼ うまる かず
-let group = 0, doms = [], state = 'draw', speed = 1, drawing = false, lastPt = null, confetti = [], standIdx = 0, standT = 0, endT = 0, hue0 = rand(0, 360);
+let group = 0, doms = [], state = 'draw', speed = 1, confetti = [], standIdx = 0, standT = 0, endT = 0, hue0 = rand(0, 360);
+// なぞっている ゆび ごとの「さいごに おいた ところ」（pointerId → { x, y, d, fresh }）。おした ゆび だけが せんを のばす
+// （マウスを うごかした だけ・なかまの ゆびと まざらない）
+const strokes = new Map();
 const size = () => { const h = Math.max(48, Math.min(88, Math.min(innerWidth, innerHeight) * 0.1)); return { h, t: h * 0.22, wd: h * 0.5, sp: h * 0.5 }; };
 // おとが かさなりすぎない ように、みじかい あいだに なんども ならさない
 const lastSnd = {};
@@ -44,9 +47,12 @@ const K = 0.55; // たかさの みえかた（ななめ うえから みる）
 
 // ---- ならべる ----
 function inButton(x, y) { const r = btn.getBoundingClientRect(), c = clearBtn.getBoundingClientRect(); return (x > r.left - 20 && y > r.top - 20) || (x < c.right + 20 && y > c.top - 20); }
-function place(x, y, a) {
+// prev: おなじ せんの まえの ドミノ（つぎを たおす ときに つかう）
+function place(x, y, a, prev) {
   if (doms.length >= MAX) return;
-  doms.push({ x, y, a, g: group, ang: 0, vel: 0, falling: false, hue: (hue0 + doms.length * 7) % 360, born: 0 });
+  const d = { x, y, a, g: prev ? prev.g : ++group, pv: prev || null, nx: null, ang: 0, vel: 0, falling: false, hue: (hue0 + doms.length * 7) % 360, born: 0 };
+  if (prev) prev.nx = d;
+  doms.push(d);
   tick('put', 70, () => Sfx.tone(600 + (doms.length % 12) * 50, 0.05, 'sine', 0.07));
 }
 cv.addEventListener('pointerdown', (e) => {
@@ -55,15 +61,15 @@ cv.addEventListener('pointerdown', (e) => {
   if (state === 'fall' || state === 'stand') return;
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   if (doms.length >= MAX) { Sfx.boing(); return; }
-  drawing = true;
   const { sp } = size();
-  // まえの ならびの おわりに ちかければ つづける。とおければ そこから あたらしく おく
-  const tail = doms[doms.length - 1];
-  if (tail && Math.hypot(tail.x - x, tail.y - y) < sp * 2.5) lastPt = { x: tail.x, y: tail.y, d: tail };
-  else { if (doms.length) group++; place(x, y, 0); lastPt = { x, y, d: doms[doms.length - 1], fresh: true }; } // べつの せん
+  // まえの ならびの おわりに ちかければ つづける（ほかの ゆびが のばして いる せんは べつ）。とおければ そこから あたらしく おく
+  const tail = doms[doms.length - 1], busy = [...strokes.values()].some(s => s.d === tail);
+  if (tail && !tail.nx && !busy && Math.hypot(tail.x - x, tail.y - y) < sp * 2.5) strokes.set(e.pointerId, { x: tail.x, y: tail.y, d: tail });
+  else { place(x, y, 0, null); strokes.set(e.pointerId, { x, y, d: doms[doms.length - 1], fresh: true }); } // べつの せん
 });
 cv.addEventListener('pointermove', (e) => {
-  if (!drawing || !lastPt) return;
+  let lastPt = strokes.get(e.pointerId);
+  if (!lastPt || state !== 'draw') return;
   const { sp } = size();
   const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   for (const p of (pts.length ? pts : [e])) {
@@ -77,19 +83,21 @@ cv.addEventListener('pointermove', (e) => {
       const nx = lastPt.x + Math.cos(q) * sp, ny = lastPt.y + Math.sin(q) * sp;
       if (inButton(nx, ny) || nx < 10 || ny < 10 || nx > innerWidth - 10 || ny > innerHeight - 10) return;
       if (lastPt.fresh) lastPt.d.a = q; // さいしょの 1まいの むきを あわせる
-      place(nx, ny, q);
+      place(nx, ny, q, lastPt.d);
       lastPt = { x: nx, y: ny, d: doms[doms.length - 1] };
+      strokes.set(e.pointerId, lastPt);
     }
   }
 });
-const endDraw = () => { drawing = false; };
+const endDraw = (e) => { strokes.delete(e.pointerId); };
 cv.addEventListener('pointerup', endDraw); cv.addEventListener('pointercancel', endDraw);
 
 // ---- たおす ----
 btn.addEventListener('pointerdown', () => {
   if (state === 'draw' && doms.length) {
     state = 'fall'; speed = 1;
-    doms.forEach((d, i) => { if (i === 0 || doms[i - 1].g !== d.g) { d.falling = true; d.vel = 2; } }); // せん ごとに いっせいに
+    strokes.clear();
+    for (const d of doms) if (!d.pv) { d.falling = true; d.vel = 2; } // せん ごとに いっせいに
     Sfx.tone(500, 0.08, 'square', 0.08);
   } else if (state === 'fall') { speed = Math.min(3, speed + 0.3); Sfx.tone(900, 0.05, 'sine', 0.06); }
   else if (state === 'done') standUp();
@@ -101,14 +109,14 @@ const clearBtn = document.getElementById('clear');
 clearBtn.addEventListener('pointerdown', () => {
   if (state === 'fall' || !doms.length) return;
   for (const d of doms) for (let i = 0; i < 2; i++) { const a = rand(0, 7), v = rand(80, 300); confetti.push({ x: d.x, y: d.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 100, rot: 0, vr: rand(-8, 8), hue: d.hue, life: 0.8 }); }
-  doms = []; group = 0; hue0 = rand(0, 360); state = 'draw'; fullDirty = true;
+  doms = []; group = 0; strokes.clear(); hue0 = rand(0, 360); state = 'draw'; fullDirty = true;
   Sfx.noise(0.4, 0.4, 3000, 0, 'bandpass'); Sfx.tone(900, 0.25, 'sine', 0.08, 0, 1800); // きゅっきゅっ
 });
 
 // つぎの ドミノに かさなる まで たおれる かくど（さいごと、とどかない ときは ぺたん）
-function limitOf(i) {
-  const d = doms[i], n = doms[i + 1], { t, h } = size();
-  if (!n || n.g !== d.g) return Math.PI / 2; // せんの おわり
+function limitOf(d) {
+  const n = d.nx, { t, h } = size();
+  if (!n) return Math.PI / 2; // せんの おわり
   const dist = Math.hypot(n.x - d.x, n.y - d.y);
   if (dist > h * 0.95) return Math.PI / 2;
   return Math.acos(Math.min(1, t / Math.max(t, dist))) * 0.97;
@@ -122,13 +130,13 @@ let last = performance.now();
     let allDown = true;
     doms.forEach((d, i) => {
       if (!d.falling) { allDown = false; return; }
-      const lim = limitOf(i), n = doms[i + 1];
+      const lim = limitOf(d), n = d.nx;
       if (d.ang < lim) {
         allDown = false;
         d.vel += 16 * speed * dt; d.ang = Math.min(lim, d.ang + d.vel * speed * dt);
         if (d.ang >= lim) tick('fall', 55, () => Sfx.tone(650 + (i % 16) * 45, 0.035, 'triangle', 0.08)); // カタッ
       }
-      if (n && n.g === d.g && !n.falling && d.ang > Math.min(lim, 1.1) * 0.8) { n.falling = true; n.vel = Math.max(2, d.vel * 0.5); }
+      if (n && !n.falling && d.ang > Math.min(lim, 1.1) * 0.8) { n.falling = true; n.vel = Math.max(2, d.vel * 0.5); }
     });
     if (allDown) { state = 'done'; endT = 0; finish(); }
   }
@@ -158,7 +166,7 @@ let last = performance.now();
     for (let i = 0; i < 24; i++) { const kk = (i / 24) * k; ctx.beginPath(); ctx.arc(W * (0.25 + 0.5 * kk), H * 0.45 + Math.sin(kk * Math.PI * 3) * H * 0.08, 6, 0, 7); ctx.fill(); }
     drawEmoji(ctx, '👆', px + 10, py + 34, 64);
     ctx.globalAlpha = 1;
-  } else if (state === 'draw' && !drawing) { // ボタンを おしてね
+  } else if (state === 'draw' && !strokes.size) { // ボタンを おしてね
     const r = btn.getBoundingClientRect();
     ctx.globalAlpha = 0.5 + 0.4 * Math.sin(tt * 5);
     drawEmoji(ctx, '👇', r.left + r.width / 2, r.top - 44 - Math.abs(Math.sin(tt * 3)) * 14, 50);

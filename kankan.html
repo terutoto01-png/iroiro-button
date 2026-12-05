@@ -933,8 +933,8 @@ function spawnRobot(item, x, y) {
 }
 function sendGroup(r) {
   if (!duo() || !r) return;
-  const list = subtree(r), per = 10, n = Math.ceil(list.length / per), seq = (Date.now() + 7) % 90000;
-  for (let k = 0; k < n; k++) net(11, [seq, k, n, ...list.slice(k * per, k * per + per).flatMap(pack)]);
+  const cs = packChunks(subtree(r)), seq = (Date.now() + 7) % 90000;
+  cs.forEach((c, k) => netBulk(11, [seq, k, cs.length, ...c]));
 }
 // はこ
 let box = [];
@@ -995,7 +995,7 @@ function setMode(m, fromNet) {
   dragging = null; dragShadowOf = null; pinch = null; trayG = null; train = null;
   if (alive) { alive = false; btn.classList.remove('on'); }
   A = 0; G = 0;
-  mode = m; U = park() ? UP : UM; trayX = 0; trayV = 0; parts = [];
+  mode = m; U = park() ? UP : UM; trayX = 0; trayV = 0; parts = []; bulk = []; inbox = null;
   mbtn.querySelector('.emoji').textContent = park() ? '🔨' : '🌳'; mbtn.classList.toggle('park', park());
   Sfx.tone(park() ? 520 : 660, 0.12, 'triangle', 0.15); Sfx.tone(park() ? 780 : 440, 0.16, 'triangle', 0.15, 0.1);
   if (role !== 'oya') {
@@ -1259,19 +1259,47 @@ const r2 = (v) => Math.round(v * 100);
 const nrm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pack = (p) => [p.id, TYPES.indexOf(p.t), p.v, p.c % NEON.length, r2(p.ox), r2(p.oy), r2(nrm(p.r)), r2(p.s), p.par ? p.par.id : 0];
 // こうえんの ときは i に 20 を たす（まざらない ように）
-function net(i, m, gap = 0) { if (duo()) Multi.send({ a: 'g', i: i + (park() ? 20 : 0), m }, gap); }
+// おくった かずを かぞえる（ぜんぶで 1びょう 30つう まで。のこりを まとめおくりに つかう）
+const netLast = new Map();
+function net(i, m, gap = 0) {
+  if (!duo()) return;
+  const now = performance.now();
+  if (gap && now - (netLast.get(i) || -1e9) < gap) return; // まびく（おくらない ときは かぞえない）
+  netLast.set(i, now);
+  Multi.send({ a: 'g', i: i + (park() ? 20 : 0), m }, 0); sendB--;
+}
 function netPart(p, fx = 0, live = false) { if (duo()) net(live ? 2 : 6, [...pack(p), fx, p.man ? 1 : 0], live ? 70 : 0); }
 const allParts = () => { const l = []; for (const r of roots()) l.push(...subtree(r)); return l; };
+// サーバーは 1つう 96こ（パーツ 10こ）まで・1びょうに 45つうまで → たくさんの ときは ならべて すこしずつ おくる
+const packChunks = (list) => { const out = []; for (let k = 0; k < Math.max(1, list.length); k += 10) out.push(list.slice(k, k + 10).flatMap(pack)); return out; };
+const RATE = 30;
+let bulk = [], sendB = 6;
+function netBulk(i, m) { if (duo()) bulk.push({ a: 'g', i: i + (park() ? 20 : 0), m }); }
+function bulkTick(dt) {
+  sendB = Math.min(sendB + dt * RATE, 6);
+  while (bulk.length && sendB >= 1) { Multi.send(bulk.shift(), 0); sendB--; }
+}
 function sendAll() {
   if (!duo()) return;
-  const list = allParts(), per = 10, n = Math.max(1, Math.ceil(list.length / per)), seq = Date.now() % 90000;
-  for (let k = 0; k < n; k++) net(1, [seq, k, n, ...list.slice(k * per, k * per + per).flatMap(pack)]);
-  net(4, [alive ? 1 : 0]);
+  bulk = bulk.filter(o => o.i % 20 !== 1 && o.i % 20 !== 4); // まえの ぜんぶ は もう いらない
+  const cs = packChunks(allParts()), seq = Date.now() % 90000;
+  cs.forEach((c, k) => netBulk(1, [seq, k, cs.length, ...c]));
+  netBulk(4, [alive ? 1 : 0]);
+  syncMiss = 0;
+}
+// あっているか ときどき たしかめる（子が [かず, ばんごうの たし算] を おくる。おやは ちがったら ぜんぶ もらいなおす）
+const sig = () => { let s = 0; for (const p of parts) s = (s + p.id) % 9999991; return [parts.length, s]; };
+let syncT = 0, syncMiss = 0;
+function gotSig(m) {
+  if (dragging || trayG || pinch || bulk.length || (inbox && performance.now() - inbox.t < 6000)) { syncMiss = 0; return; } // もっている・うけとっている あいだは ちがって あたりまえ
+  const [n, s] = sig();
+  if (n === m[0] && s === m[1]) { syncMiss = 0; return; }
+  if (++syncMiss >= 2) { syncMiss = 0; net(8, [1]); }
 }
 let inbox = null;
 function gotAll(m, add) {
   const [seq, k, n] = m;
-  if (!inbox || inbox.seq !== seq) inbox = { seq, n, got: new Map() };
+  if (!inbox || inbox.seq !== seq) inbox = { seq, n, got: new Map(), t: performance.now() };
   inbox.got.set(k, m.slice(3));
   if (inbox.got.size < n) return;
   const rows = []; for (let j = 0; j < n; j++) { const d = inbox.got.get(j) || []; for (let q = 0; q + 9 <= d.length; q += 9) rows.push(d.slice(q, q + 9)); }
@@ -1312,7 +1340,15 @@ function gotWalk(m, snap) {
   }
   if (snap) save();
 }
-const walkMsg = () => { const m = []; for (const r of roots().slice(0, 30)) m.push(r.id, r2(r.ox), r.dir || 1); return m; };
+// あるく いち（ぜんいん。ながく なったら わけて おくる）
+// 7: 1かいに 1つう だけ（30たい ずつ じゅんばんに）。9: とまった ときに ぜんいん
+let walkOff = 0;
+function sendWalk(i) {
+  const rs = roots(), one = (list) => { const m = []; for (const r of list) m.push(r.id, r2(r.ox), r.dir || 1); return m; };
+  if (i === 9) { for (let k = 0; k < rs.length; k += 30) net(i, one(rs.slice(k, k + 30))); return; }
+  if (walkOff >= rs.length) walkOff = 0;
+  net(i, one(rs.slice(walkOff, walkOff + 30))); walkOff += 30;
+}
 Multi.duo('kankan', {
   swap: false,
   onRole(r) {
@@ -1346,6 +1382,7 @@ Multi.duo('kankan', {
     else if (msg.i === 7 && role === 'oya') gotWalk(m);
     else if (msg.i === 9 && role === 'oya') gotWalk(m, true);
     else if (msg.i === 8 && role === 'ko') sendAll();
+    else if (msg.i === 15 && role === 'oya') gotSig(m);
   },
 });
 function gotExt(m) {
@@ -1358,13 +1395,15 @@ function gotExt(m) {
 }
 let walkT = 0, wasMoving = false;
 function netTick(dt) {
+  bulkTick(dt);
   if (role !== 'ko') return;
   // とまりきったら（A が 0 に なったら）さいごの いちを ぴったり あわせる
   if (A > 0) wasMoving = true;
-  else if (wasMoving) { wasMoving = false; net(9, walkMsg()); save(); }
+  else if (wasMoving) { wasMoving = false; sendWalk(9); save(); }
+  syncT += dt; if (syncT >= 2) { syncT = 0; if (!dragging && !trayG && !pinch && !bulk.length) net(15, sig()); }
   if (!alive && !park()) return;
   walkT += dt; if (walkT < 0.4) return; walkT = 0;
-  net(7, walkMsg());
+  sendWalk(7);
 }
 
 function frame(now) {
