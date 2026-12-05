@@ -790,6 +790,8 @@ cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
 function trayHit(x) { const i = Math.floor((x - TRAY.x - 8 - trayX) / slot()); return i >= 0 && i < items().length ? i : -1; }
 // パレットに かさなって おかれたら、パレットの したまで おろす
+// ひらいた とき: ねっこが パレットの うえに ある ときだけ したへ（おおきい いきものを まいかい さげない）
+function rootBelowTray(r) { const lim = (TRAY.y + TRAY.h + 10 - cy()) / U; if (r.oy < lim) r.oy = lim; }
 function belowTray(r) {
   layoutAll();
   let top = Infinity;
@@ -949,7 +951,6 @@ function boxAdd(rows) {
   boxSave();
 }
 function boxRemove(key) { const i = box.findIndex(b => b.key === key); if (i >= 0) { box.splice(i, 1); boxSave(); trayScroll(0); } }
-boxLoad();
 if (document.fonts) document.fonts.ready.then(() => box.forEach(b => { b.th = null; }));
 // はこの え（ちいさい キャンバスに かいて とっておく）
 const thumbs = []; // え を もっている はこ（ふるい ものから すてる）
@@ -999,7 +1000,7 @@ function setMode(m, fromNet) {
         land(r, Math.floor(Math.random() * lanes().length)); r.fy = -10 - k * 2; r.vy = 0; // レーンは ランダム
       });
       autoT = rand(25, 35);
-    } else for (const r of roots()) belowTray(r);
+    } // つくる に もどる ときは でた ときの いちの まま（パレットへ おしさげない）
     if (role === 'ko') sendAll();
     save();
   } else net(8, [1]);
@@ -1024,7 +1025,7 @@ function checkGims() {
       if (g.botY === undefined || Math.abs(b - (g.botY - cy()) / U) > 1.1) continue;
       const dx = x - g.ox;
       if (g.t === 'ball') { // けとばす（ロボットは そのまま あるく）
-        if (Math.abs(dx) < 1.0 + (r.maxX - r.minX) / U * 0.25 && !(g.cd > 0) && !g.fx) kickBall(g, r.dir || (dx < 0 ? 1 : -1));
+        if (Math.abs(dx) < 1.0 + (r.maxX - r.minX) / U * 0.25 && !(g.cd > 0) && !g.fx) kickBall(g, r.dir || (dx < 0 ? 1 : -1), r);
         continue;
       }
       if (Math.abs(dx) > FXR[g.t]) continue;
@@ -1036,9 +1037,18 @@ function checkGims() {
   }
 }
 // ボール: けった ときの いち・はやさ・レーンから じかんで きまる（ふたりで おなじに なる）
-function kickBall(b, dir) {
-  const L = lanes(), cur = (() => { let k = 0; L.forEach((l, j) => { if (Math.abs(l - b.oy) < Math.abs(L[k] - b.oy)) k = j; }); return k; })();
-  let k = cur; if (Math.random() < 0.5) { const o = [0, 1, 2].filter(j => j !== cur); k = pick(o); } // その レーン か べつの レーン
+const laneOf = (y) => { const L = lanes(); let k = 0; L.forEach((l, j) => { if (Math.abs(l - y) < Math.abs(L[k] - y)) k = j; }); return k; };
+function kickBall(b, dir, kicker) {
+  dir = dir < 0 ? -1 : 1;
+  const L = lanes(), cur = laneOf(b.oy);
+  // けった さきに ロボットが いる レーンへ（パス）。だれも いなければ その レーンの まま
+  const ahead = new Set();
+  for (const r of roots()) {
+    if (isGim(r) || r === kicker || r.fx || r.minX === undefined) continue;
+    const x = ((r.minX + r.maxX) / 2 - cx()) / U;
+    if ((x - b.ox) * dir > 0.5) ahead.add(laneOf((r.botY - cy()) / U));
+  }
+  const k = ahead.size ? pick([...ahead]) : cur;
   const v = (dir < 0 ? -1 : 1) * rand(5, 8);
   const m = [b.id, r2(b.ox), r2(v), r2(b.oy), r2(L[k])];
   net(14, m); startRoll(b, m[1] / 100, m[2] / 100, m[3] / 100, m[4] / 100);
@@ -1222,8 +1232,9 @@ function starter() {
 }
 window.addEventListener('resize', () => { resize(); sendExt(); });
 resize();
+boxLoad(); // BKEY が きまってから よむ
 if (!load()) starter();
-for (const r of roots()) belowTray(r);
+for (const r of roots()) rootBelowTray(r);
 lastRoot = roots()[0] || null;
 
 // ---- ふたりで（家族部屋）----
