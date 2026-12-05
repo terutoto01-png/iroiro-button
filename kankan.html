@@ -950,6 +950,16 @@ function boxAdd(rows) {
   box.unshift(it); // いくつでも（え は みえる ものだけ つくる）
   boxSave();
 }
+// こうえんに いる ロボットは かならず はこにも（ない ものを うしろに たす）
+function boxFill() {
+  let add = false;
+  for (const r of roots()) {
+    if (isGim(r)) continue;
+    const rows = treeRows(r), key = JSON.stringify(rows);
+    if (!box.some(b => b.key === key)) { box.push({ rows, key }); add = true; }
+  }
+  if (add) boxSave();
+}
 function boxRemove(key) { const i = box.findIndex(b => b.key === key); if (i >= 0) { box.splice(i, 1); boxSave(); trayScroll(0); } }
 if (document.fonts) document.fonts.ready.then(() => box.forEach(b => { b.th = null; }));
 // はこの え（ちいさい キャンバスに かいて とっておく）
@@ -1000,6 +1010,7 @@ function setMode(m, fromNet) {
         land(r, Math.floor(Math.random() * lanes().length)); r.fy = -10 - k * 2; r.vy = 0; // レーンは ランダム
       });
       autoT = rand(25, 35);
+      boxFill();
     } // つくる に もどる ときは でた ときの いちの まま（パレットへ おしさげない）
     if (role === 'ko') sendAll();
     save();
@@ -1272,7 +1283,7 @@ function gotAll(m, add) {
   if (add) { // あいてが こうえんに だした ロボット: そらから おちてきて、じぶんの はこにも はいる
     for (const r of made.filter(p => !p.par)) { r.fy = -8; r.vy = 0; boxAdd(rowsOf(subtree(r))); }
     Sfx.pop(); save();
-  } else lastRoot = roots()[0] || null;
+  } else { lastRoot = roots()[0] || null; if (park()) boxFill(); }
 }
 function gotPart(m) {
   const [id, ti, v, c, ox, oy, r, s, par, fx, man] = m, t = TYPES[ti];
