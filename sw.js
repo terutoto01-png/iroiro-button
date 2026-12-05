@@ -3,7 +3,7 @@
 // ・HTML は network-first、バージョン付きアセットは cache-first
 
 const CACHE_PREFIX = 'iroiro';
-const CORE_CACHE = `${CACHE_PREFIX}-core-v49`;
+const CORE_CACHE = `${CACHE_PREFIX}-core-v50`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime`;
 
 // 初回インストール時に確実に持っておくアプリシェル
@@ -18,7 +18,7 @@ const CORE_ASSETS = [
   './park-coaster.js?v=1',
   './park-toys.js?v=3',
   './park.js?v=8',
-  './multi.js?v=14',
+  './multi.js?v=15',
   './game.js?v=2',
   './gpu-particles.js?v=3',
   './field-scene.js?v=2',

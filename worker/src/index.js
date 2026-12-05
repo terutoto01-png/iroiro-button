@@ -115,6 +115,8 @@ export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.rates = new Map();
+    // つながって いるか の かくにん（25びょう ごと）は Cloudflare が かわりに へんじ する（へやを おこさない・かずに はいりにくい）
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
   }
 
   att(ws) { try { return ws.deserializeAttachment() || null; } catch { return null; } }

@@ -521,7 +521,7 @@ const Multi = (() => {
       if (!st || !e.isTrusted) return;
       if (!active()) { mine.delete(e.pointerId); return; }
       st.pts.push([r3(e.clientX / win.innerWidth), r3(e.clientY / win.innerHeight)]);
-      if (!st.tm) st.tm = setTimeout(() => flush(st), 100);
+      if (!st.tm) st.tm = setTimeout(() => flush(st), 150);
     }
     function onEnd(e, type) {
       const st = mine.get(e.pointerId);
