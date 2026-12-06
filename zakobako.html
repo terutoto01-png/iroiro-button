@@ -529,7 +529,8 @@ let advs = [];
 const MAX_ADV = 3;
 // まけるたびに つぎの ぼうけんしゃが つよく なる（6だん まで。リセットで もどる）
 let advLv = 0;
-const advMaxHp = () => 5 + Math.floor(advLv / 2), advCd = () => 1.6 - advLv * 0.07, // ゆるやかに（いちばん つよくて たいりょく 8・1.18びょう） advSword = () => Math.min(8, 1 + advLv);
+// ゆるやかに（いちばん つよくて たいりょく 8・1.18びょう）
+const advMaxHp = () => 5 + Math.floor(advLv / 2), advCd = () => 1.6 - advLv * 0.07, advSword = () => Math.min(8, 1 + advLv);
 // まるい ボタン → ちじょうの ひだりか みぎの はしから あるいてきて、ちかい あなから はいる
 function callAdv() {
   const left = Math.random() < 0.5, a = placeAdv(left ? 0.4 : COLS - 0.6, -0.5);
