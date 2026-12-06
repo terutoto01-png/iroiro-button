@@ -8,6 +8,20 @@
 <style>
   html, body { background: #5b4634; touch-action: none; }
   #cv { touch-action: none; }
+  :root { --cb: min(58px, 8.5vh, 13vw); --cg: 6px; }
+  .camb { position: fixed; z-index: 40; width: var(--cb); height: var(--cb); padding: 0; border: none; border-radius: 50%; cursor: pointer;
+          background: rgba(255,255,255,.78); box-shadow: 0 4px 0 rgba(0,0,0,.22); touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .camb::after { content: ''; position: absolute; inset: -5px; }
+  .camb:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+  .camb canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+  /* ひだりした: じゅうじの やじるし */
+  #panL { left: max(12px, var(--sal)); bottom: calc(max(12px, var(--sab)) + var(--cb) + var(--cg)); }
+  #panR { left: calc(max(12px, var(--sal)) + 2 * (var(--cb) + var(--cg))); bottom: calc(max(12px, var(--sab)) + var(--cb) + var(--cg)); }
+  #panU { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: calc(max(12px, var(--sab)) + 2 * (var(--cb) + var(--cg))); }
+  #panD { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: max(12px, var(--sab)); }
+  /* みぎした: ＋ の したに − */
+  #zoomIn { right: max(12px, var(--sar)); bottom: calc(max(12px, var(--sab)) + var(--cb) + var(--cg) * 2); }
+  #zoomOut { right: max(12px, var(--sar)); bottom: max(12px, var(--sab)); }
 </style>
 </head>
 <body class="no-scroll">
@@ -15,9 +29,16 @@
      ・そらや あなを タップ → えさが おちる。たべると ぷるんと ふえる
      ・ざこを タップ → ぴょん・めが まわる
      ・つちを なぞる → あなが ほれる（モグラも かってに ほる）
+     ・ひだりしたの やじるしで みまわし、みぎしたの むしめがねで おおきく・ちいさく
      ・おなじ なかまが たくさん あつまると がったいして ボスの おおきな かたちに。ボスを タップすると ぱーんと もとの なかまに もどる
      ・はじめて ボスに なると つぎの バイオームの たまごが でる。もじ・かずは ださない -->
 <canvas id="cv" class="full"></canvas>
+<button class="camb" id="panU"><canvas></canvas></button>
+<button class="camb" id="panL"><canvas></canvas></button>
+<button class="camb" id="panR"><canvas></canvas></button>
+<button class="camb" id="panD"><canvas></canvas></button>
+<button class="camb" id="zoomIn"><canvas></canvas></button>
+<button class="camb" id="zoomOut"><canvas></canvas></button>
 <script src="common.js?v=22"></script>
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -266,38 +287,46 @@ function drawStarBoss(g, f, px, py, s, col, r) { // おおきな ほし
 function drawBossIcon(g, b, x, y, s) { drawBoss(g, { b, st: 0, z: 0, flash: 0, hp: 1, max: 1, face: 1, id: 0 }, x, y, s); }
 
 // ================= はこ（よこから みた つち） =================
-const COLS = 16, ROWS = 16, SKY = 3.2; // つちの ます と、うえの そらの たかさ（ます）
+const COLS = 36, ROWS = 28, SKY = 4; // つちの ます と、うえの そらの たかさ（ます）
 let cells; // 1 = つち、0 = あな
 function freshCells() {
   cells = []; for (let y = 0; y < ROWS; y++) { const r = []; for (let x = 0; x < COLS; x++) r.push(1); cells.push(r); }
-  for (let y = 2; y <= 4; y++) for (let x = 4; x <= 11; x++) cells[y][x] = 0; // はじめの へや
-  for (let y = 0; y < 2; y++) cells[y][7] = 0;                                 // そらへの あな
+  for (let y = 2; y <= 4; y++) for (let x = 14; x <= 21; x++) cells[y][x] = 0; // はじめの へや
+  for (let y = 0; y < 2; y++) cells[y][17] = 0;                                  // そらへの あな
 }
 const solid = (cx, cy) => cy < 0 ? false : cy >= ROWS || cx < 0 || cx >= COLS ? true : cells[cy][cx] === 1;
 const solidAt = (x, y) => solid(Math.floor(x), Math.floor(y));
+// カメラ: cam.x/cam.y が がめんの まんなかに くる ばしょ、C が ますの おおきさ（にほんゆびで かわる）
 let C = 40, OX = 0, OY = 0; // ますの おおきさ と、つちの ひだりうえ（がめん）
-function layout() {
+const cam = { x: COLS / 2, y: 4.5 };
+const zoomMin = () => Math.min(innerWidth / COLS, innerHeight / (ROWS + SKY + 0.4));
+const zoomMax = () => Math.min(innerWidth, innerHeight) / 5;
+function applyCam() {
   const W = innerWidth, H = innerHeight;
-  C = Math.min(W / COLS, (H - 20) / (ROWS + SKY));
-  // たてながでは そらを ひろげすぎず、あまりは したの いわに
-  OX = (W - C * COLS) / 2; OY = Math.min(H - C * ROWS - 6, C * (SKY + 2.6));
+  C = clamp(C, zoomMin(), zoomMax());
+  const vw = W / C, vh = H / C;
+  cam.x = vw >= COLS ? COLS / 2 : clamp(cam.x, vw / 2, COLS - vw / 2);
+  cam.y = vh >= ROWS + SKY + 0.4 ? (ROWS - SKY + 0.4) / 2 : clamp(cam.y, -SKY + vh / 2, ROWS + 0.4 - vh / 2);
+  OX = W / 2 - cam.x * C; OY = H / 2 - cam.y * C;
 }
+function layout() { C = Math.min(innerWidth / 18, innerHeight / 14); cam.x = COLS / 2; cam.y = -SKY + innerHeight / C / 2 - 0.6; applyCam(); }
 layout();
-addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); });
+addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); applyCam(); });
 const toScr = (x, y) => [OX + x * C, OY + y * C];
 const toBox = (sx, sy) => [(sx - OX) / C, (sy - OY) / C];
 
 // ================= いきもの =================
 let foes = [], bosses = [], foods = [], eggs = [], sparks = [], nextId = 1;
 let opened = 1, made = []; // opened: たまごで ひらいた バイオームの かず、made: ボスに なれた バイオーム
-const MERGE_N = 8, MAX_FOES = 44;
+const MERGE_N = 8, MAX_FOES = 80;
 function mkFoe(b, t, x, y) { const f = { id: nextId++, b, t, x, y, vx: (Math.random() < 0.5 ? -1 : 1) * 0.8, vy: 0, z: 0, flash: 0, st: 0, stT: 0, face: 1, full: 0, think: Math.random() * 2, dig: 0 }; foes.push(f); return f; }
 const mv = (f) => mvOf(f);
-function startFoes() { foes = []; mkFoe(0, 0, 6, 5); mkFoe(0, 1, 8, 3.5); mkFoe(0, 2, 10, 5); }
+function startFoes() { foes = []; mkFoe(0, 0, 16, 5); mkFoe(0, 1, 18, 3.5); mkFoe(0, 2, 20, 5); }
 
 // あるく なかま（hop / dash / shoot / dig）: おちる・あるく・1だんなら のぼる
 function walker(f, dt, speed) {
   f.vy += 22 * dt; f.y += f.vy * dt;
+  if (f.vy < 0 && solidAt(f.x, f.y - 0.8)) { f.vy = 0; f.y = Math.floor(f.y - 0.8) + 1.8; }
   if (f.vy > 0 && solidAt(f.x, f.y)) { f.y = Math.floor(f.y); f.vy = 0; f.onG = true; } else f.onG = f.vy === 0 && solidAt(f.x, f.y + 0.05);
   if (f.y < -SKY + 0.3) { f.y = -SKY + 0.3; f.vy = 0; }
   const nx = f.x + f.vx * speed * dt, side = f.vx > 0 ? 0.3 : -0.3;
@@ -324,7 +353,7 @@ function updFoe(f, dt) {
     if (fd) { tx = fd.x; ty = fd.y - 0.4; }
     else if (f.think <= 0 || Math.hypot(tx - f.x, ty - f.y) < 0.3) {
       f.think = 1.5 + Math.random() * 2;
-      for (let k = 0; k < 12; k++) { const x = f.x + (Math.random() - 0.5) * 6, y = f.y + (Math.random() - 0.5) * 4; if (x > 0.4 && x < COLS - 0.4 && y > -SKY + 0.5 && !solidAt(x, y)) { tx = x; ty = y; break; } }
+      for (let k = 0; k < 12; k++) { const x = f.x + (Math.random() - 0.5) * 6, y = f.y + (Math.random() - 0.5) * 4; if (x > 0.4 && x < COLS - 0.4 && y > (f.y < 0 ? -SKY + 0.5 : 0.3) && !solidAt(x, y)) { tx = x; ty = y; break; } }
     }
     f.tx = tx; f.ty = ty;
     const dx = tx - f.x, dy = ty - f.y, L = Math.hypot(dx, dy) || 1, sp = fd ? 3 : 1.6;
@@ -373,10 +402,22 @@ function checkMerge(b) {
   if (mine.length < MERGE_N) return;
   const use = mine.slice(0, MERGE_N), cx = use.reduce((s, f) => s + f.x, 0) / use.length;
   // あつまる ばしょ: まんなかに いちばん ちかい ひろい ところ（そらでも よい）
-  let gx = clamp(cx, 1.5, COLS - 1.5), gy = -0.01;
-  const g = { x: gx, y: gy - 0.6, t: 0 }; for (const f of use) f.gather = g;
+  const cy = use.reduce((s, f) => s + f.y, 0) / use.length, fl = floorNear(cx, cy, 3);
+  const g = { x: fl.x, y: fl.y - 0.6, fy: fl.y, t: 0 }; for (const f of use) f.gather = g;
   merges.push({ b, g, use, t: 0 });
   snd(() => Sfx.tone(300, 1.2, 'sine', 0.12, 0, 900));
+}
+// ちかくの ゆか（うえが head ます あいている）。ちじょうは さいごの てだて
+function floorNear(px, py, head) {
+  let best = null, bd = 1e9;
+  for (let y = -1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) {
+    if (solid(x, y) || !solid(x, y + 1)) continue;
+    let ok = true; for (let k = 1; k < head; k++) if (solid(x, y - k)) { ok = false; break; }
+    if (!ok) continue;
+    const d = Math.hypot(x + 0.5 - px, y + 1 - py) + (y < 0 ? 8 : 0);
+    if (d < bd) { bd = d; best = { x: x + 0.5, y: y + 1 }; }
+  }
+  return best || { x: clamp(px, 1, COLS - 1), y: 0 };
 }
 const merges = [], cool = []; // cool: ぱーんの あと しばらく がったい しない
 function updMerges(dt) {
@@ -384,10 +425,10 @@ function updMerges(dt) {
     m.t += dt;
     if (m.t > 1.8 && !m.done) {
       m.done = true; foes = foes.filter(f => !m.use.includes(f));
-      const bo = { id: nextId++, b: m.b, x: m.g.x, y: 0, vx: 0.6, vy: -6, st: 0, z: 0, flash: 0.3, face: 1, hp: 1, max: 0, kids: m.use.map(f => f.t), stT: 0, t: 0 };
-      bosses.push(bo); burst(bo.x, -0.8, BIOME[m.b].boss, 40);
+      const bo = { id: nextId++, b: m.b, x: m.g.x, y: m.g.fy, vx: 0.6, vy: -3, st: 0, z: 0, flash: 0.3, face: 1, hp: 1, max: 0, kids: m.use.map(f => f.t), stT: 0, t: 0 };
+      bosses.push(bo); burst(bo.x, bo.y - 0.8, BIOME[m.b].boss, 40);
       snd(() => { Sfx.yay(); setTimeout(() => Sfx.chime(), 250); });
-      if (!made.includes(m.b)) { made.push(m.b); if (m.b + 1 < BIOME.length && opened <= m.b + 1) layEgg(m.b + 1); }
+      if (!made.includes(m.b)) { made.push(m.b); if (m.b + 1 < BIOME.length && opened <= m.b + 1) layEgg(m.b + 1, bo); }
       dirty = true;
     }
   }
@@ -397,26 +438,28 @@ function updBoss(o, dt) {
   o.flash = Math.max(0, o.flash - dt); o.t += dt;
   if (o.stT > 0) { o.stT -= dt; if (o.stT <= 0) o.st = 0; }
   o.vy += 22 * dt; o.y += o.vy * dt;
-  if (o.y >= 0 && o.vy > 0) { o.y = 0; o.vy = 0; }
-  o.x += o.vx * dt; if (o.x < 1.6 || o.x > COLS - 1.6) { o.vx = -o.vx; o.x = clamp(o.x, 1.6, COLS - 1.6); }
+  if (o.vy < 0 && solidAt(o.x, o.y - 2.2)) o.vy = 0;
+  if (o.vy > 0 && solidAt(o.x, o.y)) { o.y = Math.floor(o.y); o.vy = 0; }
+  const nx = o.x + o.vx * dt, sd = o.vx > 0 ? 0.85 : -0.85;
+  if (solidAt(nx + sd, o.y - 0.5) || solidAt(nx + sd, o.y - 1.5) || nx < 0.9 || nx > COLS - 0.9) o.vx = -o.vx; else o.x = nx;
   o.face = o.vx > 0 ? 1 : -1;
-  if (o.vy === 0 && Math.random() < dt * 0.25) { o.st = 1; o.stT = 0.8; setTimeout(() => { if (bosses.includes(o)) { o.vy = -6; o.st = 2; o.stT = 0.5; } }, 800); } // ときどき ためて ジャンプ
-  const fd = foods.find(fd => fd.y < 0.2 && Math.abs(fd.x - o.x) < 1.4); if (fd) { foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; snd(() => Sfx.tone(260, 0.15, 'sine', 0.2)); }
+  if (o.vy === 0 && !solidAt(o.x, o.y - 3) && Math.random() < dt * 0.25) { o.st = 1; o.stT = 0.8; setTimeout(() => { if (bosses.includes(o)) { o.vy = -6; o.st = 2; o.stT = 0.5; } }, 800); } // ときどき ためて ジャンプ
+  const fd = foods.find(fd => Math.abs(fd.y - o.y) < 1 && Math.abs(fd.x - o.x) < 1.2); if (fd) { foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; snd(() => Sfx.tone(260, 0.15, 'sine', 0.2)); }
 }
 // ボスを タップ → ぱーんと もとの なかまに
 function popBoss(o) {
   bosses.splice(bosses.indexOf(o), 1); cool[o.b] = time + 25;
-  burst(o.x, -1, BIOME[o.b].boss, 50);
-  o.kids.forEach((t, k) => { const f = mkFoe(o.b, t, o.x + (k - o.kids.length / 2) * 0.25, -0.8); f.vy = -6 - Math.random() * 4; f.vx = (Math.random() - 0.5) * 3; f.st = 3; f.stT = 1.2; f.think = 1.5; });
+  burst(o.x, o.y - 1, BIOME[o.b].boss, 50);
+  o.kids.forEach((t, k) => { const f = mkFoe(o.b, t, o.x + (k - o.kids.length / 2) * 0.2, o.y - 0.5); f.vy = -3 - Math.random() * 3; f.vx = (Math.random() - 0.5) * 3; f.st = 3; f.stT = 1.2; f.think = 1.5; });
   snd(() => { Sfx.pop(); Sfx.tone(500, 0.3, 'sine', 0.15, 0, 1600); });
   dirty = true;
 }
 // たまご（つぎの バイオーム）
-function layEgg(b) { eggs.push({ b, x: clamp(3 + Math.random() * (COLS - 6), 2, COLS - 2), y: -SKY, vy: 0, crack: 0 }); snd(() => Sfx.chime()); }
+function layEgg(b, near) { const fl = floorNear(near.x + (Math.random() < 0.5 ? -3 : 3), near.y - 0.5, 2); eggs.push({ b, x: fl.x, y: fl.y - 1.5, vy: 0, crack: 0 }); burst(fl.x, fl.y - 1, '#fff6a0', 20); snd(() => Sfx.chime()); }
 function hatch(e) {
   eggs.splice(eggs.indexOf(e), 1); opened = Math.max(opened, e.b + 1);
-  burst(e.x, -0.5, BIOME[e.b].boss, 30);
-  for (let t = 0; t < 3; t++) { const f = mkFoe(e.b, t, e.x + (t - 1) * 0.4, -0.6); f.vy = -6; f.vx = (t - 1) * 1.5 || 0.5; }
+  burst(e.x, e.y - 0.5, BIOME[e.b].boss, 30);
+  for (let t = 0; t < 3; t++) { const f = mkFoe(e.b, t, e.x + (t - 1) * 0.4, e.y - 0.4); f.vy = -4; f.vx = (t - 1) * 1.5 || 0.5; }
   snd(() => { Sfx.pop(); Sfx.yay(); }); dirty = true;
 }
 
@@ -430,7 +473,7 @@ function dust(x, y, col) { for (let k = 0; k < 8; k++) sparks.push({ x, y, vx: (
 
 // ================= さわる =================
 let ptr = null;
-function hitFoe(x, y) { let best = null, bd = 0.8; for (const f of foes) { const d = Math.hypot(f.x - x, f.y - 0.45 - y); if (d < bd) { bd = d; best = f; } } return best; }
+function hitFoe(x, y) { let best = null, bd = Math.max(0.8, 26 / C); for (const f of foes) { const d = Math.hypot(f.x - x, f.y - 0.45 - y); if (d < bd) { bd = d; best = f; } } return best; }
 cv.addEventListener('pointerdown', (e) => {
   const [x, y] = toBox(e.clientX, e.clientY);
   const bo = bosses.find(o => Math.abs(o.x - x) < 1.5 && y > o.y - 2.6 && y < o.y + 0.3);
@@ -442,6 +485,8 @@ cv.addEventListener('pointerdown', (e) => {
   ptr = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, x, y };
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
 });
+function zoomAt(sx, sy, wx, wy, nc) { C = clamp(nc, zoomMin(), zoomMax()); cam.x = wx - (sx - innerWidth / 2) / C; cam.y = wy - (sy - innerHeight / 2) / C; applyCam(); }
+cv.addEventListener('wheel', (e) => { e.preventDefault(); const [wx, wy] = toBox(e.clientX, e.clientY); zoomAt(e.clientX, e.clientY, wx, wy, C * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 cv.addEventListener('pointermove', (e) => {
   if (!ptr || e.pointerId !== ptr.id) return;
   if (!ptr.moved && Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy) > 14) ptr.moved = true;
@@ -457,25 +502,80 @@ cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 function digAt(x, y) {
   const cx = Math.floor(x), cy = Math.floor(y);
   if (cy < 0 || cy >= ROWS - 1 || cx < 0 || cx >= COLS || !cells[cy][cx]) return;
-  cells[cy][cx] = 0; dust(cx + 0.5, cy + 0.5, '#8a6440'); dirty = true;
+  cells[cy][cx] = 0; dust(cx + 0.5, cy + 0.5, layerOf(cy)[0]); dirty = true;
+  const k = buriedOf(cx, cy);
+  if (k === 'gem') { burst(cx + 0.5, cy + 0.5, GEM_COL[hash(cx, cy) % 4], 16); snd(() => Sfx.chime()); }
+  else if (k === 'bone' || k === 'stone') dust(cx + 0.5, cy + 0.5, k === 'bone' ? '#f3ead6' : '#a59a8c');
   snd(() => Sfx.tone(200 + Math.random() * 80, 0.08, 'sine', 0.2, 0, 120));
+}
+
+// ================= カメラの ボタン: ひだりした やじるし 4つ、みぎした むしめがね ＋・− =================
+// 1かい おすと すこし、おしっぱなしで ずっと
+const camHold = {};
+const camBtns = [...document.querySelectorAll('.camb')];
+function paintCam() {
+  for (const b of camBtns) {
+    const id = b.id, cnv = b.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d);
+    const g = cnv.getContext('2d'), W = cnv.width, c = W / 2; g.clearRect(0, 0, W, W); g.lineCap = 'round';
+    if (id === 'zoomIn' || id === 'zoomOut') {
+      const R = W * 0.2, cx = c - W * 0.06, cy = c - W * 0.06;
+      g.strokeStyle = '#8a5a2e'; g.lineWidth = W * 0.1; g.beginPath(); g.moveTo(cx + R * 0.75, cy + R * 0.75); g.lineTo(c + W * 0.27, c + W * 0.27); g.stroke();
+      g.fillStyle = '#cfefff'; g.strokeStyle = '#3a4a5c'; g.lineWidth = W * 0.06; g.beginPath(); g.arc(cx, cy, R, 0, 6.283); g.fill(); g.stroke();
+      g.strokeStyle = id === 'zoomIn' ? '#2a7d3a' : '#c0392b'; g.lineWidth = W * 0.07; g.beginPath(); g.moveTo(cx - R * 0.55, cy); g.lineTo(cx + R * 0.55, cy);
+      if (id === 'zoomIn') { g.moveTo(cx, cy - R * 0.55); g.lineTo(cx, cy + R * 0.55); }
+      g.stroke();
+    } else {
+      const a = { panL: Math.PI, panR: 0, panU: -Math.PI / 2, panD: Math.PI / 2 }[id], s = W * 0.24;
+      g.fillStyle = '#2f80ed'; g.beginPath();
+      g.moveTo(c + Math.cos(a) * s, c + Math.sin(a) * s); g.lineTo(c + Math.cos(a + 2.3) * s, c + Math.sin(a + 2.3) * s); g.lineTo(c + Math.cos(a - 2.3) * s, c + Math.sin(a - 2.3) * s); g.closePath(); g.fill();
+    }
+  }
+}
+paintCam(); addEventListener('resize', paintCam);
+for (const b of camBtns) {
+  for (const ev of ['pointermove', 'touchstart', 'click']) b.addEventListener(ev, (e) => e.stopPropagation());
+  b.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (er) {}
+    camHold[b.id] = 0.0001; camStep(b.id, 1);
+    snd(() => Sfx.tone(b.id === 'zoomOut' ? 500 : 650, 0.07, 'sine', 0.12, 0, b.id === 'zoomOut' ? 350 : 900));
+  });
+  const stop = (e) => { e.stopPropagation(); delete camHold[b.id]; };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, stop);
+}
+const camTo = { x: null, y: null, C: null };
+function camStep(id, k) { // k: 1 = ひとおし、ちいさい かず = おしっぱなしの 1こま
+  const tx = camTo.x ?? cam.x, ty = camTo.y ?? cam.y, tc = camTo.C ?? C, step = Math.min(innerWidth, innerHeight) / tc * 0.3 * k;
+  if (id === 'panL') camTo.x = tx - step; else if (id === 'panR') camTo.x = tx + step;
+  else if (id === 'panU') camTo.y = ty - step; else if (id === 'panD') camTo.y = ty + step;
+  else camTo.C = clamp(tc * Math.pow(id === 'zoomIn' ? 1.35 : 1 / 1.35, k), zoomMin(), zoomMax());
+}
+function updCam(dt) {
+  for (const id in camHold) { camHold[id] += dt; if (camHold[id] > 0.3) camStep(id, dt * 3); }
+  if (camTo.C != null) { const sx = innerWidth / 2, sy = innerHeight / 2, wx = (sx - OX) / C, wy = (sy - OY) / C; C += (camTo.C - C) * Math.min(1, dt * 10); cam.x = wx; cam.y = wy; if (Math.abs(camTo.C - C) < 0.05) camTo.C = null; }
+  if (camTo.x != null) { cam.x += (camTo.x - cam.x) * Math.min(1, dt * 10); if (Math.abs(camTo.x - cam.x) < 0.01) camTo.x = null; }
+  if (camTo.y != null) { cam.y += (camTo.y - cam.y) * Math.min(1, dt * 10); if (Math.abs(camTo.y - cam.y) < 0.01) camTo.y = null; }
+  applyCam();
+  // はしに ついたら めあても とめる
+  if (camTo.x != null && Math.abs(camTo.x - cam.x) > 0.01 && (cam.x === COLS / 2 || cam.x <= innerWidth / C / 2 + 1e-6 || cam.x >= COLS - innerWidth / C / 2 - 1e-6)) camTo.x = cam.x;
+  if (camTo.y != null && Math.abs(camTo.y - cam.y) > 0.01) { const vh = innerHeight / C; if (cam.y <= -SKY + vh / 2 + 1e-6 || cam.y >= ROWS + 0.4 - vh / 2 - 1e-6) camTo.y = cam.y; }
 }
 
 // ================= セーブ =================
 const KEY = 'iroiro-zakobako';
 let dirty = false, saveT = 0;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ v: 1, cells: cells.map(r => r.join('')).join('|'), foes: foes.filter(f => !f.gather).map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)]),
-    bosses: bosses.map(o => [o.b, +o.x.toFixed(2), o.kids]), merging: merges.flatMap(m => m.use.map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)])), eggs: eggs.map(e => [e.b, +e.x.toFixed(2)]), opened, made })); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 2, cells: cells.map(r => r.join('')).join('|'), foes: foes.filter(f => !f.gather).map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)]),
+    bosses: bosses.map(o => [o.b, +o.x.toFixed(2), o.kids, +o.y.toFixed(2)]), merging: merges.flatMap(m => m.use.map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)])), eggs: eggs.map(e => [e.b, +e.x.toFixed(2), +e.y.toFixed(2)]), opened, made })); } catch (e) {}
   dirty = false;
 }
 function load() {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!d || d.v !== 1) return false;
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!d || d.v !== 2) return false;
     cells = d.cells.split('|').map(r => [...r].map(Number)); if (cells.length !== ROWS || cells.some(r => r.length !== COLS)) return false;
     foes = []; for (const [b, t, x, y] of [...(d.foes || []), ...(d.merging || [])]) if (BIOME[b]) mkFoe(b, t, x, y);
-    bosses = (d.bosses || []).map(([b, x, kids]) => ({ id: nextId++, b, x, y: 0, vx: 0.6, vy: 0, st: 0, z: 0, flash: 0, face: 1, hp: 1, max: 0, kids, stT: 0, t: 0 }));
-    eggs = (d.eggs || []).map(([b, x]) => ({ b, x, y: 0, vy: 0, crack: 0 }));
+    bosses = (d.bosses || []).map(([b, x, kids, y]) => ({ id: nextId++, b, x, y, vx: 0.6, vy: 0, st: 0, z: 0, flash: 0, face: 1, hp: 1, max: 0, kids, stT: 0, t: 0 }));
+    eggs = (d.eggs || []).map(([b, x, y]) => ({ b, x, y, vy: 0, crack: 0 }));
     opened = d.opened || 1; made = d.made || [];
     return true;
   } catch (e) { return false; }
@@ -484,42 +584,90 @@ if (!load()) { freshCells(); startFoes(); }
 addEventListener('pagehide', () => save());
 
 // ================= えがく =================
+// かざり
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
+const LAYERS = [['#8a6440', '#835e3b', '#4a3424'], ['#7b5636', '#745032', '#412e20'], ['#6a4a35', '#64452f', '#38281d'], ['#5b4560', '#55405a', '#2f2436']];
+const layerOf = (y) => LAYERS[y < 6 ? 0 : y < 13 ? 1 : y < 20 ? 2 : 3];
+const buriedOf = (x, y) => { const hv = hash(x + 50, y + 90) % 100; return y >= 20 && hv < 7 ? 'gem' : y >= 3 && hv < 7 ? 'bone' : hv < 19 ? 'stone' : y < 3 && hv < 36 ? 'root' : ''; };
+const GEM_COL = ['#7fe3ff', '#ff7fc8', '#ffe066', '#9dff7f'];
+function drawBuried(x, y, sx, sy) {
+  const k = buriedOf(x, y); if (!k) return;
+  const hv = hash(x, y), cx = sx + C * (0.3 + (hv % 5) * 0.1), cy = sy + C * (0.3 + ((hv >> 3) % 5) * 0.1);
+  if (k === 'stone') { ctx.fillStyle = hv % 2 ? '#a59a8c' : '#8f8578'; ctx.beginPath(); ctx.ellipse(cx, cy, C * 0.16, C * 0.11, (hv % 6) * 0.5, 0, 6.28); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(cx - C * 0.05, cy - C * 0.04, C * 0.04, 0, 6.28); ctx.fill(); }
+  else if (k === 'bone') { ctx.save(); ctx.translate(cx, cy); ctx.rotate((hv % 8) * 0.4); ctx.fillStyle = '#f3ead6'; ctx.fillRect(-C * 0.15, -C * 0.03, C * 0.3, C * 0.06); for (const d of [-1, 1]) for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(d * C * 0.15, e * C * 0.035, C * 0.045, 0, 6.28); ctx.fill(); } ctx.restore(); }
+  else if (k === 'gem') { const tw = 0.6 + Math.sin(time * 3 + hv) * 0.4; ctx.fillStyle = GEM_COL[hv % 4]; ctx.beginPath(); ctx.moveTo(cx, cy - C * 0.14); ctx.lineTo(cx + C * 0.11, cy); ctx.lineTo(cx, cy + C * 0.14); ctx.lineTo(cx - C * 0.11, cy); ctx.fill(); ctx.fillStyle = `rgba(255,255,255,${tw * 0.8})`; ctx.beginPath(); ctx.arc(cx - C * 0.03, cy - C * 0.04, C * 0.03, 0, 6.28); ctx.fill(); }
+  else if (k === 'root') { ctx.strokeStyle = '#b48a58'; ctx.lineWidth = C * 0.04; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - C * 0.2, sy); ctx.quadraticCurveTo(cx, cy, cx + C * 0.1, cy + C * 0.25); ctx.stroke(); }
+}
+function drawGlowShroom(x, y, s, hv) {
+  const col = ['#7fffd0', '#b9a2ff', '#ffd27f'][hv % 3], g = 0.35 + Math.sin(time * 2 + hv) * 0.15;
+  ctx.fillStyle = col; ctx.globalAlpha = g * 0.5; ctx.beginPath(); ctx.arc(x, y - s * 0.7, s * 1.3, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#efe6d2'; ctx.fillRect(x - s * 0.12, y - s * 0.6, s * 0.24, s * 0.6);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y - s * 0.6, s * 0.45, s * 0.3, 0, Math.PI, 0); ctx.fill();
+}
+// ちじょう: いつもの き と はな ＋ たまごで ひらいた バイオームの もの
+const BIOME_DECO = [null, [[23.6, '☃️', 1.3]], [[9.4, '🌋', 1.8]], [[28.2, '🍄', 1.0], [29.1, '🍄', 0.7]], [[12.8, '🐚', 0.8]], [[21.4, '🌵', 1.3]], [[6.2, '🔮', 0.8]]];
+function surfaceDeco() {
+  const d = [[2.4, '🌳', 2.2], [11.0, '🌳', 1.6], [25.8, '🌳', 2.0], [33.4, '🌳', 1.9], [4.6, '🌷', 0.7], [14.2, '🌼', 0.6], [19.6, '🌷', 0.6], [26.9, '🌼', 0.7], [31.0, '🌱', 0.6], [7.6, '🌼', 0.6]];
+  for (let b = 1; b < opened; b++) if (BIOME_DECO[b]) d.push(...BIOME_DECO[b]);
+  return d;
+}
 function drawBox() {
   const W = innerWidth, H = innerHeight;
   // そら
-  const sk = ctx.createLinearGradient(0, 0, 0, OY); sk.addColorStop(0, '#7fc8ff'); sk.addColorStop(1, '#d8f1ff');
-  ctx.fillStyle = sk; ctx.fillRect(0, 0, W, OY);
-  ctx.fillStyle = '#fff6a0'; ctx.beginPath(); ctx.arc(W - C * 1.6, OY - SKY * C + C * 1.1, C * 0.6, 0, 6.28); ctx.fill();
-  for (let k = 0; k < 3; k++) { const x = ((time * 8 + k * 300) % (W + 200)) - 100, y = OY - SKY * C + C * (0.6 + k * 0.5); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.arc(x, y, C * 0.35, 0, 6.28); ctx.arc(x + C * 0.4, y - C * 0.15, C * 0.42, 0, 6.28); ctx.arc(x + C * 0.85, y, C * 0.32, 0, 6.28); ctx.fill(); }
+  const vx0 = Math.max(0, Math.floor(-OX / C)), vx1 = Math.min(COLS - 1, Math.ceil((W - OX) / C)), vy0 = Math.max(0, Math.floor(-OY / C)), vy1 = Math.min(ROWS - 1, Math.ceil((H - OY) / C));
+  const sk = ctx.createLinearGradient(0, OY - SKY * C, 0, OY); sk.addColorStop(0, '#7fc8ff'); sk.addColorStop(1, '#d8f1ff');
+  ctx.fillStyle = sk; ctx.fillRect(0, 0, W, Math.max(0, OY));
+  ctx.fillStyle = '#fff6a0'; ctx.beginPath(); ctx.arc(OX + C * (COLS - 3), OY - SKY * C + C * 1.2, C * 0.7, 0, 6.28); ctx.fill();
+  for (let k = 0; k < 5; k++) { const span = C * COLS + C * 4, x = OX - C * 2 + ((time * 0.25 * C + k * span / 5) % span), y = OY - SKY * C + C * (0.8 + (k % 3) * 0.7); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.arc(x, y, C * 0.35, 0, 6.28); ctx.arc(x + C * 0.4, y - C * 0.15, C * 0.42, 0, 6.28); ctx.arc(x + C * 0.85, y, C * 0.32, 0, 6.28); ctx.fill(); }
+  // とおくの おか
+  ctx.fillStyle = '#a6dd8a';
+  ctx.beginPath(); ctx.moveTo(0, OY); for (let x = 0; x <= W + 20; x += 20) { const u = (x - OX) / C; ctx.lineTo(x, OY - C * (0.7 + Math.sin(u / 3.1) * 0.45 + Math.sin(u / 1.3 + 1) * 0.15)); } ctx.lineTo(W, OY); ctx.fill();
+  ctx.fillStyle = '#8fd174';
+  ctx.beginPath(); ctx.moveTo(0, OY); for (let x = 0; x <= W + 20; x += 20) { const u = (x - OX) / C; ctx.lineTo(x, OY - C * (0.35 + Math.sin(u / 2.2 + 2) * 0.25)); } ctx.lineTo(W, OY); ctx.fill();
   // つち（はこの そとも つちいろ）
-  ctx.fillStyle = '#6b4b30'; ctx.fillRect(0, OY, W, H - OY);
+  ctx.fillStyle = '#6b4b30'; ctx.fillRect(0, Math.max(0, OY), W, H - Math.max(0, OY));
   ctx.fillStyle = '#5fc048'; ctx.fillRect(0, OY - C * 0.08, W, C * 0.16);
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(OX - 3, OY, C * COLS + 6, C * ROWS + 3); // はこの ふち
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
     const [sx, sy] = toScr(x, y);
-    if (cells[y][x]) { ctx.fillStyle = (x + y) % 2 ? '#8a6440' : '#835e3b'; ctx.fillRect(sx, sy, C + 0.5, C + 0.5);
-      ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.arc(sx + C * (0.3 + ((x * 7 + y * 3) % 5) * 0.1), sy + C * (0.35 + ((x * 3 + y * 5) % 4) * 0.12), C * 0.07, 0, 6.28); ctx.fill(); }
-    else { ctx.fillStyle = '#4a3424'; ctx.fillRect(sx, sy, C + 0.5, C + 0.5); }
+    const L = layerOf(y);
+    if (cells[y][x]) { ctx.fillStyle = (x + y) % 2 ? L[0] : L[1]; ctx.fillRect(sx, sy, C + 0.5, C + 0.5);
+      ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.arc(sx + C * (0.3 + ((x * 7 + y * 3) % 5) * 0.1), sy + C * (0.35 + ((x * 3 + y * 5) % 4) * 0.12), C * 0.07, 0, 6.28); ctx.fill();
+      drawBuried(x, y, sx, sy); }
+    else { ctx.fillStyle = L[2]; ctx.fillRect(sx, sy, C + 0.5, C + 0.5); }
   }
   // あなの ふちを まるく
-  ctx.fillStyle = '#8a6440';
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!cells[y][x]) {
-    const [sx, sy] = toScr(x, y), r = C * 0.22;
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (!cells[y][x]) {
+    const [sx, sy] = toScr(x, y), r = C * 0.22; ctx.fillStyle = layerOf(y)[0];
     if (solid(x, y - 1) && solid(x - 1, y)) { ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + r, sy); ctx.arc(sx + r, sy + r, r, -Math.PI / 2, Math.PI, true); ctx.closePath(); ctx.fill(); }
     if (solid(x, y - 1) && solid(x + 1, y)) { ctx.beginPath(); ctx.moveTo(sx + C, sy); ctx.lineTo(sx + C, sy + r); ctx.arc(sx + C - r, sy + r, r, 0, -Math.PI / 2, true); ctx.closePath(); ctx.fill(); }
   }
+  // ちじょうの かざり（ほった ところには ださない）
+  for (const [x, e, z] of surfaceDeco()) if (cells[0][Math.floor(x)]) { const [sx, sy] = toScr(x, 0); drawEmoji(ctx, e, sx, sy - C * z * 0.45, C * z); }
   // くさ
   ctx.fillStyle = '#6fd655';
   for (let x = 0; x < COLS; x++) if (cells[0][x]) { const [sx, sy] = toScr(x, 0); ctx.fillRect(sx, sy - C * 0.08, C + 0.5, C * 0.16); for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(sx + C * (0.15 + k * 0.3), sy); ctx.lineTo(sx + C * (0.22 + k * 0.3), sy - C * 0.22); ctx.lineTo(sx + C * (0.3 + k * 0.3), sy); ctx.fill(); } }
+  // あなの なか: てんじょうの ねっこ・ゆかの ひかる きのこ
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (!cells[y][x]) {
+    const [sx, sy] = toScr(x, y), hv = hash(x, y);
+    if (y > 0 && y < 14 && solid(x, y - 1) && hv % 3 === 0) {
+      ctx.strokeStyle = '#c99a62'; ctx.lineWidth = C * 0.05; ctx.lineCap = 'round';
+      const bx = sx + C * (0.3 + (hv % 5) * 0.1), sw = Math.sin(time * 1.5 + x) * C * 0.04;
+      ctx.beginPath(); ctx.moveTo(bx, sy); ctx.quadraticCurveTo(bx + C * 0.12 + sw, sy + C * 0.25, bx + sw, sy + C * (0.35 + (hv % 4) * 0.06)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx + C * 0.05, sy + C * 0.15); ctx.lineTo(bx + C * 0.2 + sw, sy + C * 0.24); ctx.stroke();
+    }
+    if (solid(x, y + 1) && hv % 3 === 1) drawGlowShroom(sx + C * (0.25 + (hv % 7) * 0.08), sy + C, C * 0.36, hv);
+  }
   // ボスに なれた なかま（そらに かざる）
-  made.slice().sort((a, b) => a - b).forEach((b, k) => { const x = OX + C * (0.9 + k * 1.15), y = OY - SKY * C + C * 0.95; ctx.globalAlpha = 0.9; drawBossIcon(ctx, b, x, y, C * 0.55); ctx.globalAlpha = 1; });
+  const tr = made.slice().sort((a, b) => a - b);
+  tr.forEach((b, k) => { const x = W / 2 + (k - (tr.length - 1) / 2) * 54, y = 52; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x, y - 14, 25, 0, 6.28); ctx.fill(); drawBossIcon(ctx, b, x, y, 26); });
 }
 function frame(now) {
-  const dt = Math.min(0.05, (now - (frame.last || now)) / 1000); frame.last = now; time += dt;
+  const dt = Math.min(0.05, (now - (frame.last || now)) / 1000); frame.last = now; time += dt; updCam(dt);
   for (const f of foes) updFoe(f, dt);
   for (const o of bosses) updBoss(o, dt);
   for (const fd of foods) updFood(fd, dt);
-  for (const e of eggs) { e.vy += 18 * dt; e.y += e.vy * dt; if (e.y >= 0 && e.vy > 0) { e.y = 0; e.vy = 0; } if (e.wob) e.wob = Math.max(0, e.wob - dt); }
+  for (const e of eggs) { e.vy += 18 * dt; e.y += e.vy * dt; if (e.vy > 0 && solidAt(e.x, e.y)) { e.y = Math.floor(e.y); e.vy = 0; } if (e.wob) e.wob = Math.max(0, e.wob - dt); }
   updMerges(dt);
   for (const s of sparks) { s.vy += 10 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
   sparks = sparks.filter(s => s.life > 0);
@@ -547,7 +695,7 @@ function frame(now) {
     if (f.st === 3 && m !== 'dash') drawDizzy(ctx, x, y - C * 0.85, C * 0.3);
   }
   for (const m of merges) { const [x, y] = toScr(m.g.x, m.g.y); const k = Math.min(1, m.t / 1.8); ctx.fillStyle = `rgba(255,255,220,${k * 0.6})`; ctx.beginPath(); ctx.arc(x, y, C * (0.5 + k * 1.4), 0, 6.28); ctx.fill(); }
-  for (const o of bosses) { const [x, y] = toScr(o.x, o.y); drawBoss(ctx, o, x, y, C * 1.25); }
+  for (const o of bosses) { const [x, y] = toScr(o.x, o.y); drawBoss(ctx, o, x, y, C * 1.05); }
   for (const s of sparks) { const [x, y] = toScr(s.x, s.y); ctx.globalAlpha = Math.min(1, s.life * 2); ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(x, y, s.r * C, 0, 6.28); ctx.fill(); }
   ctx.globalAlpha = 1;
   requestAnimationFrame(frame);
@@ -556,7 +704,7 @@ requestAnimationFrame(frame);
 
 // テスト よう
 window.__Z = { get foes() { return foes; }, get bosses() { return bosses; }, get eggs() { return eggs; }, get foods() { return foods; }, get cells() { return cells; }, get made() { return made; }, get opened() { return opened; },
-  toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS };
+  toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
 </script>
 </body>
 </html>
