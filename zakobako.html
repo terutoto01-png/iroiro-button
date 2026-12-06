@@ -24,6 +24,12 @@
   #pal button { width: var(--pb); height: var(--pb); padding: 0; border: none; border-radius: 15px; background: rgba(255,255,255,.72); box-shadow: 0 3px 0 rgba(0,0,0,.35); cursor: pointer; transition: transform .1s; touch-action: none; }
   #pal button.sel { background: #fff; box-shadow: 0 0 0 4px #ffd23f, 0 3px 0 rgba(0,0,0,.35); transform: translateY(-4px) scale(1.07); }
   #pal button canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+  /* リセット: ながおしで あたらしい はこ（まちがえて おさない ように）。ホームの となり */
+  #again { position: fixed; top: max(12px, var(--sat)); left: calc(max(12px, var(--sal)) + 84px); z-index: 40; width: 58px; height: 58px; font-size: 20px; --c1: #fff; --c2: #b9c3cf; }
+  #again[hidden] { display: none; }
+  #again::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
+                   background: conic-gradient(#ffd23f calc(var(--k, 0) * 360deg), transparent 0);
+                   -webkit-mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px)); mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px)); }
   /* ぼうけんしゃを よぶ まるい ボタン（むしめがねの うえ） */
   #advBtn { width: calc(var(--cb) * 1.3); height: calc(var(--cb) * 1.3); right: calc(max(12px, var(--sar)) - var(--cb) * 0.15); bottom: calc(max(12px, var(--sab)) + 2 * var(--cb) + var(--cg) * 6); background: rgba(255,236,170,.92); }
   /* みぎした: ＋ の したに − */
@@ -50,12 +56,14 @@
 <button class="camb" id="zoomIn"><canvas></canvas></button>
 <button class="camb" id="zoomOut"><canvas></canvas></button>
 <button class="camb" id="advBtn"><canvas></canvas></button>
+<button id="again" class="big-btn" hidden><span class="emoji">🔄</span></button>
 <div id="pal">
   <button data-tool="food" class="sel"><canvas></canvas></button>
   <button data-tool="block"><canvas></canvas></button>
   <button data-tool="dig"><canvas></canvas></button>
 </div>
 <script src="common.js?v=22"></script>
+<script src="multi.js?v=16"></script>
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 let dpr = fitCanvas(cv, ctx);
@@ -311,6 +319,9 @@ function freshCells() {
   for (let y = 0; y < 2; y++) cells[y][17] = 0;                                  // そらへの あな
 }
 const solid = (cx, cy) => cy < 0 ? false : cy >= ROWS || cx < 0 || cx >= COLS ? true : cells[cy][cx] !== 0;
+// ますを かえる（マルチの ときは みんなへ おくる）
+const cellSet = new Set();
+function setCell(cx, cy, v) { cells[cy][cx] = v; if (role !== 'solo') cellSet.add(cy * COLS + cx); }
 const solidAt = (x, y) => solid(Math.floor(x), Math.floor(y));
 // カメラ: cam.x/cam.y が がめんの まんなかに くる ばしょ、C が ますの おおきさ（にほんゆびで かわる）
 let C = 40, OX = 0, OY = 0; // ますの おおきさ と、つちの ひだりうえ（がめん）
@@ -368,7 +379,7 @@ function nextGoal(f, m) {
     const opts = DIRS.filter(([dx, dy]) => { const nx = cx + dx, ny = cy + dy; return ny >= 1 && ny < ROWS - 1 && nx >= 0 && nx < COLS && cells[ny][nx]; });
     if (opts.length) {
       const [dx, dy] = f.dir && opts.some(o => o[0] === f.dir[0] && o[1] === f.dir[1]) && Math.random() < 0.7 ? f.dir : opts[Math.floor(Math.random() * opts.length)];
-      const nx = cx + dx, ny = cy + dy; cells[ny][nx] = 0; dirty = true; f.dig = 0; f.st = 1; f.stT = 0.5; f.dir = [dx, dy];
+      const nx = cx + dx, ny = cy + dy; setCell(nx, ny, 0); dirty = true; f.dig = 0; f.st = 1; f.stT = 0.5; f.dir = [dx, dy];
       dust(nx + 0.5, ny + 0.5, layerOf(ny)[0]); snd(() => Sfx.noise(0.15, 0.1, 400));
       f.goal = { x: nx + 0.5, y: ny + 0.5 }; return;
     }
@@ -406,7 +417,7 @@ function updFoe(f, dt) {
   if (fd && Math.hypot(fd.x - f.x, fd.y - f.y) < 0.35) {
     fd.left -= dt * 1.2; f.chew = 0.3;
     if (fd.left <= 0) {
-      foods.splice(foods.indexOf(fd), 1); f.full++; f.goal = null; f.eat = false; foodDistT = 0;
+      foods.splice(foods.indexOf(fd), 1); f.full++; netFx('eat', f.x, f.y); f.goal = null; f.eat = false; foodDistT = 0;
       snd(() => Sfx.tone(600 + Math.random() * 200, 0.08, 'sine', 0.15, 0, 900));
       if (f.full >= 2) { f.full = 0; split(f); }
     }
@@ -416,7 +427,7 @@ function updFoe(f, dt) {
 function split(f) {
   if (foes.length >= MAX_FOES) { f.flash = 0.2; return; }
   const n = mkFoe(f.b, f.t, f.x, f.y); n.jump = 0.5; f.jump = 0.5;
-  burst(f.x, f.y - 0.4, foeCol(f), 10); snd(() => { Sfx.pop(); Sfx.tone(900, 0.1, 'sine', 0.12, 0.05); });
+  burst(f.x, f.y - 0.4, foeCol(f), 10); snd(() => { Sfx.pop(); Sfx.tone(900, 0.1, 'sine', 0.12, 0.05); }); netFx('split', f.x, f.y, f.b);
   dirty = true; checkMerge(f.b);
 }
 // おなじ バイオームの なかまが あつまったら がったい
@@ -449,7 +460,7 @@ function updMerges(dt) {
     if (m.t > 1.8 && !m.done) {
       m.done = true; foes = foes.filter(f => !m.use.includes(f));
       const bo = { id: nextId++, b: m.b, x: m.g.x, y: m.g.y, vx: 0, vy: 0, st: 0, z: 0, flash: 0.3, face: 1, hp: 1, max: 0, kids: m.use.map(f => f.t), stT: 0, t: 0 };
-      bosses.push(bo); burst(bo.x, bo.y - 0.8, BIOME[m.b].boss, 40);
+      bosses.push(bo); burst(bo.x, bo.y - 0.8, BIOME[m.b].boss, 40); netFx('boss', bo.x, bo.y - 0.8, m.b);
       snd(() => { Sfx.yay(); setTimeout(() => Sfx.chime(), 250); });
       if (!made.includes(m.b)) { made.push(m.b); if (m.b + 1 < BIOME.length && opened <= m.b + 1) layEgg(m.b + 1, bo); }
       dirty = true;
@@ -477,23 +488,23 @@ function updBoss(o, dt) {
 // ボスを タップ → ぱーんと もとの なかまに
 function popBoss(o) {
   bosses.splice(bosses.indexOf(o), 1); cool[o.b] = time + 25;
-  burst(o.x, o.y - 0.5, BIOME[o.b].boss, 50);
+  burst(o.x, o.y - 0.5, BIOME[o.b].boss, 50); netFx('pop', o.x, o.y - 0.5, o.b);
   o.kids.forEach((t, k) => { const f = mkFoe(o.b, t, o.x + (Math.random() - 0.5) * 0.6, o.y + (Math.random() - 0.5) * 0.4); f.jump = 0.5; f.st = 3; f.stT = 1.2; });
   snd(() => { Sfx.pop(); Sfx.tone(500, 0.3, 'sine', 0.15, 0, 1600); });
   dirty = true;
 }
 // たまご（つぎの バイオーム）
-function layEgg(b, near) { const fl = spaceNear(near.x + (Math.random() < 0.5 ? -3 : 3), near.y, 1); eggs.push({ b, x: fl.x, y: fl.y, crack: 0 }); burst(fl.x, fl.y, '#fff6a0', 20); snd(() => Sfx.chime()); }
+function layEgg(b, near) { const fl = spaceNear(near.x + (Math.random() < 0.5 ? -3 : 3), near.y, 1); eggs.push({ id: nextId++, b, x: fl.x, y: fl.y, crack: 0 }); burst(fl.x, fl.y, '#fff6a0', 20); netFx('egg', fl.x, fl.y); snd(() => Sfx.chime()); }
 function hatch(e) {
   eggs.splice(eggs.indexOf(e), 1); opened = Math.max(opened, e.b + 1);
-  burst(e.x, e.y, BIOME[e.b].boss, 30);
+  burst(e.x, e.y, BIOME[e.b].boss, 30); netFx('hatch', e.x, e.y, e.b);
   for (let t = 0; t < 3; t++) { const f = mkFoe(e.b, t, e.x + (t - 1) * 0.25, e.y); f.jump = 0.5; }
   snd(() => { Sfx.pop(); Sfx.yay(); }); dirty = true;
 }
 
 // えさ
 const FOODS = ['🍎', '🍓', '🍪', '🍌'];
-function dropFood(x, y) { foodDistT = 0; foods.push({ x, y, e: FOODS[Math.floor(Math.random() * FOODS.length)], left: 1 }); if (foods.length > 14) foods.shift(); snd(() => Sfx.tone(800, 0.06, 'sine', 0.12, 0, 500)); }
+function dropFood(x, y) { foodDistT = 0; foods.push({ id: nextId++, x, y, e: FOODS[Math.floor(Math.random() * FOODS.length)], left: 1 }); if (foods.length > 14) foods.shift(); snd(() => Sfx.tone(800, 0.06, 'sine', 0.12, 0, 500)); }
 // きらきら・つちけむり
 function burst(x, y, col, n) { for (let k = 0; k < n; k++) { const a = Math.random() * 6.28, v = 2 + Math.random() * 5; sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, life: 0.8 + Math.random() * 0.6, col: k % 3 ? col : '#fff36b', r: 0.07 + Math.random() * 0.07 }); } }
 function dust(x, y, col) { for (let k = 0; k < 8; k++) sparks.push({ x, y, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 3, life: 0.5, col, r: 0.1 }); }
@@ -509,7 +520,7 @@ function callAdv() {
 }
 function placeAdv(x, y) {
   if (advs.length >= MAX_ADV) { const o = advs.shift(); burst(o.x, o.y, '#ffd23f', 12); }
-  const a = { hp: 5, hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
+  const a = { id: nextId++, hp: 5, hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
   advs.push(a); burst(a.x, a.y, '#ffd23f', 14); snd(() => { Sfx.pop(); Sfx.tone(700, 0.1, 'sine', 0.15, 0.05, 1000); }); dirty = true;
   return a;
 }
@@ -590,8 +601,8 @@ function updAdv(a, dt) {
       else {
         // ざこには みえない たいりょく（とおい なかまほど つよい）。0で きらきらに なって きえる
         tgt.hp = (tgt.hp ?? [2, 3, 4][tgt.t || 0]) - 1;
-        if (tgt.hp <= 0) { a.wins = (a.wins || 0) + 1; foes.splice(foes.indexOf(tgt), 1); burst(tgt.x, tgt.y, foeCol(tgt), 18); burst(tgt.x, tgt.y, '#fff36b', 8); dirty = true; snd(() => { Sfx.pop(); Sfx.tone(880, 0.15, 'sine', 0.15, 0.05, 1320); }); }
-        else { tgt.flash = 0.2; tgt.jump = 0.5; tgt.st = 3; tgt.stT = 0.8; tgt.goal = null; burst(tgt.x, tgt.y, '#fff36b', 6); snd(() => Sfx.tone(520 + Math.random() * 200, 0.1, 'triangle', 0.15, 0, 900)); }
+        if (tgt.hp <= 0) { a.wins = (a.wins || 0) + 1; foes.splice(foes.indexOf(tgt), 1); netFx('gone', tgt.x, tgt.y); burst(tgt.x, tgt.y, foeCol(tgt), 18); burst(tgt.x, tgt.y, '#fff36b', 8); dirty = true; snd(() => { Sfx.pop(); Sfx.tone(880, 0.15, 'sine', 0.15, 0.05, 1320); }); }
+        else { netFx('bonk', tgt.x, tgt.y); tgt.flash = 0.2; tgt.jump = 0.5; tgt.st = 3; tgt.stT = 0.8; tgt.goal = null; burst(tgt.x, tgt.y, '#fff36b', 6); snd(() => Sfx.tone(520 + Math.random() * 200, 0.1, 'triangle', 0.15, 0, 900)); }
       }
     }
     return;
@@ -633,19 +644,21 @@ function useTool(x, y, drag) {
   if (tool === 'dig') digAt(x, y);
   else if (tool === 'block') placeBlock(cx, cy);
   else if (drag) return;
-  else if (tool === 'food') { if (free(cx, cy)) dropFood(x, y); }
+  else if (tool === 'food') { if (free(cx, cy)) { if (role === 'oya') { netNow(20, [Math.round(x * 10), Math.round(y * 10)]); snd(() => Sfx.tone(800, 0.06, 'sine', 0.12, 0, 500)); } else dropFood(x, y); } }
 }
 function placeBlock(cx, cy) {
   if (!free(cx, cy) || occupied(cx, cy)) return;
-  cells[cy][cx] = 2; dirty = true; foodDistT = 0; dust(cx + 0.5, cy + 0.5, '#d9a066');
+  setCell(cx, cy, 2); dirty = true; foodDistT = 0; dust(cx + 0.5, cy + 0.5, '#d9a066');
   snd(() => Sfx.tone(300 + Math.random() * 60, 0.07, 'square', 0.08, 0, 220));
 }
 function hitFoe(x, y) { let best = null, bd = Math.max(0.8, 26 / C); for (const f of foes) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } } return best; }
 cv.addEventListener('pointerdown', (e) => {
+  if (netWait) return;
   const [x, y] = toBox(e.clientX, e.clientY);
   const bo = bosses.find(o => Math.abs(o.x - x) < 1.4 && y > o.y - 2 && y < o.y + 0.7);
-  if (bo) { popBoss(bo); return; }
+  if (bo) { if (role === 'oya') { netNow(21, [bo.id % 1000]); bo.flash = 0.2; } else popBoss(bo); return; }
   const eg = eggs.find(o => Math.hypot(o.x - x, o.y - y) < 0.8);
+  if (eg && role === 'oya') { eg.wob = 0.4; netNow(22, [eg.id % 1000]); snd(() => Sfx.tone(800, 0.08, 'square', 0.08)); return; }
   if (eg) { eg.crack++; eg.wob = 0.4; snd(() => Sfx.tone(700 + eg.crack * 150, 0.08, 'square', 0.08)); if (eg.crack >= 3) hatch(eg); return; }
   const ad = advs.find(a => Math.hypot(a.x - x, a.y - 0.2 - y) < 0.6);
   if (ad) { ad.jump = 0.5; snd(() => Sfx.tone(800, 0.1, 'sine', 0.15, 0, 1200)); return; }
@@ -669,7 +682,7 @@ function digAt(x, y) {
   const cx = Math.floor(x), cy = Math.floor(y);
   if (cy < 0 || cy >= ROWS - 1 || cx < 0 || cx >= COLS || !cells[cy][cx]) return;
   const was = cells[cy][cx];
-  cells[cy][cx] = 0; dust(cx + 0.5, cy + 0.5, was === 2 ? '#d9a066' : layerOf(cy)[0]); dirty = true; foodDistT = 0;
+  setCell(cx, cy, 0); dust(cx + 0.5, cy + 0.5, was === 2 ? '#d9a066' : layerOf(cy)[0]); dirty = true; foodDistT = 0;
   const k = was === 1 ? buriedOf(cx, cy) : '';
   if (k === 'gem') { burst(cx + 0.5, cy + 0.5, GEM_COL[hash(cx, cy) % 4], 16); snd(() => Sfx.chime()); }
   else if (k === 'bone' || k === 'stone') dust(cx + 0.5, cy + 0.5, k === 'bone' ? '#f3ead6' : '#a59a8c');
@@ -754,12 +767,13 @@ const advBtn = document.getElementById('advBtn');
 function paintAdvBtn() { const cnv = advBtn.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d); const g = cnv.getContext('2d'), W = cnv.width; g.clearRect(0, 0, W, W); drawAdv(g, W / 2, W * 0.86, W * 0.78, { face: 1, walk: 0, swing: 0, jump: 0, hurt: 0, hp: 5, col: '#ff7a3c' }); }
 paintAdvBtn(); addEventListener('resize', paintAdvBtn);
 for (const ev of ['pointermove', 'touchstart', 'click']) advBtn.addEventListener(ev, (e) => e.stopPropagation());
-advBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); callAdv(); });
+advBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (role === 'oya') { netNow(23, [1]); snd(() => Sfx.tone(700, 0.1, 'sine', 0.15, 0, 1000)); } else callAdv(); });
 
 // ================= セーブ =================
 const KEY = 'iroiro-zakobako';
 let dirty = false, saveT = 0;
 function save() {
+  if (role === 'oya') return; // ひとの はこは じぶんの セーブに かかない
   try { localStorage.setItem(KEY, JSON.stringify({ v: 2, cells: cells.map(r => r.join('')).join('|'), foes: foes.filter(f => !f.gather).map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)]),
     bosses: bosses.map(o => [o.b, +o.x.toFixed(2), o.kids, +o.y.toFixed(2)]), merging: merges.flatMap(m => m.use.map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)])), eggs: eggs.map(e => [e.b, +e.x.toFixed(2), +e.y.toFixed(2)]), advs: advs.filter(a => !a.fly && !(a.down > 0)).map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), opened, made })); } catch (e) {}
   dirty = false;
@@ -770,7 +784,7 @@ function load() {
     cells = d.cells.split('|').map(r => [...r].map(Number)); if (cells.length !== ROWS || cells.some(r => r.length !== COLS)) return false;
     foes = []; for (const [b, t, x, y] of [...(d.foes || []), ...(d.merging || [])]) if (BIOME[b]) mkFoe(b, t, x, y);
     bosses = (d.bosses || []).map(([b, x, kids, y]) => ({ id: nextId++, b, x, y, vx: 0.6, vy: 0, st: 0, z: 0, flash: 0, face: 1, hp: 1, max: 0, kids, stT: 0, t: 0 }));
-    eggs = (d.eggs || []).map(([b, x, y]) => ({ b, x, y, vy: 0, crack: 0 }));
+    eggs = (d.eggs || []).map(([b, x, y]) => ({ id: nextId++, b, x, y, crack: 0 }));
     opened = d.opened || 1; made = d.made || [];
     advs = []; for (const [x, y] of d.advs || []) placeAdv(x, y);
     // まえの セーブ（じゅうりょく あり）の いちを あなの なかに なおす
@@ -867,16 +881,20 @@ function drawBox() {
 }
 function frame(now) {
   const dt = Math.min(0.05, (now - (frame.last || now)) / 1000); frame.last = now; time += dt; updCam(dt);
-  for (const f of foes) updFoe(f, dt);
-  for (const o of bosses) updBoss(o, dt);
-  for (const a of advs) updAdv(a, dt);
-  foodDistT -= dt; if (foodDistT <= 0) { foodDistT = 0.3; calcFoodDist(); }
+  if (role === 'oya') netSmooth(dt);
+  else {
+    for (const f of foes) updFoe(f, dt);
+    for (const o of bosses) updBoss(o, dt);
+    for (const a of advs) updAdv(a, dt);
+    foodDistT -= dt; if (foodDistT <= 0) { foodDistT = 0.3; calcFoodDist(); }
+    updMerges(dt);
+    if (Math.random() < dt * 0.5) for (let b = 0; b < opened; b++) checkMerge(b);
+    saveT += dt; if (saveT > 3) { saveT = 0; if (dirty || foes.length) save(); }
+  }
   for (const e of eggs) if (e.wob) e.wob = Math.max(0, e.wob - dt);
-  updMerges(dt);
+  netUpdate(dt); againTick(dt);
   for (const s of sparks) { s.vy += 10 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
   sparks = sparks.filter(s => s.life > 0);
-  if (Math.random() < dt * 0.5) for (let b = 0; b < opened; b++) checkMerge(b);
-  saveT += dt; if (saveT > 3) { saveT = 0; if (dirty || foes.length) save(); }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawBox();
@@ -899,6 +917,7 @@ function frame(now) {
     if (f.st === 3 && m !== 'dash') drawDizzy(ctx, x, y - C * 0.5, C * 0.3);
   }
   for (const a of advs) { const [x, y] = toScr(a.x, a.y + 0.45); drawAdv(ctx, x, y, C * 0.95, a); }
+  if (netWait) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(innerWidth / 2, innerHeight * 0.45, 50, time * 5, time * 5 + 4); ctx.stroke(); }
   for (const m of merges) { const [x, y] = toScr(m.g.x, m.g.y); const k = Math.min(1, m.t / 1.8); ctx.fillStyle = `rgba(255,255,220,${k * 0.6})`; ctx.beginPath(); ctx.arc(x, y, C * (0.5 + k * 1.4), 0, 6.28); ctx.fill(); }
   for (const o of bosses) { const [x, y] = toScr(o.x, o.y + 0.5); drawBoss(ctx, o, x, y, C * 1.0); }
   for (const s of sparks) { const [x, y] = toScr(s.x, s.y); ctx.globalAlpha = Math.min(1, s.life * 2); ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(x, y, s.r * C, 0, 6.28); ctx.fill(); }
@@ -907,8 +926,172 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// ================= かぞくべや =================
+// 親（ko）が ざこ・ボス・ぼうけんしゃを うごかし、みんなへ いちを おくる。子（oya）は たのむ だけ。
+// ますの へんかは だれが ほっても その ばで かえて みんなへ おくる。
+//  i=2 子→親: はこを ください / i=3 親→: はこ ぜんぶ [id, part, n, opened, madeBits, …10ますずつ 3しんすう]
+//  i=5 だれでも: ます [idx, v, …] / i=9 親→: いきもの [seq, part, n, opened, madeBits, (いち, id*100+しゅるい) …]
+//  i=14 親→: きらきら [しゅ, x*4, y*4] / i=20 えさ / 21 ボス タップ / 22 たまご タップ / 23 ぼうけんしゃ
+let role = 'solo', netWait = false;
+const netQ = []; let netTok = 6, entT = 0, entSeq = 0, entIn = null, snapT = -99, snapId = 0, snapIn = null, reqT = 0;
+function netNow(i, m) { if (role === 'solo') return; if (netTok >= 1) { netTok--; Multi.send({ a: 'g', i, m }, 0); } else netQ.push([i, m]); }
+function netFlush(dt) {
+  netTok = Math.min(6, netTok + dt * 34); // サーバーは 1びょう 45かい まで
+  if (cellSet.size) { const a = [...cellSet]; cellSet.clear(); for (let k = 0; k < a.length; k += 48) { const m = []; for (const i of a.slice(k, k + 48)) m.push(i, cells[(i / COLS) | 0][i % COLS]); netQ.push([5, m]); } }
+  while (netQ.length && netTok >= 1) { const [i, m] = netQ.shift(); netTok--; Multi.send({ a: 'g', i, m }, 0); }
+}
+const madeBits = () => made.reduce((s, b) => s | (1 << b), 0);
+function setMade(op, bits) { opened = op; const m = []; for (let b = 0; b < 7; b++) if (bits & (1 << b)) m.push(b); made = m; }
+function sendSnapshot() {
+  snapT = time; snapId = (snapId + 1) % 1000;
+  const flat = cells.flat(), packed = [];
+  for (let k = 0; k < flat.length; k += 10) { let v = 0; for (let j = 9; j >= 0; j--) v = v * 3 + (flat[k + j] || 0); packed.push(v); }
+  const n = Math.ceil(packed.length / 88);
+  for (let q = 0; q < n; q++) netQ.push([3, [snapId, q, n, opened, madeBits(), ...packed.slice(q * 88, q * 88 + 88)]]);
+}
+function recvSnap(m) {
+  if (!snapIn || snapIn.id !== m[0]) snapIn = { id: m[0], n: m[2], parts: [], got: 0 };
+  if (snapIn.parts[m[1]] === undefined) snapIn.got++;
+  snapIn.parts[m[1]] = m.slice(5);
+  if (snapIn.got < snapIn.n) return;
+  const packed = snapIn.parts.flat(), flat = [];
+  for (const v0 of packed) { let v = v0; for (let j = 0; j < 10; j++) { flat.push(v % 3); v = Math.floor(v / 3); } }
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) cells[y][x] = flat[y * COLS + x] | 0;
+  setMade(m[3], m[4]);
+  if (netWait) { netWait = false; layout(); }
+  snapIn = null;
+}
+// いきもの: いちは 1/4 ます、しゅるいは 0〜99
+//  ざこ b*3+t（めが まわっている +21、がったい ちゅう 42+）/ えさ 63+え / ボス 70+b / たまご 80+b / ぼうけんしゃ 90+いろ+3*ようす
+const pos4 = (x, y) => Math.round(clamp(x, 0, COLS) * 4) * 400 + Math.round(clamp(y, -9, 90) * 4) + 40;
+function sendEnts() {
+  const L = [];
+  for (const f of foes) L.push(pos4(f.x, f.y), (f.id % 1000) * 100 + (f.gather ? 42 : f.st === 3 ? 21 : 0) + f.b * 3 + f.t);
+  for (const fd of foods) L.push(pos4(fd.x, fd.y), (fd.id % 1000) * 100 + 63 + FOODS.indexOf(fd.e));
+  for (const o of bosses) L.push(pos4(o.x, o.y), (o.id % 1000) * 100 + 70 + o.b);
+  for (const e of eggs) L.push(pos4(e.x, e.y), (e.id % 1000) * 100 + 80 + e.b);
+  for (const a of advs) L.push(pos4(a.x, a.y), (a.id % 1000) * 100 + 90 + Math.max(0, ['#ff7a3c', '#3cb4ff', '#9b6bff'].indexOf(a.col)) + 3 * (a.fly ? 2 : a.down > 0 ? 1 : 0));
+  entSeq = (entSeq + 1) % 1000;
+  const n = Math.max(1, Math.ceil(L.length / 90));
+  for (let q = 0; q < n; q++) netQ.push([9, [entSeq, q, n, opened, madeBits(), ...L.slice(q * 90, q * 90 + 90)]]);
+}
+function recvEnts(m) {
+  if (!entIn || entIn.seq !== m[0]) entIn = { seq: m[0], n: m[2], parts: [], got: 0 };
+  if (entIn.parts[m[1]] === undefined) entIn.got++;
+  entIn.parts[m[1]] = m.slice(5);
+  if (entIn.got < entIn.n) return;
+  const L = entIn.parts.flat(); entIn = null;
+  setMade(m[3], m[4]);
+  const old = new Map(); for (const o of [...foes, ...foods, ...bosses, ...eggs, ...advs]) old.set(o.nid, o);
+  const nf = [], nfd = [], nb = [], ne = [], na = [];
+  for (let k = 0; k + 1 < L.length; k += 2) {
+    const p = L[k], x = Math.floor(p / 400) / 4, y = (p % 400 - 40) / 4, id = Math.floor(L[k + 1] / 100), c = L[k + 1] % 100;
+    const kind = c < 63 ? 'f' : c < 70 ? 'd' : c < 80 ? 'b' : c < 90 ? 'e' : 'a', nid = kind + id;
+    let o = old.get(nid);
+    if (!o) {
+      o = { nid, id, x, y, tx: x, ty: y, z: 0, flash: 0, face: 1, st: 0, walk: 0, swing: 0, jump: 0, hurt: 0, hp: 5, crack: 0, left: 1, kids: [] };
+      if (kind === 'f' && old.size) snd(() => Sfx.tone(900, 0.06, 'sine', 0.08));
+    }
+    o.tx = x; o.ty = y;
+    if (kind === 'f') { const v = c % 21; o.b = (v / 3) | 0; o.t = v % 3; o.st = c >= 42 ? 0 : c >= 21 ? 3 : 0; o.gather = c >= 42 ? { x, y } : null; nf.push(o); }
+    else if (kind === 'd') { o.e = FOODS[c - 63]; nfd.push(o); }
+    else if (kind === 'b') { o.b = c - 70; nb.push(o); }
+    else if (kind === 'e') { o.b = c - 80; ne.push(o); }
+    else { const v = c - 90; o.col = ['#ff7a3c', '#3cb4ff', '#9b6bff'][v % 3]; const sv = (v / 3) | 0; o.down = sv === 1 ? 1 : 0; if (sv === 2 && !o.fly) o.fly = { t: 0 }; na.push(o); }
+  }
+  foes = nf; foods = nfd; bosses = nb; eggs = ne; advs = na;
+}
+function netSmooth(dt) {
+  const k = Math.min(1, dt * 10);
+  for (const o of [...foes, ...bosses, ...advs, ...eggs, ...foods]) {
+    const dx = o.tx - o.x, dy = o.ty - o.y, far = Math.hypot(dx, dy) > 3;
+    o.x = far ? o.tx : o.x + dx * k; o.y = far ? o.ty : o.y + dy * k;
+    if (Math.abs(dx) > 0.02) o.face = dx > 0 ? 1 : -1;
+    const moving = Math.hypot(dx, dy) > 0.03;
+    if (o.t !== undefined && foes.includes(o)) o.z = mv(o) === 'hop' && moving ? Math.abs(Math.sin(time * 6 + o.id)) * 0.35 : 0;
+    if (advs.includes(o)) { if (moving) o.walk += dt * 12; if (o.fly) o.spin = (o.spin || 0) + dt * 10; }
+    o.flash = Math.max(0, (o.flash || 0) - dt);
+  }
+}
+// きらきらと おと（親で おきた ことを みんなにも）
+const FX = { split: 1, boss: 2, pop: 3, hatch: 4, gone: 5, bonk: 6, eat: 7, egg: 8 };
+function netFx(kind, x, y, b = 0) { if (role === 'ko') netQ.push([14, [FX[kind], Math.round(x * 4), Math.round(y * 4), b]]); }
+function playFx(c, x, y, b) {
+  const col = BIOME[b] ? BIOME[b].boss : '#fff36b';
+  if (c === 1) { burst(x, y, col, 10); snd(() => Sfx.pop()); }
+  else if (c === 2) { burst(x, y, col, 40); snd(() => { Sfx.yay(); setTimeout(() => Sfx.chime(), 250); }); }
+  else if (c === 3) { burst(x, y, col, 50); snd(() => { Sfx.pop(); Sfx.tone(500, 0.3, 'sine', 0.15, 0, 1600); }); }
+  else if (c === 4) { burst(x, y, col, 30); snd(() => { Sfx.pop(); Sfx.yay(); }); }
+  else if (c === 5) { burst(x, y, '#fff36b', 18); snd(() => Sfx.pop()); }
+  else if (c === 6) { burst(x, y, '#fff36b', 6); snd(() => Sfx.tone(560, 0.1, 'triangle', 0.15, 0, 900)); }
+  else if (c === 7) snd(() => Sfx.tone(650, 0.08, 'sine', 0.15, 0, 900));
+  else if (c === 8) { burst(x, y, '#fff6a0', 20); snd(() => Sfx.chime()); }
+}
+function onNet(i, m, from) {
+  if (role === 'ko') {
+    if (i === 2) { if (time - snapT > 1.5) sendSnapshot(); return; }
+    if (i === 5) { applyCells(m); return; }
+    if (i === 20) { const x = m[0] / 10, y = m[1] / 10; if (free(Math.floor(x), Math.floor(y))) dropFood(x, y); return; }
+    if (i === 21) { const o = bosses.find(q => q.id % 1000 === m[0]); if (o) popBoss(o); return; }
+    if (i === 22) { const e = eggs.find(q => q.id % 1000 === m[0]); if (e) { e.crack++; e.wob = 0.4; if (e.crack >= 3) hatch(e); } return; }
+    if (i === 23) { callAdv(); return; }
+    return;
+  }
+  if (role !== 'oya') return;
+  if (i === 3) { recvSnap(m); return; }
+  if (netWait) return;
+  if (i === 5) applyCells(m);
+  else if (i === 9) recvEnts(m);
+  else if (i === 14) playFx(m[0], m[1] / 4, m[2] / 4, m[3]);
+}
+function applyCells(m) {
+  for (let k = 0; k + 1 < m.length; k += 2) { const i = m[k], v = m[k + 1]; if (i < 0 || i >= COLS * ROWS || v < 0 || v > 2) continue; const x = i % COLS, y = (i / COLS) | 0; if (cells[y][x] !== v) { cells[y][x] = v; if (!v) dust(x + 0.5, y + 0.5, layerOf(y)[0]); } }
+  foodDistT = 0; dirty = true;
+}
+function netUpdate(dt) {
+  if (role === 'solo') return;
+  if (role === 'ko') {
+    entT -= dt; if (entT <= 0 && netTok >= 2) { entT = 0.2; sendEnts(); }
+    if (time - snapT > 15) sendSnapshot(); // ときどき ぜんぶ（とどかなかった ますの ため）
+  } else if (netWait) { reqT -= dt; if (reqT <= 0) { reqT = 2; netNow(2, [1]); } }
+  netFlush(dt);
+}
+function setRole(r) {
+  const prev = role;
+  if (r === 'oya' && prev !== 'oya') { save(); }
+  role = r;
+  if (r === 'solo') { netQ.length = 0; cellSet.clear(); }
+  if (r === 'oya' && prev !== 'oya') { netWait = true; reqT = 0; snapIn = null; entIn = null; foes = []; bosses = []; foods = []; eggs = []; advs = []; merges.length = 0; ptr = null; }
+  if (prev === 'oya' && r !== 'oya') { netWait = false; foes = []; bosses = []; foods = []; eggs = []; advs = []; if (!load()) { freshCells(); startFoes(); opened = 1; made = []; } }
+  if (r === 'ko' && prev !== 'ko') sendSnapshot();
+}
+Multi.duo('zakobako', {
+  swap: false,
+  onRole(r) { setRole(r); },
+  onMsg(msg) { if (msg.a === 'g' && Array.isArray(msg.m)) onNet(msg.i, msg.m.map(Number), String(msg.from || '?')); },
+});
+
+// ================= リセット（ながおし 1.5びょう。子には でない）=================
+const again = document.getElementById('again'); let againHold = 0, againOn = false;
+again.addEventListener('pointerdown', (e) => { e.stopPropagation(); againOn = true; againHold = 0; snd(() => Sfx.tone(500, 0.08, 'sine', 0.15)); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventListener(ev, () => { againOn = false; againHold = 0; again.style.setProperty('--k', 0); });
+for (const ev of ['pointermove', 'touchstart', 'click']) again.addEventListener(ev, (e) => e.stopPropagation());
+function againTick(dt) {
+  const show = role !== 'oya';
+  if (again.hidden === show) again.hidden = !show;
+  if (!show || !againOn) return;
+  againHold += dt; again.style.setProperty('--k', Math.min(1, againHold / 1.5));
+  if (againHold >= 1.5) { againOn = false; again.style.setProperty('--k', 0); newBox(); }
+}
+function newBox() {
+  freshCells(); startFoes(); bosses = []; foods = []; eggs = []; advs = []; sparks = []; merges.length = 0; cool.length = 0;
+  opened = 1; made = []; ptr = null; layout(); foodDistT = 0;
+  burst(COLS / 2, 3, '#fff36b', 40); snd(() => { Sfx.yay(); Sfx.chime(); });
+  save(); if (role === 'ko') { cellSet.clear(); sendSnapshot(); }
+}
+
 // テスト よう
-window.__Z = { get foes() { return foes; }, get bosses() { return bosses; }, get eggs() { return eggs; }, get foods() { return foods; }, get cells() { return cells; }, get made() { return made; }, get opened() { return opened; },
+window.__Z = { get role() { return role; }, get netWait() { return netWait; }, newBox, get foes() { return foes; }, get bosses() { return bosses; }, get eggs() { return eggs; }, get foods() { return foods; }, get cells() { return cells; }, get made() { return made; }, get opened() { return opened; },
   get advs() { return advs; }, callAdv, setTool(t) { tool = t; paintPal(); }, toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
 </script>
 </body>
