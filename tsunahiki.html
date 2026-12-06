@@ -28,7 +28,7 @@
 <div id="pull-wrap"><button id="pull" class="big-btn" aria-label="ひっぱる"><span class="emoji">🎀</span></button></div>
 <div id="wait" class="on"><div class="card"><span id="wAv">🐶</span><span>💕</span><span>🎀</span></div></div>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script>
 // つなひき（ふたり せんよう・よこむき）
 // じぶんの がめんでは じぶんが みぎ・あいてが ひだり。みぎの ボタン（または みぎはんぶん）を れんだ して よこに ひっぱりあい！
@@ -117,6 +117,7 @@ cv.addEventListener('pointerdown', (e) => {
 });
 
 Multi.duo('tsunahiki', {
+  max: 2, // ふたり せんよう（3にんめ からは ひとりで あそぶ）
   swap: false,
   onRole(r, inf) {
     const changed = r !== role;

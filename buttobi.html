@@ -26,7 +26,7 @@
 <div id="flash"></div>
 <button id="blow" class="big-btn" aria-label="ふきとばす"><span class="emoji">💨</span></button>
 <script src="common.js?v=22"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
 import { emojiTex, fontsReady, NPC_AV, warmUp } from './attr.js?v=5';
@@ -105,7 +105,8 @@ const npcs = [];
 for (let i = 0; i < NNPC; i++) npcs.push(newBody(NPC_AV[Math.floor(hash(i * 13 + 5) * NPC_AV.length)], null, 'npc', 1.45));
 for (const u of npcs) { u.st = 'out'; u.think = 0; u.cool = 2 + rnd() * 2; u.to = null; u.chase = null; }
 const ringOf = (hu) => `hsl(${hu}, 95%, 55%)`;
-let me = newBody('🧒', ringOf(200), 'me', 1.6), other = null;
+let me = newBody('🧒', ringOf(200), 'me', 1.6);
+const others = new Map(); // いっしょに あそぶ ひと id → からだ
 me.pos.copy(C).add(OUT.clone().multiplyScalar(3)).setY(H);
 let target = null;
 
@@ -214,7 +215,7 @@ function npcAI(u, dt) {
   if (u.think <= 0) {
     u.think = 1 + rnd() * 1.6;
     let best = null, bd = 1e9;
-    for (const v of [...npcs, me, other]) { if (!v || v === u || v.st !== 'play') continue; const d = v.pos.distanceTo(u.pos) + (v.kind !== 'npc' ? 2.5 : 0); if (d < bd) { bd = d; best = v; } }
+    for (const v of [...npcs, me, ...others.values()]) { if (!v || v === u || v.st !== 'play') continue; const d = v.pos.distanceTo(u.pos) + (v.kind !== 'npc' ? 2.5 : 0); if (d < bd) { bd = d; best = v; } }
     u.chase = best && rnd() < 0.45 ? best : null;
     if (!u.chase) u.to = randomOnStage(0.7);
   }
@@ -260,7 +261,7 @@ function physics(u, dt) {
 }
 // ぶつかったら おしあう
 function separate() {
-  const all = [...npcs, me, other].filter(u => u && (u.st === 'play' || u.st === 'charge'));
+  const all = [...npcs, me, ...others.values()].filter(u => u && (u.st === 'play' || u.st === 'charge'));
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     const a = all[i], b = all[j], dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, L = Math.hypot(dx, dz), m = 1.25;
     if (L >= m || L < 1e-4) continue;
@@ -312,22 +313,24 @@ Multi.duo('buttobi', {
   swap: false,
   onRole(r, info) {
     role = r;
-    const m = (info && info.me) || {}, o = (info && info.other) || {}, ko = (info && info.ko) || {};
+    const m = (info && info.me) || {};
     const keep = me; dropBody(me.b); me = Object.assign(newBody(m.av || '🧒', ringOf(m.hu ?? 200), 'me', 1.6), { pos: keep.pos, st: keep.st === 'back' ? 'back' : 'play', t: keep.t, from: keep.from });
     if (me.st === 'play') me.pos.y = H;
-    if (other) { dropBody(other.b); other = null; }
-    if (r !== 'solo') {
-      const oav = r === 'oya' ? ko.av : o.av, ohu = r === 'oya' ? ko.hu : o.hu;
-      other = newBody(oav || '🧒', ringOf(ohu ?? 330), 'other', 1.6); other.pos.copy(me.pos).add(V(1.2, 0, 0)); other.net = other.pos.clone();
-    }
+    const mates = r === 'solo' ? [] : ((info && info.mates) || []);
+    for (const [id, u] of others) if (!mates.some(p => p.id === id && p.av === u.av && p.hu === u.hu)) { dropBody(u.b); others.delete(id); }
+    mates.forEach((p, n) => {
+      if (others.has(p.id)) return;
+      const u = Object.assign(newBody(p.av || '🧒', ringOf(p.hu ?? 330), 'other', 1.6), { av: p.av, hu: p.hu }); u.pos.copy(me.pos).add(V(1.2 * (n + 1), 0, 0)); u.net = u.pos.clone(); others.set(p.id, u);
+    });
     for (const u of npcs) u.net = null;
     if (r !== 'oya' && phase === 'start' && round === 0) startRound();
   },
   onMsg(msg) {
     if (msg.a !== 'g' || !Array.isArray(msg.m)) return;
     const m = msg.m.map(Number);
+    const other = others.get(msg.from);
     if (msg.i === 1 && other) { other.net = V(m[0] / 10, m[1] / 10, m[2] / 10); const st = NST[m[3]] || 'play'; if (st === 'fall' && other.st !== 'fall') { other.spin = 0; sFall(); } if (st === 'back' && other.st === 'fall') splash(other.pos); other.st = st; other.safe = m[4] ? 1 : 0; }
-    if (msg.i === 2) { const c = V(m[0] / 10, H, m[1] / 10); sBlow(); blowAt(c, other, 1); }
+    if (msg.i === 2) { const c = V(m[0] / 10, H, m[1] / 10); sBlow(); blowAt(c, other || { kind: 'other' }, 1); }
     if (msg.i === 3 && role === 'oya') recvNpcs(m);
     if (msg.i === 4 && role === 'oya') { const c = V(m[0] / 10, H, m[1] / 10); sBlow(); blowAt(c, { kind: 'npc' }, 0.55); }
   },
@@ -365,10 +368,10 @@ function frame(now) {
   physics(me, dt);
   separate();
   // あいて
-  if (other && other.net) { const d = other.pos.distanceTo(other.net); if (d > 6) other.pos.copy(other.net); else other.pos.lerp(other.net, 1 - Math.exp(-14 * dt)); other.wx = d > 0.05 ? 1 : 0; if (d > 0.05) other.walk += dt; if (other.st === 'fall') other.spin += 9 * dt; }
+  for (const other of others.values()) if (other.net) { const d = other.pos.distanceTo(other.net); if (d > 6) other.pos.copy(other.net); else other.pos.lerp(other.net, 1 - Math.exp(-14 * dt)); other.wx = d > 0.05 ? 1 : 0; if (d > 0.05) other.walk += dt; if (other.st === 'fall') other.spin += 9 * dt; }
   if (role !== 'solo' && now - sentAt > 100) { sentAt = now; Multi.send({ a: 'g', i: 1, m: [Math.round(me.pos.x * 10), Math.round(me.pos.y * 10), Math.round(me.pos.z * 10), NST.indexOf(me.st), me.safe > 0 ? 1 : 0] }, 0); }
   for (const u of npcs) placeBody(u, now);
-  placeBody(me, now); if (other) placeBody(other, now);
+  placeBody(me, now); for (const u of others.values()) placeBody(u, now);
   tapMark.material.opacity = Math.max(0, 0.8 - (now - tapT) / 900); tapMark.scale.setScalar(1 + (now - tapT) / 600);
   // かぜ・しぶき・かみふぶき
   for (let i = gusts.length - 1; i >= 0; i--) { const g = gusts[i]; g.t += dt; g.m.position.x += Math.cos(g.a) * 10 * dt; g.m.position.z += Math.sin(g.a) * 10 * dt; g.m.material.opacity = 0.8 * (1 - g.t / 0.45); if (g.t > 0.45) { scene.remove(g.m); g.m.material.dispose(); gusts.splice(i, 1); } }
@@ -396,7 +399,7 @@ requestAnimationFrame(frame);
 const scr = (p) => { const v = p.clone().project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; };
 window.__buttobi = {
   get role() { return role; }, get phase() { return phase; }, get round() { return round; }, get Rcur() { return Rcur; },
-  me: () => [...me.pos.toArray(), me.st], other: () => other && [...other.pos.toArray(), other.st],
+  me: () => [...me.pos.toArray(), me.st], other: () => { const o = others.values().next().value; return o && [...o.pos.toArray(), o.st]; }, others: () => [...others.values()].map(o => [...o.pos.toArray(), o.st]),
   npcs: () => npcs.map(u => [...u.pos.toArray().map(v => +v.toFixed(2)), u.st]),
   left: () => npcs.filter(u => u.st !== 'out').length,
   stageScreen: (x, z) => scr(V(C.x + x, H, C.z + z)), meScreen: () => scr(me.pos), npcScreen: (i) => scr(npcs[i].pos),

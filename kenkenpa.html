@@ -15,11 +15,11 @@
 <body>
 <canvas id="cv" class="full"></canvas>
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script>
 // けんけんぱ: ひかっている まるを タッチ。まるが 1つ（けん）は ゆび 1ぽん、2つ ならんでいたら（ぱ）ゆび 2ほんで いっしょに。
 // うさぎが ぴょんと すすむ。🏁 まで いったら つぎの コース（すこし ながく）。
-// 家族部屋で 2人の とき: 子は いままで どおり うさぎを すすめる。親は コースを つくる（したの ボタンで だんを 1つずつ おく。🏁 で おしまい）。
+// 家族部屋で 2人いじょうの とき: 子は いままで どおり うさぎを すすめる。親は コースを つくる（親が ふたり いじょうなら いっしょに ひとつの コース）（したの ボタンで だんを 1つずつ おく。🏁 で おしまい）。
 //   おいた だんは すぐ 子の がめんに でる。子の すすみぐあいは 親の がめんにも でる。ゴールしたら 2人で おいわい → 親が つぎの コースを つくる。
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 let dpr = fitCanvas(cv, ctx);
@@ -55,6 +55,9 @@ Multi.duo('kenkenpa', {
     else if (m.i === 1 && role === 'ko') {
       if (m.s !== round) { clearDuo(); hero = pick(HEROES); round = m.s; sendCur(); } // えらんだ どうぶつを すぐ 親へ
       course = (m.m || []).map(v => v ? 'p' : 'k'); done = !!m.k;
+    } else if (m.i === 1 && role === 'oya') { // ほかの 親（3にん いじょう）: いっしょに ひとつの コースを つくる
+      const c = (m.m || []).map(v => v ? 'p' : 'k');
+      if (m.s !== round || c.length >= course.length || m.k) { if (m.s !== round && !goalT) { cur = 0; scroll = 0; } round = m.s; course = c; done = !!m.k; }
     } else if (m.i === 2 && role === 'oya') {
       if (m.k >= 0 && m.k < HEROES.length) hero = HEROES[m.k];
       if (m.s === cur + 1 && !goalT) hop = { from: cur - 1, to: cur, t: 0 };

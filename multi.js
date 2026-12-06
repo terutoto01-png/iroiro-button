@@ -13,7 +13,9 @@
 // ゲームの ページ（家族部屋で 親と 子に わかれて あそぶ）:
 //   Multi.duo('daruma', { onRole(role, info) { ... }, onMsg(msg) { ... } });
 //     role: 'solo'（ひとり / 家族部屋 でない）| 'ko'（いままでの ゲームを あそぶ）| 'oya'（あたらしい そうさ）
-//     info: { ko: { av, hu }, me: { av, hu } }
+//     info: { ko: { id, av, hu }, me: { id, av, hu }, other: { id, av, hu }, mates: [{ id, av, hu }]（じぶん いがいの みんな）, n }
+//     msg.from で だれから とどいたか わかる（mates の id）。3人いじょうでは 子 1人 ＋ 親 なんにんか。
+//     { max: 2 } で 2人せんよう（3人めからは ひとりで あそぶ）
 //     さいしょは その ページを ひらいた 人が 子、あとから ついてきた 人が 親。みぎの いれかえボタンで こうたい。
 //     { swap: false } で いれかえボタンを ださない（2人とも おなじ ことを する ページ）。
 //   Multi.send({ a: 'g', i: 1, x: 0.3, m: [1, 2, 3] }, 0); // ゲームの うごき（i ごとに まびく）
@@ -185,7 +187,7 @@ const Multi = (() => {
       duo(key, opts = {}) {
         onAction = opts.onMsg || null; onRole = opts.onRole || null;
         if (opts.swap !== false) { if (document.body) makeSwap(); else addEventListener('DOMContentLoaded', makeSwap); }
-        shell.multi.attach(window, key, port, { duo: true });
+        shell.multi.attach(window, key, port, { duo: true, max: opts.max || 0 });
       },
       get role() { return role; },
       get roleInfo() { return roleInfo; },        // { ko:{av,hu}, me:{av,hu}, other:{av,hu}, n }
@@ -266,8 +268,16 @@ const Multi = (() => {
     const ids = here_.map(m => m.id);
     // サーバーと おなじ きめかた: 子が いなく なったら ひらいた 人、それも いなければ id の じゅん
     const k = koP === here && ids.includes(ko) ? ko : koP === here && ids.includes(koFrom) ? koFrom : ids.slice().sort()[0];
-    const kom = here_.find(m => m.id === k), other = here_.find(m => m.id !== myId);
-    return { r: k === myId ? 'ko' : 'oya', ko: { av: kom.av, hu: kom.hu }, me: { av: myAvatar, hu: myHue }, other: { av: other.av, hu: other.hu }, n: here_.length };
+    // あそぶ 人: 子 ＋ のこりを id の じゅん（2人せんようの ゲームは 2人まで。はいれない 人は ひとりで あそぶ）
+    const kom = here_.find(m => m.id === k);
+    const play = [kom, ...here_.filter(m => m.id !== k).sort((a, b) => a.id < b.id ? -1 : 1)].slice(0, frame.max || 99);
+    if (!play.some(m => m.id === myId)) return { r: 'solo' };
+    const mates = play.filter(m => m.id !== myId), other = mates.find(m => m.id === k) || mates[0];
+    return { r: k === myId ? 'ko' : 'oya', ko: { id: k, av: kom.av, hu: kom.hu }, me: { id: myId, av: myAvatar, hu: myHue }, other: { id: other.id, av: other.av, hu: other.hu },
+      mates: mates.map(m => ({ id: m.id, av: m.av, hu: m.hu })), n: play.length };
+  }
+  function playing(id) { // この ゲームで いっしょに あそんで いる 人か（じぶんも はいって いる とき）
+    const r = roleNow(); return r.r !== 'solo' && (r.mates || []).some(m => m.id === id);
   }
   function pushRole() {
     if (!frame || !frame.duo) return;
@@ -392,7 +402,7 @@ const Multi = (() => {
       } else if (msg.t === 'act') {
         if (here === '') { if (hooks.onMenuAct) hooks.onMenuAct(msg); }
         else if (msg.a === 'in') Mirror.receive(msg);
-        else if (frame) frame.port.act(ev.data);
+        else if (frame) { if (!frame.duo || playing(msg.from)) frame.port.act(ev.data); } // 2人せんようで はいれない 人の ぶんは わたさない
         else if (hooks.onPageAct) hooks.onPageAct(msg); // シェルでは ない ページ（ためしの ゆうえんち など）が じぶんで うけとる
       }
     };
@@ -424,7 +434,7 @@ const Multi = (() => {
   // ページの Multi.join から
   function attach(win, key, port, opts) {
     if (!win || win.parent !== window) return;
-    frame = { win, key: String(key).toLowerCase().replace(/[^a-z0-9]/g, ''), port, duo: !!(opts && opts.duo) };
+    frame = { win, key: String(key).toLowerCase().replace(/[^a-z0-9]/g, ''), port, duo: !!(opts && opts.duo), max: (opts && opts.max) || 0 };
     roleKey = '';
     if (pendingState !== null) { const s = pendingState; pendingState = null; port.state(s); }
     sync();

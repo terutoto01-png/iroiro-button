@@ -22,7 +22,7 @@
   #spots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: min(4vw, 24px);
            width: min(92vw, 760px); max-height: 68vh; }
   @media (orientation: portrait) {
-    #spots { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(88vw, 520px); }
+    #spots { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(92vw, 560px); gap: min(3.5vw, 20px); } .spot .prop { font-size: min(14vw, 80px); }
   }
   .spot { position: relative; aspect-ratio: 1.15; border: none; border-radius: 28px; cursor: pointer; font-family: inherit;
           background: radial-gradient(circle at 30% 22%, rgba(255,255,255,.65) 0 18%, transparent 19%), var(--bg);
@@ -62,10 +62,10 @@
 </div>
 <div id="wait" class="on"><div class="card"><span id="wAv">🐶</span><span>💕</span><span>👀</span></div></div>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script>
 // かくれんぼ（ふたり せんよう）
-// 1. かくれる やく が 6つの ばしょ から 1つ タップして かくれる（あいて には みえない！）
+// 1. かくれる やく が 9つの ばしょ から 1つ タップして かくれる（あいて には みえない！）
 // 2. さがす やく が ばしょを タップして あける。みつけたら だいジャンプ ＆ じどうで こうたい！
 const SPOTS = [
   ['🌳', '#b7f09c', '#5fa845'],
@@ -74,6 +74,9 @@ const SPOTS = [
   ['🍄', '#ffc9c9', '#d14b4b'],
   ['🌻', '#fff2a6', '#cfa417'],
   ['🌴', '#b8f2e6', '#3aa693'],
+  ['🚗', '#cfe3ff', '#4a7fd6'],
+  ['⛄', '#e8f6ff', '#7fb3d6'],
+  ['🏰', '#e9dcff', '#8a63c9'],
 ];
 const spotsEl = document.getElementById('spots');
 const avA = document.getElementById('avA'), avB = document.getElementById('avB'), actIcon = document.getElementById('actIcon');
@@ -85,7 +88,7 @@ addEventListener('resize', () => fitCanvas(confCv, confCtx));
 let role = 'solo', info = null;
 let turn = 0;       // 0: oya が かくれる / ko が さがす, 1: ko が かくれる / oya が さがす
 let phase = 'hide'; // 'hide' | 'seek' | 'found'
-let hiddenIdx = -1; // かくれた ばしょ（0..5）
+let hiddenIdx = -1; // かくれた ばしょ（0..8）
 let opened = new Set();
 let conf = [];
 let nextTm = 0;
@@ -93,11 +96,11 @@ let nextTm = 0;
 const iHide = () => (turn === 0 ? role === 'oya' : role === 'ko');
 const iSeek = () => (turn === 0 ? role === 'ko' : role === 'oya');
 const hiderInfo = () => {
-  if (!info) return { av: '🐶', hu: 200 };
+  if (!info || !info.other) return { av: "🐶", hu: 200 };
   return iHide() ? info.me : info.other;
 };
 const seekerInfo = () => {
-  if (!info) return { av: '🐱', hu: 30 };
+  if (!info || !info.other) return { av: "🐱", hu: 30 };
   return iSeek() ? info.me : info.other;
 };
 
@@ -207,6 +210,7 @@ function onSpotTap(idx) {
 }
 
 Multi.duo('kakurenbo', {
+  max: 2, // ふたり せんよう（3にんめ からは ひとりで あそぶ）
   swap: false,
   onRole(r, inf) {
     const changed = r !== role;

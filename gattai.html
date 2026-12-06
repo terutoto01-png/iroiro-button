@@ -19,11 +19,11 @@
 <canvas id="cv" class="full"></canvas>
 <div class="bottom-center"><button id="btn" class="big-btn"><span class="emoji">⬇️</span></button></div>
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script>
 // がったい: うえの クレーンから どうぶつを おとす。おなじ どうぶつが くっつくと ひとつ おおきい どうぶつに かわる。
 // ボタンで いまの ばしょに おとす / いれものの なかを タッチすると そこに おとす。
-// 家族部屋で 2人の とき: ふたりで おなじ いれものに おとす。ぶつり（おちる・くっつく・がったい・あふれ）は 子の がめんだけが けいさん。
+// 家族部屋で 2人いじょうの とき: みんなで おなじ いれものに おとす。ぶつり（おちる・くっつく・がったい・あふれ）は 子の がめんだけが けいさん。
 //   親の がめんは 子から とどいた どうぶつを なめらかに うつす。親が おとすと その いちと どうぶつが 子へ とどいて 子の がめんで おちる。
 //   おとした どうぶつは おとした 人の いろで うすく ふちどる（がったいすると きえる）。
 // あふれても おしまいに しない（いちばん おおきい どうぶつ だけ のこして ほかは はじける）。🐳 どうしが くっつくと キラキラ になって きえる。
@@ -51,11 +51,14 @@ next = pickLv(); newHand();
 
 const duo = () => role !== 'solo';
 // ふちどりの いろ: 子の いろ / 親の いろ
-const ownHue = (own) => { const ri = Multi.roleInfo; return own === 1 ? ri.ko.hu : own === 2 ? (role === 'oya' ? ri.me.hu : ri.other.hu) : -1; };
+// あそぶ 人の じゅんばん（どの きかいでも おなじ: 子 → のこりを id じゅん）。own = じゅんばん ＋ 1（おとした 人の いろ）
+const players = () => { const ri = Multi.roleInfo; if (!ri || !ri.ko || !ri.me) return []; const all = [ri.me, ...(ri.mates || [])], ko = all.find(m => m.id === ri.ko.id); return ko ? [ko, ...all.filter(m => m !== ko).sort((a, b) => a.id < b.id ? -1 : 1)] : all; };
+const ownOf = (id) => Math.min(7, players().findIndex(m => m.id === id) + 1) || 2;
+const ownHue = (own) => { const m = players()[own - 1]; return m ? m.hu ?? 200 : -1; };
 function spawn(x, lv, own) {
   const b = box(), r = LV[lv][1] * b.w;
   const cx = Math.max(b.L + r + 2, Math.min(b.R - r - 2, x));
-  bodies.push({ id: bid++ % 1500, x: cx, y: b.T - r - 6, vx: 0, vy: 60, r, lv, rot: 0, pop: 0, born: performance.now(), own });
+  bodies.push({ id: bid++ % 700, x: cx, y: b.T - r - 6, vx: 0, vy: 60, r, lv, rot: 0, pop: 0, born: performance.now(), own });
 }
 function drop(x) {
   if (!hand || cool > 0 || wipe > 0) return;
@@ -118,7 +121,7 @@ function merge(p, q) {
     return;
   }
   const r = LV[lv][1] * b.w;
-  bodies.push({ id: bid++ % 1500, x, y, vx: (p.vx + q.vx) / 2, vy: Math.min(p.vy, q.vy) - 120, r, lv, rot: 0, pop: 1, born: performance.now(), own: 0 });
+  bodies.push({ id: bid++ % 700, x, y, vx: (p.vx + q.vx) / 2, vy: Math.min(p.vy, q.vy) - 120, r, lv, rot: 0, pop: 1, born: performance.now(), own: 0 });
   if (role === 'ko') Multi.send({ a: 'g', i: 3, x: (x - b.L) / b.w, y: (y - b.T) / (b.B - b.T), s: lv }, 0);
   burst(x, y, 18 + lv * 6, LV[lv][2], 0.7 + lv * 0.08);
   const base = 392 * Math.pow(2, lv / 7);
@@ -136,7 +139,7 @@ function mergeFx(x, y, lv) {
 function applyBodies(list) {
   const b = box(), seen = new Set();
   for (let i = 0; i + 3 < list.length; i += 4) {
-    const idc = list[i], id = Math.floor(idc / 64), code = idc % 64, lv = code % 16, own = Math.floor(code / 16);
+    const idc = list[i], id = Math.floor(idc / 128), code = idc % 128, lv = code % 16, own = Math.floor(code / 16);
     if (!LV[lv]) continue;
     const tx = b.L + list[i + 1] * b.w, ty = b.B - list[i + 2] * b.w;
     seen.add(id);
@@ -151,7 +154,7 @@ function sendBodies(now) {
   if (role !== 'ko' || now - sentAt < Math.max(100, lastN * 35)) return; // 通が ふえたら まびく（1秒45通の じょうげんを こえない）
   sentAt = now; seq++;
   const b = box(), list = [];
-  for (const o of bodies) list.push((o.id * 64 + o.lv + 16 * o.own), (o.x - b.L) / b.w, (b.B - o.y) / b.w, o.rot);
+  for (const o of bodies) list.push((o.id * 128 + o.lv + 16 * o.own), (o.x - b.L) / b.w, (b.B - o.y) / b.w, o.rot);
   const n = lastN = Math.max(1, Math.ceil(list.length / 96));
   for (let c = 0; c < n; c++) Multi.send({ a: 'g', i: 1, k: n, s: seq, h: c, m: list.slice(c * 96, c * 96 + 96) }, 0);
 }
@@ -165,7 +168,7 @@ Multi.duo('gattai', {
     if (m.a !== 'g') return;
     const b = box();
     if (role === 'ko') {
-      if (m.i === 2 && wipe <= 0 && LV[m.s]) { spawn(b.L + (m.x ?? 0.5) * b.w, m.s, 2); Sfx.tone(500, 0.12, 'sine', 0.15, 0, 260); }
+      if (m.i === 2 && wipe <= 0 && LV[m.s]) { spawn(b.L + (m.x ?? 0.5) * b.w, m.s, ownOf(m.from)); Sfx.tone(500, 0.12, 'sine', 0.15, 0, 260); }
     } else if (role === 'oya') {
       if (m.i === 1 && Array.isArray(m.m)) {
         if (!pend || pend.s !== m.s) pend = { s: m.s, parts: [], got: 0 };
@@ -264,7 +267,7 @@ function animal(x, y, r, lv, rot, pop, own = 0) {
   g.addColorStop(0, `hsl(${hue}, 90%, 92%)`); g.addColorStop(1, `hsl(${hue}, 75%, ${72 - pop * 10}%)`);
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.strokeStyle = `hsla(${hue}, 60%, 45%, .5)`; ctx.lineWidth = 2; ctx.stroke();
-  if (own) { ctx.strokeStyle = `hsla(${ownHue(own)}, 85%, 55%, .6)`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.stroke(); }
+  if (own && ownHue(own) >= 0) { ctx.strokeStyle = `hsla(${ownHue(own)}, 85%, 55%, .6)`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.stroke(); }
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); drawEmoji(ctx, e, 0, 0, r * 1.25); ctx.restore();
 }
 </script>

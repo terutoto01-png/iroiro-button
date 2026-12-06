@@ -37,7 +37,7 @@
 <div id="lv"></div>
 <button id="blow" class="big-btn" aria-label="ふきとばす"><span class="emoji">💨</span></button>
 <script src="common.js?v=22"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
 import { emojiTex, fontsReady, NPC_AV, warmUp } from './attr.js?v=5';
@@ -120,7 +120,9 @@ function leaveQueue(p) { if (p.a) { const i = p.a.q.indexOf(p); if (i >= 0) p.a.
 
 // プレイヤー
 const players = { me: { av: '🧒', hu: 200 }, other: null };
-let me = null, other = null;
+let me = null;
+const others = new Map(); // いっしょに いる ひと id → { b, pos, to, walk }
+const dropOther = (o) => { scene.remove(o.b.s, o.b.blob); if (o.b.rg) scene.remove(o.b.rg); };
 function ringOf(hu) { return `hsl(${hu}, 95%, 55%)`; }
 function buildMe() { const pos = me ? me.pos : null; if (me) { scene.remove(me.b.s, me.b.blob); if (me.b.rg) scene.remove(me.b.rg); } me = { b: makeBody(players.me.av, ringOf(players.me.hu)), pos: pos || V(0, 0, 0), walk: 0 }; }
 let from = '';
@@ -207,18 +209,17 @@ Multi.duo('hiroba', {
     // おやから かわったら、NPC は ここで また じぶんで うごかす（とちゅうの ようすは すてて あるく ところから）
     if (role === 'oya' && r !== 'oya') for (const p of npcs) { if (p.st !== 'wander' || !p.to) { leaveQueue(p); p.st = 'wander'; p.fly = null; p.pos.y = 0; p.to = randomSpot(); p.b.s.visible = true; p.b.s.material.rotation = 0; } p.net = null; }
     role = r;
-    const m = (info && info.me) || {}, o = (info && info.other) || {}, ko = (info && info.ko) || {};
+    const m = (info && info.me) || {};
     players.me = { av: m.av || '🧒', hu: m.hu ?? 200 };
     buildMe();
-    if (r !== 'solo') {
-      const oav = r === 'oya' ? ko.av : o.av, ohu = r === 'oya' ? ko.hu : o.hu;
-      if (other) { scene.remove(other.b.s, other.b.blob); if (other.b.rg) scene.remove(other.b.rg); }
-      other = { b: makeBody(oav || '🧒', ringOf(ohu ?? 330)), pos: me.pos.clone().add(V(1.5, 0, 0)), to: null, walk: 0 };
-    } else if (other) { scene.remove(other.b.s, other.b.blob); if (other.b.rg) scene.remove(other.b.rg); other = null; }
+    const mates = r === 'solo' ? [] : ((info && info.mates) || []);
+    for (const [id, o] of others) if (!mates.some(p => p.id === id && p.av === o.av && p.hu === o.hu)) { dropOther(o); others.delete(id); }
+    mates.forEach((p, n) => { if (!others.has(p.id)) others.set(p.id, { b: makeBody(p.av || '🧒', ringOf(p.hu ?? 330)), av: p.av, hu: p.hu, pos: me.pos.clone().add(V(1.5 * (n + 1), 0, 0)), to: null, walk: 0 }); });
   },
   onMsg(msg) {
     if (msg.a !== 'g' || !Array.isArray(msg.m)) return;
     const m = msg.m.map(Number);
+    const other = others.get(msg.from);
     if (msg.i === 1 && other) other.to = V(m[0] / 10, 0, m[1] / 10);
     if (msg.i === 2) { const c = V(m[0] / 10, 0, m[1] / 10); gust(c); if (role !== 'oya') blowAt(c); }
     if (msg.i === 3 && role === 'oya') recvNpcs(m);
@@ -362,7 +363,7 @@ function frame(now) {
   tapMark.material.opacity = Math.max(0, 0.8 - (now - tapT) / 900);
   tapMark.scale.setScalar(1 + (now - tapT) / 600);
   // あいて
-  if (other) {
+  for (const other of others.values()) {
     if (other.to) { const d = other.to.distanceTo(other.pos); if (d > 8) other.pos.copy(other.to); else if (!stepTo(other.pos, other.to, 4.6, dt)) other.walk += dt; }
     placeBody(other.b, other.pos, 1.15, other.walk);
   }
@@ -393,7 +394,7 @@ window.__hiroba = {
   me: () => me.pos.toArray(),
   get going() { return going; }, get role() { return role; }, get picking() { return picking && picking.page; },
   levelScreen(lv) { const b = lvEl.querySelector(`[data-lv="${lv}"]`); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; },
-  other: () => other && other.pos.toArray(),
+  other: () => { const o = others.values().next().value; return o && o.pos.toArray(); }, others: () => [...others.values()].map(o => o.pos.toArray()),
   screenOf(page) { const a = ATTR.find(a => a.page === page); const v = a.gate.clone().add(V(0, 5.2, 0)).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; },
   groundScreen(x, z) { const v = V(x, 0, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; },
   npcFlying: () => npcs.filter(p => p.st === 'fly').length,

@@ -23,7 +23,7 @@
 <div id="go"><button id="btn" class="big-btn"><span class="emoji">🔔</span></button></div>
 <div id="mode"><button id="mbtn" class="big-btn"><span class="emoji">🌳</span></button></div>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script>
 // ---- なんでも ふみきり こうさく ----
 // したの はこから パーツを ひっぱりだして、どこにでも くっつける（さわった パーツの こどもに なる）。
@@ -701,7 +701,7 @@ function update(dt) {
       const mn = toU(r.minX), mx = toU(r.maxX), w = mx - mn, mid = (mn + mx) / 2;
       if (mp === 2) { // ダッシュ: はしで ひきかえさず、そとへ はしりぬけて、すこし あとで はんたいがわから でてくる
         // ふたりの がめんの どちらからも みえない ところ（かげ・ひかりの ぶん すこし よけいに）
-        const pe = peerExt ? (park() ? peerExt[2] : peerExt[0]) : 0, XR = Math.max(toU(W), pe) + 1, XL = Math.min(toU(0), -pe) - 1;
+        const pe = peerExtMax ? (park() ? peerExtMax[2] : peerExtMax[0]) : 0, XR = Math.max(toU(W), pe) + 1, XL = Math.min(toU(0), -pe) - 1;
         if (r.dash < 0) { // まちおわり: はんたいがわの そとへ
           r.ox += (r.dir > 0 ? XL - w : XR + w) - mid; r.dash = 0; walkT = 1;
         } else if (A < 0.05 && (mn > Rr || mx < L)) { // とまった ときに そとに いたら なかへ
@@ -992,7 +992,15 @@ function belowTray(r) {
 // ひろさは つくる ときの たんい（UM）と こうえんの たんい（UP）の ふたつ
 const extIn = (u) => [W / 2 / u, (H - TRAY.y - TRAY.h) / 2 / u];
 const myExt = () => extIn(U);
-let peerExt = null;
+let peerExt = null, peerExtMax = null; // ほかの ひと みんなの がめんの いちばん せまい／ひろい ところ
+const peerExts = new Map(); // id → [UM の よこ, たて, UP の よこ, たて]
+function calcPeerExt() {
+  const ids = new Set(((Multi.roleInfo && Multi.roleInfo.mates) || []).map(p => p.id));
+  for (const id of peerExts.keys()) if (!ids.has(id)) peerExts.delete(id);
+  const all = [...peerExts.values()];
+  peerExt = all.length ? all[0].map((_, j) => Math.min(...all.map(e => e[j]))) : null;
+  peerExtMax = all.length ? all[0].map((_, j) => Math.max(...all.map(e => e[j]))) : null;
+}
 const shared = () => {
   const m = myExt(), q = peerExt ? (park() ? peerExt.slice(2) : peerExt) : (park() ? [10.8, 10.8] : [4.5, 4.5]);
   return [Math.min(m[0], q[0]), Math.min(m[1], q[1])];
@@ -1455,6 +1463,7 @@ lastRoot = roots()[0] || null;
 // いちは U たんい（まんなかから）。i: 1 ぜんぶ（子→親）/ 2 ひっぱり ちゅう / 6 おいた・かえた / 3 けした / 4 🔔 / 7 あるく いち（子）/ 8 ぜんぶ ちょうだい / 5 がめんの ひろさ
 const TYPES = Object.keys(T);
 let role = 'solo';
+const myTok = 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 89999; // この iPad の しるし（Math.random は へやで そろうので つかわない）
 const duo = () => role !== 'solo';
 const byId = (id) => parts.find(p => p.id === id);
 const r2 = (v) => Math.round(v * 100);
@@ -1476,16 +1485,17 @@ const allParts = () => { const l = []; for (const r of roots()) l.push(...subtre
 const packChunks = (list) => { const out = []; for (let k = 0; k < Math.max(1, list.length); k += 10) out.push(list.slice(k, k + 10).flatMap(pack)); return out; };
 const RATE = 30;
 let bulk = [], sendB = 6;
-function netBulk(i, m) { if (duo()) bulk.push({ a: 'g', i: i + (park() ? 20 : 0), m }); }
+function netBulk(i, m, k) { if (duo()) bulk.push(k ? { a: 'g', i: i + (park() ? 20 : 0), m, k } : { a: 'g', i: i + (park() ? 20 : 0), m }); }
 function bulkTick(dt) {
   sendB = Math.min(sendB + dt * RATE, 6);
   while (bulk.length && sendB >= 1) { Multi.send(bulk.shift(), 0); sendB--; }
 }
-function sendAll() {
+// to: たのんだ 親の しるし（ほかの 親は うけとらない）。なければ みんなへ
+function sendAll(to) {
   if (!duo()) return;
   bulk = bulk.filter(o => o.i % 20 !== 1 && o.i % 20 !== 4); // まえの ぜんぶ は もう いらない
   const cs = packChunks(allParts()), seq = Date.now() % 90000;
-  cs.forEach((c, k) => netBulk(1, [seq, k, cs.length, ...c]));
+  cs.forEach((c, k) => netBulk(1, [seq, k, cs.length, ...c], to));
   netBulk(4, [alive ? 1 : 0]);
   syncMiss = 0;
 }
@@ -1496,7 +1506,7 @@ function gotSig(m) {
   if (dragging || trayG || pinch || bulk.length || (inbox && performance.now() - inbox.t < 6000)) { syncMiss = 0; return; } // もっている・うけとっている あいだは ちがって あたりまえ
   const [n, s] = sig();
   if (n === m[0] && s === m[1]) { syncMiss = 0; return; }
-  if (++syncMiss >= 2) { syncMiss = 0; net(8, [1]); }
+  if (++syncMiss >= 2) { syncMiss = 0; net(8, [myTok]); }
 }
 let inbox = null;
 function gotAll(m, add) {
@@ -1553,22 +1563,27 @@ function sendWalk(i) {
 }
 Multi.duo('kankan', {
   swap: false,
-  onRole(r) {
+  onRole(r, info) {
     const prev = role; role = r;
-    idBase = r === 'oya' ? 50000 : 0; nid = 0;
+    // ばんごうの はんいを ひとりずつ わける（子 0〜、親は ならびじゅんに 12000 ずつ）
+    const ri = info || {}, all = [ri.me, ...(ri.mates || [])].filter(Boolean), kom = all.find(p => ri.ko && p.id === ri.ko.id);
+    const order = kom ? [kom, ...all.filter(p => p !== kom).sort((a, b) => a.id < b.id ? -1 : 1)] : all;
+    idBase = r === 'oya' ? Math.min(7, Math.max(1, order.findIndex(p => ri.me && p.id === ri.me.id))) * 12000 : 0; nid = 0;
     if (r === 'ko' && prev !== 'ko') {
       // ばんごうを 1〜 に そろえなおしてから ぜんぶ おくる（いまの ばしょも）
       allParts().forEach((p, j) => { p.id = j + 1; }); nid = parts.length;
       Multi.send({ a: 'g', i: 10, m: [park() ? 1 : 0] });
       sendAll();
-    } else if (r === 'oya' && prev !== 'oya') net(8, [1]);
-    if (r === 'solo') peerExt = null; else if (r !== prev) sendExt();
+    } else if (r === 'oya' && prev !== 'oya') net(8, [myTok]);
+    calcPeerExt();
+    if (r !== 'solo') sendExt(); // あたらしく きた ひとにも がめんの おおきさを
   },
   onMsg(msg) {
     if (msg.a !== 'g' || !Array.isArray(msg.m)) return;
     const m = msg.m;
     if (msg.i === 10) { setMode(m[0] ? 'park' : 'make', true); return; }
-    if (msg.i === 5) { gotExt(m); return; }
+    if (msg.i === 5) { gotExt(m, msg.from); return; }
+    const to = msg.k;
     // ちがう ばしょの メッセージは つかわない
     const pm = msg.i >= 20, i = pm ? msg.i - 20 : msg.i;
     if (pm !== park()) return;
@@ -1577,19 +1592,19 @@ Multi.duo('kankan', {
     else if (msg.i === 12) { if (!train) startTrain(m[0], m[1]); }
     else if (msg.i === 14) { const b = byId(m[0]); if (b) startRoll(b, m[1] / 100, m[2] / 100, m[3] / 100, m[4] / 100); }
     else if (msg.i === 13) { const r = byId(m[0]), g = byId(m[1]); if (r && g && !r.fx) { r.ox = m[2] / 100; startFx(r, g, m[3]); } }
-    else if (msg.i === 1 && role === 'oya') gotAll(m);
+    else if (msg.i === 1 && role === 'oya') { if (!to || to === myTok) gotAll(m); } // ほかの 親が たのんだ ぶんは いらない
     else if (msg.i === 2 || msg.i === 6) gotPart(m);
     else if (msg.i === 3) { const p = byId(m[0]); if (p) removePart(p, true); }
     else if (msg.i === 4) { if (!!m[0] !== alive) setAlive(!!m[0]); }
     else if (msg.i === 7 && role === 'oya') gotWalk(m);
     else if (msg.i === 9 && role === 'oya') gotWalk(m, true);
-    else if (msg.i === 8 && role === 'ko') sendAll();
+    else if (msg.i === 8 && role === 'ko') sendAll(m[0] > 1 ? m[0] : 0);
     else if (msg.i === 15 && role === 'oya') gotSig(m);
   },
 });
-function gotExt(m) {
+function gotExt(m, from) {
   if (m.length < 4) return;
-  const first = !peerExt; peerExt = m.map(v => v / 100);
+  const first = !peerExts.has(from); peerExts.set(from, m.map(v => v / 100)); calcPeerExt();
   if (first) sendExt();
   // せまく なったら はみでた ものを なかへ（子が きめて おくる）
   if (park()) for (const r of roots()) r.ps = undefined;

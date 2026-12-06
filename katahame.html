@@ -18,7 +18,7 @@
 <canvas id="cv" class="full"></canvas>
 <div class="corner"><button id="btn" class="big-btn"><span class="emoji">🔄</span></button></div>
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script>
 // かたちパズル: したの ブロックを ドラッグして うえの わくに ぴったり はめる（まわさない。どれを どこに おくか かんがえる）。
 // わくは L・コ・かいだん・いえ などの かたち。ぜんぶ はまったら つぎの もんだい（だんだん ブロックが ふえる）。🔄 で ちがう もんだい。
@@ -53,7 +53,9 @@ const LEVELS = [ // わくの かたち（# が うめる ところ）と つか
 const COLORS = [350, 200, 50, 130, 280, 20, 170, 310, 90, 230]; // ブロックが おおくても いろが かぶらない
 let role = 'solo', peerPuz = false, curSpec = null;
 const duo = () => role !== 'solo';
-const myHu = () => Multi.roleInfo.me?.hu ?? 200, otherHu = () => Multi.roleInfo.other?.hu ?? 200;
+const myHu = () => Multi.roleInfo.me?.hu ?? 200;
+const hueOf = (id) => ((Multi.roleInfo.mates || []).find(p => p.id === id) || Multi.roleInfo.other || {}).hu ?? 200; // おくって きた ひとの いろ
+const myTok = 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 89999; // この iPad の しるし（Math.random は へやで そろうので つかわない）
 const send = (o, ms = 0) => { if (duo()) Multi.send({ a: 'g', ...o }, ms); };
 let level = 0, BW = 0, BH = 0, pieces = [], board = null, drag = null, done = 0, sparks = [];
 
@@ -102,7 +104,14 @@ function newPuzzle() {
   curSpec = { idx, mir, list };
   sendPuzzle();
 }
-function sendPuzzle() { if (curSpec) send({ i: 1, k: level, s: curSpec.idx * 2 + curSpec.mir, m: curSpec.list.flatMap(c => [c.length, ...c.flat()]) }); }
+// t: たのんだ 親の しるし（i 11・14 で その 親だけに。m の さいごに つける）。はまって いる ブロックも いっしょに
+function sendPuzzle(t) {
+  if (!curSpec) return;
+  const cells = curSpec.list.flatMap(c => [c.length, ...c.flat()]);
+  if (!t) { send({ i: 1, k: level, s: curSpec.idx * 2 + curSpec.mir, m: cells }); return; }
+  send({ i: 11, k: level, s: curSpec.idx * 2 + curSpec.mir, m: [...cells, t] });
+  for (const q of pieces) if (q.placed) send({ i: 14, k: q.id, s: 1, m: [q.placed.x, q.placed.y, t], h: q.ring ?? myHu() });
+}
 function buildPuzzle(idx, mir, list) {
   let mask = LEVELS[idx].m.slice();
   if (mir) mask = mask.map(r => [...r].reverse().join(''));
@@ -238,25 +247,29 @@ Multi.duo('katahame', {
   onRole(r) {
     if (r === role) return;
     role = r; if (r !== 'oya') peerPuz = false;
-    if (r === 'oya') { if (!peerPuz) { pieces = []; board = null; BW = BH = 0; drag = null; done = 0; } send({ i: 9 }); } // 子の もんだいが とどくまで まつ（とどいて いなければ ねだる）
+    if (r === 'oya') { if (!peerPuz) { pieces = []; board = null; BW = BH = 0; drag = null; done = 0; } send({ i: 9, k: myTok }); } // 子の もんだいが とどくまで まつ（とどいて いなければ ねだる）
     else if (r === 'ko') newPuzzle();
   },
   onMsg(m) {
     if (m.a !== 'g') return;
+    if (m.i === 11 || m.i === 14) { // たのんだ 親だけ（ほかの 親は もう もっている）
+      const a = m.m || []; if (a[a.length - 1] !== myTok) return;
+      m = { ...m, i: m.i - 10, m: a.slice(0, -1) };
+    }
     if (m.i === 1) { // あたらしい もんだい
       const list = [], a = m.m || [];
       for (let q = 0; q < a.length; q += 1 + a[q] * 2) { const c = []; for (let t = 0; t < a[q]; t++) c.push([a[q + 1 + t * 2], a[q + 2 + t * 2]]); list.push(c); }
       level = m.k; peerPuz = true; buildPuzzle(m.s >> 1, m.s & 1, list);
       return;
     }
-    if (m.i === 9) { if (role === 'ko' && !done) sendPuzzle(); return; }
+    if (m.i === 9) { if (role === 'ko' && !done) sendPuzzle(m.k || 0); return; }
     if (!board) return;
     if (m.i === 7) { if (role === 'oya' && !done) win(); return; }
     if (done) return;
     const p = pieceById(m.k); if (!p) return;
     if (m.i === 2) { // あいてが つかんだ
       if (drag && drag.p === p) { if (role === 'ko') return; drag = null; } // おなじ ブロックを おなじ ときに つかんだら 子が さき
-      takeOff(p); p.remote = true; onTop(p);
+      takeOff(p); p.remote = true; p.remoteHu = hueOf(m.from); onTop(p);
     } else if (m.i === 3) { // あいてが うごかしている
       if (!p.remote) return;
       const g = geo(); p.tx = g.bx + (m.m?.[0] ?? 0) * g.cs; p.ty = g.by + (m.m?.[1] ?? 0) * g.cs;
@@ -267,10 +280,15 @@ Multi.duo('katahame', {
       const gx = Math.round(m.m?.[0] ?? 0), gy = Math.round(m.m?.[1] ?? 0);
       takeOff(p);
       if (!fitsAt(p, gx, gy)) { // どうじに はめて ぶつかった: 子が さき。親の ブロックが おきばへ
-        if (role === 'ko') { send({ i: 5, k: p.id }); goHome(p); return; }
+        if (role === 'ko') { // さきに はまった ほうを もういちど おしえる（ほかの 親の がめんで どかされて いるかも）
+          const keep = pieces.filter(q => q.placed && q !== p && !apart(q, p, gx, gy));
+          send({ i: 5, k: p.id }); goHome(p);
+          for (const q of keep) send({ i: 4, k: q.id, s: 1, m: [q.placed.x, q.placed.y], h: q.ring ?? myHu() });
+          return;
+        }
         for (const q of pieces.slice()) if (q.placed && q !== p && !apart(q, p, gx, gy)) { takeOff(q); goHome(q); }
       }
-      putOn(p, gx, gy, otherHu());
+      putOn(p, gx, gy, m.h ?? hueOf(m.from));
       Sfx.tone(520, 0.1, 'square', 0.08); Sfx.tone(780, 0.15, 'sine', 0.08, 0.06);
       if (role !== 'oya' && pieces.every(q => q.placed)) { win(); send({ i: 7, k: 0 }); }
     } else if (m.i === 5) { // 子が「ぶつかった」: おきばへ
@@ -279,7 +297,7 @@ Multi.duo('katahame', {
   },
 });
 if (!board && role !== 'oya') newPuzzle();
-setInterval(() => { if (role === 'oya' && !board) send({ i: 9 }); }, 700); // 子の ぶんが とどくまで ねだりつづける（つながる まえに おくった ぶんは なくなる）
+setInterval(() => { if (role === 'oya' && !board) send({ i: 9, k: myTok }); }, 700); // 子の ぶんが とどくまで ねだりつづける（つながる まえに おくった ぶんは なくなる）
 
 let last = performance.now();
 (function loop(now) {
@@ -320,7 +338,7 @@ let last = performance.now();
     ctx.restore();
     // ふちどり: はめた ひとの いろ（うすく）/ あいてが つかんでいる あいだは こく
     if (p.ring != null || p.remote) {
-      ctx.save(); ctx.strokeStyle = `hsla(${p.remote ? otherHu() : p.ring}, 95%, 55%, ${p.remote ? 0.95 : 0.55})`; ctx.lineWidth = p.remote ? 5 : 3;
+      ctx.save(); ctx.strokeStyle = `hsla(${p.remote ? p.remoteHu ?? 200 : p.ring}, 95%, 55%, ${p.remote ? 0.95 : 0.55})`; ctx.lineWidth = p.remote ? 5 : 3;
       for (const [cx, cy] of p.cells) { ctx.beginPath(); ctx.roundRect(p.x + cx * s + 1, p.y + cy * s + 1, s - 2, s - 2, 10); ctx.stroke(); }
       ctx.restore();
     }

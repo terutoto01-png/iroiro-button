@@ -51,7 +51,7 @@
   <button data-tool="sapling"><canvas></canvas></button>
 </div>
 <script src="common.js?v=22"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script type="module">
 import * as THREE from './lib/three.webgpu.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
 import { fontsReady, warmUp } from './attr.js?v=5';
@@ -811,7 +811,7 @@ function onNet(i, m, msg) {
     return;
   }
   if (role !== 'oya') return;
-  if (i === 3 || i === 4) return recvSnap(i, m);
+  if (i === 3 || i === 4) { if (netWait || snapIn) recvSnap(i, m); return; } // ほかの ひとあての しまは つかわない（3にん いじょう）
   if (netWait || snapIn) { deltaBuf.push([i, m, msg]); return; }
   if (i === 5) applyOps(m, msg);
   else if (i === 7) { // どうぶつ: [x, y, z, むき, うごき] × かず

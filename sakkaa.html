@@ -17,7 +17,7 @@
 <canvas id="cv" class="full"></canvas>
 <div class="corner"><button id="btn" class="big-btn"><span class="emoji">⚽</span></button></div>
 <script src="common.js?v=20"></script>
-<script src="multi.js?v=15"></script>
+<script src="multi.js?v=16"></script>
 <script>
 // サッカー: ボールを ゆびで ゴールの ほうへ はじいて シュート（ボタンでも けれる）。キーパーが よこに うごいて とめることも。
 // ゴールすると かみふぶき。ポストに あたると カーン。3かい いれると キーパーが こうたい。キーパーを さわると ジャンプ。
@@ -35,11 +35,12 @@ const send = (o, ms = 0) => Multi.send(Object.assign({ a: 'g' }, o), ms);
 // キーパーの いち（0〜1）⇔ がめんの x。ゴールの はばを ちょっと こえる くらいまで
 const kxOf = (u) => G.x + (u - 0.5) * G.w * 0.9;
 Multi.duo('sakkaa', {
+  max: 2, // ふたり せんよう（3にんめ からは ひとりで あそぶ）
   onRole(r) {
     if (r === role) return;
     role = r; kTarget = 0.5; ballIn = null; flick = null;
     btn.parentNode.style.display = r === 'oya' ? 'none' : '';
-    resetBall(); keeper.x = G.x;
+    if (G) { resetBall(); keeper.x = G.x; } // ひらいて すぐ やくが くると まだ ばしょが きまって いない
     if (r === 'ko') send({ i: 2, k: 0 });
   },
   onMsg(m) {
