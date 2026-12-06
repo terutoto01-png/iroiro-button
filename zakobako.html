@@ -19,6 +19,11 @@
   #panR { left: calc(max(12px, var(--sal)) + 2 * (var(--cb) + var(--cg))); bottom: calc(max(12px, var(--sab)) + var(--cb) + var(--cg)); }
   #panU { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: calc(max(12px, var(--sab)) + 2 * (var(--cb) + var(--cg))); }
   #panD { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: max(12px, var(--sab)); }
+  #pal { position: fixed; bottom: max(10px, var(--sab)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; gap: 7px;
+         --pb: min(64px, calc((100vw - 3 * var(--cb) - var(--cb) - 90px) / 3 - 7px), 10vh); padding: 7px; border-radius: 22px; background: rgba(255,255,255,.25); }
+  #pal button { width: var(--pb); height: var(--pb); padding: 0; border: none; border-radius: 15px; background: rgba(255,255,255,.72); box-shadow: 0 3px 0 rgba(0,0,0,.35); cursor: pointer; transition: transform .1s; touch-action: none; }
+  #pal button.sel { background: #fff; box-shadow: 0 0 0 4px #ffd23f, 0 3px 0 rgba(0,0,0,.35); transform: translateY(-4px) scale(1.07); }
+  #pal button canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
   /* みぎした: ＋ の したに − */
   #zoomIn { right: max(12px, var(--sar)); bottom: calc(max(12px, var(--sab)) + var(--cb) + var(--cg) * 2); }
   #zoomOut { right: max(12px, var(--sar)); bottom: max(12px, var(--sab)); }
@@ -26,9 +31,11 @@
 </head>
 <body class="no-scroll">
 <!-- ざこばこ: よこから みた つちの はこで、どうくつの ざこたちが くらす。
-     ・そらや あなを タップ → えさが おちる。たべると ぷるんと ふえる
+     ・したの パレット: えさ（あなに おく）・ブロック（あなを ふさぐ）・つるはし（ほる）・ぼうけんしゃ（ざこを コツン）
+     ・じゅうりょくは なし。アリの すのように あなの なかを どっちへも すすむ
+     ・えさを 2つ たべると ぷるんと ふえる
      ・ざこを タップ → ぴょん・めが まわる
-     ・つちを なぞる → あなが ほれる（モグラも かってに ほる）
+     ・モグラは かってに ほって すすむ
      ・ひだりしたの やじるしで みまわし、みぎしたの むしめがねで おおきく・ちいさく
      ・おなじ なかまが たくさん あつまると がったいして ボスの おおきな かたちに。ボスを タップすると ぱーんと もとの なかまに もどる
      ・はじめて ボスに なると つぎの バイオームの たまごが でる。もじ・かずは ださない -->
@@ -39,6 +46,11 @@
 <button class="camb" id="panD"><canvas></canvas></button>
 <button class="camb" id="zoomIn"><canvas></canvas></button>
 <button class="camb" id="zoomOut"><canvas></canvas></button>
+<div id="pal">
+  <button data-tool="food" class="sel"><canvas></canvas></button>
+  <button data-tool="block"><canvas></canvas></button>
+  <button data-tool="dig"><canvas></canvas></button>
+</div>
 <script src="common.js?v=22"></script>
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -288,13 +300,13 @@ function drawBossIcon(g, b, x, y, s) { drawBoss(g, { b, st: 0, z: 0, flash: 0, h
 
 // ================= はこ（よこから みた つち） =================
 const COLS = 36, ROWS = 28, SKY = 4; // つちの ます と、うえの そらの たかさ（ます）
-let cells; // 1 = つち、0 = あな
+let cells; // 1 = つち、2 = おいた ブロック、0 = あな
 function freshCells() {
   cells = []; for (let y = 0; y < ROWS; y++) { const r = []; for (let x = 0; x < COLS; x++) r.push(1); cells.push(r); }
   for (let y = 2; y <= 4; y++) for (let x = 14; x <= 21; x++) cells[y][x] = 0; // はじめの へや
   for (let y = 0; y < 2; y++) cells[y][17] = 0;                                  // そらへの あな
 }
-const solid = (cx, cy) => cy < 0 ? false : cy >= ROWS || cx < 0 || cx >= COLS ? true : cells[cy][cx] === 1;
+const solid = (cx, cy) => cy < 0 ? false : cy >= ROWS || cx < 0 || cx >= COLS ? true : cells[cy][cx] !== 0;
 const solidAt = (x, y) => solid(Math.floor(x), Math.floor(y));
 // カメラ: cam.x/cam.y が がめんの まんなかに くる ばしょ、C が ますの おおきさ（にほんゆびで かわる）
 let C = 40, OX = 0, OY = 0; // ますの おおきさ と、つちの ひだりうえ（がめん）
@@ -321,77 +333,85 @@ let opened = 1, made = []; // opened: たまごで ひらいた バイオーム�
 const MERGE_N = 8, MAX_FOES = 80;
 function mkFoe(b, t, x, y) { const f = { id: nextId++, b, t, x, y, vx: (Math.random() < 0.5 ? -1 : 1) * 0.8, vy: 0, z: 0, flash: 0, st: 0, stT: 0, face: 1, full: 0, think: Math.random() * 2, dig: 0 }; foes.push(f); return f; }
 const mv = (f) => mvOf(f);
-function startFoes() { foes = []; mkFoe(0, 0, 16, 5); mkFoe(0, 1, 18, 3.5); mkFoe(0, 2, 20, 5); }
+function startFoes() { foes = []; mkFoe(0, 0, 16.5, 4.5); mkFoe(0, 1, 18.5, 3.5); mkFoe(0, 2, 20.5, 4.5); }
 
-// あるく なかま（hop / dash / shoot / dig）: おちる・あるく・1だんなら のぼる
-function walker(f, dt, speed) {
-  f.vy += 22 * dt; f.y += f.vy * dt;
-  if (f.vy < 0 && solidAt(f.x, f.y - 0.8)) { f.vy = 0; f.y = Math.floor(f.y - 0.8) + 1.8; }
-  if (f.vy > 0 && solidAt(f.x, f.y)) { f.y = Math.floor(f.y); f.vy = 0; f.onG = true; } else f.onG = f.vy === 0 && solidAt(f.x, f.y + 0.05);
-  if (f.y < -SKY + 0.3) { f.y = -SKY + 0.3; f.vy = 0; }
-  const nx = f.x + f.vx * speed * dt, side = f.vx > 0 ? 0.3 : -0.3;
-  if (solidAt(nx + side, f.y - 0.5)) {
-    // 1だん たかい だけなら のぼる
-    if (f.onG && !solidAt(nx + side, f.y - 1.5) && !solidAt(f.x, f.y - 1.5)) { f.vy = -7.5; f.x = nx; }
-    else { f.vx = -f.vx; }
-  } else f.x = nx;
-  if (f.x < 0.35) { f.x = 0.35; f.vx = Math.abs(f.vx); } if (f.x > COLS - 0.35) { f.x = COLS - 0.35; f.vx = -Math.abs(f.vx); }
-  if (f.vx) f.face = f.vx > 0 ? 1 : -1;
+// じゅうりょくは なし: アリの すのように あなの なかを うえにも したにも すすむ。
+// いちは ますの まんなか ふきん（x, y は からだの まんなか）
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const free = (cx, cy) => cy >= 0 && cy < ROWS && cx >= 0 && cx < COLS && !cells[cy][cx];
+// えさまでの みちのり（ぜんぶの えさから いっせいに しらべる。14ます まで）
+let foodDist = new Int16Array(COLS * ROWS).fill(-1), foodDistT = 0;
+function calcFoodDist() {
+  foodDist.fill(-1); const q = [];
+  for (const fd of foods) { const cx = Math.floor(fd.x), cy = Math.floor(fd.y); if (free(cx, cy) && foodDist[cy * COLS + cx] < 0) { foodDist[cy * COLS + cx] = 0; q.push(cy * COLS + cx); } }
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h], x = i % COLS, y = (i / COLS) | 0, d = foodDist[i]; if (d >= 14) continue;
+    for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy; if (free(nx, ny) && foodDist[ny * COLS + nx] < 0) { foodDist[ny * COLS + nx] = d + 1; q.push(ny * COLS + nx); } }
+  }
 }
-function nearFood(f, r) { let best = null, bd = r; for (const fd of foods) { const d = Math.hypot(fd.x - f.x, fd.y - f.y); if (d < bd) { bd = d; best = fd; } } return best; }
+const distAt = (cx, cy) => cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS ? foodDist[cy * COLS + cx] : -1;
+function nearFood(f) { let best = null, bd = 0.9; for (const fd of foods) { const d = Math.hypot(fd.x - f.x, fd.y - f.y); if (d < bd) { bd = d; best = fd; } } return best; }
+// つぎの めあてを きめる
+function nextGoal(f, m) {
+  const cx = Math.floor(f.x), cy = Math.floor(f.y), d = distAt(cx, cy);
+  if (d === 0) { const fd = foods.find(o => Math.floor(o.x) === cx && Math.floor(o.y) === cy); if (fd) { f.goal = { x: fd.x, y: fd.y }; f.eat = true; return; } }
+  if (d > 0) for (const [dx, dy] of DIRS) if (distAt(cx + dx, cy + dy) === d - 1) { f.goal = { x: cx + dx + 0.5, y: cy + dy + 0.5 }; f.dir = [dx, dy]; return; }
+  f.eat = false;
+  // ひとやすみ
+  if (Math.random() < (m === 'shoot' ? 0.55 : 0.2)) { f.rest = 0.6 + Math.random() * 1.6; return; }
+  // モグラは ときどき まえの つちを ほって すすむ
+  if (m === 'dig' && f.dig > 3 && Math.random() < 0.5) {
+    const opts = DIRS.filter(([dx, dy]) => { const nx = cx + dx, ny = cy + dy; return ny >= 1 && ny < ROWS - 1 && nx >= 0 && nx < COLS && cells[ny][nx]; });
+    if (opts.length) {
+      const [dx, dy] = f.dir && opts.some(o => o[0] === f.dir[0] && o[1] === f.dir[1]) && Math.random() < 0.7 ? f.dir : opts[Math.floor(Math.random() * opts.length)];
+      const nx = cx + dx, ny = cy + dy; cells[ny][nx] = 0; dirty = true; f.dig = 0; f.st = 1; f.stT = 0.5; f.dir = [dx, dy];
+      dust(nx + 0.5, ny + 0.5, layerOf(ny)[0]); snd(() => Sfx.noise(0.15, 0.1, 400));
+      f.goal = { x: nx + 0.5, y: ny + 0.5 }; return;
+    }
+  }
+  // うろうろ: まえに すすみやすい
+  const opts = DIRS.filter(([dx, dy]) => free(cx + dx, cy + dy));
+  if (!opts.length) { f.rest = 1; return; }
+  const keep = f.dir && opts.find(o => o[0] === f.dir[0] && o[1] === f.dir[1]);
+  const [dx, dy] = keep && Math.random() < 0.7 ? keep : opts[Math.floor(Math.random() * opts.length)];
+  f.dir = [dx, dy]; f.goal = { x: cx + dx + 0.5 + (Math.random() - 0.5) * 0.4, y: cy + dy + 0.5 + (Math.random() - 0.5) * 0.3 };
+}
 function updFoe(f, dt) {
   f.flash = Math.max(0, f.flash - dt);
   if (f.stT > 0) { f.stT -= dt; if (f.stT <= 0) f.st = 0; }
   if (f.gather) { // がったいへ あつまる
     const g = f.gather; f.x += (g.x - f.x) * Math.min(1, dt * 3); f.y += (g.y - f.y) * Math.min(1, dt * 3); f.z = Math.abs(Math.sin(time * 10 + f.id)) * 0.4; return;
   }
-  const m = mv(f), fd = nearFood(f, m === 'fly' ? 7 : 5);
-  f.think -= dt;
-  if (m === 'fly') {
-    // ふわふわ: あなや そらの なかを とぶ
-    let tx = f.tx ?? f.x, ty = f.ty ?? f.y;
-    if (fd) { tx = fd.x; ty = fd.y - 0.4; }
-    else if (f.think <= 0 || Math.hypot(tx - f.x, ty - f.y) < 0.3) {
-      f.think = 1.5 + Math.random() * 2;
-      for (let k = 0; k < 12; k++) { const x = f.x + (Math.random() - 0.5) * 6, y = f.y + (Math.random() - 0.5) * 4; if (x > 0.4 && x < COLS - 0.4 && y > (f.y < 0 ? -SKY + 0.5 : 0.3) && !solidAt(x, y)) { tx = x; ty = y; break; } }
-    }
-    f.tx = tx; f.ty = ty;
-    const dx = tx - f.x, dy = ty - f.y, L = Math.hypot(dx, dy) || 1, sp = fd ? 3 : 1.6;
-    const nx = f.x + dx / L * sp * dt, ny = f.y + dy / L * sp * dt + Math.sin(time * 3 + f.id) * 0.3 * dt;
-    if (!solidAt(nx, ny)) { f.x = nx; f.y = ny; } else { f.tx = f.x; f.ty = f.y; f.think = 0; }
-    f.face = dx > 0 ? 1 : -1; f.z = 0;
-  } else {
-    if (fd && Math.abs(fd.y - f.y) < 1.6) f.vx = Math.sign(fd.x - f.x || 1) * (Math.abs(fd.x - f.x) < 0.15 ? 0 : 1);
-    else if (f.think <= 0) { f.think = 2 + Math.random() * 3; if (m === 'shoot') f.vx = Math.random() < 0.6 ? 0 : (Math.random() < 0.5 ? -0.4 : 0.4); else if (!f.vx || Math.random() < 0.3) f.vx = Math.random() < 0.5 ? -1 : 1; }
-    const speed = m === 'dash' ? (f.st === 2 ? 4.5 : 1.4) : m === 'hop' ? 1.1 : m === 'dig' ? 0.9 : 0.5;
-    walker(f, dt, speed);
-    f.z = 0;
-    if (m === 'hop' && f.onG && Math.random() < dt * 1.2) f.vy = -5 - Math.random() * 2; // ぴょん
-    if (m === 'dash' && f.st === 0 && Math.random() < dt * 0.15) { f.st = 2; f.stT = 0.8; } // ときどき びゅーん
-    if (m === 'dig' && f.onG && !fd) { // モグラ: ときどき よこや したを ほる
-      f.dig += dt;
-      if (f.dig > 4) {
-        f.dig = 0; const opts = [[Math.floor(f.x) + f.face, Math.floor(f.y - 0.5)], [Math.floor(f.x), Math.floor(f.y)]];
-        const [cx, cy] = opts[Math.random() < 0.6 ? 0 : 1];
-        if (cy >= 0 && cy < ROWS - 1 && cx >= 0 && cx < COLS && cells[cy][cx]) { cells[cy][cx] = 0; dirty = true; f.st = 1; f.stT = 0.5; dust(cx + 0.5, cy + 0.5, '#8a6440'); snd(() => Sfx.noise(0.15, 0.1, 400)); }
-      }
-    }
-    if (m === 'shoot' && Math.random() < dt * 0.08) { f.st = 1; f.stT = 0.6; setTimeout(() => { for (let k = 0; k < 4; k++) sparks.push({ x: f.x, y: f.y - 0.9, vx: (Math.random() - 0.5) * 3, vy: -3 - Math.random() * 2, life: 0.8, col: foeCol(f), r: 0.08 }); }, 600); }
-  }
+  const m = mv(f);
+  f.dig += dt; f.z = 0;
+  if (f.jump > 0) { f.jump -= dt; f.z = Math.sin(Math.max(0, f.jump) / 0.5 * Math.PI) * 0.6; }
+  if (f.st === 3) return; // めが まわっている あいだは とまる
+  if (f.rest > 0) { f.rest -= dt; if (distAt(Math.floor(f.x), Math.floor(f.y)) >= 0) f.rest = 0; return; }
+  if (!f.goal || (!f.eat && Math.floor(f.x) === Math.floor(f.goal.x) && Math.floor(f.y) === Math.floor(f.goal.y) && Math.hypot(f.goal.x - f.x, f.goal.y - f.y) < 0.08)) { f.goal = null; nextGoal(f, m); if (!f.goal) return; }
+  const speed = m === 'dash' ? (f.st === 2 ? 4.5 : 1.3) : m === 'hop' ? 1.3 : m === 'fly' ? 1.6 : m === 'dig' ? 1.0 : 0.6;
+  const dx = f.goal.x - f.x, dy = f.goal.y - f.y, L = Math.hypot(dx, dy);
+  const step = Math.min(L, speed * dt);
+  if (L > 0.001) { f.x += dx / L * step; f.y += dy / L * step; if (Math.abs(dx) > 0.02) f.face = dx > 0 ? 1 : -1; }
+  if (L < 0.08) { if (!f.eat) f.goal = null; }
+  if (m === 'hop') f.z = Math.max(f.z, Math.abs(Math.sin(time * 6 + f.id)) * 0.35); // ぴょこぴょこ
+  if (m === 'fly') f.y += Math.sin(time * 3 + f.id) * 0.12 * dt;
+  if (m === 'dash' && f.st === 0 && Math.random() < dt * 0.15) { f.st = 2; f.stT = 0.8; } // ときどき びゅーん
+  if (m === 'shoot' && Math.random() < dt * 0.08) { f.st = 1; f.stT = 0.6; setTimeout(() => { for (let k = 0; k < 4; k++) sparks.push({ x: f.x, y: f.y - 0.4, vx: (Math.random() - 0.5) * 3, vy: -3 - Math.random() * 2, life: 0.8, col: foeCol(f), r: 0.08 }); }, 600); }
   // えさを たべる
-  if (fd && Math.hypot(fd.x - f.x, fd.y - f.y) < 0.6) {
+  const fd = nearFood(f);
+  if (fd && Math.hypot(fd.x - f.x, fd.y - f.y) < 0.35) {
     fd.left -= dt * 1.2; f.chew = 0.3;
     if (fd.left <= 0) {
-      foods.splice(foods.indexOf(fd), 1); f.full++;
+      foods.splice(foods.indexOf(fd), 1); f.full++; f.goal = null; f.eat = false; foodDistT = 0;
       snd(() => Sfx.tone(600 + Math.random() * 200, 0.08, 'sine', 0.15, 0, 900));
       if (f.full >= 2) { f.full = 0; split(f); }
     }
-  }
+  } else if (f.eat && !foods.some(o => o.x === f.goal.x && o.y === f.goal.y)) { f.eat = false; f.goal = null; }
 }
 // たくさん たべたら ぷるんと ふえる
 function split(f) {
   if (foes.length >= MAX_FOES) { f.flash = 0.2; return; }
-  const n = mkFoe(f.b, f.t, f.x + 0.2, f.y - 0.1); n.vy = -5; n.vx = -f.vx || 1; f.vy = -4;
+  const n = mkFoe(f.b, f.t, f.x, f.y); n.jump = 0.5; f.jump = 0.5;
   burst(f.x, f.y - 0.4, foeCol(f), 10); snd(() => { Sfx.pop(); Sfx.tone(900, 0.1, 'sine', 0.12, 0.05); });
   dirty = true; checkMerge(f.b);
 }
@@ -402,22 +422,21 @@ function checkMerge(b) {
   if (mine.length < MERGE_N) return;
   const use = mine.slice(0, MERGE_N), cx = use.reduce((s, f) => s + f.x, 0) / use.length;
   // あつまる ばしょ: まんなかに いちばん ちかい ひろい ところ（そらでも よい）
-  const cy = use.reduce((s, f) => s + f.y, 0) / use.length, fl = floorNear(cx, cy, 3);
-  const g = { x: fl.x, y: fl.y - 0.6, fy: fl.y, t: 0 }; for (const f of use) f.gather = g;
+  const cy = use.reduce((s, f) => s + f.y, 0) / use.length, fl = spaceNear(cx, cy, 2);
+  const g = { x: fl.x, y: fl.y, t: 0 }; for (const f of use) f.gather = g;
   merges.push({ b, g, use, t: 0 });
   snd(() => Sfx.tone(300, 1.2, 'sine', 0.12, 0, 900));
 }
-// ちかくの ゆか（うえが head ます あいている）。ちじょうは さいごの てだて
-function floorNear(px, py, head) {
+// ちかくの あいている ます（うえも head ます あいている）
+function spaceNear(px, py, head) {
   let best = null, bd = 1e9;
-  for (let y = -1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) {
-    if (solid(x, y) || !solid(x, y + 1)) continue;
-    let ok = true; for (let k = 1; k < head; k++) if (solid(x, y - k)) { ok = false; break; }
-    if (!ok) continue;
-    const d = Math.hypot(x + 0.5 - px, y + 1 - py) + (y < 0 ? 8 : 0);
-    if (d < bd) { bd = d; best = { x: x + 0.5, y: y + 1 }; }
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (!free(x, y)) continue;
+    let ok = true; for (let k = 1; k < head; k++) if (!free(x, y - k)) { ok = false; break; }
+    const d = Math.hypot(x + 0.5 - px, y + 0.5 - py) + (ok ? 0 : 30);
+    if (d < bd) { bd = d; best = { x: x + 0.5, y: y + 0.5 }; }
   }
-  return best || { x: clamp(px, 1, COLS - 1), y: 0 };
+  return best || { x: COLS / 2, y: 3.5 };
 }
 const merges = [], cool = []; // cool: ぱーんの あと しばらく がったい しない
 function updMerges(dt) {
@@ -425,7 +444,7 @@ function updMerges(dt) {
     m.t += dt;
     if (m.t > 1.8 && !m.done) {
       m.done = true; foes = foes.filter(f => !m.use.includes(f));
-      const bo = { id: nextId++, b: m.b, x: m.g.x, y: m.g.fy, vx: 0.6, vy: -3, st: 0, z: 0, flash: 0.3, face: 1, hp: 1, max: 0, kids: m.use.map(f => f.t), stT: 0, t: 0 };
+      const bo = { id: nextId++, b: m.b, x: m.g.x, y: m.g.y, vx: 0, vy: 0, st: 0, z: 0, flash: 0.3, face: 1, hp: 1, max: 0, kids: m.use.map(f => f.t), stT: 0, t: 0 };
       bosses.push(bo); burst(bo.x, bo.y - 0.8, BIOME[m.b].boss, 40);
       snd(() => { Sfx.yay(); setTimeout(() => Sfx.chime(), 250); });
       if (!made.includes(m.b)) { made.push(m.b); if (m.b + 1 < BIOME.length && opened <= m.b + 1) layEgg(m.b + 1, bo); }
@@ -437,51 +456,182 @@ function updMerges(dt) {
 function updBoss(o, dt) {
   o.flash = Math.max(0, o.flash - dt); o.t += dt;
   if (o.stT > 0) { o.stT -= dt; if (o.stT <= 0) o.st = 0; }
-  o.vy += 22 * dt; o.y += o.vy * dt;
-  if (o.vy < 0 && solidAt(o.x, o.y - 2.2)) o.vy = 0;
-  if (o.vy > 0 && solidAt(o.x, o.y)) { o.y = Math.floor(o.y); o.vy = 0; }
-  const nx = o.x + o.vx * dt, sd = o.vx > 0 ? 0.85 : -0.85;
-  if (solidAt(nx + sd, o.y - 0.5) || solidAt(nx + sd, o.y - 1.5) || nx < 0.9 || nx > COLS - 0.9) o.vx = -o.vx; else o.x = nx;
-  o.face = o.vx > 0 ? 1 : -1;
-  if (o.vy === 0 && !solidAt(o.x, o.y - 3) && Math.random() < dt * 0.25) { o.st = 1; o.stT = 0.8; setTimeout(() => { if (bosses.includes(o)) { o.vy = -6; o.st = 2; o.stT = 0.5; } }, 800); } // ときどき ためて ジャンプ
-  const fd = foods.find(fd => Math.abs(fd.y - o.y) < 1 && Math.abs(fd.x - o.x) < 1.2); if (fd) { foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; snd(() => Sfx.tone(260, 0.15, 'sine', 0.2)); }
+  // ボスも うろうろ。からだが おおきいので うえも あいている ますだけ
+  if (o.rest > 0) o.rest -= dt;
+  else if (!o.goal) {
+    const cx = Math.floor(o.x), cy = Math.floor(o.y), opts = DIRS.filter(([dx, dy]) => free(cx + dx, cy + dy) && free(cx + dx, cy + dy - 1));
+    if (!opts.length || Math.random() < 0.25) { o.rest = 0.8 + Math.random() * 1.5; if (Math.random() < 0.4) { o.st = 1; o.stT = 0.8; } }
+    else { const keep = o.dir && opts.find(d => d[0] === o.dir[0] && d[1] === o.dir[1]); const [dx, dy] = keep && Math.random() < 0.75 ? keep : opts[Math.floor(Math.random() * opts.length)]; o.dir = [dx, dy]; o.goal = { x: cx + dx + 0.5, y: cy + dy + 0.5 }; }
+  } else {
+    const dx = o.goal.x - o.x, dy = o.goal.y - o.y, L = Math.hypot(dx, dy), st = Math.min(L, 0.8 * dt);
+    if (L > 0.001) { o.x += dx / L * st; o.y += dy / L * st; if (Math.abs(dx) > 0.02) o.face = dx > 0 ? 1 : -1; }
+    if (L < 0.05) o.goal = null;
+  }
+  o.z = Math.abs(Math.sin(o.t * 4)) * (o.goal ? 0.15 : 0);
+  const fd = foods.find(fd => Math.hypot(fd.x - o.x, fd.y - o.y) < 1); if (fd) { foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; foodDistT = 0; snd(() => Sfx.tone(260, 0.15, 'sine', 0.2)); }
 }
 // ボスを タップ → ぱーんと もとの なかまに
 function popBoss(o) {
   bosses.splice(bosses.indexOf(o), 1); cool[o.b] = time + 25;
-  burst(o.x, o.y - 1, BIOME[o.b].boss, 50);
-  o.kids.forEach((t, k) => { const f = mkFoe(o.b, t, o.x + (k - o.kids.length / 2) * 0.2, o.y - 0.5); f.vy = -3 - Math.random() * 3; f.vx = (Math.random() - 0.5) * 3; f.st = 3; f.stT = 1.2; f.think = 1.5; });
+  burst(o.x, o.y - 0.5, BIOME[o.b].boss, 50);
+  o.kids.forEach((t, k) => { const f = mkFoe(o.b, t, o.x + (Math.random() - 0.5) * 0.6, o.y + (Math.random() - 0.5) * 0.4); f.jump = 0.5; f.st = 3; f.stT = 1.2; });
   snd(() => { Sfx.pop(); Sfx.tone(500, 0.3, 'sine', 0.15, 0, 1600); });
   dirty = true;
 }
 // たまご（つぎの バイオーム）
-function layEgg(b, near) { const fl = floorNear(near.x + (Math.random() < 0.5 ? -3 : 3), near.y - 0.5, 2); eggs.push({ b, x: fl.x, y: fl.y - 1.5, vy: 0, crack: 0 }); burst(fl.x, fl.y - 1, '#fff6a0', 20); snd(() => Sfx.chime()); }
+function layEgg(b, near) { const fl = spaceNear(near.x + (Math.random() < 0.5 ? -3 : 3), near.y, 1); eggs.push({ b, x: fl.x, y: fl.y, crack: 0 }); burst(fl.x, fl.y, '#fff6a0', 20); snd(() => Sfx.chime()); }
 function hatch(e) {
   eggs.splice(eggs.indexOf(e), 1); opened = Math.max(opened, e.b + 1);
-  burst(e.x, e.y - 0.5, BIOME[e.b].boss, 30);
-  for (let t = 0; t < 3; t++) { const f = mkFoe(e.b, t, e.x + (t - 1) * 0.4, e.y - 0.4); f.vy = -4; f.vx = (t - 1) * 1.5 || 0.5; }
+  burst(e.x, e.y, BIOME[e.b].boss, 30);
+  for (let t = 0; t < 3; t++) { const f = mkFoe(e.b, t, e.x + (t - 1) * 0.25, e.y); f.jump = 0.5; }
   snd(() => { Sfx.pop(); Sfx.yay(); }); dirty = true;
 }
 
 // えさ
 const FOODS = ['🍎', '🍓', '🍪', '🍌'];
-function dropFood(x, y) { foods.push({ x, y, vy: 0, e: FOODS[Math.floor(Math.random() * FOODS.length)], left: 1 }); if (foods.length > 14) foods.shift(); snd(() => Sfx.tone(800, 0.06, 'sine', 0.12, 0, 500)); }
-function updFood(fd, dt) { fd.vy += 18 * dt; fd.y += fd.vy * dt; if (fd.vy > 0 && solidAt(fd.x, fd.y)) { fd.y = Math.floor(fd.y); fd.vy = 0; } }
+function dropFood(x, y) { foodDistT = 0; foods.push({ x, y, e: FOODS[Math.floor(Math.random() * FOODS.length)], left: 1 }); if (foods.length > 14) foods.shift(); snd(() => Sfx.tone(800, 0.06, 'sine', 0.12, 0, 500)); }
 // きらきら・つちけむり
 function burst(x, y, col, n) { for (let k = 0; k < n; k++) { const a = Math.random() * 6.28, v = 2 + Math.random() * 5; sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, life: 0.8 + Math.random() * 0.6, col: k % 3 ? col : '#fff36b', r: 0.07 + Math.random() * 0.07 }); } }
 function dust(x, y, col) { for (let k = 0; k < 8; k++) sparks.push({ x, y, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 3, life: 0.5, col, r: 0.1 }); }
 
+// ================= ぼうけんしゃ =================
+// つうろを あるいて いちばん ちかい ざこへ。けんで コツン → めが まわる。ボスは 3かいで ぱーん
+let advs = [];
+const MAX_ADV = 3, TENT_X = 13.5;
+// テントを タップ → ひとり でてきて、たてあなまで あるいて おりていく（ふさがっていたら ほる）
+function callAdv() {
+  const a = placeAdv(TENT_X, -0.5); a.x = TENT_X; a.y = -0.5; a.enter = true; a.jump = 0.5;
+  tentWob = 0.4;
+}
+let tentWob = 0;
+function placeAdv(x, y) {
+  if (advs.length >= MAX_ADV) { const o = advs.shift(); burst(o.x, o.y, '#ffd23f', 12); }
+  const a = { hp: 5, hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
+  advs.push(a); burst(a.x, a.y, '#ffd23f', 14); snd(() => { Sfx.pop(); Sfx.tone(700, 0.1, 'sine', 0.15, 0.05, 1000); }); dirty = true;
+  return a;
+}
+// ちじょうから あなへ はいる
+function advEnter(a, dt) {
+  if (a.y < 0) {
+    // いちばん ちかい あいている いりぐちへ
+    let col = -1, bd = 1e9; for (let x = 0; x < COLS; x++) if (!cells[0][x] && Math.abs(x + 0.5 - a.x) < bd) { bd = Math.abs(x + 0.5 - a.x); col = x; }
+    if (col < 0 || bd > 6) col = Math.floor(a.x); // とおい・ない ときは その ばで ほる
+    const tx = col + 0.5;
+    if (Math.abs(tx - a.x) > 0.03) { const st = Math.min(Math.abs(tx - a.x), 1.7 * dt); a.x += Math.sign(tx - a.x) * st; a.face = tx > a.x ? 1 : -1; a.walk += dt * 12; return; }
+  }
+  const cx = Math.floor(a.x), cy = Math.floor(a.y + 0.5);
+  if (cy >= 0 && free(cx, cy) && a.y >= cy + 0.5 - 0.02) { a.enter = false; a.goal = null; return; } // あなに ついた
+  if (cy >= 0 && cy < ROWS - 1 && cells[cy][cx]) { if (a.cd <= 0) { a.swing = 0.22; a.cd = 0.35; digAt(cx + 0.5, cy + 0.5); } return; } // ほって すすむ
+  a.y = Math.min(a.y + 1.7 * dt, Math.max(cy, 0) + 0.5); a.walk += dt * 12;
+}
+// a から いちばん ちかい えもの までの つぎの ます
+function advNext(a) {
+  const sx = Math.floor(a.x), sy = Math.floor(a.y), N = COLS * ROWS, prev = new Int16Array(N).fill(-2), q = [sy * COLS + sx];
+  if (!free(sx, sy)) return null;
+  prev[q[0]] = -1;
+  const want = new Map();
+  for (const f of foes) if (!f.gather && !(f.st === 3)) want.set(Math.floor(f.y) * COLS + Math.floor(f.x), f);
+  for (const o of bosses) want.set(Math.floor(o.y) * COLS + Math.floor(o.x), o);
+  for (let h = 0; h < q.length && h < 600; h++) {
+    const i = q[h];
+    if (h > 0 && want.has(i)) { let j = i; while (prev[j] !== q[0] && prev[j] >= 0) j = prev[j]; return { x: j % COLS + 0.5, y: ((j / COLS) | 0) + 0.5 }; }
+    const x = i % COLS, y = (i / COLS) | 0;
+    for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy, k = ny * COLS + nx; if (free(nx, ny) && prev[k] === -2) { prev[k] = i; q.push(k); } }
+  }
+  return null;
+}
+function updAdv(a, dt) {
+  a.swing = Math.max(0, a.swing - dt); a.cd = Math.max(0, a.cd - dt); a.jump = Math.max(0, a.jump - dt); a.hurt = Math.max(0, a.hurt - dt);
+  // やられたら めを まわして、ぴゅーんと テントへ かえる
+  if (a.down > 0) { a.down -= dt; if (a.down <= 0) { a.fly = { x0: a.x, y0: a.y, t: 0 }; snd(() => Sfx.tone(400, 0.6, 'sine', 0.15, 0, 1400)); } return; }
+  if (a.fly) {
+    const F = a.fly; F.t += dt / 1.2; const k = Math.min(1, F.t);
+    a.x = F.x0 + (TENT_X - F.x0) * k; a.y = F.y0 + (-0.5 - F.y0) * k - Math.sin(k * Math.PI) * 3; a.spin = k * 12;
+    if (k >= 1) { advs.splice(advs.indexOf(a), 1); tentWob = 0.4; burst(TENT_X, -0.8, '#ffd23f', 8); snd(() => Sfx.pop()); dirty = true; }
+    return;
+  }
+  if (a.enter) { advEnter(a, dt); return; }
+  // ざこも まけない: ぶつかってくる（ボスは つよい）
+  if (a.hurt <= 0) for (const o of [...foes, ...bosses]) {
+    if (o.gather || o.st === 3) continue;
+    const big = !!o.kids, d = Math.hypot(o.x - a.x, o.y - a.y);
+    if (d > (big ? 1.3 : 0.75)) continue;
+    const m = big ? '' : mv(o), rate = big ? 0.9 : m === 'dash' ? 1.1 : 0.5;
+    if (Math.random() < dt * rate) {
+      a.hp -= big ? 2 : 1; a.hurt = 0.7; a.jump = 0.4; o.flash = 0.15; if (!big && m === 'dash') { o.st = 2; o.stT = 0.3; }
+      burst(a.x, a.y - 0.3, '#ff6b6b', 6); snd(() => Sfx.tone(300, 0.12, 'square', 0.1, 0, 160));
+      if (a.hp <= 0) { a.down = 1.3; a.goal = null; return; }
+      break;
+    }
+  }
+  if (!free(Math.floor(a.x), Math.floor(a.y))) { const sp = spaceNear(a.x, a.y, 1); a.x = sp.x; a.y = sp.y; a.goal = null; }
+  // となりに いたら けんで コツン
+  const tgt = [...foes.filter(f => !f.gather && f.st !== 3), ...bosses].find(o => Math.hypot(o.x - a.x, o.y - a.y) < (o.kids ? 1.2 : 0.8));
+  if (tgt) {
+    a.face = tgt.x > a.x ? 1 : -1;
+    if (a.cd <= 0) {
+      a.swing = 0.22; a.cd = 0.9;
+      if (tgt.kids) { tgt.flash = 0.2; tgt.hits = (tgt.hits || 0) + 1; snd(() => Sfx.tone(220, 0.12, 'square', 0.1)); if (tgt.hits >= 3) popBoss(tgt); }
+      else { tgt.flash = 0.2; tgt.jump = 0.5; tgt.st = 3; tgt.stT = 2.5; tgt.goal = null; burst(tgt.x, tgt.y, '#fff36b', 6); snd(() => Sfx.tone(520 + Math.random() * 200, 0.1, 'triangle', 0.15, 0, 900)); }
+    }
+    return;
+  }
+  if (!a.goal) { a.goal = advNext(a); if (!a.goal) { a.cd = Math.max(a.cd, 0.4); return; } }
+  const dx = a.goal.x - a.x, dy = a.goal.y - a.y, L = Math.hypot(dx, dy), st = Math.min(L, 1.7 * dt);
+  if (L > 0.001) { a.x += dx / L * st; a.y += dy / L * st; if (Math.abs(dx) > 0.02) a.face = dx > 0 ? 1 : -1; a.walk += dt * 12; }
+  if (L < 0.05) a.goal = null;
+}
+function drawAdv(g, px, py, s, a) {
+  py -= Math.sin(a.jump / 0.5 * Math.PI) * s * 0.4;
+  if (a.hurt > 0 && Math.floor(time * 16) % 2) return;
+  if (a.fly) { g.save(); g.translate(px, py - s * 0.4); g.rotate(a.spin || 0); g.translate(-px, -(py - s * 0.4)); }
+  const bob = Math.abs(Math.sin(a.walk)) * s * 0.04, f = a.face || 1;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(px, py, s * 0.26, s * 0.09, 0, 0, 6.28); g.fill();
+  g.save(); g.translate(px, py - bob); g.scale(f, 1);
+  const lg = Math.sin(a.walk) * s * 0.06;
+  g.fillStyle = '#3b5ba8'; g.fillRect(-s * 0.13, -s * 0.2 + lg * 0.3, s * 0.1, s * 0.2 - lg * 0.3); g.fillRect(s * 0.03, -s * 0.2 - lg * 0.3, s * 0.1, s * 0.2 + lg * 0.3);
+  g.fillStyle = a.col; g.beginPath(); g.roundRect(-s * 0.18, -s * 0.46, s * 0.36, s * 0.3, s * 0.06); g.fill();
+  const sw = a.swing > 0 ? Math.sin((1 - a.swing / 0.22) * Math.PI) : 0;
+  g.save(); g.translate(s * 0.15, -s * 0.36); g.rotate(-0.9 + sw * 1.9); drawSword(g, 1, 0, -s * 0.05, s * 0.55, 0); g.restore();
+  g.fillStyle = '#ffd7b0'; g.beginPath(); g.roundRect(-s * 0.17, -s * 0.78, s * 0.34, s * 0.32, s * 0.08); g.fill();
+  g.fillStyle = '#222'; g.fillRect(s * 0.02, -s * 0.65, s * 0.05, s * 0.07); g.fillRect(s * 0.1, -s * 0.65, s * 0.05, s * 0.07);
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(0, -s * 0.72, s * 0.21, Math.PI, 0); g.fill(); g.fillRect(-s * 0.23, -s * 0.74, s * 0.48, s * 0.06);
+  g.fillStyle = '#fff6b0'; g.beginPath(); g.arc(s * 0.08, -s * 0.84, s * 0.05, 0, 6.28); g.fill();
+  g.fillStyle = '#c98d52'; g.beginPath(); g.roundRect(-s * 0.3, -s * 0.44, s * 0.14, s * 0.24, s * 0.04); g.fill();
+  g.restore();
+  if (a.fly) g.restore();
+  if (a.down > 0) drawDizzy(g, px, py - s * 0.95, s * 0.3);
+  else if (!a.fly && a.hp < 5) for (let k = 0; k < 5; k++) { g.fillStyle = k < a.hp ? '#ff5a7a' : 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(px + (k - 2) * s * 0.13, py - s * 1.02, s * 0.05, 0, 6.28); g.fill(); }
+}
+
 // ================= さわる =================
-let ptr = null;
-function hitFoe(x, y) { let best = null, bd = Math.max(0.8, 26 / C); for (const f of foes) { const d = Math.hypot(f.x - x, f.y - 0.45 - y); if (d < bd) { bd = d; best = f; } } return best; }
+// パレット: えさ・ブロック・つるはし（ぼうけんしゃは ちじょうの テントで よぶ）
+let ptr = null, tool = 'food';
+const occupied = (cx, cy) => [...foes, ...bosses, ...eggs, ...advs, ...foods].some(o => Math.floor(o.x) === cx && Math.floor(o.y) === cy) || bosses.some(o => Math.floor(o.x) === cx && Math.floor(o.y) - 1 === cy);
+function useTool(x, y, drag) {
+  const cx = Math.floor(x), cy = Math.floor(y);
+  if (tool === 'dig') digAt(x, y);
+  else if (tool === 'block') placeBlock(cx, cy);
+  else if (drag) return;
+  else if (tool === 'food') { if (free(cx, cy)) dropFood(x, y); }
+}
+function placeBlock(cx, cy) {
+  if (!free(cx, cy) || occupied(cx, cy)) return;
+  cells[cy][cx] = 2; dirty = true; foodDistT = 0; dust(cx + 0.5, cy + 0.5, '#d9a066');
+  snd(() => Sfx.tone(300 + Math.random() * 60, 0.07, 'square', 0.08, 0, 220));
+}
+function hitFoe(x, y) { let best = null, bd = Math.max(0.8, 26 / C); for (const f of foes) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } } return best; }
 cv.addEventListener('pointerdown', (e) => {
   const [x, y] = toBox(e.clientX, e.clientY);
-  const bo = bosses.find(o => Math.abs(o.x - x) < 1.5 && y > o.y - 2.6 && y < o.y + 0.3);
+  const bo = bosses.find(o => Math.abs(o.x - x) < 1.4 && y > o.y - 2 && y < o.y + 0.7);
   if (bo) { popBoss(bo); return; }
-  const eg = eggs.find(o => Math.hypot(o.x - x, o.y - 0.5 - y) < 0.9);
+  const eg = eggs.find(o => Math.hypot(o.x - x, o.y - y) < 0.8);
   if (eg) { eg.crack++; eg.wob = 0.4; snd(() => Sfx.tone(700 + eg.crack * 150, 0.08, 'square', 0.08)); if (eg.crack >= 3) hatch(eg); return; }
-  const f = hitFoe(x, y);
-  if (f) { f.flash = 0.15; f.vy = -7; f.st = 3; f.stT = 1.2; snd(() => Sfx.tone(500 + Math.random() * 300, 0.12, 'sine', 0.2, 0, 1200)); return; }
+  const ad = advs.find(a => Math.hypot(a.x - x, a.y - 0.2 - y) < 0.6);
+  if (ad) { ad.jump = 0.5; snd(() => Sfx.tone(800, 0.1, 'sine', 0.15, 0, 1200)); return; }
+  if (Math.abs(x - TENT_X) < 1 && y > -1.7 && y < 0.1) { callAdv(); return; }
+  const f = tool === 'food' ? hitFoe(x, y) : null;
+  if (f) { f.flash = 0.15; f.jump = 0.5; f.goal = null; f.st = 3; f.stT = 1.2; snd(() => Sfx.tone(500 + Math.random() * 300, 0.12, 'sine', 0.2, 0, 1200)); return; }
   ptr = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, x, y };
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
 });
@@ -490,20 +640,20 @@ cv.addEventListener('wheel', (e) => { e.preventDefault(); const [wx, wy] = toBox
 cv.addEventListener('pointermove', (e) => {
   if (!ptr || e.pointerId !== ptr.id) return;
   if (!ptr.moved && Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy) > 14) ptr.moved = true;
-  if (ptr.moved) digAt(...toBox(e.clientX, e.clientY));
+  if (ptr.moved) { const [x, y] = toBox(e.clientX, e.clientY); useTool(x, y, true); }
 });
 const up = (e) => {
   if (!ptr || e.pointerId !== ptr.id) return;
-  if (!ptr.moved && !solidAt(ptr.x, ptr.y) && ptr.y > -SKY) dropFood(clamp(ptr.x, 0.3, COLS - 0.3), ptr.y);
-  else if (!ptr.moved) digAt(ptr.x, ptr.y); // つちを ちょん でも ほれる
+  if (!ptr.moved) useTool(ptr.x, ptr.y, false);
   ptr = null;
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 function digAt(x, y) {
   const cx = Math.floor(x), cy = Math.floor(y);
   if (cy < 0 || cy >= ROWS - 1 || cx < 0 || cx >= COLS || !cells[cy][cx]) return;
-  cells[cy][cx] = 0; dust(cx + 0.5, cy + 0.5, layerOf(cy)[0]); dirty = true;
-  const k = buriedOf(cx, cy);
+  const was = cells[cy][cx];
+  cells[cy][cx] = 0; dust(cx + 0.5, cy + 0.5, was === 2 ? '#d9a066' : layerOf(cy)[0]); dirty = true; foodDistT = 0;
+  const k = was === 1 ? buriedOf(cx, cy) : '';
   if (k === 'gem') { burst(cx + 0.5, cy + 0.5, GEM_COL[hash(cx, cy) % 4], 16); snd(() => Sfx.chime()); }
   else if (k === 'bone' || k === 'stone') dust(cx + 0.5, cy + 0.5, k === 'bone' ? '#f3ead6' : '#a59a8c');
   snd(() => Sfx.tone(200 + Math.random() * 80, 0.08, 'sine', 0.2, 0, 120));
@@ -561,12 +711,35 @@ function updCam(dt) {
   if (camTo.y != null && Math.abs(camTo.y - cam.y) > 0.01) { const vh = innerHeight / C; if (cam.y <= -SKY + vh / 2 + 1e-6 || cam.y >= ROWS + 0.4 - vh / 2 - 1e-6) camTo.y = cam.y; }
 }
 
+// パレットの え
+const palBtns = [...document.querySelectorAll('#pal button')];
+function paintPal() {
+  for (const b of palBtns) {
+    b.classList.toggle('sel', b.dataset.tool === tool);
+    const cnv = b.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d);
+    const g = cnv.getContext('2d'), W = cnv.width, c = W / 2; g.clearRect(0, 0, W, W);
+    const k = b.dataset.tool;
+    if (k === 'food') drawEmoji(g, '🍎', c, c, W * 0.62);
+    else if (k === 'block') { const q = W * 0.5; g.fillStyle = '#d9a066'; g.fillRect(c - q / 2, c - q / 2, q, q); g.fillStyle = '#b57a40'; g.fillRect(c - q / 2, c - q * 0.15, q, q * 0.07); g.fillRect(c - q / 2, c + q * 0.18, q, q * 0.07); g.strokeStyle = '#8a5a2e'; g.lineWidth = W * 0.04; g.strokeRect(c - q / 2, c - q / 2, q, q); }
+    else if (k === 'dig') { const u = W / 120; g.save(); g.translate(c, c); g.rotate(-0.5); g.lineCap = 'round';
+      g.strokeStyle = '#8a5a2e'; g.lineWidth = 11 * u; g.beginPath(); g.moveTo(-6 * u, 40 * u); g.lineTo(4 * u, -26 * u); g.stroke();
+      g.strokeStyle = '#3a3a44'; g.lineWidth = 18 * u; g.beginPath(); g.arc(4 * u, 8 * u, 40 * u, -Math.PI * 0.78, -Math.PI * 0.22); g.stroke();
+      g.strokeStyle = '#c9d2dc'; g.lineWidth = 12 * u; g.beginPath(); g.arc(4 * u, 8 * u, 40 * u, -Math.PI * 0.76, -Math.PI * 0.24); g.stroke(); g.restore(); }
+  }
+}
+for (const b of palBtns) {
+  b.addEventListener('pointerdown', (e) => { e.stopPropagation(); tool = b.dataset.tool; paintPal(); snd(() => Sfx.tone(660, 0.06, 'sine', 0.12, 0, 880)); });
+  for (const ev of ['pointermove', 'touchstart', 'click']) b.addEventListener(ev, (e) => e.stopPropagation());
+}
+paintPal(); addEventListener('resize', paintPal);
+
 // ================= セーブ =================
 const KEY = 'iroiro-zakobako';
 let dirty = false, saveT = 0;
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ v: 2, cells: cells.map(r => r.join('')).join('|'), foes: foes.filter(f => !f.gather).map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)]),
-    bosses: bosses.map(o => [o.b, +o.x.toFixed(2), o.kids, +o.y.toFixed(2)]), merging: merges.flatMap(m => m.use.map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)])), eggs: eggs.map(e => [e.b, +e.x.toFixed(2), +e.y.toFixed(2)]), opened, made })); } catch (e) {}
+    bosses: bosses.map(o => [o.b, +o.x.toFixed(2), o.kids, +o.y.toFixed(2)]), merging: merges.flatMap(m => m.use.map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)])), eggs: eggs.map(e => [e.b, +e.x.toFixed(2), +e.y.toFixed(2)]), advs: advs.filter(a => !a.fly && !(a.down > 0)).map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), opened, made })); } catch (e) {}
   dirty = false;
 }
 function load() {
@@ -577,6 +750,9 @@ function load() {
     bosses = (d.bosses || []).map(([b, x, kids, y]) => ({ id: nextId++, b, x, y, vx: 0.6, vy: 0, st: 0, z: 0, flash: 0, face: 1, hp: 1, max: 0, kids, stT: 0, t: 0 }));
     eggs = (d.eggs || []).map(([b, x, y]) => ({ b, x, y, vy: 0, crack: 0 }));
     opened = d.opened || 1; made = d.made || [];
+    advs = []; for (const [x, y] of d.advs || []) placeAdv(x, y);
+    // まえの セーブ（じゅうりょく あり）の いちを あなの なかに なおす
+    for (const o of [...foes, ...bosses, ...eggs]) if (!free(Math.floor(o.x), Math.floor(o.y))) { const sp = spaceNear(o.x, o.y - 0.5, o.kids ? 2 : 1); o.x = sp.x; o.y = sp.y; }
     return true;
   } catch (e) { return false; }
 }
@@ -607,7 +783,7 @@ function drawGlowShroom(x, y, s, hv) {
 // ちじょう: いつもの き と はな ＋ たまごで ひらいた バイオームの もの
 const BIOME_DECO = [null, [[23.6, '☃️', 1.3]], [[9.4, '🌋', 1.8]], [[28.2, '🍄', 1.0], [29.1, '🍄', 0.7]], [[12.8, '🐚', 0.8]], [[21.4, '🌵', 1.3]], [[6.2, '🔮', 0.8]]];
 function surfaceDeco() {
-  const d = [[2.4, '🌳', 2.2], [11.0, '🌳', 1.6], [25.8, '🌳', 2.0], [33.4, '🌳', 1.9], [4.6, '🌷', 0.7], [14.2, '🌼', 0.6], [19.6, '🌷', 0.6], [26.9, '🌼', 0.7], [31.0, '🌱', 0.6], [7.6, '🌼', 0.6]];
+  const d = [[2.4, '🌳', 2.2], [11.0, '🌳', 1.6], [25.8, '🌳', 2.0], [33.4, '🌳', 1.9], [4.6, '🌷', 0.7], [15.4, '🌼', 0.5], [19.6, '🌷', 0.6], [26.9, '🌼', 0.7], [31.0, '🌱', 0.6], [7.6, '🌼', 0.6]];
   for (let b = 1; b < opened; b++) if (BIOME_DECO[b]) d.push(...BIOME_DECO[b]);
   return d;
 }
@@ -631,7 +807,12 @@ function drawBox() {
   for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
     const [sx, sy] = toScr(x, y);
     const L = layerOf(y);
-    if (cells[y][x]) { ctx.fillStyle = (x + y) % 2 ? L[0] : L[1]; ctx.fillRect(sx, sy, C + 0.5, C + 0.5);
+    if (cells[y][x] === 2) { // おいた ブロック（もくめの はこ）
+      ctx.fillStyle = L[2]; ctx.fillRect(sx, sy, C + 0.5, C + 0.5);
+      ctx.fillStyle = '#d9a066'; ctx.fillRect(sx + C * 0.04, sy + C * 0.04, C * 0.92, C * 0.92);
+      ctx.fillStyle = '#b57a40'; ctx.fillRect(sx + C * 0.04, sy + C * 0.36, C * 0.92, C * 0.06); ctx.fillRect(sx + C * 0.04, sy + C * 0.68, C * 0.92, C * 0.06);
+      ctx.strokeStyle = '#8a5a2e'; ctx.lineWidth = Math.max(1, C * 0.05); ctx.strokeRect(sx + C * 0.06, sy + C * 0.06, C * 0.88, C * 0.88);
+    } else if (cells[y][x]) { ctx.fillStyle = (x + y) % 2 ? L[0] : L[1]; ctx.fillRect(sx, sy, C + 0.5, C + 0.5);
       ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.arc(sx + C * (0.3 + ((x * 7 + y * 3) % 5) * 0.1), sy + C * (0.35 + ((x * 3 + y * 5) % 4) * 0.12), C * 0.07, 0, 6.28); ctx.fill();
       drawBuried(x, y, sx, sy); }
     else { ctx.fillStyle = L[2]; ctx.fillRect(sx, sy, C + 0.5, C + 0.5); }
@@ -639,9 +820,18 @@ function drawBox() {
   // あなの ふちを まるく
   for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (!cells[y][x]) {
     const [sx, sy] = toScr(x, y), r = C * 0.22; ctx.fillStyle = layerOf(y)[0];
-    if (solid(x, y - 1) && solid(x - 1, y)) { ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + r, sy); ctx.arc(sx + r, sy + r, r, -Math.PI / 2, Math.PI, true); ctx.closePath(); ctx.fill(); }
-    if (solid(x, y - 1) && solid(x + 1, y)) { ctx.beginPath(); ctx.moveTo(sx + C, sy); ctx.lineTo(sx + C, sy + r); ctx.arc(sx + C - r, sy + r, r, 0, -Math.PI / 2, true); ctx.closePath(); ctx.fill(); }
+    if (cells[y - 1]?.[x] === 1 && cells[y][x - 1] === 1) { ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + r, sy); ctx.arc(sx + r, sy + r, r, -Math.PI / 2, Math.PI, true); ctx.closePath(); ctx.fill(); }
+    if (cells[y - 1]?.[x] === 1 && cells[y][x + 1] === 1) { ctx.beginPath(); ctx.moveTo(sx + C, sy); ctx.lineTo(sx + C, sy + r); ctx.arc(sx + C - r, sy + r, r, 0, -Math.PI / 2, true); ctx.closePath(); ctx.fill(); }
   }
+  // テント（ぼうけんしゃを よぶ）
+  { tentWob = Math.max(0, tentWob - 1 / 60); const [tx, ty] = toScr(TENT_X, 0), w = C * 1.9, h = C * 1.5, wb = Math.sin(time * 30) * tentWob * 0.08;
+    ctx.save(); ctx.translate(tx, ty); ctx.rotate(wb);
+    ctx.fillStyle = '#ff8a5c'; ctx.beginPath(); ctx.moveTo(-w / 2, 0); ctx.lineTo(0, -h); ctx.lineTo(w / 2, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff1d6'; for (const k of [-0.25, 0.25]) { ctx.beginPath(); ctx.moveTo(k * w * 0.9 - w * 0.05, 0); ctx.lineTo(-w * 0.02 + k * w * 0.1, -h * 0.92); ctx.lineTo(w * 0.02 + k * w * 0.1, -h * 0.92); ctx.lineTo(k * w * 0.9 + w * 0.05, 0); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = '#5a3424'; ctx.beginPath(); ctx.moveTo(-w * 0.16, 0); ctx.lineTo(0, -h * 0.5); ctx.lineTo(w * 0.16, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = C * 0.06; ctx.beginPath(); ctx.moveTo(0, -h); ctx.lineTo(0, -h - C * 0.5); ctx.stroke();
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(0, -h - C * 0.5); ctx.quadraticCurveTo(C * 0.25, -h - C * (0.45 + Math.sin(time * 6) * 0.06), C * 0.45, -h - C * 0.38); ctx.lineTo(0, -h - C * 0.22); ctx.closePath(); ctx.fill();
+    ctx.restore(); }
   // ちじょうの かざり（ほった ところには ださない）
   for (const [x, e, z] of surfaceDeco()) if (cells[0][Math.floor(x)]) { const [sx, sy] = toScr(x, 0); drawEmoji(ctx, e, sx, sy - C * z * 0.45, C * z); }
   // くさ
@@ -666,8 +856,9 @@ function frame(now) {
   const dt = Math.min(0.05, (now - (frame.last || now)) / 1000); frame.last = now; time += dt; updCam(dt);
   for (const f of foes) updFoe(f, dt);
   for (const o of bosses) updBoss(o, dt);
-  for (const fd of foods) updFood(fd, dt);
-  for (const e of eggs) { e.vy += 18 * dt; e.y += e.vy * dt; if (e.vy > 0 && solidAt(e.x, e.y)) { e.y = Math.floor(e.y); e.vy = 0; } if (e.wob) e.wob = Math.max(0, e.wob - dt); }
+  for (const a of advs) updAdv(a, dt);
+  foodDistT -= dt; if (foodDistT <= 0) { foodDistT = 0.3; calcFoodDist(); }
+  for (const e of eggs) if (e.wob) e.wob = Math.max(0, e.wob - dt);
   updMerges(dt);
   for (const s of sparks) { s.vy += 10 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
   sparks = sparks.filter(s => s.life > 0);
@@ -676,9 +867,9 @@ function frame(now) {
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawBox();
-  for (const fd of foods) { const [x, y] = toScr(fd.x, fd.y); drawEmoji(ctx, fd.e, x, y - C * 0.28 * fd.left, C * (0.35 + 0.25 * fd.left)); }
+  for (const fd of foods) { const [x, y] = toScr(fd.x, fd.y); drawEmoji(ctx, fd.e, x, y, C * (0.3 + 0.25 * fd.left)); }
   for (const e of eggs) {
-    const [x, y] = toScr(e.x, e.y), r = C * 0.45, w = Math.sin(time * 30) * (e.wob || 0) * 0.3 + Math.sin(time * 2) * 0.05;
+    const [x, y] = toScr(e.x, e.y + 0.5), r = C * 0.38, w = Math.sin(time * 30) * (e.wob || 0) * 0.3 + Math.sin(time * 2) * 0.05;
     ctx.save(); ctx.translate(x, y - r * 1.2); ctx.rotate(w);
     ctx.fillStyle = '#fff8e8'; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.85, r * 1.15, 0, 0, 6.28); ctx.fill();
     ctx.fillStyle = BIOME[e.b].boss; for (const [dx, dy, q] of [[-0.3, -0.4, 0.22], [0.35, 0.05, 0.26], [-0.15, 0.5, 0.18]]) { ctx.beginPath(); ctx.arc(dx * r, dy * r, q * r, 0, 6.28); ctx.fill(); }
@@ -689,13 +880,14 @@ function frame(now) {
   const list = [...foes].sort((a, b) => a.y - b.y);
   for (const f of list) {
     const [x, y] = toScr(f.x, f.y);
-    if (f.gather) { ctx.fillStyle = `rgba(255,255,200,${0.25 + Math.sin(time * 12) * 0.15})`; ctx.beginPath(); ctx.arc(x, y - C * 0.4, C * 0.55, 0, 6.28); ctx.fill(); }
+    if (f.gather) { ctx.fillStyle = `rgba(255,255,200,${0.25 + Math.sin(time * 12) * 0.15})`; ctx.beginPath(); ctx.arc(x, y, C * 0.55, 0, 6.28); ctx.fill(); }
     const m = mv(f);
-    drawFoe(ctx, f, x, m === 'fly' ? y + C * 0.35 : y, C);
-    if (f.st === 3 && m !== 'dash') drawDizzy(ctx, x, y - C * 0.85, C * 0.3);
+    drawFoe(ctx, f, x, y + C * 0.35, C);
+    if (f.st === 3 && m !== 'dash') drawDizzy(ctx, x, y - C * 0.5, C * 0.3);
   }
+  for (const a of advs) { const [x, y] = toScr(a.x, a.y + 0.45); drawAdv(ctx, x, y, C * 0.95, a); }
   for (const m of merges) { const [x, y] = toScr(m.g.x, m.g.y); const k = Math.min(1, m.t / 1.8); ctx.fillStyle = `rgba(255,255,220,${k * 0.6})`; ctx.beginPath(); ctx.arc(x, y, C * (0.5 + k * 1.4), 0, 6.28); ctx.fill(); }
-  for (const o of bosses) { const [x, y] = toScr(o.x, o.y); drawBoss(ctx, o, x, y, C * 1.05); }
+  for (const o of bosses) { const [x, y] = toScr(o.x, o.y + 0.5); drawBoss(ctx, o, x, y, C * 1.0); }
   for (const s of sparks) { const [x, y] = toScr(s.x, s.y); ctx.globalAlpha = Math.min(1, s.life * 2); ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(x, y, s.r * C, 0, 6.28); ctx.fill(); }
   ctx.globalAlpha = 1;
   requestAnimationFrame(frame);
@@ -704,7 +896,7 @@ requestAnimationFrame(frame);
 
 // テスト よう
 window.__Z = { get foes() { return foes; }, get bosses() { return bosses; }, get eggs() { return eggs; }, get foods() { return foods; }, get cells() { return cells; }, get made() { return made; }, get opened() { return opened; },
-  toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
+  get advs() { return advs; }, callAdv, TENT_X, setTool(t) { tool = t; paintPal(); }, toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
 </script>
 </body>
 </html>
