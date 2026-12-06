@@ -19,11 +19,6 @@
   #panR { left: calc(max(12px, var(--sal)) + 2 * (var(--cb) + var(--cg))); bottom: calc(max(12px, var(--sab)) + var(--cb) + var(--cg)); }
   #panU { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: calc(max(12px, var(--sab)) + 2 * (var(--cb) + var(--cg))); }
   #panD { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: max(12px, var(--sab)); }
-  #pal { position: fixed; bottom: max(10px, var(--sab)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; gap: 7px;
-         --pb: min(64px, calc((100vw - 3 * var(--cb) - var(--cb) - 90px) / 3 - 7px), 10vh); padding: 7px; border-radius: 22px; background: rgba(255,255,255,.25); }
-  #pal button { width: var(--pb); height: var(--pb); padding: 0; border: none; border-radius: 15px; background: rgba(255,255,255,.72); box-shadow: 0 3px 0 rgba(0,0,0,.35); cursor: pointer; transition: transform .1s; touch-action: none; }
-  #pal button.sel { background: #fff; box-shadow: 0 0 0 4px #ffd23f, 0 3px 0 rgba(0,0,0,.35); transform: translateY(-4px) scale(1.07); }
-  #pal button canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
   /* リセット: ながおしで あたらしい はこ（まちがえて おさない ように）。ホームの となり */
   #again { position: fixed; top: max(12px, var(--sat)); left: calc(max(12px, var(--sal)) + 84px); z-index: 40; width: 58px; height: 58px; font-size: 20px; --c1: #fff; --c2: #b9c3cf; }
   #again[hidden] { display: none; }
@@ -39,8 +34,9 @@
 </head>
 <body class="no-scroll">
 <!-- ざこばこ: よこから みた つちの はこで、どうくつの ざこたちが くらす。
-     ・したの パレット: えさ（あなに おく）・つち（あなを もどす）・つるはし（ほる）
-     ・みぎの まるい ボタンで ぼうけんしゃが ちじょうの はしから くる（ざこを コツン。ざこには みえない たいりょく。やられると そらへ ぴゅーん）
+     ・つちを タップ／なぞる → ほる（あたらしい つち や ねっこ・ほうせき を ほると えさが でる）
+     ・あなを タップ／なぞる → つちで うめる（ざこや えさの いる ますは うまらない）
+     ・みぎの まるい ボタンで ぼうけんしゃが ちじょうの はしから くる（へや たんいで むかえうつ）
      ・じゅうりょくは なし。アリの すのように あなの なかを どっちへも すすむ
      ・ひろく ほると「へや」になり、きのこや きのみが しぜんに はえる。すむ なかまの いろに へやが そまって ごきげんに
      ・えさを 2つ たべると ぷるんと ふえる（おなかいっぱいの あいだは たべない）
@@ -56,11 +52,6 @@
 <button class="camb" id="zoomOut"><canvas></canvas></button>
 <button class="camb" id="advBtn"><canvas></canvas></button>
 <button id="again" class="big-btn" hidden><span class="emoji">🔄</span></button>
-<div id="pal">
-  <button data-tool="food" class="sel"><canvas></canvas></button>
-  <button data-tool="block"><canvas></canvas></button>
-  <button data-tool="dig"><canvas></canvas></button>
-</div>
 <script src="common.js?v=22"></script>
 <script src="multi.js?v=16"></script>
 <script>
@@ -312,11 +303,13 @@ function drawBossIcon(g, b, x, y, s) { drawBoss(g, { b, st: 0, z: 0, flash: 0, h
 // ================= はこ（よこから みた つち） =================
 const COLS = 36, ROWS = 28, SKY = 4; // つちの ます と、うえの そらの たかさ（ます）
 let cells; // 1 = つち、0 = あな
+const dugOnce = new Uint8Array(COLS * ROWS); let digFoodN = 0;
+function markDugFromCells() { dugOnce.fill(0); digFoodN = 0; for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!cells[y][x]) dugOnce[y * COLS + x] = 1; }
 function freshCells() {
   cells = []; for (let y = 0; y < ROWS; y++) { const r = []; for (let x = 0; x < COLS; x++) r.push(1); cells.push(r); }
   for (let y = 2; y <= 4; y++) for (let x = 14; x <= 21; x++) cells[y][x] = 0; // はじめの へや
   for (let y = 0; y < 2; y++) cells[y][17] = 0;                                  // そらへの あな
-  rooms = []; roomOf.fill(-1); roomsDirty = true;
+  markDugFromCells(); rooms = []; roomOf.fill(-1); roomsDirty = true;
 }
 const solid = (cx, cy) => cy < 0 ? false : cy >= ROWS || cx < 0 || cx >= COLS ? true : cells[cy][cx] !== 0;
 // ますを かえる（マルチの ときは みんなへ おくる）
@@ -363,7 +356,7 @@ function rebuildRooms() {
       const oi = oldOf[idx];
       if (oi >= 0 && oldRooms[oi]) { const n = (hit.get(oi) || 0) + 1; hit.set(oi, n); if (n > bestScore) { bestScore = n; bestOld = oldRooms[oi]; } }
     }
-    nextRooms.push({ id, cells: comp, floor: floor.length ? floor : comp, b: bestOld ? bestOld.b : -1, p: bestOld ? bestOld.p : 0, foodT: bestOld ? bestOld.foodT : 12 + Math.random() * 8 });
+    nextRooms.push({ id, cells: comp, floor: floor.length ? floor : comp, b: bestOld ? bestOld.b : -1, p: bestOld ? bestOld.p : 0, foodT: bestOld ? bestOld.foodT : 7 + Math.random() * 5 });
   }
   rooms = nextRooms; roomOf = nextOf;
 }
@@ -386,11 +379,13 @@ function updRooms(dt, canSpawn) {
       else { r.p = Math.max(0, r.p - rate * 1.2); if (r.p <= 0) r.b = topB; }
     }
     if (!canSpawn) continue;
-    // へやに しぜんに きのこ・きのみ が はえる（そまった へやは はやい）
+    // へやに しぜんに きのこ・きのみ が はえる（そまった へやは はやい・ひろい へやは 2こ まで）
     r.foodT -= dt * (r.b >= 0 && r.p >= 0.5 ? 1.5 : 1);
     if (r.foodT <= 0) {
-      r.foodT = 16 + Math.random() * 8;
-      if (foods.length < 10 && !foods.some(fd => roomAt(fd.x, fd.y) === r)) {
+      r.foodT = 11 + Math.random() * 6;
+      const maxInRm = r.cells.length >= 16 ? 2 : 1;
+      const inRm = foods.filter(fd => roomAt(fd.x, fd.y) === r).length;
+      if (foods.length < 12 && inRm < maxInRm) {
         const spot = r.floor[Math.floor(Math.random() * r.floor.length)];
         const fx = spot[0] + 0.3 + Math.random() * 0.4, fy = spot[1] + 0.65;
         const e = Math.random() < 0.65 ? '🍄' : '🍒';
@@ -655,7 +650,7 @@ function advEnter(a, dt) {
   }
   const cx = Math.floor(a.x), cy = Math.floor(a.y + 0.5);
   if (cy >= 0 && free(cx, cy) && a.y >= cy + 0.5 - 0.02) { a.enter = false; a.goal = null; return; } // あなに ついた
-  if (cy >= 0 && cy < ROWS - 1 && cells[cy][cx]) { if (a.cd <= 0) { a.swing = 0.22; a.cd = 0.35; digAt(cx + 0.5, cy + 0.5); } return; } // ほって すすむ
+  if (cy >= 0 && cy < ROWS - 1 && cells[cy][cx]) { if (a.cd <= 0) { a.swing = 0.22; a.cd = 0.35; digAt(cx + 0.5, cy + 0.5, true); } return; } // ほって すすむ
   a.y = Math.min(a.y + 1.7 * dt, Math.max(cy, 0) + 0.5); a.walk += dt * 12;
 }
 // a から いちばん ちかい えもの までの つぎの ます
@@ -767,22 +762,21 @@ function drawAdv(g, px, py, s, a) {
 }
 
 // ================= さわる =================
-// パレット: えさ・つち（もどす）・つるはし
-let ptr = null, tool = 'food';
+// つちを タップ／なぞる → ほる、くうかんを タップ／なぞる → つちで うめる（おした しゅんかんに どちら か きまる）
+let ptr = null;
 const occupied = (cx, cy) => [...foes, ...bosses, ...eggs, ...advs, ...foods].some(o => Math.floor(o.x) === cx && Math.floor(o.y) === cy) || bosses.some(o => Math.floor(o.x) === cx && Math.floor(o.y) - 1 === cy);
-function useTool(x, y, drag) {
-  const cx = Math.floor(x), cy = Math.floor(y);
-  if (tool === 'dig') digAt(x, y);
-  else if (tool === 'block') placeBlock(cx, cy);
-  else if (drag) return;
-  else if (tool === 'food') { if (free(cx, cy)) { if (role === 'oya') { netNow(20, [Math.round(x * 10), Math.round(y * 10)]); snd(() => Sfx.tone(800, 0.06, 'sine', 0.12, 0, 500)); } else dropFood(x, y); } }
-}
-function placeBlock(cx, cy) {
+function fillAt(cx, cy) {
   if (!free(cx, cy) || occupied(cx, cy)) return;
   setCell(cx, cy, 1); dirty = true; foodDistT = 0; dust(cx + 0.5, cy + 0.5, layerOf(cy)[0]);
   snd(() => Sfx.tone(240 + Math.random() * 60, 0.08, 'sine', 0.14, 0, 150));
 }
-function hitFoe(x, y) { let best = null, bd = Math.max(0.8, 26 / C); for (const f of foes) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } } return best; }
+function strokeAt(x, y) {
+  const cx = Math.floor(x), cy = Math.floor(y);
+  if (cy < 0 || cy >= ROWS - 1 || cx < 0 || cx >= COLS) return;
+  if (!ptr.mode) ptr.mode = cells[cy][cx] ? 'dig' : 'fill';
+  if (ptr.mode === 'dig') digAt(x, y);
+  else fillAt(cx, cy);
+}
 cv.addEventListener('pointerdown', (e) => {
   if (netWait) return;
   const [x, y] = toBox(e.clientX, e.clientY);
@@ -793,30 +787,54 @@ cv.addEventListener('pointerdown', (e) => {
   if (eg) { eg.crack++; eg.wob = 0.4; snd(() => Sfx.tone(700 + eg.crack * 150, 0.08, 'square', 0.08)); if (eg.crack >= 3) hatch(eg); return; }
   const ad = advs.find(a => Math.hypot(a.x - x, a.y - 0.2 - y) < 0.6);
   if (ad) { ad.jump = 0.5; snd(() => Sfx.tone(800, 0.1, 'sine', 0.15, 0, 1200)); return; }
-  ptr = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, x, y };
+  ptr = { id: e.pointerId, mode: null };
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+  strokeAt(x, y);
 });
 function zoomAt(sx, sy, wx, wy, nc) { C = clamp(nc, zoomMin(), zoomMax()); cam.x = wx - (sx - innerWidth / 2) / C; cam.y = wy - (sy - innerHeight / 2) / C; applyCam(); }
 cv.addEventListener('wheel', (e) => { e.preventDefault(); const [wx, wy] = toBox(e.clientX, e.clientY); zoomAt(e.clientX, e.clientY, wx, wy, C * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 cv.addEventListener('pointermove', (e) => {
   if (!ptr || e.pointerId !== ptr.id) return;
-  if (!ptr.moved && Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy) > 14) ptr.moved = true;
-  if (ptr.moved) { const [x, y] = toBox(e.clientX, e.clientY); useTool(x, y, true); }
+  const [x, y] = toBox(e.clientX, e.clientY); strokeAt(x, y);
 });
-const up = (e) => {
-  if (!ptr || e.pointerId !== ptr.id) return;
-  if (!ptr.moved) useTool(ptr.x, ptr.y, false);
-  ptr = null;
-};
+const up = (e) => { if (ptr && e.pointerId === ptr.id) ptr = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-function digAt(x, y) {
+// あたらしい つち を ほると えさが ぽろっと でる（ねっこ・ほうせき は かならず、ふつうの つちは 4ますごと）
+function digReward(cx, cy) {
+  if (role === 'oya') return;
+  const idx = cy * COLS + cx;
+  if (dugOnce[idx]) return;
+  dugOnce[idx] = 1;
+  const k = buriedOf(cx, cy);
+  if (k === 'gem' || k === 'root') {
+    if (foods.length < 14) {
+      const e = k === 'gem' ? '🍎' : Math.random() < 0.5 ? '🍓' : '🍒';
+      dropFood(cx + 0.5, cy + 0.55, e);
+      burst(cx + 0.5, cy + 0.5, k === 'gem' ? GEM_COL[hash(cx, cy) % 4] : '#ff9fd0', 10);
+      netFx('sprout', cx + 0.5, cy + 0.5, 0);
+    }
+    return;
+  }
+  digFoodN++;
+  if (digFoodN >= 4) {
+    digFoodN = 0;
+    if (foods.length < 12) {
+      const e = FOODS[Math.floor(Math.random() * 4)];
+      dropFood(cx + 0.5, cy + 0.55, e);
+      burst(cx + 0.5, cy + 0.5, '#fff36b', 8);
+      netFx('sprout', cx + 0.5, cy + 0.5, 0);
+      snd(() => Sfx.tone(620, 0.08, 'sine', 0.1, 0, 920));
+    }
+  }
+}
+function digAt(x, y, byAdv = false) {
   const cx = Math.floor(x), cy = Math.floor(y);
   if (cy < 0 || cy >= ROWS - 1 || cx < 0 || cx >= COLS || !cells[cy][cx]) return;
-  const was = cells[cy][cx];
-  setCell(cx, cy, 0); dust(cx + 0.5, cy + 0.5, was === 2 ? '#d9a066' : layerOf(cy)[0]); dirty = true; foodDistT = 0;
-  const k = was === 1 ? buriedOf(cx, cy) : '';
+  setCell(cx, cy, 0); dust(cx + 0.5, cy + 0.5, layerOf(cy)[0]); dirty = true; foodDistT = 0;
+  const k = buriedOf(cx, cy);
   if (k === 'gem') { burst(cx + 0.5, cy + 0.5, GEM_COL[hash(cx, cy) % 4], 16); snd(() => Sfx.chime()); }
   else if (k === 'bone' || k === 'stone') dust(cx + 0.5, cy + 0.5, k === 'bone' ? '#f3ead6' : '#a59a8c');
+  if (!byAdv) digReward(cx, cy);
   snd(() => Sfx.tone(200 + Math.random() * 80, 0.08, 'sine', 0.2, 0, 120));
 }
 
@@ -872,35 +890,6 @@ function updCam(dt) {
   if (camTo.y != null && Math.abs(camTo.y - cam.y) > 0.01) { const vh = innerHeight / C; if (cam.y <= -SKY + vh / 2 + 1e-6 || cam.y >= ROWS + 0.4 - vh / 2 - 1e-6) camTo.y = cam.y; }
 }
 
-// パレットの え
-const palBtns = [...document.querySelectorAll('#pal button')];
-function paintPal() {
-  for (const b of palBtns) {
-    b.classList.toggle('sel', b.dataset.tool === tool);
-    const cnv = b.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
-    cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d);
-    const g = cnv.getContext('2d'), W = cnv.width, c = W / 2; g.clearRect(0, 0, W, W);
-    const k = b.dataset.tool;
-    if (k === 'food') drawEmoji(g, '🍎', c, c, W * 0.62);
-    else if (k === 'block') { // つち（くさの ついた つちブロック）
-      const q = W * 0.52, x0 = c - q / 2, y0 = c - q / 2;
-      g.fillStyle = '#8a6440'; g.fillRect(x0, y0, q, q);
-      g.fillStyle = '#6e4b2b'; for (const [dx, dy, r] of [[0.24, 0.55, 0.07], [0.68, 0.48, 0.08], [0.46, 0.78, 0.07], [0.76, 0.76, 0.06]]) { g.beginPath(); g.arc(x0 + q * dx, y0 + q * dy, q * r, 0, 6.28); g.fill(); }
-      g.fillStyle = '#6fd655'; g.fillRect(x0, y0, q, q * 0.28);
-      for (const [dx, h] of [[0.14, 0.12], [0.42, 0.16], [0.72, 0.11]]) { g.beginPath(); g.arc(x0 + q * dx, y0 + q * 0.28, q * h, 0, Math.PI); g.fill(); }
-      g.strokeStyle = '#5a3b20'; g.lineWidth = W * 0.04; g.strokeRect(x0, y0, q, q);
-    }
-    else if (k === 'dig') { const u = W / 120; g.save(); g.translate(c, c); g.rotate(-0.5); g.lineCap = 'round';
-      g.strokeStyle = '#8a5a2e'; g.lineWidth = 11 * u; g.beginPath(); g.moveTo(-6 * u, 40 * u); g.lineTo(4 * u, -26 * u); g.stroke();
-      g.strokeStyle = '#3a3a44'; g.lineWidth = 18 * u; g.beginPath(); g.arc(4 * u, 8 * u, 40 * u, -Math.PI * 0.78, -Math.PI * 0.22); g.stroke();
-      g.strokeStyle = '#c9d2dc'; g.lineWidth = 12 * u; g.beginPath(); g.arc(4 * u, 8 * u, 40 * u, -Math.PI * 0.76, -Math.PI * 0.24); g.stroke(); g.restore(); }
-  }
-}
-for (const b of palBtns) {
-  b.addEventListener('pointerdown', (e) => { e.stopPropagation(); tool = b.dataset.tool; paintPal(); snd(() => Sfx.tone(660, 0.06, 'sine', 0.12, 0, 880)); });
-  for (const ev of ['pointermove', 'touchstart', 'click']) b.addEventListener(ev, (e) => e.stopPropagation());
-}
-paintPal(); addEventListener('resize', paintPal);
 const advBtn = document.getElementById('advBtn');
 function paintAdvBtn() { const cnv = advBtn.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d); const g = cnv.getContext('2d'), W = cnv.width; g.clearRect(0, 0, W, W); drawAdv(g, W / 2, W * 0.86, W * 0.78, { face: 1, walk: 0, swing: 0, jump: 0, hurt: 0, hp: 99, col: '#ff7a3c' }); }
 paintAdvBtn(); addEventListener('resize', paintAdvBtn);
@@ -922,7 +911,7 @@ function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!d || d.v !== 2) return false;
     cells = d.cells.split('|').map(r => [...r].map(c => Number(c) ? 1 : 0)); if (cells.length !== ROWS || cells.some(r => r.length !== COLS)) return false;
-    rooms = []; roomOf.fill(-1); rebuildRooms();
+    markDugFromCells(); rooms = []; roomOf.fill(-1); rebuildRooms();
     for (const [rx, ry, b, p] of d.rooms || []) { const r = roomAt(rx, ry); if (r && BIOME[b]) { r.b = b; r.p = clamp(p, 0, 1); } }
     foes = []; for (const [b, t, x, y] of [...(d.foes || []), ...(d.merging || [])]) if (BIOME[b]) mkFoe(b, t, x, y);
     bosses = (d.bosses || []).map(([b, x, kids, y]) => ({ id: nextId++, b, x, y, vx: 0.6, vy: 0, st: 0, z: 0, flash: 0, face: 1, hp: 1, max: 0, kids, stT: 0, t: 0 }));
@@ -1235,7 +1224,7 @@ function onNet(i, m, from) {
   else if (i === 15) applyRooms(m);
 }
 function applyCells(m) {
-  for (let k = 0; k + 1 < m.length; k += 2) { const i = m[k], v = m[k + 1] ? 1 : 0; if (i < 0 || i >= COLS * ROWS) continue; const x = i % COLS, y = (i / COLS) | 0; if (cells[y][x] !== v) { cells[y][x] = v; if (!v) dust(x + 0.5, y + 0.5, layerOf(y)[0]); } }
+  for (let k = 0; k + 1 < m.length; k += 2) { const i = m[k], v = m[k + 1] ? 1 : 0; if (i < 0 || i >= COLS * ROWS) continue; const x = i % COLS, y = (i / COLS) | 0; if (cells[y][x] !== v) { const was = cells[y][x]; cells[y][x] = v; if (!v) { dust(x + 0.5, y + 0.5, layerOf(y)[0]); if (was && role === 'ko') digReward(x, y); } } }
   roomsDirty = true; foodDistT = 0; dirty = true;
 }
 function netUpdate(dt) {
@@ -1282,7 +1271,7 @@ function newBox() {
 
 // テスト よう
 window.__Z = { get role() { return role; }, get netWait() { return netWait; }, newBox, get foes() { return foes; }, get bosses() { return bosses; }, get eggs() { return eggs; }, get foods() { return foods; }, get cells() { return cells; }, get made() { return made; }, get opened() { return opened; },
-  get rooms() { ensureRooms(); return rooms; }, get advs() { return advs; }, callAdv, reviveTick, updRooms, split, get advLv() { return advLv; }, setTool(t) { tool = t; paintPal(); }, toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
+  get rooms() { ensureRooms(); return rooms; }, get advs() { return advs; }, callAdv, reviveTick, updRooms, split, get advLv() { return advLv; }, toScr, toBox, dropFood, popBoss, hatch, digAt, fillAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
 </script>
 </body>
 </html>
