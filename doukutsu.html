@@ -72,7 +72,7 @@ const OVAL = [0, 1, 3, 8, 20];
 const KEY = 'iroiro-doukutsu';
 let Wl, Fl, Or, Ob, Seen, seed;
 // もの: 1 たいまつ 2 たきび 3 たからばこ 4 つぼ 5 おみせ
-const TORCH = 1, FIRE = 2, CHEST = 3, POT = 4, SHOP = 5;
+const TORCH = 1, FIRE = 2, CHEST = 3, POT = 4, SHOP = 5, PORTAL = 6; // PORTAL: ボスを たおすと でる つぎの せかいへの ゲート
 const solidObj = (o) => o === FIRE || o === CHEST || o === POT || o === SHOP;
 // どうぐ と おかね（せかいを つくりなおしても のこる）
 const ST = { pick: 0, sword: 0, lamp: 0, boots: 0, wallet: 0, won: 0, bx: 12, by: 12 };
@@ -147,7 +147,7 @@ function gen(sd) {
 // ================= じょうたい =================
 const P = { x: CX + 0.5, y: CY + 2.5, face: 1, walk: 0, swing: 0, path: null, bag: [] };
 let treasure = [0, 0, 0, 0, 0]; // たからばこの なか（しゅるいごと）
-let foes = [], boss = null, rings = [], others = [], needFx = null, pickHint = -99, swordHint = -99, winT = 0, shopGlow = false, spawnT = 1;
+let warpT = 0, foes = [], boss = null, rings = [], others = [], needFx = null, pickHint = -99, swordHint = -99, winT = 0, shopGlow = false, spawnT = 1;
 let items = [], parts = [], flies = [], time = 0, dirtySave = false, lightDirty = true, shake = 0;
 let role = 'solo', netWait = false, nextId = 1; // マルチ: 'ko' が せかいを もつ、'oya' は おじゃまする
 const O = { on: false, x: 0, y: 0, tx: 0, ty: 0, face: 1, walk: 0, swing: 0, hurt: 0, hurtCD: 0, col: '#4fc3ff', av: '🧒' }; // なかま
@@ -183,8 +183,8 @@ function recomputeLight() {
   LS.fill(0);
   const q = [], dist = new Float32Array(MW * MH);
   for (let i = 0; i < MW * MH; i++) {
-    const o = Ob[i]; if (o !== TORCH && o !== FIRE) continue;
-    const r = o === FIRE ? 7.5 : 5.5, sx = i % MW, sy = (i / MW) | 0;
+    const o = Ob[i]; if (o !== TORCH && o !== FIRE && o !== PORTAL) continue;
+    const r = o === FIRE ? 7.5 : o === PORTAL ? 6 : 5.5, sx = i % MW, sy = (i / MW) | 0;
     dist.fill(1e9); dist[i] = 0; q.length = 0; q.push(i);
     for (let h = 0; h < q.length; h++) {
       const c = q[h], d = dist[c], x = c % MW, y = (c / MW) | 0;
@@ -292,7 +292,7 @@ const BUILD = { w5: ['w', 5], w6: ['w', 6], f2: ['f', 2] };
 function buildAt(x, y) {
   if (!inm(x, y)) return false;
   const i = ti(x, y), [k, v] = BUILD[tool];
-  if (Wl[i] || Ob[i] === FIRE || Ob[i] === CHEST || Ob[i] === POT) return false;
+  if (Wl[i] || Ob[i] === FIRE || Ob[i] === CHEST || Ob[i] === POT || Ob[i] === PORTAL) return false;
   if (k === 'w') {
     // しゅじんこうの いる ところ・おちもの の うえには おかない
     const nx = clamp(P.x, x, x + 1), ny = clamp(P.y, y, y + 1); if ((P.x - nx) ** 2 + (P.y - ny) ** 2 < R0 * R0) return false;
@@ -379,6 +379,16 @@ function drawFire(g, px, py, s) {
     const f = 1 + Math.sin(time * (11 + k * 3) + k) * 0.15;
     g.fillStyle = ['#ff6a1e', '#ffa21e', '#ffe680'][k]; g.beginPath(); g.ellipse(px, py - s * (0.15 + k * 0.03), s * (0.22 - k * 0.06) * f, s * (0.34 - k * 0.08) * f, 0, 0, 6.28); g.fill();
   }
+}
+function drawPortal(g, px, py, s) { // むらさきの うずまき（ゆかの うえ）
+  const cy = py - s * 0.25; s *= 1.5;
+  g.save(); g.translate(px, cy); g.scale(1, 0.55);
+  const gl = g.createRadialGradient(0, 0, s * 0.05, 0, 0, s * 0.62); gl.addColorStop(0, 'rgba(240,200,255,.95)'); gl.addColorStop(0.5, 'rgba(170,80,255,.85)'); gl.addColorStop(1, 'rgba(90,20,160,0)');
+  g.fillStyle = gl; g.beginPath(); g.arc(0, 0, s * 0.62, 0, 6.28); g.fill();
+  g.rotate(time * 2.5); g.strokeStyle = 'rgba(255,230,255,.85)'; g.lineWidth = s * 0.05; g.lineCap = 'round';
+  for (let k = 0; k < 3; k++) { g.rotate(2.094); g.beginPath(); g.arc(0, 0, s * (0.18 + k * 0.1), 0, 2.2); g.stroke(); }
+  g.restore();
+  for (let k = 0; k < 4; k++) { const u = (time * 0.7 + k / 4) % 1, a = k * 1.7 + time; g.fillStyle = `rgba(230,180,255,${1 - u})`; g.fillRect(px + Math.cos(a) * s * 0.3 - s * 0.03, cy - u * s * 0.7, s * 0.06, s * 0.06); }
 }
 function drawChestAt(g, px, py, s, open) {
   const w = s * 0.78, h = w * 0.62;
@@ -491,7 +501,7 @@ function render() {
   for (const f of foes) ents.push([f.y, 'foe', f]);
   if (boss) ents.push([boss.y, 'foe', boss]);
   for (const o of others) ents.push([o.y, 'other', o]);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const o = Ob[ti(x, y)]; if (o && !Wl[ti(x, y)]) ents.push([y + (o === TORCH ? 0.3 : 0.6), 'obj', x, y, o]); }
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const o = Ob[ti(x, y)]; if (o && !Wl[ti(x, y)]) ents.push([y + (o === TORCH ? 0.3 : o === PORTAL ? 0.05 : 0.6), 'obj', x, y, o]); }
   ents.sort((a, b) => a[0] - b[0]);
   let e = 0;
   const hh = S * HW;
@@ -517,7 +527,7 @@ function render() {
       else if (en[1] === 'other') drawPlayer(ctx, ox + en[2].x * S, oy + en[2].y * S, S, en[2]);
       else if (en[1] === 'foe') { const f = en[2]; drawSlime(ctx, ox + f.x * S, oy + f.y * S, S, f.big ? '#ff5fa2' : FOE[f.kind].col, f.z, f.flash, f.big); }
       else if (en[1] === 'item') { const it = en[2]; drawGem(ctx, it.o, ox + it.x * S, oy + it.y * S - it.z * S * 0.5 - S * 0.12, S * 0.14); }
-      else { const [, , x, yy, o] = en, px = ox + (x + 0.5) * S, py = oy + (yy + 0.75) * S; if (o === TORCH) drawTorch(ctx, px, py, S); else if (o === FIRE) drawFire(ctx, px, py - S * 0.1, S); else if (o === CHEST) { drawChestAt(ctx, px, py, S, chestOpen); drawPile(px, py); } else if (o === POT) drawPot(ctx, px, py, S); else if (o === SHOP) drawShopTent(ctx, px, py, S, shopGlow); }
+      else { const [, , x, yy, o] = en, px = ox + (x + 0.5) * S, py = oy + (yy + 0.75) * S; if (o === TORCH) drawTorch(ctx, px, py, S); else if (o === FIRE) drawFire(ctx, px, py - S * 0.1, S); else if (o === CHEST) { drawChestAt(ctx, px, py, S, chestOpen); drawPile(px, py); } else if (o === POT) drawPot(ctx, px, py, S); else if (o === SHOP) drawShopTent(ctx, px, py, S, shopGlow); else if (o === PORTAL) drawPortal(ctx, px, py, S); }
     }
   }
   while (e < ents.length) { const en = ents[e++]; if (en[1] === 'player') drawPlayer(ctx, ox + P.x * S, oy + P.y * S, S); }
@@ -560,6 +570,7 @@ function render() {
   // ボスの のこり
   if (boss && boss.awake) { const bw = Math.min(w * 0.6, 360), bx2 = w / 2 - bw / 2, by2 = h - 150; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.roundRect(bx2 - 6, by2 - 6, bw + 12, 26, 13); ctx.fill(); ctx.fillStyle = '#ff5fa2'; ctx.beginPath(); ctx.roundRect(bx2, by2, bw * boss.hp / boss.max, 14, 7); ctx.fill(); }
   if (winT > 0) { const u = 1 - winT / 4; drawEmoji(ctx, '🎉', w / 2, h * 0.3 - Math.sin(u * Math.PI) * 30, 120); }
+  if (warpT > 0) { ctx.fillStyle = `rgba(220,170,255,${warpT * 0.85})`; ctx.fillRect(0, 0, w, h); }
   drawBag();
   // きょてんの ほうこう（とおい とき）
   const dx = CX + 0.5 - P.x, dy = CY + 0.5 - P.y, dd = Math.hypot(dx, dy);
@@ -771,7 +782,8 @@ function spawnFoe(dt) {
     return;
   }
 }
-function makeBoss() { boss = ST.won ? null : { id: nextId++, big: true, x: ST.bx + 0.5, y: ST.by + 0.5, hp: 60, max: 60, vx: 0, vy: 0, mvT: 0, hopT: 1, z: 0, vz: 0, flash: 0, n: 0, sumT: 6, awake: false }; }
+function placePortal() { const i = ti(ST.bx, ST.by); if (Ob[i] !== PORTAL) { Wl[i] = 0; Ob[i] = PORTAL; lightDirty = true; netTile(i); } }
+function makeBoss() { if (ST.won) placePortal(); boss = ST.won ? null : { id: nextId++, big: true, x: ST.bx + 0.5, y: ST.by + 0.5, hp: 60, max: 60, vx: 0, vy: 0, mvT: 0, hopT: 1, z: 0, vz: 0, flash: 0, n: 0, sumT: 6, awake: false }; }
 function hopFoe(f, sp, toward, t = P) {
   const d = Math.hypot(t.x - f.x, t.y - f.y) || 1;
   let ax, ay;
@@ -854,7 +866,7 @@ function hitFoe(f, by = P) { // by: たたいた ひと（P = じぶん、O = �
   if (role === 'ko') netQ.push([14, [Math.round(f.x * 10), Math.round(f.y * 10), f.big ? 9 : 'gbp'.indexOf(f.kind)]]);
   const out = [], drop = (o) => { if (me) dropItem(o, f.x, f.y); else out.push(o, Math.round(f.x * 10), Math.round(f.y * 10)); };
   if (f.big) {
-    boss = null; ST.won = 1; winT = 4; dirtySave = true; foes = foes.filter(q => !q.minion);
+    boss = null; ST.won = 1; winT = 4; dirtySave = true; foes = foes.filter(q => !q.minion); placePortal();
     for (let k = 0; k < 12; k++) drop(k % 3 ? 3 : 4);
     snd(() => { Sfx.yay(); Sfx.chime(); }); refreshShopGlow();
   } else {
@@ -891,7 +903,7 @@ function sendSnapshot() { // ちずを まるごと（3マスを 1つの かず�
   netQ.push([3, [snapId, Math.floor(seed / 100000), seed % 100000, ...stArr()]]);
   const N = MW * MH;
   for (let L = 0; L < 2; L++) {
-    const v = []; for (let i = 0; i < N; i += 3) { let n = 0; for (let k = 2; k >= 0; k--) { const j = i + k, c = j < N ? (L ? Fl[j] * 6 + Ob[j] : Wl[j] * 5 + Or[j]) : 0; n = n * (L ? 30 : 40) + c; } v.push(n); }
+    const v = []; for (let i = 0; i < N; i += 3) { let n = 0; for (let k = 2; k >= 0; k--) { const j = i + k, c = j < N ? (L ? Fl[j] * 7 + Ob[j] : Wl[j] * 5 + Or[j]) : 0; n = n * (L ? 35 : 40) + c; } v.push(n); }
     for (let k = 0, c = 0; k < v.length; k += 93, c++) netQ.push([4, [snapId, L, c, ...v.slice(k, k + 93)]]);
   }
 }
@@ -906,7 +918,7 @@ function recvSnap(i, m) {
   const W = new Uint8Array(N), Rr = new Uint8Array(N), F = new Uint8Array(N), B = new Uint8Array(N);
   for (let L = 0; L < 2; L++) {
     const v = [].concat(...(L ? snapIn.B : snapIn.A));
-    for (let k = 0; k < v.length; k++) { let n = v[k]; for (let q = 0; q < 3; q++) { const j = k * 3 + q, c = n % (L ? 30 : 40); n = Math.floor(n / (L ? 30 : 40)); if (j >= N) break; if (L) { F[j] = (c / 6) | 0; B[j] = c % 6; } else { W[j] = (c / 5) | 0; Rr[j] = c % 5; } } }
+    for (let k = 0; k < v.length; k++) { let n = v[k]; for (let q = 0; q < 3; q++) { const j = k * 3 + q, c = n % (L ? 35 : 40); n = Math.floor(n / (L ? 35 : 40)); if (j >= N) break; if (L) { F[j] = (c / 7) | 0; B[j] = c % 7; } else { W[j] = (c / 5) | 0; Rr[j] = c % 5; } } }
   }
   const newSeed = seed !== snapIn.seed;
   Wl = W; Or = Rr; Fl = F; Ob = B; if (newSeed || Seen.length !== N) Seen = new Uint8Array(N);
@@ -1070,7 +1082,7 @@ function update(dt) {
   const px0 = P.x, py0 = P.y;
   P.swing = Math.max(0, P.swing - dt);
   P.hurt = Math.max(0, (P.hurt || 0) - dt); P.wepT = Math.max(0, (P.wepT || 0) - dt); P.wep = P.wepT > 0; P.sw = ST.sword; P.pk = ST.pick; P.crown = !!ST.won;
-  winT = Math.max(0, winT - dt);
+  winT = Math.max(0, winT - dt); warpT = Math.max(0, warpT - dt * 0.8);
   if (P.knock) { P.knock.t -= dt; moveBy(P.knock.vx * dt, P.knock.vy * dt); if (P.knock.t <= 0) P.knock = null; }
   if (role !== 'oya') foesUpdate(dt);
   for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < 0.5);
@@ -1082,6 +1094,14 @@ function update(dt) {
   }
   if (Wl[ti(Math.floor(P.x), Math.floor(P.y))]) unstuck(); // なかまが かべを おいた
   P.moving = Math.hypot(P.x - px0, P.y - py0) > 1e-4;
+  // ポータルに のる → つぎの せかいへ（どうぐ と おかねは もっていく）
+  if (Ob[ti(Math.floor(P.x), Math.floor(P.y))] === PORTAL && !winT) {
+    P.portalT = (P.portalT || 0) + dt;
+    if (P.portalT > 0.6) {
+      P.portalT = -4; warpT = 1; snd(() => { Sfx.tone(300, 0.8, 'sine', 0.2, 0, 1400); Sfx.chime(); });
+      if (role === 'oya') netNow(8, [5]); else newWorld();
+    }
+  } else if ((P.portalT || 0) > 0) P.portalT = 0; else if (P.portalT < 0) P.portalT += dt;
   if (lightDirty) recomputeLight();
   autoTorch();
   if (lightDirty) recomputeLight();
