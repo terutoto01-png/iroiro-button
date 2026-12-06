@@ -14,7 +14,7 @@
                 background: rgba(255,255,255,.7); box-shadow: 0 3px 0 rgba(0,0,0,.25); cursor: pointer; transition: transform .1s; }
   #pal button.sel { background: #fff; box-shadow: 0 0 0 4px #ffd23f, 0 3px 0 rgba(0,0,0,.25); transform: translateY(-4px) scale(1.08); }
   #pal button canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
-  /* カメラの ボタン（パレットとは べつ）: ひだりした ↺、みぎした ↻、その うえに 🔍 */
+  /* カメラの ボタン（パレットとは べつ）: ひだりした ↺、みぎした ↻、その うえに −・＋ */
   .camb { position: fixed; z-index: 40; width: 78px; height: 78px; padding: 0; border: none; border-radius: 50%; cursor: pointer;
           background: rgba(255,255,255,.82); box-shadow: 0 5px 0 rgba(0,0,0,.22); touch-action: none; -webkit-tap-highlight-color: transparent;
           transition: transform .08s, box-shadow .08s; bottom: calc(max(10px, var(--sab)) + 96px); }
@@ -23,7 +23,8 @@
   .camb canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
   #rotL { left: max(14px, var(--sal)); }
   #rotR { right: max(14px, var(--sar)); }
-  #zoomB { right: max(14px, var(--sar)); bottom: calc(max(10px, var(--sab)) + 190px); }
+  #zoomOut { right: max(14px, var(--sar)); bottom: calc(max(10px, var(--sab)) + 186px); }
+  #zoomIn { right: max(14px, var(--sar)); bottom: calc(max(10px, var(--sab)) + 276px); }
 </style>
 </head>
 <body class="no-scroll">
@@ -34,7 +35,8 @@
 <canvas id="cv"></canvas>
 <button class="camb" id="rotL"><canvas></canvas></button>
 <button class="camb" id="rotR"><canvas></canvas></button>
-<button class="camb" id="zoomB"><canvas></canvas></button>
+<button class="camb" id="zoomIn"><canvas></canvas></button>
+<button class="camb" id="zoomOut"><canvas></canvas></button>
 <div id="pal">
   <button data-tool="hand"><canvas></canvas></button>
   <button data-tool="pick"><canvas></canvas></button>
@@ -547,7 +549,7 @@ cv.addEventListener('pointermove', (e) => {
   if (gest && ptrs.size >= 2) {
     const [a, b] = [...ptrs.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    dist = clamp(dist * gest.d / Math.max(10, d), 10, 70); distTo = null; rotTo = null; panTo = null;
+    dist = clamp(dist * gest.d / Math.max(10, d), DMIN, DMAX); distTo = null; rotTo = null; panTo = null;
     let da = ang - gest.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); theta -= da;
     pan(mx - gest.mx, my - gest.my);
     gest.d = d; gest.ang = ang; gest.mx = mx; gest.my = my;
@@ -565,7 +567,7 @@ cv.addEventListener('pointermove', (e) => {
 });
 const up = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) gest = null; if (ptrs.size === 0) one = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('wheel', (e) => { distTo = null; dist = clamp(dist * (1 + e.deltaY * 0.001), 10, 70); }, { passive: true });
+cv.addEventListener('wheel', (e) => { distTo = null; dist = clamp(dist * (1 + e.deltaY * 0.001), DMIN, DMAX); }, { passive: true });
 
 // ================= パレット =================
 function isoCube(g, s, top, side, dark = 0.25) {
@@ -630,21 +632,21 @@ for (const b of palBtns) b.addEventListener('pointerdown', (e) => { e.stopPropag
 paintPal();
 
 // ================= カメラの ボタン（まわす・ちかづく） =================
-let rotTo = null, distTo = null, zoomLv = 0;
-const ZOOMS = [1, 0.62, 0.4]; // しま ぜんぶ → ちかく → もっと ちかく
-const camBtns = { rotL: document.getElementById('rotL'), rotR: document.getElementById('rotR'), zoomB: document.getElementById('zoomB') };
+let rotTo = null, distTo = null, zoomHold = 0, zoomHoldT = 0;
+const DMIN = 8, DMAX = 130; // ちかづく・はなれる げんかい（はなれるのは おおきく）
+const camBtns = { rotL: document.getElementById('rotL'), rotR: document.getElementById('rotR'), zoomIn: document.getElementById('zoomIn'), zoomOut: document.getElementById('zoomOut') };
 function paintCam() {
   for (const [id, b] of Object.entries(camBtns)) {
     const cnv = b.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
     cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d);
     const g = cnv.getContext('2d'), W = cnv.width, c = W / 2; g.clearRect(0, 0, W, W);
     g.lineCap = 'round'; g.lineJoin = 'round';
-    if (id === 'zoomB') { // むしめがね（つぎ ちかづく → ＋、ぜんぶに もどる → −）
+    if (id === 'zoomIn' || id === 'zoomOut') { // むしめがね ＋ / −
       const R = W * 0.2, cx = c - W * 0.06, cy = c - W * 0.06;
       g.strokeStyle = '#8a5a2e'; g.lineWidth = W * 0.1; g.beginPath(); g.moveTo(cx + R * 0.75, cy + R * 0.75); g.lineTo(c + W * 0.27, c + W * 0.27); g.stroke();
       g.fillStyle = '#cfefff'; g.strokeStyle = '#3a4a5c'; g.lineWidth = W * 0.06; g.beginPath(); g.arc(cx, cy, R, 0, 6.283); g.fill(); g.stroke();
-      g.strokeStyle = '#2a7d3a'; g.lineWidth = W * 0.06; g.beginPath(); g.moveTo(cx - R * 0.5, cy); g.lineTo(cx + R * 0.5, cy);
-      if (zoomLv < ZOOMS.length - 1) { g.moveTo(cx, cy - R * 0.5); g.lineTo(cx, cy + R * 0.5); }
+      g.strokeStyle = id === 'zoomIn' ? '#2a7d3a' : '#c0392b'; g.lineWidth = W * 0.07; g.beginPath(); g.moveTo(cx - R * 0.55, cy); g.lineTo(cx + R * 0.55, cy);
+      if (id === 'zoomIn') { g.moveTo(cx, cy - R * 0.55); g.lineTo(cx, cy + R * 0.55); }
       g.stroke();
     } else { // まわる やじるし
       const dir = id === 'rotR' ? 1 : -1, R = W * 0.25, a0 = dir > 0 ? -2.6 : -0.54, a1 = dir > 0 ? 0.9 : 2.24;
@@ -654,16 +656,21 @@ function paintCam() {
     }
   }
 }
-for (const b of Object.values(camBtns)) for (const ev of ['pointerup', 'pointermove', 'touchstart', 'click']) b.addEventListener(ev, (e) => e.stopPropagation());
+for (const b of Object.values(camBtns)) for (const ev of ['pointermove', 'touchstart', 'click']) b.addEventListener(ev, (e) => e.stopPropagation());
 camBtns.rotL.addEventListener('pointerdown', (e) => { e.stopPropagation(); thVel = 0; rotTo = (rotTo ?? theta) + Math.PI / 2; snd(() => Sfx.tone(520, 0.1, 'sine', 0.15, 0, 700)); });
 camBtns.rotR.addEventListener('pointerdown', (e) => { e.stopPropagation(); thVel = 0; rotTo = (rotTo ?? theta) - Math.PI / 2; snd(() => Sfx.tone(520, 0.1, 'sine', 0.15, 0, 700)); });
-camBtns.zoomB.addEventListener('pointerdown', (e) => {
-  e.stopPropagation();
-  zoomLv = (zoomLv + 1) % ZOOMS.length; distTo = clamp(baseDist() * ZOOMS[zoomLv], 10, 70);
-  if (zoomLv === 0) { panTo = [15, 15]; } // ぜんぶに もどる ときは しまの まんなかへ
-  snd(() => Sfx.tone(zoomLv ? 600 + zoomLv * 150 : 500, 0.1, 'sine', 0.15, 0, zoomLv ? 900 + zoomLv * 150 : 350));
-  paintCam();
-});
+// ＋・−: 1かい おすと ひとだん、おしっぱなしで ずっと
+function zoomStep(dir) { distTo = clamp((distTo ?? dist) * (dir > 0 ? 0.72 : 1 / 0.72), DMIN, DMAX); }
+for (const [id, dir] of [['zoomIn', 1], ['zoomOut', -1]]) {
+  const b = camBtns[id];
+  b.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (er) {}
+    zoomStep(dir); zoomHold = dir; zoomHoldT = 0;
+    snd(() => Sfx.tone(dir > 0 ? 700 : 500, 0.08, 'sine', 0.15, 0, dir > 0 ? 950 : 350));
+  });
+  const stop = (e) => { e.stopPropagation(); zoomHold = 0; };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, stop);
+}
 let panTo = null;
 paintCam();
 
@@ -733,6 +740,7 @@ function cameraUpdate(dt) {
   if (window.__camFreeze) return;
   if (!one || one.mode !== 'rot') { theta += thVel * dt; thVel *= Math.pow(0.01, dt); }
   if (rotTo !== null) { const k = Math.min(1, dt * 7); theta += (rotTo - theta) * k; if (Math.abs(rotTo - theta) < 0.002) { theta = rotTo; rotTo = null; } }
+  if (zoomHold) { zoomHoldT += dt; if (zoomHoldT > 0.35) distTo = clamp((distTo ?? dist) * Math.exp(-zoomHold * dt * 0.9), DMIN, DMAX); }
   if (distTo !== null) { const k = Math.min(1, dt * 6); dist += (distTo - dist) * k; if (Math.abs(distTo - dist) < 0.01) { dist = distTo; distTo = null; } }
   if (panTo) { const k = Math.min(1, dt * 5); tx += (panTo[0] - tx) * k; tz += (panTo[1] - tz) * k; if (Math.hypot(panTo[0] - tx, panTo[1] - tz) < 0.02) panTo = null; }
   // みている ところの じめんの たかさに ゆっくり あわせる
