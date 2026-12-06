@@ -9,7 +9,7 @@
   html, body { background: #0d0a10; touch-action: none; }
   #cv { touch-action: none; }
   #pal { position: fixed; bottom: max(10px, var(--sab)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; gap: 7px;
-         --pb: min(76px, calc((100vw - 40px) / 6 - 7px)); padding: 7px; border-radius: 22px; background: rgba(255,255,255,.18); }
+         --pb: min(68px, calc((100vw - 40px) / 5 - 7px), 10vh); /* よこむきは たかさで きめる */ padding: 7px; border-radius: 22px; background: rgba(255,255,255,.18); }
   #pal button { position: relative; width: var(--pb); height: var(--pb); padding: 0; border: none; border-radius: 15px;
                 background: rgba(255,255,255,.72); box-shadow: 0 3px 0 rgba(0,0,0,.35); cursor: pointer; transition: transform .1s; }
   #pal button.sel { background: #fff; box-shadow: 0 0 0 4px #ffd23f, 0 3px 0 rgba(0,0,0,.35); transform: translateY(-4px) scale(1.07); }
@@ -38,7 +38,6 @@
 <canvas id="cv" class="full"></canvas>
 <div id="pal">
   <button data-tool="dig" class="sel"><canvas></canvas></button>
-  <button data-tool="w5"><canvas></canvas></button>
   <button data-tool="w6"><canvas></canvas></button>
   <button data-tool="f2"><canvas></canvas></button>
   <button id="homeBtn"><canvas></canvas></button>
