@@ -527,6 +527,9 @@ function dust(x, y, col) { for (let k = 0; k < 8; k++) sparks.push({ x, y, vx: (
 // つうろを あるいて いちばん ちかい ざこへ。けんで コツン → めが まわる。ボスは 3かいで ぱーん
 let advs = [];
 const MAX_ADV = 3;
+// まけるたびに つぎの ぼうけんしゃが つよく なる（6だん まで。リセットで もどる）
+let advLv = 0;
+const advMaxHp = () => 5 + Math.floor(advLv / 2), advCd = () => 1.6 - advLv * 0.07, // ゆるやかに（いちばん つよくて たいりょく 8・1.18びょう） advSword = () => Math.min(8, 1 + advLv);
 // まるい ボタン → ちじょうの ひだりか みぎの はしから あるいてきて、ちかい あなから はいる
 function callAdv() {
   const left = Math.random() < 0.5, a = placeAdv(left ? 0.4 : COLS - 0.6, -0.5);
@@ -534,7 +537,7 @@ function callAdv() {
 }
 function placeAdv(x, y) {
   if (advs.length >= MAX_ADV) { const o = advs.shift(); burst(o.x, o.y, '#ffd23f', 12); }
-  const a = { id: nextId++, hp: 5, hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
+  const a = { id: nextId++, hp: advMaxHp(), hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
   advs.push(a); burst(a.x, a.y, '#ffd23f', 14); snd(() => { Sfx.pop(); Sfx.tone(700, 0.1, 'sine', 0.15, 0.05, 1000); }); dirty = true;
   return a;
 }
@@ -600,7 +603,7 @@ function updAdv(a, dt) {
       a.hp -= big ? 2 : 1; a.hurt = 1.4; a.jump = 0.4; o.flash = 0.15;
       if (!big) { o.jump = 0.5; o.goal = null; o.x += (a.x - o.x) * 0.4; o.y += (a.y - o.y) * 0.4; } else { o.st = 1; o.stT = 0.4; } // たいあたりが みえるように if (!big && m === 'dash') { o.st = 2; o.stT = 0.3; }
       burst(a.x, a.y - 0.3, '#ff6b6b', 6); snd(() => Sfx.tone(300, 0.12, 'square', 0.1, 0, 160));
-      if (a.hp <= 0) { a.down = 1.3; a.goal = null; return; }
+      if (a.hp <= 0) { a.down = 1.3; a.goal = null; if (advLv < 6) { advLv++; dirty = true; paintAdvBtn(); } return; }
       break;
     }
   }
@@ -610,7 +613,7 @@ function updAdv(a, dt) {
   if (tgt) {
     a.face = tgt.x > a.x ? 1 : -1;
     if (a.cd <= 0) {
-      a.swing = 0.22; a.cd = 1.6;
+      a.swing = 0.22; a.cd = advCd();
       if (tgt.kids) { tgt.flash = 0.2; tgt.hits = (tgt.hits || 0) + 1; snd(() => Sfx.tone(220, 0.12, 'square', 0.1)); if (tgt.hits >= 3) { popBoss(tgt); a.wins = 3; } }
       else {
         // ざこには みえない たいりょく（とおい なかまほど つよい）。0で きらきらに なって きえる
@@ -642,7 +645,7 @@ function drawAdv(g, px, py, s, a) {
   g.fillStyle = '#3b5ba8'; g.fillRect(-s * 0.13, -s * 0.2 + lg * 0.3, s * 0.1, s * 0.2 - lg * 0.3); g.fillRect(s * 0.03, -s * 0.2 - lg * 0.3, s * 0.1, s * 0.2 + lg * 0.3);
   g.fillStyle = a.col; g.beginPath(); g.roundRect(-s * 0.18, -s * 0.46, s * 0.36, s * 0.3, s * 0.06); g.fill();
   const sw = a.swing > 0 ? Math.sin((1 - a.swing / 0.22) * Math.PI) : 0;
-  g.save(); g.translate(s * 0.15, -s * 0.36); g.rotate(-0.9 + sw * 1.9); drawSword(g, 1, 0, -s * 0.05, s * 0.55, 0); g.restore();
+  g.save(); g.translate(s * 0.15, -s * 0.36); g.rotate(-0.9 + sw * 1.9); drawSword(g, advSword(), 0, -s * 0.05, s * 0.55, 0); g.restore();
   g.fillStyle = '#ffd7b0'; g.beginPath(); g.roundRect(-s * 0.17, -s * 0.78, s * 0.34, s * 0.32, s * 0.08); g.fill();
   g.fillStyle = '#222'; g.fillRect(s * 0.02, -s * 0.65, s * 0.05, s * 0.07); g.fillRect(s * 0.1, -s * 0.65, s * 0.05, s * 0.07);
   g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(0, -s * 0.72, s * 0.21, Math.PI, 0); g.fill(); g.fillRect(-s * 0.23, -s * 0.74, s * 0.48, s * 0.06);
@@ -651,7 +654,7 @@ function drawAdv(g, px, py, s, a) {
   g.restore();
   if (a.fly) g.restore();
   if (a.down > 0) drawDizzy(g, px, py - s * 0.95, s * 0.3);
-  else if (!a.fly && a.hp < 5) for (let k = 0; k < 5; k++) { g.fillStyle = k < a.hp ? '#ff5a7a' : 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(px + (k - 2) * s * 0.13, py - s * 1.02, s * 0.05, 0, 6.28); g.fill(); }
+  else if (!a.fly && a.hp < advMaxHp()) for (let k = 0, n = advMaxHp(); k < n; k++) { g.fillStyle = k < a.hp ? '#ff5a7a' : 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(px + (k - (n - 1) / 2) * s * 0.11, py - s * 1.02, s * 0.05, 0, 6.28); g.fill(); }
 }
 
 // ================= さわる =================
@@ -783,7 +786,7 @@ for (const b of palBtns) {
 }
 paintPal(); addEventListener('resize', paintPal);
 const advBtn = document.getElementById('advBtn');
-function paintAdvBtn() { const cnv = advBtn.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d); const g = cnv.getContext('2d'), W = cnv.width; g.clearRect(0, 0, W, W); drawAdv(g, W / 2, W * 0.86, W * 0.78, { face: 1, walk: 0, swing: 0, jump: 0, hurt: 0, hp: 5, col: '#ff7a3c' }); }
+function paintAdvBtn() { const cnv = advBtn.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d); const g = cnv.getContext('2d'), W = cnv.width; g.clearRect(0, 0, W, W); drawAdv(g, W / 2, W * 0.86, W * 0.78, { face: 1, walk: 0, swing: 0, jump: 0, hurt: 0, hp: 99, col: '#ff7a3c' }); }
 paintAdvBtn(); addEventListener('resize', paintAdvBtn);
 for (const ev of ['pointermove', 'touchstart', 'click']) advBtn.addEventListener(ev, (e) => e.stopPropagation());
 advBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (role === 'oya') { netNow(23, [1]); snd(() => Sfx.tone(700, 0.1, 'sine', 0.15, 0, 1000)); } else callAdv(); });
@@ -794,7 +797,7 @@ let dirty = false, saveT = 0;
 function save() {
   if (role === 'oya') return; // ひとの はこは じぶんの セーブに かかない
   try { localStorage.setItem(KEY, JSON.stringify({ v: 2, cells: cells.map(r => r.join('')).join('|'), foes: foes.filter(f => !f.gather).map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)]),
-    bosses: bosses.map(o => [o.b, +o.x.toFixed(2), o.kids, +o.y.toFixed(2)]), merging: merges.flatMap(m => m.use.map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)])), eggs: eggs.map(e => [e.b, +e.x.toFixed(2), +e.y.toFixed(2)]), advs: advs.filter(a => !a.fly && !(a.down > 0)).map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), opened, made })); } catch (e) {}
+    bosses: bosses.map(o => [o.b, +o.x.toFixed(2), o.kids, +o.y.toFixed(2)]), merging: merges.flatMap(m => m.use.map(f => [f.b, f.t, +f.x.toFixed(2), +f.y.toFixed(2)])), eggs: eggs.map(e => [e.b, +e.x.toFixed(2), +e.y.toFixed(2)]), advs: advs.filter(a => !a.fly && !(a.down > 0)).map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), opened, made, advLv })); } catch (e) {}
   dirty = false;
 }
 function load() {
@@ -804,7 +807,7 @@ function load() {
     foes = []; for (const [b, t, x, y] of [...(d.foes || []), ...(d.merging || [])]) if (BIOME[b]) mkFoe(b, t, x, y);
     bosses = (d.bosses || []).map(([b, x, kids, y]) => ({ id: nextId++, b, x, y, vx: 0.6, vy: 0, st: 0, z: 0, flash: 0, face: 1, hp: 1, max: 0, kids, stT: 0, t: 0 }));
     eggs = (d.eggs || []).map(([b, x, y]) => ({ id: nextId++, b, x, y, crack: 0 }));
-    opened = d.opened || 1; made = d.made || [];
+    opened = d.opened || 1; made = d.made || []; advLv = d.advLv || 0;
     advs = []; for (const [x, y] of d.advs || []) placeAdv(x, y);
     // まえの セーブ（じゅうりょく あり）の いちを あなの なかに なおす
     for (const o of [...foes, ...bosses, ...eggs]) if (!free(Math.floor(o.x), Math.floor(o.y))) { const sp = spaceNear(o.x, o.y - 0.5, o.kids ? 2 : 1); o.x = sp.x; o.y = sp.y; }
@@ -812,6 +815,7 @@ function load() {
   } catch (e) { return false; }
 }
 if (!load()) { freshCells(); startFoes(); }
+paintAdvBtn();
 addEventListener('pagehide', () => save());
 
 // ================= えがく =================
@@ -960,8 +964,8 @@ function netFlush(dt) {
   if (cellSet.size) { const a = [...cellSet]; cellSet.clear(); for (let k = 0; k < a.length; k += 48) { const m = []; for (const i of a.slice(k, k + 48)) m.push(i, cells[(i / COLS) | 0][i % COLS]); netQ.push([5, m]); } }
   while (netQ.length && netTok >= 1) { const [i, m] = netQ.shift(); netTok--; Multi.send({ a: 'g', i, m }, 0); }
 }
-const madeBits = () => made.reduce((s, b) => s | (1 << b), 0);
-function setMade(op, bits) { opened = op; const m = []; for (let b = 0; b < 7; b++) if (bits & (1 << b)) m.push(b); made = m; }
+const madeBits = () => made.reduce((s, b) => s | (1 << b), 0) + (advLv << 7); // ぼうけんしゃの つよさも いっしょに
+function setMade(op, bits) { opened = op; if (advLv !== bits >> 7) { advLv = bits >> 7; paintAdvBtn(); } const m = []; for (let b = 0; b < 7; b++) if (bits & (1 << b)) m.push(b); made = m; }
 function sendSnapshot() {
   snapT = time; snapId = (snapId + 1) % 1000;
   const flat = cells.flat(), packed = [];
@@ -1009,7 +1013,7 @@ function recvEnts(m) {
     const kind = c < 63 ? 'f' : c < 70 ? 'd' : c < 80 ? 'b' : c < 90 ? 'e' : 'a', nid = kind + id;
     let o = old.get(nid);
     if (!o) {
-      o = { nid, id, x, y, tx: x, ty: y, z: 0, flash: 0, face: 1, st: 0, walk: 0, swing: 0, jump: 0, hurt: 0, hp: 5, crack: 0, left: 1, kids: [] };
+      o = { nid, id, x, y, tx: x, ty: y, z: 0, flash: 0, face: 1, st: 0, walk: 0, swing: 0, jump: 0, hurt: 0, hp: 99, crack: 0, left: 1, kids: [] };
       if (kind === 'f' && old.size) snd(() => Sfx.tone(900, 0.06, 'sine', 0.08));
     }
     o.tx = x; o.ty = y;
@@ -1105,14 +1109,14 @@ function againTick(dt) {
 }
 function newBox() {
   gone.length = 0; freshCells(); startFoes(); bosses = []; foods = []; eggs = []; advs = []; sparks = []; merges.length = 0; cool.length = 0;
-  opened = 1; made = []; ptr = null; layout(); foodDistT = 0;
+  opened = 1; made = []; advLv = 0; ptr = null; layout(); foodDistT = 0; paintAdvBtn();
   burst(COLS / 2, 3, '#fff36b', 40); snd(() => { Sfx.yay(); Sfx.chime(); });
   save(); if (role === 'ko') { cellSet.clear(); sendSnapshot(); }
 }
 
 // テスト よう
 window.__Z = { get role() { return role; }, get netWait() { return netWait; }, newBox, get foes() { return foes; }, get bosses() { return bosses; }, get eggs() { return eggs; }, get foods() { return foods; }, get cells() { return cells; }, get made() { return made; }, get opened() { return opened; },
-  get advs() { return advs; }, callAdv, reviveTick, setTool(t) { tool = t; paintPal(); }, toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
+  get advs() { return advs; }, callAdv, reviveTick, get advLv() { return advLv; }, setTool(t) { tool = t; paintPal(); }, toScr, toBox, dropFood, popBoss, hatch, digAt, save, MERGE_N, COLS, ROWS, get C() { return C; }, cam };
 </script>
 </body>
 </html>
