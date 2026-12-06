@@ -233,7 +233,10 @@ let treasure = [0, 0, 0, 0, 0, 0, 0, 0]; // たからばこの なか（しゅ�
 let winB = 0, warpT = 0, foes = [], boss = null, rings = [], others = [], needFx = null, needHint = { id: '', t: -99 }, winT = 0, shopGlow = false, spawnT = 1;
 let items = [], parts = [], flies = [], time = 0, dirtySave = false, lightDirty = true, shake = 0;
 let role = 'solo', netWait = false, nextId = 1; // マルチ: 'ko' が せかいを もつ、'oya' は おじゃまする
-const O = { on: false, x: 0, y: 0, tx: 0, ty: 0, face: 1, walk: 0, swing: 0, hurt: 0, hurtCD: 0, col: '#4fc3ff', av: '🧒' }; // なかま
+const peers = new Map(); // なかま（なんにんでも）。from（つながりの id）→ なかま
+const myTok = 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 99998; // じぶんあての しらせ（いたい・おとしもの）を みわける ばんごう（Math.random は かぞくべやで みんな おなじ たねなので つかわない）
+const newMate = () => ({ on: false, x: 0, y: 0, tx: 0, ty: 0, face: 1, walk: 0, swing: 0, hurt: 0, hurtCD: 0, col: '#4fc3ff', av: '🧒', tok: 0, seenT: 0 });
+const mates = () => { const a = []; for (const q of peers.values()) if (q.on) a.push(q); return a; };
 const dmg = new Map(); // かべの きず i → hp
 let chg = new Set(); // たねから つくった ときと かわった ます（セーブ・なかまに おくる のは これ だけ）
 const tcode = (i) => Wl[i] + 11 * (Or[i] + 8 * (Fl[i] + 8 * Ob[i])); // 1ますを 1つの かずに（< 5000）
@@ -313,7 +316,7 @@ const light = (x, y) => { // いまの あかるさ（しゅじんこうの ラ�
   if (!inm(x, y)) return 0;
   const R = ST.lamp ? 7.5 : 4.8;
   let lp = Math.max(0, 1 - Math.hypot(x + 0.5 - P.x, y + 0.5 - P.y) / R);
-  if (O.on) lp = Math.max(lp, 1 - Math.hypot(x + 0.5 - O.x, y + 0.5 - O.y) / R);
+  for (const q of mates()) lp = Math.max(lp, 1 - Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) / R);
   return Math.max(LS[ti(x, y)], lp);
 };
 
@@ -322,7 +325,7 @@ const R0 = 0.3; // しゅじんこうの おおきさ（はんけい）
 const gateF = (i) => { const g = GATE_F[Fl[i]]; return g && !own(g) ? g : null; }; // とおれない ゆか（どうぐが いる）
 const blocked = (x, y) => !inm(x, y) || Wl[ti(x, y)] !== 0 || solidObj(Ob[ti(x, y)]) || !!gateF(ti(x, y));
 function needIt(x, y, kind, lv = 0) { // いる どうぐを ふきだしで みせて、おみせでも ひからせる
-  if (needFx && needFx.x === x && needFx.y === y && time - needFx.t < 1.2) return;
+  if (needFx && needFx.x === x && needFx.y === y && time - needFx.t < 1.8) return;
   needFx = { x, y, kind, lv, t: time }; needHint = { id: kind === 'pick' ? 'pick' : kind === 'sword' ? 'sword' : kind, t: time };
 }
 function collide(px, py) {
@@ -426,7 +429,7 @@ function buildAt(x, y) {
     // しゅじんこうの いる ところ・おちもの の うえには おかない
     const nx = clamp(P.x, x, x + 1), ny = clamp(P.y, y, y + 1); if ((P.x - nx) ** 2 + (P.y - ny) ** 2 < R0 * R0) return false;
     if (items.some(it => Math.floor(it.x) === x && Math.floor(it.y) === y)) return false;
-    if (O.on) { const mx = clamp(O.x, x, x + 1), my = clamp(O.y, y, y + 1); if ((O.x - mx) ** 2 + (O.y - my) ** 2 < R0 * R0) return false; } // なかまの うえにも おかない
+    for (const q of mates()) { const mx = clamp(q.x, x, x + 1), my = clamp(q.y, y, y + 1); if ((q.x - mx) ** 2 + (q.y - my) ** 2 < R0 * R0) return false; } // なかまの うえにも おかない
     Wl[i] = v; Or[i] = 0; if (Ob[i] === TORCH) Ob[i] = 0;
     lightAt(i);
     snd(() => Sfx.tone(v === 6 ? 260 : v === 5 ? 330 : 240, 0.08, 'triangle', 0.25, 0, 180));
@@ -959,7 +962,14 @@ function render() {
   // ボスの おおきな じしん（わ）
   for (const r of rings) { const u = r.t / 0.5; ctx.strokeStyle = `rgba(255,120,180,${1 - u})`; ctx.lineWidth = S * 0.15 * (1 - u); ctx.beginPath(); ctx.ellipse(ox + r.x * S, oy + r.y * S, r.r * u * S, r.r * u * S * 0.6, 0, 0, 6.28); ctx.stroke(); }
   // つるはしが たりない かべ: いる つるはしを みせる
-  if (needFx && time - needFx.t < 1.2) { const u = (time - needFx.t) / 1.2, px = ox + (needFx.x + 0.5) * S, py = oy + needFx.y * S - hh - S * 0.3 - u * S * 0.3; ctx.globalAlpha = 1 - u * u; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, S * 0.38, 0, 6.28); ctx.fill(); drawIcon(ctx, needFx.kind, px, py, S * 0.6, needFx.lv); ctx.globalAlpha = 1; }
+  if (needFx && time - needFx.t < 1.8) { // ふきだしは したの ボタンに かくれない ところに だす
+    const u = (time - needFx.t) / 1.8, r = Math.max(S * 0.42, 34), wx = ox + (needFx.x + 0.5) * S, wy = oy + needFx.y * S - hh + S * 0.5;
+    const top = pal.getBoundingClientRect().top - 10;
+    const px = clamp(wx, r + 8, w - r - 8), py = Math.max(r + 70, Math.min(wy - S * 0.8 - u * S * 0.3, top - r));
+    ctx.globalAlpha = Math.min(1, (1 - u) * 3); ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(px - r * 0.35, py); ctx.lineTo(clamp(wx, px - r * 2, px + r * 2), wy); ctx.lineTo(px + r * 0.35, py); ctx.fill(); // しっぽ
+    ctx.beginPath(); ctx.arc(px, py, r, 0, 6.28); ctx.fill(); drawIcon(ctx, needFx.kind, px, py, r * 1.55, needFx.lv); ctx.globalAlpha = 1;
+  }
   // ボスの のこり
   if (boss && boss.awake) { const bw = Math.min(w * 0.6, 360), bx2 = w / 2 - bw / 2, by2 = h - 150; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.roundRect(bx2 - 6, by2 - 6, bw + 12, 26, 13); ctx.fill(); ctx.fillStyle = '#ff5fa2'; ctx.beginPath(); ctx.roundRect(bx2, by2, bw * boss.hp / boss.max, 14, 7); ctx.fill(); }
   if (winT > 0) { // 🎉 と もらった どうぐ
@@ -992,7 +1002,7 @@ function render() {
     }
   }
   // なかまの ほうこう（がめんの そと に いる とき）
-  if (O.on) {
+  for (const O of mates()) {
     const qx = ox + O.x * S, qy = oy + O.y * S - S * 0.4, m = 40;
     if (qx < m || qx > w - m || qy < 70 || qy > h - 130) {
       const a = Math.atan2(qy - h * 0.46, qx - w / 2), px = clamp(qx, 44, w - 44), py = clamp(qy, 96, h - 150);
@@ -1217,13 +1227,14 @@ function foeMove(f, dx, dy) { // ぶつかったら true
   if (dy) { if (!collideR(f.x, f.y + dy, r) && !lit(f.x, f.y + dy)) f.y += dy; else { f.vy = -f.vy * 0.5; bump = true; } }
   return bump;
 }
-const pls = () => O.on ? [P, O] : [P]; // てきが ねらう ひと（子の きかいで うごかす）
-function nearest(f) { let best = P, bd = Math.hypot(P.x - f.x, P.y - f.y); if (O.on) { const d = Math.hypot(O.x - f.x, O.y - f.y); if (d < bd) { bd = d; best = O; } } return [best, bd]; }
+const pls = () => [P, ...mates()]; // てきが ねらう ひと（子の きかいで うごかす）
+function nearest(f) { let best = P, bd = Math.hypot(P.x - f.x, P.y - f.y); for (const q of mates()) { const d = Math.hypot(q.x - f.x, q.y - f.y); if (d < bd) { bd = d; best = q; } } return [best, bd]; }
 const mkFoe = (t, b, x, y, o = {}) => ({ id: nextId++, t, b, x, y, hp: foeHp(t, b), vx: 0, vy: 0, mvT: 0, hopT: Math.random(), z: 0, vz: 0, flash: 0, st: 0, stT: 0, cd: 1 + Math.random() * 2, face: 1, ...o });
 function spawnFoe(dt) {
   spawnT -= dt; if (spawnT > 0) return; spawnT = 2.5;
-  if (foes.filter(f => !f.minion).length >= (O.on ? 9 : 7)) return;
-  const c = O.on && Math.random() < 0.5 ? O : P;
+  const ps = pls();
+  if (foes.filter(f => !f.minion).length >= 5 + 2 * ps.length) return;
+  const c = ps[Math.floor(Math.random() * ps.length)];
   for (let k = 0; k < 20; k++) {
     const a = Math.random() * 6.28, r = 7 + Math.random() * 6, x = Math.floor(c.x + Math.cos(a) * r), y = Math.floor(c.y + Math.sin(a) * r);
     if (!inm(x, y) || blocked(x, y) || LS[ti(x, y)] > 0.05 || Math.hypot(x - CX, y - CY) < 11 || inBossRoom(x, y)) continue;
@@ -1253,8 +1264,8 @@ function aim(f, t) { const a = Math.atan2(t.y - f.y, t.x - f.x); f.dx = Math.cos
 function glide(f, t, sp, turn = 0, dur = 0.3) { const a = Math.atan2(t.y - f.y, t.x - f.x) + turn; f.vx = Math.cos(a) * sp; f.vy = Math.sin(a) * sp; f.mvT = dur; }
 function hurtWho(t, sx, sy) { // じぶん なら いたい、なかま なら つたえる
   if (t === P) return hurtPlayer(sx, sy);
-  if (O.hurtCD > 0 || O.hurt) return;
-  O.hurtCD = 1.3; netNow(12, [Math.round(sx * 10), Math.round(sy * 10)]);
+  if (t.hurtCD > 0 || t.hurt) return;
+  t.hurtCD = 1.3; netNow(12, [Math.round(sx * 10), Math.round(sy * 10), t.tok]);
 }
 function setSt(f, s, T = 0) { f.st = s; f.stT = T; stFx(f); }
 function stFx(f) { // ようすが かわった ときの おと（どちらの きかいでも ならす）
@@ -1488,7 +1499,7 @@ function hitFoe(f, by = P) { // by: たたいた ひと（P = じぶん、O = �
     const ch = [[0.3, 0], [0.4, 1], [0.5, 2]][f.t || 0], b = f.b || 0;
     if (!f.minion && Math.random() < ch[0]) drop(b ? BORE[b][ch[1]] : ch[1] + 1);
   }
-  if (out.length) netQ.push([11, out]); // なかまが たおした → おとしものは なかまの ところに
+  if (out.length) netQ.push([11, [by.tok || 0, ...out]]); // なかまが たおした → おとしものは その なかまの ところに
 }
 
 // ================= マルチ（家族部屋で 2にん） =================
@@ -1532,7 +1543,7 @@ function recvSnap(i, m) {
   dmg.clear(); flies = []; foes = []; boss = null; shots = []; lightDirty = true;
   if (newSeed) { // はじめて → なかまの そば
     items = []; P.bag = []; P.path = null;
-    const [x, y] = O.on && !blocked(Math.floor(O.x), Math.floor(O.y)) ? [O.x, O.y] : [CX + 0.5, CY + 2.5];
+    const O = mates().find(q => !blocked(Math.floor(q.x), Math.floor(q.y))), [x, y] = O ? [O.x, O.y] : [CX + 0.5, CY + 2.5];
     P.x = x; P.y = y; camX = P.x; camY = P.y;
   }
   netWait = false; snapIn = null;
@@ -1553,7 +1564,7 @@ function recvFoes(m) { // 子から: [ボスの hp（いなければ -1）, (id,
   }
   foes = nf; boss = nb;
 }
-const onScreen = (f) => [P, ...(O.on ? [O] : [])].some(q => Math.abs(q.x - f.x) < 7.5 && Math.abs(q.y - f.y) < 10.5); // どちらかの がめんに みえる
+const onScreen = (f) => pls().some(q => Math.abs(q.x - f.x) < 7.5 && Math.abs(q.y - f.y) < 10.5); // どちらかの がめんに みえる
 function sendFoes() { // かわった ときだけ。ちかくで うごいて いれば 0.12びょう、とおくだけなら 1びょう、なにも かわらなければ 3びょうに 1かい
   const list = foes.slice().sort((a, b) => nearest(a)[1] - nearest(b)[1]).slice(0, boss ? 14 : 15);
   const m = [boss ? Math.max(0, Math.round(boss.hp)) : -1];
@@ -1572,8 +1583,10 @@ function sendFoes() { // かわった ときだけ。ちかくで うごいて �
   Multi.send({ a: 'g', i: 9, m }, 0); netTok--;
 }
 const BUY = ['', 'pick', 'sword', 'lamp', 'boots'];
-function onNet(i, m) {
+function onNet(i, m, from = '?', av, hu) {
   if (i === 1) { // なかまの いち
+    let O = peers.get(from); if (!O) { O = newMate(); peers.set(from, O); }
+    O.col = `hsl(${hu ?? 200}, 85%, 60%)`; O.av = av || '🧒'; O.tok = m[7] | 0;
     const first = !O.on; O.on = true; O.tx = m[0] / 100; O.ty = m[1] / 100; O.face = m[2] ? 1 : -1; O.mv = m[3]; if (m[4] && O.swing <= 0) O.swing = 0.22; O.wep = !!m[5]; O.hurt = m[6] ? 1 : 0; O.seenT = time;
     if (first || Math.hypot(O.tx - O.x, O.ty - O.y) > 4) { O.x = O.tx; O.y = O.ty; }
     return;
@@ -1583,33 +1596,35 @@ function onNet(i, m) {
     if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) applyTile(m[k], m[k + 1]); dirtySave = true; return; }
     if (i === 6) { const o = m[0] | 0; if (o > 0 && o < OVAL.length) { treasure[o]++; ST.wallet += OVAL[o]; refreshShopGlow(); dirtySave = true; snd(() => Sfx.tone(1319, 0.1, 'square', 0.04)); } return; }
     if (i === 8) { const id = BUY[m[0]]; const it = shopItems().find(q => q.id === id); if (it && it.price <= ST.wallet) buy(it); return; }
-    if (i === 10) { const f = [...foes, ...(boss ? [boss] : [])].find(q => q.id === m[0]); if (f && O.on) hitFoe(f, O); return; }
+    if (i === 10) { const f = [...foes, ...(boss ? [boss] : [])].find(q => q.id === m[0]), O = peers.get(from); if (f && O && O.on) hitFoe(f, O); return; }
     return;
   }
   if (role !== 'oya') return;
-  if (i === 3 || i === 4) return recvSnap(i, m);
+  if (i === 3 || i === 4) { if (netWait || snapIn) recvSnap(i, m); return; } // ほかの ひとあての ちずは つかわない
   if (netWait || snapIn) { deltaBuf.push([i, m]); return; }
   if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) applyTile(m[k], m[k + 1]); }
   else if (i === 7) applySt(m);
   else if (i === 9) recvFoes(m);
-  else if (i === 11) { for (let k = 0; k + 2 < m.length; k += 3) dropItem(m[k], m[k + 1] / 10, m[k + 2] / 10); }
-  else if (i === 12) hurtPlayer(m[0] / 10, m[1] / 10);
+  else if (i === 11) { if (m[0] && m[0] !== myTok) return; for (let k = 1; k + 2 < m.length; k += 3) dropItem(m[k], m[k + 1] / 10, m[k + 2] / 10); }
+  else if (i === 12) { if (!m[2] || m[2] === myTok) hurtPlayer(m[0] / 10, m[1] / 10); }
   else if (i === 13) { rings.push({ x: m[0] / 10, y: m[1] / 10, r: (m[2] || 28) / 10, t: 0 }); slamFx(m[0] / 10, m[1] / 10); }
   else if (i === 15) { const a = []; for (let k = 0; k + 4 < m.length; k += 5) a.push([m[k] / 10, m[k + 1] / 10, m[k + 2] / 10, m[k + 3] / 10, m[k + 4] >> 1, m[k + 4] & 1]); pushShots(a); }
   else if (i === 14) { const kd = m[2], big = kd >= 30; deathFx(m[0] / 10, m[1] / 10, big ? BIOME[(kd - 30) >> 1].boss : BIOME[(kd / 3) | 0].foe[kd % 3], big); }
 }
 function netUpdate(dt) {
   if (role === 'solo') return;
-  O.hurtCD = Math.max(0, O.hurtCD - dt); O.swing = Math.max(0, O.swing - dt);
-  if (O.on) { // なめらかに おいかける
-    const k = Math.min(1, dt * 12), dx = O.tx - O.x, dy = O.ty - O.y;
+  for (const [id, O] of peers) {
+    if (time - O.seenT > 8) { peers.delete(id); continue; } // いなく なった（いちは 3びょうに 1かいは とどく）
+    O.hurtCD = Math.max(0, O.hurtCD - dt); O.swing = Math.max(0, O.swing - dt);
+    if (!O.on) continue;
+    const k = Math.min(1, dt * 12), dx = O.tx - O.x, dy = O.ty - O.y; // なめらかに おいかける
     O.x += dx * k; O.y += dy * k; if (O.mv || Math.hypot(dx, dy) > 0.03) O.walk += dt * 11;
     O.sw = swordLook(); O.pk = pickLook(); O.crown = ST.beat > 0;
   }
   netT -= dt;
   if (netT <= 0 && !netWait) { // うごいた・かわった ときだけ（とまって いても 3びょうに 1かい）
     netT = 0.1;
-    const m = [Math.round(P.x * 100), Math.round(P.y * 100), P.face > 0 ? 1 : 0, P.moving ? 1 : 0, P.swing > 0 ? 1 : 0, P.wep ? 1 : 0, P.hurt > 0 ? 1 : 0], sig = m.join(',');
+    const m = [Math.round(P.x * 100), Math.round(P.y * 100), P.face > 0 ? 1 : 0, P.moving ? 1 : 0, P.swing > 0 ? 1 : 0, P.wep ? 1 : 0, P.hurt > 0 ? 1 : 0, myTok], sig = m.join(',');
     if (sig !== posSig || time - posT > 3) { posSig = sig; posT = time; netNow(1, m); }
   }
   if (role === 'ko') {
@@ -1626,18 +1641,16 @@ function setRole(r, info) {
   const prev = role;
   if (r === 'oya' && prev !== 'oya') save(); // じぶんの せかいを しまってから おじゃまする
   role = r; posSig = foeSig = ''; foePrev = new Map(); // あいてが かわったら すぐ おくる
-  const o = (r === 'oya' ? info.ko : info.other) || {};
-  O.col = `hsl(${o.hu ?? 200}, 85%, 60%)`; O.av = o.av || '🧒';
-  if (r === 'solo') { O.on = false; netQ.length = 0; tileSet.clear(); }
+  if (r === 'solo') { peers.clear(); netQ.length = 0; tileSet.clear(); }
   if (r === 'oya' && prev !== 'oya') {
-    netWait = true; reqT = 0; snapIn = null; deltaBuf = []; foes = []; boss = null; shots = []; ptr = null; closeShop(); O.on = false;
+    netWait = true; reqT = 0; snapIn = null; deltaBuf = []; foes = []; boss = null; shots = []; ptr = null; closeShop(); peers.clear();
   }
   if (prev === 'oya' && r !== 'oya') { // じぶんの せかいに もどる
     netWait = false; snapIn = null;
     if (!load()) { gen((Math.random() * 1e9) | 0); P.x = CX + 0.5; P.y = CY + 2.5; }
     boss = null; foes = []; shots = []; makeBoss(); flies = []; dmg.clear(); lightDirty = true; camX = P.x; camY = P.y; refreshShopGlow(); paintPal();
   }
-  if (r === 'ko' && prev !== 'ko') O.on = false;
+  if (r === 'ko' && prev !== 'ko') peers.clear();
 }
 
 // ================= おみせ =================
@@ -1693,7 +1706,7 @@ let chestOpen = 0;
 function update(dt) {
   time += dt;
   netUpdate(dt);
-  others = O.on ? [O] : [];
+  others = mates();
   if (netWait) { camX += (P.x - camX) * Math.min(1, dt * 6); return; }
   const px0 = P.x, py0 = P.y;
   P.swing = Math.max(0, P.swing - dt);
@@ -1778,13 +1791,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 Multi.duo('doukutsu', {
   swap: false,
   onRole(r, info) { setRole(r, info || {}); },
-  onMsg(msg) { if (msg.a === 'g' && Array.isArray(msg.m)) onNet(msg.i, msg.m.map(Number)); },
+  onMsg(msg) { if (msg.a === 'g' && Array.isArray(msg.m)) onNet(msg.i, msg.m.map(Number), String(msg.from || '?'), msg.av, msg.hu); },
 });
 requestAnimationFrame(frame);
 
 // テスト用
 window.__D = { P, ST, get foes() { return foes; }, get boss() { return boss; }, get shots() { return shots; }, hidden, mvOf, mkFoe, LINEUP, hitFoe, openShop, buildShop, get BOSSES() { return BOSSES; }, get Bm() { return Bm; }, get chg() { return chg; }, gen, warpHome, makeBoss, beatN, sendSnapshot, get Wl() { return Wl; }, get Or() { return Or; }, get Ob() { return Ob; }, get items() { return items; }, get treasure() { return treasure; }, ti, MW, CX, CY,
-  hitWall, buildAt, findPath, setTool: (t) => { tool = t; paintPal(); }, setSpeed: (s) => { SPEED = s; }, get S() { return S; }, get cam() { return [camX, camY]; }, screenToTile, save, get LS() { return LS; }, O, get role() { return role; }, get Fl() { return Fl; }, GATE_F, shopItems, buy, blocked, unstuck, get needFx() { return needFx; }, get netWait() { return netWait; }, get seed() { return seed; }, get netQ() { return netQ; }, onNet, setRole };
+  hitWall, buildAt, findPath, setTool: (t) => { tool = t; paintPal(); }, setSpeed: (s) => { SPEED = s; }, get S() { return S; }, get cam() { return [camX, camY]; }, screenToTile, save, get LS() { return LS; }, get O() { return mates()[0] || newMate(); }, get peers() { return peers; }, myTok, get role() { return role; }, get Fl() { return Fl; }, GATE_F, shopItems, buy, blocked, unstuck, get needFx() { return needFx; }, get netWait() { return netWait; }, get seed() { return seed; }, get netQ() { return netQ; }, onNet, setRole };
 </script>
 </body>
 </html>
