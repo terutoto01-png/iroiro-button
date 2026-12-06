@@ -642,46 +642,78 @@ let advLv = 0;
 // ゆるやかに（たいりょく 3〜8・ふる かんかく 1.81〜1.18びょう）。たおす めやす は ぜんたいの ざこの かず に おうじて 2〜8ひき
 const advMaxHp = () => 5 + Math.floor(advLv / 2), advCd = () => 1.6 - advLv * 0.07, advSword = () => clamp(1 + advLv, 0, 8);
 const advGoal = () => clamp(2 + Math.floor((foes.length + bosses.length * MERGE_N) / 8), 2, 8);
-// まるい ボタン → ちじょうの ひだりか みぎの はしから あるいてきて、ちかい あなから はいる
+// まるい ボタン → ちじょうの ひだり・みぎ から こうごに あるいてきて、べつの いりぐち・べつの へや へ てわけする
+let advSide = 0;
 function callAdv() {
-  const left = Math.random() < 0.5, a = placeAdv(left ? 0.4 : COLS - 0.6, -0.5);
+  const left = (advSide++ % 2) === 0, a = placeAdv(left ? 0.4 : COLS - 0.6, -0.5);
   a.x = left ? 0.3 : COLS - 0.3; a.y = -0.5; a.enter = true; a.face = left ? 1 : -1;
 }
 function placeAdv(x, y) {
   if (advs.length >= MAX_ADV) { const o = advs.shift(); burst(o.x, o.y, '#ffd23f', 12); }
-  const hp = advMaxHp(), a = { id: nextId++, hp, maxHp: hp, sw: advSword(), quota: advGoal(), hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
+  const hp = advMaxHp(), a = { id: nextId++, hp, maxHp: hp, sw: advSword(), quota: advGoal(), tgtId: 0, tgtRm: -1, entCol: -1, hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
   advs.push(a); burst(a.x, a.y, '#ffd23f', 14); snd(() => { Sfx.pop(); Sfx.tone(700, 0.1, 'sine', 0.15, 0.05, 1000); }); dirty = true;
   return a;
 }
-// ちじょうから あなへ はいる
+// ちじょうから あなへ はいる（べつの いりぐち が あれば てわけする）
 function advEnter(a, dt) {
   if (a.y < 0) {
-    // いちばん ちかい あいている いりぐちへ
-    let col = -1, bd = 1e9; for (let x = 0; x < COLS; x++) if (!cells[0][x] && Math.abs(x + 0.5 - a.x) < bd) { bd = Math.abs(x + 0.5 - a.x); col = x; }
-    if (col < 0) col = 17; // いりぐちが ない ときは まんなかで ほる
+    const usedCol = new Set(advs.filter(o => o !== a && o.enter && o.entCol >= 0).map(o => o.entCol));
+    let col = -1, bd = 1e9, colAny = -1, bdAny = 1e9;
+    for (let x = 0; x < COLS; x++) if (!cells[0][x]) {
+      const d = Math.abs(x + 0.5 - a.x);
+      if (d < bdAny) { bdAny = d; colAny = x; }
+      if (!usedCol.has(x) && d < bd) { bd = d; col = x; }
+    }
+    if (col < 0) col = colAny >= 0 ? colAny : 17; // いりぐちが ない ときは まんなかで ほる
+    a.entCol = col;
     const tx = col + 0.5;
     if (Math.abs(tx - a.x) > 0.03) { const st = Math.min(Math.abs(tx - a.x), 3 * dt); a.x += Math.sign(tx - a.x) * st; a.face = tx > a.x ? 1 : -1; a.walk += dt * 12; return; }
   }
   const cx = Math.floor(a.x), cy = Math.floor(a.y + 0.5);
-  if (cy >= 0 && free(cx, cy) && a.y >= cy + 0.5 - 0.02) { a.enter = false; a.goal = null; return; } // あなに ついた
+  if (cy >= 0 && free(cx, cy) && a.y >= cy + 0.5 - 0.02) { a.enter = false; a.entCol = -1; a.goal = null; return; } // あなに ついた
   if (cy >= 0 && cy < ROWS - 1 && cells[cy][cx]) { if (a.cd <= 0) { a.swing = 0.22; a.cd = 0.35; digAt(cx + 0.5, cy + 0.5, true); } return; } // ほって すすむ
   a.y = Math.min(a.y + 1.7 * dt, Math.max(cy, 0) + 0.5); a.walk += dt * 12;
 }
-// a から いちばん ちかい えもの までの つぎの ます
+// a から ほかの ぼうけんしゃ と かぶらない へや・えもの を ゆうせんして つぎの ます を さがす
 function advNext(a) {
   const sx = Math.floor(a.x), sy = Math.floor(a.y), N = COLS * ROWS, prev = new Int16Array(N).fill(-2), q = [sy * COLS + sx];
   if (!free(sx, sy)) return null;
   prev[q[0]] = -1;
+  const usedTgt = new Set(), usedRm = new Set();
+  for (const o of advs) if (o !== a && !o.enter && !o.fly && !(o.down > 0)) {
+    if (o.tgtId) usedTgt.add(o.tgtId);
+    const r = roomAt(o.x, o.y); if (r) usedRm.add(r.id);
+    if (o.tgtRm >= 0) usedRm.add(o.tgtRm);
+  }
   const want = new Map();
-  for (const f of foes) if (!f.gather) want.set(Math.floor(f.y) * COLS + Math.floor(f.x), f);
-  for (const o of bosses) want.set(Math.floor(o.y) * COLS + Math.floor(o.x), o);
+  const put = (ent) => { const idx = Math.floor(ent.y) * COLS + Math.floor(ent.x); const arr = want.get(idx); if (arr) arr.push(ent); else want.set(idx, [ent]); };
+  for (const f of foes) if (!f.gather) put(f);
+  for (const o of bosses) put(o);
+  let pick1 = null, pick2 = null, pick3 = null;
+  const rot = a.id % 4;
   for (let h = 0; h < q.length && h < 600; h++) {
     const i = q[h];
-    if (h > 0 && want.has(i)) { let j = i; while (prev[j] !== q[0] && prev[j] >= 0) j = prev[j]; return { x: j % COLS + 0.5, y: ((j / COLS) | 0) + 0.5 }; }
+    if (h > 0 && want.has(i)) {
+      const r = roomAt(i % COLS + 0.5, ((i / COLS) | 0) + 0.5), rid = r ? r.id : -1;
+      for (const ent of want.get(i)) {
+        const freeTgt = !usedTgt.has(ent.id), freeRm = rid < 0 || !usedRm.has(rid);
+        if (!pick3) pick3 = { i, ent, rid };
+        if (freeTgt && !pick2) pick2 = { i, ent, rid };
+        if (freeTgt && freeRm) { pick1 = { i, ent, rid }; break; }
+      }
+      if (pick1) break;
+    }
     const x = i % COLS, y = (i / COLS) | 0;
-    for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy, k = ny * COLS + nx; if (free(nx, ny) && prev[k] === -2) { prev[k] = i; q.push(k); } }
+    for (let d = 0; d < 4; d++) {
+      const [dx, dy] = DIRS[(d + rot) % 4], nx = x + dx, ny = y + dy, k = ny * COLS + nx;
+      if (free(nx, ny) && prev[k] === -2) { prev[k] = i; q.push(k); }
+    }
   }
-  return null;
+  const ch = pick1 || pick2 || pick3;
+  if (!ch) { a.tgtId = 0; a.tgtRm = -1; return null; }
+  a.tgtId = ch.ent.id; a.tgtRm = ch.rid;
+  let j = ch.i; while (prev[j] !== q[0] && prev[j] >= 0) j = prev[j];
+  return { x: j % COLS + 0.5, y: ((j / COLS) | 0) + 0.5 };
 }
 function updAdv(a, dt) {
   a.swing = Math.max(0, a.swing - dt); a.cd = Math.max(0, a.cd - dt); a.jump = Math.max(0, a.jump - dt); a.hurt = Math.max(0, a.hurt - dt);
@@ -705,7 +737,7 @@ function updAdv(a, dt) {
   if (a.enter) { advEnter(a, dt); return; }
   // めやす(2〜8ひき) たおすか ボスを わったら まんぞくして かえる（ざこが いなくなっても）。かったら つぎは すこし よわく
   if ((a.wins || 0) >= (a.quota || 3) || (!foes.length && !bosses.length)) {
-    a.happy = true; a.jump = 0.5; a.fly = { x0: a.x, y0: a.y, t: 0 }; snd(() => { Sfx.yay(); });
+    a.happy = true; a.tgtId = 0; a.tgtRm = -1; a.jump = 0.5; a.fly = { x0: a.x, y0: a.y, t: 0 }; snd(() => { Sfx.yay(); });
     if ((a.wins || 0) > 0 && advLv > ADV_MIN) { advLv--; dirty = true; paintAdvBtn(); }
     return;
   }
@@ -721,14 +753,17 @@ function updAdv(a, dt) {
       a.hp -= big ? 2 : 1; a.hurt = 1.4; a.jump = 0.4; o.flash = 0.15;
       if (!big) { o.jump = 0.5; o.goal = null; o.x += (a.x - o.x) * 0.4; o.y += (a.y - o.y) * 0.4; } else { o.st = 1; o.stT = 0.4; } // たいあたりが みえるように if (!big && m === 'dash') { o.st = 2; o.stT = 0.3; }
       burst(a.x, a.y - 0.3, '#ff6b6b', 6); snd(() => Sfx.tone(300, 0.12, 'square', 0.1, 0, 160));
-      if (a.hp <= 0) { a.down = 1.3; a.goal = null; if (advLv < ADV_MAX) { advLv++; dirty = true; paintAdvBtn(); } return; }
+      if (a.hp <= 0) { a.down = 1.3; a.goal = null; a.tgtId = 0; a.tgtRm = -1; if (advLv < ADV_MAX) { advLv++; dirty = true; paintAdvBtn(); } return; }
       break;
     }
   }
   if (!free(Math.floor(a.x), Math.floor(a.y))) { const sp = spaceNear(a.x, a.y, 1); a.x = sp.x; a.y = sp.y; a.goal = null; }
-  // となりに いたら けんで コツン
-  const tgt = [...foes.filter(f => !f.gather), ...bosses].find(o => Math.hypot(o.x - a.x, o.y - a.y) < (o.kids ? 1.2 : 0.8));
+  // となりに いたら けんで コツン（ほかの ぼうけんしゃ と べつの あいて を ゆうせん）
+  const near = [...foes.filter(f => !f.gather), ...bosses].filter(o => Math.hypot(o.x - a.x, o.y - a.y) < (o.kids ? 1.2 : 0.8));
+  const usedNear = new Set(advs.filter(o => o !== a && o.tgtId).map(o => o.tgtId));
+  const tgt = near.find(o => !usedNear.has(o.id)) || near[0];
   if (tgt) {
+    a.tgtId = tgt.id; a.tgtRm = roomAt(tgt.x, tgt.y)?.id ?? -1;
     a.face = tgt.x > a.x ? 1 : -1;
     if (a.cd <= 0) {
       a.swing = 0.22; a.cd = advCd();
