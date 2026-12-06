@@ -346,7 +346,7 @@ const toBox = (sx, sy) => [(sx - OX) / C, (sy - OY) / C];
 let foes = [], bosses = [], foods = [], eggs = [], sparks = [], nextId = 1;
 let opened = 1, made = []; // opened: たまごで ひらいた バイオームの かず、made: ボスに なれた バイオーム
 const MERGE_N = 8, MAX_FOES = 80;
-function mkFoe(b, t, x, y) { const f = { id: nextId++, b, t, x, y, vx: (Math.random() < 0.5 ? -1 : 1) * 0.8, vy: 0, z: 0, flash: 0, st: 0, stT: 0, face: 1, full: 0, think: Math.random() * 2, dig: 0 }; foes.push(f); return f; }
+function mkFoe(b, t, x, y) { const f = { id: nextId++, b, t, x, y, vx: (Math.random() < 0.5 ? -1 : 1) * 0.8, vy: 0, z: 0, flash: 0, st: 0, stT: 0, face: 1, full: 0, sate: 0, think: Math.random() * 2, dig: 0 }; foes.push(f); return f; }
 const mv = (f) => mvOf(f);
 function startFoes() { foes = []; mkFoe(0, 0, 16.5, 4.5); mkFoe(0, 1, 18.5, 3.5); mkFoe(0, 2, 20.5, 4.5); }
 
@@ -368,7 +368,7 @@ const distAt = (cx, cy) => cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS ? foodDi
 function nearFood(f) { let best = null, bd = 0.9; for (const fd of foods) { const d = Math.hypot(fd.x - f.x, fd.y - f.y); if (d < bd) { bd = d; best = fd; } } return best; }
 // つぎの めあてを きめる
 function nextGoal(f, m) {
-  const cx = Math.floor(f.x), cy = Math.floor(f.y), d = distAt(cx, cy);
+  const cx = Math.floor(f.x), cy = Math.floor(f.y), d = f.sate > 0 ? -1 : distAt(cx, cy);
   if (d === 0) { const fd = foods.find(o => Math.floor(o.x) === cx && Math.floor(o.y) === cy); if (fd) { f.goal = { x: fd.x, y: fd.y }; f.eat = true; return; } }
   if (d > 0) for (const [dx, dy] of DIRS) if (distAt(cx + dx, cy + dy) === d - 1) { f.goal = { x: cx + dx + 0.5, y: cy + dy + 0.5 }; f.dir = [dx, dy]; return; }
   f.eat = false;
@@ -398,16 +398,16 @@ function updFoe(f, dt) {
     const g = f.gather; f.x += (g.x - f.x) * Math.min(1, dt * 3); f.y += (g.y - f.y) * Math.min(1, dt * 3); f.z = Math.abs(Math.sin(time * 10 + f.id)) * 0.4; return;
   }
   const m = mv(f);
-  f.dig += dt; f.z = 0; if (f.angry > 0) f.angry -= dt;
+  f.dig += dt; f.z = 0; if (f.angry > 0) f.angry -= dt; if (f.sate > 0) f.sate = Math.max(0, f.sate - dt);
   if (f.jump > 0) { f.jump -= dt; f.z = Math.sin(Math.max(0, f.jump) / 0.5 * Math.PI) * 0.6; }
   if (f.st === 3) return; // めが まわっている あいだは とまる
   if (f.angry > 0) { // おこっている あいだは ぼうけんしゃへ むかっていく
     const a = advs.find(a => !a.enter && !a.fly && !(a.down > 0) && Math.hypot(a.x - f.x, a.y - f.y) < 3);
     if (a) { f.rest = 0; f.eat = false; f.goal = { x: a.x, y: a.y }; }
   }
-  if (f.rest > 0) { f.rest -= dt; if (distAt(Math.floor(f.x), Math.floor(f.y)) >= 0) f.rest = 0; return; }
+  if (f.rest > 0) { f.rest -= dt; if (!(f.sate > 0) && distAt(Math.floor(f.x), Math.floor(f.y)) >= 0) f.rest = 0; return; }
   if (!f.goal || (!f.eat && Math.floor(f.x) === Math.floor(f.goal.x) && Math.floor(f.y) === Math.floor(f.goal.y) && Math.hypot(f.goal.x - f.x, f.goal.y - f.y) < 0.08)) { f.goal = null; nextGoal(f, m); if (!f.goal) return; }
-  const speed = m === 'dash' ? (f.st === 2 ? 4.5 : 1.3) : m === 'hop' ? 1.3 : m === 'fly' ? 1.6 : m === 'dig' ? 1.0 : 0.6;
+  const speed = (m === 'dash' ? (f.st === 2 ? 4.5 : 1.3) : m === 'hop' ? 1.3 : m === 'fly' ? 1.6 : m === 'dig' ? 1.0 : 0.6) * (f.sate > 0 && !(f.angry > 0) ? 0.78 : 1);
   const dx = f.goal.x - f.x, dy = f.goal.y - f.y, L = Math.hypot(dx, dy);
   const step = Math.min(L, speed * dt);
   if (L > 0.001) { f.x += dx / L * step; f.y += dy / L * step; if (Math.abs(dx) > 0.02) f.face = dx > 0 ? 1 : -1; }
@@ -416,21 +416,22 @@ function updFoe(f, dt) {
   if (m === 'fly') f.y += Math.sin(time * 3 + f.id) * 0.12 * dt;
   if (m === 'dash' && f.st === 0 && Math.random() < dt * 0.15) { f.st = 2; f.stT = 0.8; } // ときどき びゅーん
   if (m === 'shoot' && Math.random() < dt * 0.08) { f.st = 1; f.stT = 0.6; setTimeout(() => { for (let k = 0; k < 4; k++) sparks.push({ x: f.x, y: f.y - 0.4, vx: (Math.random() - 0.5) * 3, vy: -3 - Math.random() * 2, life: 0.8, col: foeCol(f), r: 0.08 }); }, 600); }
-  // えさを たべる
-  const fd = nearFood(f);
+  // えさを たべる（おなかいっぱいの あいだは たべない）
+  const fd = f.sate > 0 ? null : nearFood(f);
   if (fd && Math.hypot(fd.x - f.x, fd.y - f.y) < 0.35) {
     fd.left -= dt * 1.2; f.chew = 0.3;
     if (fd.left <= 0) {
-      foods.splice(foods.indexOf(fd), 1); f.full++; netFx('eat', f.x, f.y); f.goal = null; f.eat = false; foodDistT = 0;
+      foods.splice(foods.indexOf(fd), 1); f.full++; f.sate = 7; f.jump = 0.35; netFx('eat', f.x, f.y); f.goal = null; f.eat = false; foodDistT = 0;
+      burst(f.x, f.y - 0.3, '#ffb3c6', 4);
       snd(() => Sfx.tone(600 + Math.random() * 200, 0.08, 'sine', 0.15, 0, 900));
-      if (f.full >= 2) { f.full = 0; split(f); }
+      if (f.full >= 2) { f.full = 0; f.sate = 12; split(f); }
     }
-  } else if (f.eat && !foods.some(o => o.x === f.goal.x && o.y === f.goal.y)) { f.eat = false; f.goal = null; }
+  } else if (f.eat && (f.sate > 0 || !foods.some(o => o.x === f.goal.x && o.y === f.goal.y))) { f.eat = false; f.goal = null; }
 }
 // たくさん たべたら ぷるんと ふえる
 function split(f) {
   if (foes.length >= MAX_FOES) { f.flash = 0.2; return; }
-  const n = mkFoe(f.b, f.t, f.x, f.y); n.jump = 0.5; f.jump = 0.5;
+  const n = mkFoe(f.b, f.t, f.x, f.y); n.jump = 0.5; f.jump = 0.5; n.sate = 6;
   burst(f.x, f.y - 0.4, foeCol(f), 10); snd(() => { Sfx.pop(); Sfx.tone(900, 0.1, 'sine', 0.12, 0.05); }); netFx('split', f.x, f.y, f.b);
   dirty = true; checkMerge(f.b);
 }
@@ -487,7 +488,8 @@ function updBoss(o, dt) {
     if (L < 0.05) o.goal = null;
   }
   o.z = Math.abs(Math.sin(o.t * 4)) * (o.goal ? 0.15 : 0);
-  const fd = foods.find(fd => Math.hypot(fd.x - o.x, fd.y - o.y) < 1); if (fd) { foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; foodDistT = 0; snd(() => Sfx.tone(260, 0.15, 'sine', 0.2)); }
+  if (o.sate > 0) o.sate = Math.max(0, o.sate - dt);
+  const fd = o.sate > 0 ? null : foods.find(fd => Math.hypot(fd.x - o.x, fd.y - o.y) < 1); if (fd) { foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; o.sate = 8; foodDistT = 0; snd(() => Sfx.tone(260, 0.15, 'sine', 0.2)); }
 }
 // ボスを タップ → ぱーんと もとの なかまに
 function popBoss(o) {
@@ -527,10 +529,11 @@ function dust(x, y, col) { for (let k = 0; k < 8; k++) sparks.push({ x, y, vx: (
 // つうろを あるいて いちばん ちかい ざこへ。けんで コツン → めが まわる。ボスは 3かいで ぱーん
 let advs = [];
 const MAX_ADV = 3;
-// まけるたびに つぎの ぼうけんしゃが つよく なる（6だん まで。リセットで もどる）
+// まけると つよく、かつと よわく なる（-3〜6だん。リセットで 0 に もどる）
+const ADV_MIN = -3, ADV_MAX = 6;
 let advLv = 0;
-// ゆるやかに（いちばん つよくて たいりょく 8・1.18びょう）
-const advMaxHp = () => 5 + Math.floor(advLv / 2), advCd = () => 1.6 - advLv * 0.07, advSword = () => Math.min(8, 1 + advLv);
+// ゆるやかに（たいりょく 3〜8・ふる かんかく 1.81〜1.18びょう）
+const advMaxHp = () => 5 + Math.floor(advLv / 2), advCd = () => 1.6 - advLv * 0.07, advSword = () => clamp(1 + advLv, 0, 8);
 // まるい ボタン → ちじょうの ひだりか みぎの はしから あるいてきて、ちかい あなから はいる
 function callAdv() {
   const left = Math.random() < 0.5, a = placeAdv(left ? 0.4 : COLS - 0.6, -0.5);
@@ -538,7 +541,7 @@ function callAdv() {
 }
 function placeAdv(x, y) {
   if (advs.length >= MAX_ADV) { const o = advs.shift(); burst(o.x, o.y, '#ffd23f', 12); }
-  const a = { id: nextId++, hp: advMaxHp(), hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
+  const hp = advMaxHp(), a = { id: nextId++, hp, maxHp: hp, sw: advSword(), hurt: 0, x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, face: 1, walk: 0, swing: 0, cd: 0, jump: 0, goal: null, col: ['#ff7a3c', '#3cb4ff', '#9b6bff'][(nextId++) % 3] };
   advs.push(a); burst(a.x, a.y, '#ffd23f', 14); snd(() => { Sfx.pop(); Sfx.tone(700, 0.1, 'sine', 0.15, 0.05, 1000); }); dirty = true;
   return a;
 }
@@ -592,8 +595,12 @@ function updAdv(a, dt) {
     return;
   }
   if (a.enter) { advEnter(a, dt); return; }
-  // 3びき たおすか ボスを わったら まんぞくして かえる（ざこが いなくなっても）
-  if ((a.wins || 0) >= 3 || (!foes.length && !bosses.length)) { a.happy = true; a.jump = 0.5; a.fly = { x0: a.x, y0: a.y, t: 0 }; snd(() => { Sfx.yay(); }); return; }
+  // 3びき たおすか ボスを わったら まんぞくして かえる（ざこが いなくなっても）。かったら つぎは すこし よわく
+  if ((a.wins || 0) >= 3 || (!foes.length && !bosses.length)) {
+    a.happy = true; a.jump = 0.5; a.fly = { x0: a.x, y0: a.y, t: 0 }; snd(() => { Sfx.yay(); });
+    if ((a.wins || 0) > 0 && advLv > ADV_MIN) { advLv--; dirty = true; paintAdvBtn(); }
+    return;
+  }
   // ざこも まけない: ぶつかってくる（ボスは つよい）
   if (a.hurt <= 0) for (const o of [...foes, ...bosses]) {
     if (o.gather || o.st === 3) continue;
@@ -604,7 +611,7 @@ function updAdv(a, dt) {
       a.hp -= big ? 2 : 1; a.hurt = 1.4; a.jump = 0.4; o.flash = 0.15;
       if (!big) { o.jump = 0.5; o.goal = null; o.x += (a.x - o.x) * 0.4; o.y += (a.y - o.y) * 0.4; } else { o.st = 1; o.stT = 0.4; } // たいあたりが みえるように if (!big && m === 'dash') { o.st = 2; o.stT = 0.3; }
       burst(a.x, a.y - 0.3, '#ff6b6b', 6); snd(() => Sfx.tone(300, 0.12, 'square', 0.1, 0, 160));
-      if (a.hp <= 0) { a.down = 1.3; a.goal = null; if (advLv < 6) { advLv++; dirty = true; paintAdvBtn(); } return; }
+      if (a.hp <= 0) { a.down = 1.3; a.goal = null; if (advLv < ADV_MAX) { advLv++; dirty = true; paintAdvBtn(); } return; }
       break;
     }
   }
@@ -646,7 +653,7 @@ function drawAdv(g, px, py, s, a) {
   g.fillStyle = '#3b5ba8'; g.fillRect(-s * 0.13, -s * 0.2 + lg * 0.3, s * 0.1, s * 0.2 - lg * 0.3); g.fillRect(s * 0.03, -s * 0.2 - lg * 0.3, s * 0.1, s * 0.2 + lg * 0.3);
   g.fillStyle = a.col; g.beginPath(); g.roundRect(-s * 0.18, -s * 0.46, s * 0.36, s * 0.3, s * 0.06); g.fill();
   const sw = a.swing > 0 ? Math.sin((1 - a.swing / 0.22) * Math.PI) : 0;
-  g.save(); g.translate(s * 0.15, -s * 0.36); g.rotate(-0.9 + sw * 1.9); drawSword(g, advSword(), 0, -s * 0.05, s * 0.55, 0); g.restore();
+  g.save(); g.translate(s * 0.15, -s * 0.36); g.rotate(-0.9 + sw * 1.9); drawSword(g, a.sw ?? advSword(), 0, -s * 0.05, s * 0.55, 0); g.restore();
   g.fillStyle = '#ffd7b0'; g.beginPath(); g.roundRect(-s * 0.17, -s * 0.78, s * 0.34, s * 0.32, s * 0.08); g.fill();
   g.fillStyle = '#222'; g.fillRect(s * 0.02, -s * 0.65, s * 0.05, s * 0.07); g.fillRect(s * 0.1, -s * 0.65, s * 0.05, s * 0.07);
   g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(0, -s * 0.72, s * 0.21, Math.PI, 0); g.fill(); g.fillRect(-s * 0.23, -s * 0.74, s * 0.48, s * 0.06);
@@ -655,7 +662,7 @@ function drawAdv(g, px, py, s, a) {
   g.restore();
   if (a.fly) g.restore();
   if (a.down > 0) drawDizzy(g, px, py - s * 0.95, s * 0.3);
-  else if (!a.fly && a.hp < advMaxHp()) for (let k = 0, n = advMaxHp(); k < n; k++) { g.fillStyle = k < a.hp ? '#ff5a7a' : 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(px + (k - (n - 1) / 2) * s * 0.11, py - s * 1.02, s * 0.05, 0, 6.28); g.fill(); }
+  else if (!a.fly) { const mx = a.maxHp || advMaxHp(); if (a.hp < mx) for (let k = 0; k < mx; k++) { g.fillStyle = k < a.hp ? '#ff5a7a' : 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(px + (k - (mx - 1) / 2) * s * 0.11, py - s * 1.02, s * 0.05, 0, 6.28); g.fill(); } }
 }
 
 // ================= さわる =================
@@ -808,7 +815,7 @@ function load() {
     foes = []; for (const [b, t, x, y] of [...(d.foes || []), ...(d.merging || [])]) if (BIOME[b]) mkFoe(b, t, x, y);
     bosses = (d.bosses || []).map(([b, x, kids, y]) => ({ id: nextId++, b, x, y, vx: 0.6, vy: 0, st: 0, z: 0, flash: 0, face: 1, hp: 1, max: 0, kids, stT: 0, t: 0 }));
     eggs = (d.eggs || []).map(([b, x, y]) => ({ id: nextId++, b, x, y, crack: 0 }));
-    opened = d.opened || 1; made = d.made || []; advLv = d.advLv || 0;
+    opened = d.opened || 1; made = d.made || []; advLv = clamp(d.advLv || 0, ADV_MIN, ADV_MAX);
     advs = []; for (const [x, y] of d.advs || []) placeAdv(x, y);
     // まえの セーブ（じゅうりょく あり）の いちを あなの なかに なおす
     for (const o of [...foes, ...bosses, ...eggs]) if (!free(Math.floor(o.x), Math.floor(o.y))) { const sp = spaceNear(o.x, o.y - 0.5, o.kids ? 2 : 1); o.x = sp.x; o.y = sp.y; }
@@ -938,7 +945,11 @@ function frame(now) {
     const [x, y] = toScr(f.x, f.y);
     if (f.gather) { ctx.fillStyle = `rgba(255,255,200,${0.25 + Math.sin(time * 12) * 0.15})`; ctx.beginPath(); ctx.arc(x, y, C * 0.55, 0, 6.28); ctx.fill(); }
     const m = mv(f);
-    drawFoe(ctx, f, x, y + C * 0.35, C);
+    if (f.sate > 0) {
+      const k = Math.min(1, f.sate / 3), by = y + C * 0.35;
+      ctx.save(); ctx.translate(x, by); ctx.scale(1 + 0.14 * k, 1 - 0.05 * k); ctx.translate(-x, -by);
+      drawFoe(ctx, f, x, by, C); ctx.restore();
+    } else drawFoe(ctx, f, x, y + C * 0.35, C);
     if (f.st === 3 && m !== 'dash') drawDizzy(ctx, x, y - C * 0.5, C * 0.3);
   }
   for (const a of advs) { const [x, y] = toScr(a.x, a.y + 0.45); drawAdv(ctx, x, y, C * 0.95, a); }
@@ -965,8 +976,8 @@ function netFlush(dt) {
   if (cellSet.size) { const a = [...cellSet]; cellSet.clear(); for (let k = 0; k < a.length; k += 48) { const m = []; for (const i of a.slice(k, k + 48)) m.push(i, cells[(i / COLS) | 0][i % COLS]); netQ.push([5, m]); } }
   while (netQ.length && netTok >= 1) { const [i, m] = netQ.shift(); netTok--; Multi.send({ a: 'g', i, m }, 0); }
 }
-const madeBits = () => made.reduce((s, b) => s | (1 << b), 0) + (advLv << 7); // ぼうけんしゃの つよさも いっしょに
-function setMade(op, bits) { opened = op; if (advLv !== bits >> 7) { advLv = bits >> 7; paintAdvBtn(); } const m = []; for (let b = 0; b < 7; b++) if (bits & (1 << b)) m.push(b); made = m; }
+const madeBits = () => made.reduce((s, b) => s | (1 << b), 0) + ((advLv - ADV_MIN) << 7); // ぼうけんしゃの つよさも いっしょに
+function setMade(op, bits) { opened = op; const lv = clamp((bits >> 7) + ADV_MIN, ADV_MIN, ADV_MAX); if (advLv !== lv) { advLv = lv; paintAdvBtn(); } const m = []; for (let b = 0; b < 7; b++) if (bits & (1 << b)) m.push(b); made = m; }
 function sendSnapshot() {
   snapT = time; snapId = (snapId + 1) % 1000;
   const flat = cells.flat(), packed = [];
@@ -1049,7 +1060,7 @@ function playFx(c, x, y, b) {
   else if (c === 4) { burst(x, y, col, 30); snd(() => { Sfx.pop(); Sfx.yay(); }); }
   else if (c === 5) { burst(x, y, '#fff36b', 18); snd(() => Sfx.pop()); }
   else if (c === 6) { burst(x, y, '#fff36b', 6); snd(() => Sfx.tone(560, 0.1, 'triangle', 0.15, 0, 900)); }
-  else if (c === 7) snd(() => Sfx.tone(650, 0.08, 'sine', 0.15, 0, 900));
+  else if (c === 7) { burst(x, y - 0.3, '#ffb3c6', 4); snd(() => Sfx.tone(650, 0.08, 'sine', 0.15, 0, 900)); }
   else if (c === 8) { burst(x, y, '#fff6a0', 20); snd(() => Sfx.chime()); }
 }
 function onNet(i, m, from) {
