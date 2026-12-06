@@ -582,7 +582,21 @@ function updBoss(o, dt) {
   }
   o.z = Math.abs(Math.sin(o.t * 4)) * (o.goal ? 0.15 : 0);
   if (o.sate > 0) o.sate = Math.max(0, o.sate - dt);
-  const fd = o.sate > 0 ? null : foods.find(fd => Math.hypot(fd.x - o.x, fd.y - o.y) < 1); if (fd) { foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; o.sate = 8; foodDistT = 0; snd(() => Sfx.tone(260, 0.15, 'sine', 0.2)); }
+  const fd = o.sate > 0 ? null : foods.find(fd => Math.hypot(fd.x - o.x, fd.y - o.y) < 1);
+  if (fd) {
+    foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; o.sate = 10; foodDistT = 0;
+    if (o.hits > 0) o.hits--;
+    if (foes.length < MAX_FOES) {
+      const cnt = [0, 0, 0]; for (const f of foes) if (f.b === o.b) cnt[f.t]++;
+      const minN = Math.min(...cnt), low = [0, 1, 2].filter(t => cnt[t] === minN);
+      const nt = low[Math.floor(Math.random() * low.length)];
+      const n = mkFoe(o.b, nt, o.x + (Math.random() - 0.5) * 0.4, o.y);
+      n.jump = 0.55; n.sate = 6;
+      burst(n.x, n.y - 0.3, foeCol(n), 10); netFx('split', n.x, n.y, o.b);
+      dirty = true;
+      snd(() => { Sfx.tone(260, 0.14, 'sine', 0.18); Sfx.pop(); });
+    } else snd(() => Sfx.tone(260, 0.15, 'sine', 0.2));
+  }
 }
 // ボスを タップ → ぱーんと もとの なかまに
 function popBoss(o) {
