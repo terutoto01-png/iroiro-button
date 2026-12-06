@@ -881,7 +881,7 @@ function hitFoe(f, by = P) { // by: たたいた ひと（P = じぶん、O = �
 // ・子の きかいが せかい（ちず・てき・ボス・おかね・どうぐ）を もつ。親は さいしょに ちずを まるごと もらう。
 // ・ほる・おく は どちらも じぶんで やって、かわった マスを おくりあう。
 // ・てきを たたく・たからばこに しまう・おみせで かう は、親から 子へ たのむ。
-const netQ = []; let netTok = 6, netT = 0, foeNetT = 0, stSig = '', stT = 0, reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [];
+const netQ = []; let netTok = 6, netT = 0, foeNetT = 0, posSig = '', posT = -9, foeSig = '', foeT = -9, foePrev = new Map(), stSig = '', stT = 0, reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [];
 const tileSet = new Set();
 function netTile(i) { if (role !== 'solo' && !netWait) tileSet.add(i); }
 function netNow(i, m) { if (role === 'solo') return; if (netTok >= 1) { netTok--; Multi.send({ a: 'g', i, m }, 0); } else netQ.push([i, m]); }
@@ -946,12 +946,22 @@ function recvFoes(m) { // 子から: [ボスの hp（いなければ -1）, (id,
   }
   foes = nf; boss = nb;
 }
-function sendFoes() {
+const onScreen = (f) => [P, ...(O.on ? [O] : [])].some(q => Math.abs(q.x - f.x) < 7.5 && Math.abs(q.y - f.y) < 10.5); // どちらかの がめんに みえる
+function sendFoes() { // かわった ときだけ。ちかくで うごいて いれば 0.12びょう、とおくだけなら 1びょう、なにも かわらなければ 3びょうに 1かい
   const list = foes.slice().sort((a, b) => nearest(a)[1] - nearest(b)[1]).slice(0, boss ? 14 : 15);
   const m = [boss ? Math.max(0, Math.round(boss.hp)) : -1];
-  const put = (f, kd) => m.push(f.id % 100000, Math.round(f.x * 10), Math.round(f.y * 10), Math.round(f.z * 10), kd, f.flash > 0 ? 1 : 0);
+  let near = false; const prev = foePrev; foePrev = new Map();
+  const put = (f, kd) => {
+    const v = [f.id % 100000, Math.round(f.x * 10), Math.round(f.y * 10), Math.round(f.z * 10), kd, f.flash > 0 ? 1 : 0];
+    m.push(...v); const k = v.join(','); foePrev.set(v[0], k);
+    if (!near && prev.get(v[0]) !== k && (f.big || onScreen(f))) near = true;
+  };
   if (boss) put(boss, boss.awake ? 4 : 3);
   for (const f of list) put(f, FK.indexOf(f.kind));
+  if (prev.size !== foePrev.size) near = true; // ふえた・へった
+  const sig = m.join(','), age = time - foeT;
+  if (!(near && sig !== foeSig || sig !== foeSig && age > 1 || age > 3)) { foePrev = prev; return; }
+  foeSig = sig; foeT = time;
   Multi.send({ a: 'g', i: 9, m }, 0); netTok--;
 }
 const BUY = ['', 'pick', 'sword', 'lamp', 'boots', 'new'];
@@ -989,7 +999,11 @@ function netUpdate(dt) {
     O.sw = ST.sword; O.pk = ST.pick; O.crown = !!ST.won;
   }
   netT -= dt;
-  if (netT <= 0 && !netWait) { netT = 0.1; netNow(1, [Math.round(P.x * 100), Math.round(P.y * 100), P.face > 0 ? 1 : 0, P.moving ? 1 : 0, P.swing > 0 ? 1 : 0, P.wep ? 1 : 0, P.hurt > 0 ? 1 : 0]); }
+  if (netT <= 0 && !netWait) { // うごいた・かわった ときだけ（とまって いても 3びょうに 1かい）
+    netT = 0.1;
+    const m = [Math.round(P.x * 100), Math.round(P.y * 100), P.face > 0 ? 1 : 0, P.moving ? 1 : 0, P.swing > 0 ? 1 : 0, P.wep ? 1 : 0, P.hurt > 0 ? 1 : 0], sig = m.join(',');
+    if (sig !== posSig || time - posT > 3) { posSig = sig; posT = time; netNow(1, m); }
+  }
   if (role === 'ko') {
     const sig = stArr().join(',');
     if (sig !== stSig && time - stT > 0.2 || time - stT > 3) { stSig = sig; stT = time; netQ.push([7, stArr()]); }
@@ -1003,7 +1017,7 @@ function netUpdate(dt) {
 function setRole(r, info) {
   const prev = role;
   if (r === 'oya' && prev !== 'oya') save(); // じぶんの せかいを しまってから おじゃまする
-  role = r;
+  role = r; posSig = foeSig = ''; foePrev = new Map(); // あいてが かわったら すぐ おくる
   const o = (r === 'oya' ? info.ko : info.other) || {};
   O.col = `hsl(${o.hu ?? 200}, 85%, 60%)`; O.av = o.av || '🧒';
   if (r === 'solo') { O.on = false; netQ.length = 0; tileSet.clear(); }
