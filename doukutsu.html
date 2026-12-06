@@ -17,6 +17,13 @@
   #pal #homeBtn { margin-left: 8px; background: rgba(255,220,160,.85); }
   #pal button.no { animation: noShake .3s; }
   @keyframes noShake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+  /* ボスを ぜんぶ たおしたら でる: ながおしで あたらしい せかい（まちがえて おさない ように） */
+  #again { position: fixed; top: max(12px, var(--sat)); left: calc(50% - min(8vw, 36px)); z-index: 40;
+           width: min(16vw, 72px); height: min(16vw, 72px); font-size: min(4.5vw, 22px); --c1: #fff; --c2: #b9c3cf; }
+  #again[hidden] { display: none; }
+  #again::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none; /* ながおしの わ */
+                   background: conic-gradient(#ffd23f calc(var(--k, 0) * 360deg), transparent 0);
+                   -webkit-mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px)); mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px)); }
   #shop { position: fixed; inset: 0; z-index: 45; background: rgba(20,10,30,.6); display: flex; align-items: center; justify-content: center; }
   #shop[hidden] { display: none; }
   #shop .box { background: linear-gradient(#fff6dc, #ffe3a8); border-radius: 28px; padding: 22px; box-shadow: 0 10px 0 #b98a2e, 0 20px 50px rgba(0,0,0,.5);
@@ -42,6 +49,7 @@
   <button data-tool="f2"><canvas></canvas></button>
   <button id="homeBtn"><canvas></canvas></button>
 </div>
+<button id="again" class="big-btn" hidden><span class="emoji">🔄</span></button>
 <div id="shop" hidden><div class="box"></div></div>
 <script src="common.js?v=22"></script>
 <script src="multi.js?v=16"></script>
@@ -1599,7 +1607,7 @@ function onNet(i, m, from = '?', av, hu) {
     return;
   }
   if (role !== 'oya') return;
-  if (i === 3 || i === 4) { if (netWait || snapIn) recvSnap(i, m); return; } // ほかの ひとあての ちずは つかわない
+  if (i === 3 || i === 4) { if (netWait || snapIn || (i === 3 && m[1] * 100000 + m[2] !== seed)) recvSnap(i, m); return; } // ちがう たね = 子が あたらしい せかいに した // ほかの ひとあての ちずは つかわない
   if (netWait || snapIn) { deltaBuf.push([i, m]); return; }
   if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) applyTile(m[k], m[k + 1]); }
   else if (i === 7) applySt(m);
@@ -1776,10 +1784,31 @@ initTex();
 resize();
 addEventListener('resize', resize);
 let prevT = performance.now(), saveT = 0;
+// ---- ぜんぶ クリア したら: ながおしで あたらしい せかい（どうぐも おかねも はじめから）----
+const again = document.getElementById('again'); let againHold = 0, againOn = false;
+again.addEventListener('pointerdown', (e) => { e.stopPropagation(); againOn = true; againHold = 0; snd(() => Sfx.tone(500, 0.08, 'sine', 0.15)); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventListener(ev, () => { againOn = false; againHold = 0; again.style.setProperty('--k', 0); });
+function againTick(dt) {
+  const show = beatN() === 7 && role !== 'oya';
+  if (again.hidden === show) again.hidden = !show;
+  if (!show || !againOn) return;
+  againHold += dt; again.style.setProperty('--k', Math.min(1, againHold / 1.5));
+  if (againHold >= 1.5) { againOn = false; again.style.setProperty('--k', 0); newWorld(); }
+}
+function newWorld() {
+  for (const k of Object.keys(ST)) ST[k] = 0;
+  gen((crypto.getRandomValues(new Uint32Array(1))[0] % 1e9) | 0);
+  P.x = CX + 0.5; P.y = CY + 2.5; P.bag = []; P.path = null; ptr = null; tool = 'dig';
+  treasure = treasure.map(() => 0); items = []; flies = []; foes = []; boss = null; shots = []; parts = [];
+  dmg.clear(); lightDirty = true; camX = P.x; camY = P.y; winT = 0;
+  closeShop(); refreshShopGlow(); paintPal(); save();
+  if (role === 'ko') sendSnapshot(); // なかまも あたらしい せかいへ
+  snd(() => { Sfx.yay(); Sfx.chime(); });
+}
 function frame() {
   const now = performance.now(); let dt = Math.min(0.05, (now - prevT) / 1000); prevT = now;
   dt *= SPEED;
-  update(dt);
+  update(dt); againTick(dt / (SPEED || 1));
   render();
   saveT += dt; if (saveT > 3 && dirtySave) { saveT = 0; save(); }
   requestAnimationFrame(frame);
