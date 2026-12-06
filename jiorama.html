@@ -756,7 +756,7 @@ function cameraUpdate(dt) {
 // ・みず・すな・ばくだん・なえぎ は それぞれの きかいで おなじ ように うごく（らんすうは マスで きまる）。
 // ・4びょう ごとに しまの まとめ（ハッシュ）を くらべ、2かい つづけて ちがったら まるごと もらいなおす。
 // ・どうぶつ と ひるよる は 子の きかいに あわせる。
-const netQ = []; let netTok = 6, opBuf = [], hashT = 0, animT = 0, miss = 0, reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [], peerMsg = null;
+const netQ = []; let netTok = 6, opBuf = [], hashT = 0, animT = 0, animSig = '', animIdle = 0, miss = 0, reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [], peerMsg = null;
 function netNow(i, m) { if (role === 'solo') return; if (netTok >= 1) { netTok--; Multi.send({ a: 'g', i, m }, 0); } else netQ.push([i, m]); }
 function netOp(k, c, t) { if (role !== 'solo' && !netWait) opBuf.push(k, c, t); }
 function netFlush(dt) {
@@ -831,11 +831,17 @@ function netUpdate(dt) {
   if (role === 'solo') return;
   if (role === 'ko') {
     hashT -= dt; if (hashT <= 0) { hashT = 4; const h = worldHash(); netQ.push([8, [h >>> 16, h & 0xffff, Math.round(dayT * 10000)]]); }
-    animT -= dt; if (animT <= 0 && netTok >= 1) { animT = 0.15; const m = []; for (const an of animals) m.push(Math.round(an.x * 100), Math.round(an.y * 100), Math.round(an.z * 100), Math.round((an.face % 6.283) * 100), (an.mv ? 1 : 0) | (an.falling ? 2 : 0)); netNow(7, m); }
+    // どうぶつ: うごいた ときだけ 0.3びょう ごとに おくる（とまって いる あいだは 3びょうに 1かい。おやは なめらかに おいかける）。Cloudflare の かずを へらす
+    animT -= dt; animIdle += dt;
+    if (animT <= 0 && netTok >= 1) {
+      animT = 0.3; const m = []; for (const an of animals) m.push(Math.round(an.x * 100), Math.round(an.y * 100), Math.round(an.z * 100), Math.round((an.face % 6.283) * 100), (an.mv ? 1 : 0) | (an.falling ? 2 : 0));
+      const sig = m.join(','); if (sig !== animSig || animIdle > 3) { animSig = sig; animIdle = 0; netNow(7, m); }
+    }
   } else if (netWait) { reqT -= dt; if (reqT <= 0) { reqT = 2; netNow(2, [1]); } }
   netFlush(dt);
 }
 function setRole(r) {
+  animSig = ''; // あたらしい なかまに すぐ おくる
   const prev = role;
   if (r === 'oya' && prev !== 'oya') save(); // じぶんの しまを しまってから おじゃまする
   role = r;
