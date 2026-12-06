@@ -367,7 +367,7 @@ function updRooms(dt, canSpawn) {
   if (!rooms.length) return;
   const counts = rooms.map(() => [0, 0, 0, 0, 0, 0, 0]);
   for (const f of foes) { if (f.gather) continue; const r = roomAt(f.x, f.y); if (r) counts[r.id][f.b]++; }
-  for (const o of bosses) { const r = roomAt(o.x, o.y); if (r) counts[r.id][o.b] += 4; }
+  for (const o of bosses) { const r = roomAt(o.x, o.y); if (r) counts[r.id][o.b] += 8; }
   for (const r of rooms) {
     const c = counts[r.id];
     let topB = -1, topN = 0, secN = 0;
@@ -443,19 +443,30 @@ const distAt = (cx, cy) => cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS ? foodDi
 function nearFood(f) { let best = null, bd = 0.9; for (const fd of foods) { const d = Math.hypot(fd.x - f.x, fd.y - f.y); if (d < bd) { bd = d; best = fd; } } return best; }
 // つぎの めあてを きめる
 function nextGoal(f, m) {
-  const cx = Math.floor(f.x), cy = Math.floor(f.y), d = f.sate > 0 ? -1 : distAt(cx, cy);
+  const cx = Math.floor(f.x), cy = Math.floor(f.y), curRm = roomAt(f.x, f.y);
+  const myHome = !!(curRm && curRm.b === f.b && curRm.p >= 0.4);
+  const rawD = f.sate > 0 ? -1 : distAt(cx, cy);
+  const d = myHome && rawD > 7 ? -1 : rawD; // じぶんの へや に いる ときは とおい えさ へ えんせい しない
   if (d === 0) { const fd = foods.find(o => Math.floor(o.x) === cx && Math.floor(o.y) === cy); if (fd) { f.goal = { x: fd.x, y: fd.y }; f.eat = true; return; } }
   if (d > 0) for (const [dx, dy] of DIRS) if (distAt(cx + dx, cy + dy) === d - 1) { f.goal = { x: cx + dx + 0.5, y: cy + dy + 0.5 }; f.dir = [dx, dy]; return; }
   f.eat = false;
   // ひとやすみ
   if (Math.random() < (m === 'shoot' ? 0.55 : 0.2)) { f.rest = 0.6 + Math.random() * 1.6; return; }
-  // うろうろ: へやの なかが すき（まえに すすみやすい）。モグラは かべを こわさず、つうろの なかで ときどき もぐる まねをする
+  // うろうろ: じぶんの いろの へや に とどまりやすい（よその いろの へや からは でやすい）
   if (m === 'dig' && f.st === 0 && Math.random() < 0.15) { f.st = 1; f.stT = 0.6; }
   const opts = DIRS.filter(([dx, dy]) => free(cx + dx, cy + dy));
   if (!opts.length) { f.rest = 1; return; }
-  const curRm = roomAt(f.x, f.y);
-  const inRm = opts.filter(([dx, dy]) => { const r = roomAt(cx + dx + 0.5, cy + dy + 0.5); return r && (r.b === f.b || !curRm || r === curRm); });
-  const pool = inRm.length && Math.random() < 0.72 ? inRm : opts;
+  let pool = opts;
+  if (myHome) {
+    const stay = opts.filter(([dx, dy]) => roomAt(cx + dx + 0.5, cy + dy + 0.5) === curRm);
+    if (stay.length && Math.random() < 0.94) pool = stay;
+  } else if (curRm && curRm.b >= 0 && curRm.b !== f.b && curRm.p >= 0.4) {
+    const out = opts.filter(([dx, dy]) => roomAt(cx + dx + 0.5, cy + dy + 0.5) !== curRm);
+    if (out.length && Math.random() < 0.65) pool = out;
+  } else {
+    const inRm = opts.filter(([dx, dy]) => { const r = roomAt(cx + dx + 0.5, cy + dy + 0.5); return r && (r.b === f.b || r.b < 0 || !curRm || r === curRm); });
+    if (inRm.length && Math.random() < 0.72) pool = inRm;
+  }
   const keep = f.dir && pool.find(o => o[0] === f.dir[0] && o[1] === f.dir[1]);
   const [dx, dy] = keep && Math.random() < 0.7 ? keep : pool[Math.floor(Math.random() * pool.length)];
   f.dir = [dx, dy]; f.goal = { x: cx + dx + 0.5 + (Math.random() - 0.5) * 0.4, y: cy + dy + 0.5 + (Math.random() - 0.5) * 0.3 };
@@ -512,9 +523,24 @@ function updFoe(f, dt) {
     }
   } else if (f.eat && (f.sate > 0 || !foods.some(o => o.x === f.goal.x && o.y === f.goal.y))) { f.eat = false; f.goal = null; }
 }
+// バイオームごとの ざこ じょうげん（1しゅだけで 80ぴきを うめつくさない ように）
+const biomeCap = () => Math.max(12, Math.floor(MAX_FOES / Math.max(1, opened)));
+function makeRoomFor(b) {
+  const cap = biomeCap();
+  if (foes.filter(f => f.b === b).length >= cap) return false;
+  if (foes.length < MAX_FOES) return true;
+  // 80ぴき いっぱいの ときは、じょうげん を こえている バイオーム から 1ぴき ゆずってもらう
+  let maxB = -1, maxN = cap;
+  for (let k = 0; k < BIOME.length; k++) { const n = foes.filter(f => f.b === k && !f.gather).length; if (n > maxN) { maxN = n; maxB = k; } }
+  if (maxB < 0) return false;
+  const drop = foes.find(f => f.b === maxB && !f.gather);
+  if (!drop) return false;
+  foes.splice(foes.indexOf(drop), 1); burst(drop.x, drop.y, foeCol(drop), 6);
+  return true;
+}
 // たくさん たべたら ぷるんと ふえる（おなじ バイオームの 3しゅるいが かたよりすぎない ように）
 function split(f) {
-  if (foes.length >= MAX_FOES) { f.flash = 0.2; return; }
+  if (!makeRoomFor(f.b)) { f.flash = 0.2; return; }
   const cnt = [0, 0, 0]; for (const o of foes) if (o.b === f.b) cnt[o.t]++;
   let nt = f.t; const minN = Math.min(...cnt);
   if (cnt[f.t] >= minN + 2) { const low = [0, 1, 2].filter(t => cnt[t] === minN); if (minN === 0 || Math.random() < 0.7) nt = low[Math.floor(Math.random() * low.length)]; }
@@ -528,18 +554,20 @@ function checkMerge(b) {
   const mine = foes.filter(f => f.b === b && !f.gather);
   if (mine.length < MERGE_N) return;
   const use = mine.slice(0, MERGE_N), cx = use.reduce((s, f) => s + f.x, 0) / use.length;
-  // あつまる ばしょ: まんなかに いちばん ちかい ひろい ところ（そらでも よい）
+  // あつまる ばしょ: まんなかに いちばん ちかい ひろい ところ（ボスが はいれる 2x2 いじょう）
   const cy = use.reduce((s, f) => s + f.y, 0) / use.length, fl = spaceNear(cx, cy, 2);
   const g = { x: fl.x, y: fl.y, t: 0 }; for (const f of use) f.gather = g;
   merges.push({ b, g, use, t: 0 });
   snd(() => Sfx.tone(300, 1.2, 'sine', 0.12, 0, 900));
 }
-// ちかくの あいている ます（うえも head ます あいている）
+// ボスが はいれる ひろい ます（たて 2ます・よこ 2ます いじょう あいている）
+const bossFit = (x, y) => free(x, y) && free(x, y - 1) && ((free(x - 1, y) && free(x - 1, y - 1)) || (free(x + 1, y) && free(x + 1, y - 1)));
+// ちかくの あいている ます（head >= 2 の ときは よこも ひろい へやを ゆうせん）
 function spaceNear(px, py, head) {
   let best = null, bd = 1e9;
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
     if (!free(x, y)) continue;
-    let ok = true; for (let k = 1; k < head; k++) if (!free(x, y - k)) { ok = false; break; }
+    const ok = head >= 2 ? bossFit(x, y) : true;
     const d = Math.hypot(x + 0.5 - px, y + 0.5 - py) + (ok ? 0 : 30);
     if (d < bd) { bd = d; best = { x: x + 0.5, y: y + 0.5 }; }
   }
@@ -568,7 +596,10 @@ function updBoss(o, dt) {
   if (advHere) o.rest = 0;
   if (o.rest > 0) o.rest -= dt;
   else if (!o.goal) {
-    const cx = Math.floor(o.x), cy = Math.floor(o.y), opts = DIRS.filter(([dx, dy]) => free(cx + dx, cy + dy) && free(cx + dx, cy + dy - 1));
+    const cx = Math.floor(o.x), cy = Math.floor(o.y);
+    // ボスは よこ2ます・たて2ます の ひろい ばしょ（へや）だけ うごく（ほそい つうろに はまらない）
+    let opts = DIRS.filter(([dx, dy]) => bossFit(cx + dx, cy + dy));
+    if (!opts.length && !bossFit(cx, cy)) opts = DIRS.filter(([dx, dy]) => free(cx + dx, cy + dy) && free(cx + dx, cy + dy - 1));
     if (advHere && opts.length) {
       let best = opts[0], bd = 1e9;
       for (const d of opts) { const dd = Math.hypot(cx + d[0] + 0.5 - advHere.x, cy + d[1] + 0.5 - advHere.y); if (dd < bd) { bd = dd; best = d; } }
@@ -586,7 +617,7 @@ function updBoss(o, dt) {
   if (fd) {
     foods.splice(foods.indexOf(fd), 1); o.flash = 0.2; o.sate = 10; foodDistT = 0;
     if (o.hits > 0) o.hits--;
-    if (foes.length < MAX_FOES) {
+    if (makeRoomFor(o.b)) {
       const cnt = [0, 0, 0]; for (const f of foes) if (f.b === o.b) cnt[f.t]++;
       const minN = Math.min(...cnt), low = [0, 1, 2].filter(t => cnt[t] === minN);
       const nt = low[Math.floor(Math.random() * low.length)];
@@ -967,8 +998,9 @@ function load() {
     eggs = (d.eggs || []).map(([b, x, y]) => ({ id: nextId++, b, x, y, crack: 0 }));
     opened = d.opened || 1; made = d.made || []; advLv = clamp(d.advLv || 0, ADV_MIN, ADV_MAX);
     advs = []; for (const [x, y] of d.advs || []) placeAdv(x, y);
-    // まえの セーブ（じゅうりょく あり）の いちを あなの なかに なおす
-    for (const o of [...foes, ...bosses, ...eggs]) if (!free(Math.floor(o.x), Math.floor(o.y))) { const sp = spaceNear(o.x, o.y - 0.5, o.kids ? 2 : 1); o.x = sp.x; o.y = sp.y; }
+    // まえの セーブの いちを なおす（ボスが ほそい つうろ に はまっていたら ひろい へやへ）
+    for (const o of [...foes, ...eggs]) if (!free(Math.floor(o.x), Math.floor(o.y))) { const sp = spaceNear(o.x, o.y - 0.5, 1); o.x = sp.x; o.y = sp.y; }
+    for (const o of bosses) if (!bossFit(Math.floor(o.x), Math.floor(o.y))) { const sp = spaceNear(o.x, o.y, 2); o.x = sp.x; o.y = sp.y; }
     return true;
   } catch (e) { return false; }
 }
