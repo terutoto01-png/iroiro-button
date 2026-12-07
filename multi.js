@@ -204,13 +204,23 @@ const Multi = (() => {
   const PROD_WS = 'wss://iroiro-multi.teruto-to01.workers.dev';
   const LOCAL_WS_RE = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
   const qs = new URLSearchParams(location.search);
+  function cleanRoom(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    const ascii = t.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+    if (ascii) return ascii;
+    // にほんご など ひらがな・かんじの あいことば も おなじ ハッシュの へやめい に へんかん（から で けさない）
+    let h = 2166136261;
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return 'r' + (h >>> 0).toString(36);
+  }
   try {
     // まえは このタブの あいだだけ おぼえていた。ホームがめんの アプリでも つづくように きかいに おぼえる
     const old = sessionStorage.getItem('iroiro-room');
     if (old && !localStorage.getItem('iroiro-room')) localStorage.setItem('iroiro-room', old);
     sessionStorage.removeItem('iroiro-room');
     if (qs.has('room')) {
-      const r = qs.get('room').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+      const r = cleanRoom(qs.get('room'));
       if (r) localStorage.setItem('iroiro-room', r);
       else localStorage.removeItem('iroiro-room');
     }
@@ -229,14 +239,14 @@ const Multi = (() => {
     return PROD_WS;
   }
   let roomCode = '';
-  try { roomCode = (localStorage.getItem('iroiro-room') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24); } catch (e) {}
+  try { roomCode = cleanRoom(localStorage.getItem('iroiro-room') || ''); } catch (e) {}
   const group = !!roomCode;
 
   let enabled = true;
   try { if (localStorage.getItem('iroiro-multi-off') === '1') enabled = false; } catch (e) {}
 
   let ws = null, pill = null, myId = '', myAvatar = '🧒', myHue = 200;
-  let retryMs = 1500, retryTm = 0, pingIv = 0, destroyed = false;
+  let retryMs = 1500, retryTm = 0, pingIv = 0, pongTm = 0, connTm = 0, destroyed = false;
   let here = '';            // いま ひらいている ページ（'' は メニュー）
   let frame = null;         // { win, key, port } … いま ひらいている ページが join したら
   let pendingState = null;  // join より さきに とどいた そのページの 共有状態（JSON もじれつ）
@@ -325,8 +335,21 @@ const Multi = (() => {
   function closeSocket() {
     clearTimeout(retryTm); retryTm = 0;
     clearInterval(pingIv); pingIv = 0;
+    clearTimeout(pongTm); pongTm = 0;
+    clearTimeout(connTm); connTm = 0;
     if (ws) { try { ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null; ws.close(); } catch (e) {} ws = null; }
     peersN = 1;
+  }
+  function sendPing(timeoutMs = 6000) {
+    if (!isOpen()) return;
+    raw({ t: 'ping' });
+    clearTimeout(pongTm);
+    pongTm = setTimeout(() => {
+      // ゾンビせつぞく（スリープ・きりかえで へんじが こない）を すぐ つなぎなおす
+      closeSocket(); connectedRoom = ''; members = [];
+      if (hooks.onMembers) hooks.onMembers([]);
+      renderPill(); retryMs = 1500; sync();
+    }, timeoutMs);
   }
 
   let connectedRoom = '';
@@ -343,14 +366,22 @@ const Multi = (() => {
     connectedRoom = room;
     try { ws = new WebSocket(`${wsBase()}/ws/${encodeURIComponent(room)}`); }
     catch (e) { scheduleRetry(); return; }
+    // せつぞくちゅう（CONNECTING）のまま 固まった ときの ウォッチドッグ
+    connTm = setTimeout(() => {
+      if (ws && ws.readyState === WebSocket.CONNECTING) {
+        closeSocket(); connectedRoom = ''; renderPill(); scheduleRetry();
+      }
+    }, 8000);
     renderPill();
 
     ws.onopen = () => {
+      clearTimeout(connTm); connTm = 0;
       retryMs = 1500;
       renderPill();
-      pingIv = setInterval(() => raw({ t: 'ping' }), 25000);
+      pingIv = setInterval(() => sendPing(6000), 20000);
     };
     ws.onmessage = (ev) => {
+      clearTimeout(pongTm); pongTm = 0;
       let msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (!msg || typeof msg !== 'object') return;
@@ -358,16 +389,21 @@ const Multi = (() => {
         myId = String(msg.id || ''); myAvatar = safeAvatar(msg.avatar); myHue = msg.hue ?? 200;
         peersN = msg.n || 1;
         members = Array.isArray(msg.members) ? msg.members : [];
+        roleKey = '';
         if (group) {
           const place = typeof msg.place === 'string' ? msg.place : null;
-          if (place !== null && typeof msg.pko === 'string') { ko = koFrom = msg.pko; koP = place; }
-          if (dirty || place === null || place === here) {
-            // じぶんが うごいていた / まだ だれも きめていない / おなじ ところ → いまの ばしょを つたえる
-            raw(dirty ? { t: 'go', p: here, s: hereSeed } : { t: 'at', p: here });
+          const others = members.filter(m => m.id !== myId);
+          // サーバーに のこった ふるい place に だれも いない ときは、かってに べつの ページへ とばない！
+          const placeActive = place !== null && (place === '' ? others.length > 0 : others.some(m => m.p === place));
+          if (placeActive && typeof msg.pko === 'string') { ko = koFrom = msg.pko; koP = place; }
+          if (dirty || !placeActive || place === here) {
+            // じぶんが うごいていた / place に だれも いない / おなじ ところ → いまの ばしょを つたえる
+            const healStale = !dirty && place !== null && !placeActive && place !== here && others.length === 0;
+            raw((dirty || healStale) ? { t: 'go', p: here, s: hereSeed } : { t: 'at', p: here });
           } else {
             // みんなが いる ところへ いく（シェルが うごかして、あとで setHere → at が おくられる）
             raw({ t: 'at', p: here });
-            if (hooks.onGo) hooks.onGo(place, { av: msg.pav, hu: msg.phu, s: msg.ps, n: msg.pn, w: msg.pw });
+            if (hooks.onGo) hooks.onGo(place, { av: msg.pav, hu: msg.phu, s: msg.ps, n: msg.pn, w: msg.pw, fromHello: 1 });
           }
           dirty = false;
         } else {
@@ -637,8 +673,18 @@ const Multi = (() => {
     return { attach, reset, receive };
   })();
 
+  function wakeReconnect() {
+    destroyed = false;
+    if (!wanted()) return;
+    if (isOpen()) { sendPing(4000); return; }
+    // きれていた / せつぞくまち が ながびいていた ら すぐ つなぎなおす
+    retryMs = 1500;
+    if (!ws || ws.readyState !== WebSocket.CONNECTING) { connectedRoom = ''; sync(); }
+  }
   window.addEventListener('pagehide', (e) => { if (!e.persisted) { destroyed = true; closeSocket(); } });
-  window.addEventListener('pageshow', (e) => { if (e.persisted) { destroyed = false; connectedRoom = ''; sync(); } });
+  window.addEventListener('pageshow', () => { wakeReconnect(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeReconnect(); });
+  window.addEventListener('online', () => { wakeReconnect(); });
 
   function init(h) {
     hooks = h || {};

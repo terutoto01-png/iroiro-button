@@ -32,7 +32,7 @@ window.Park = (() => {
   const peers = new Map();
   const wasAt = new Map();
   let lastIn = '';
-  let entering = false;
+  let entering = false, enterTm = 0;
   let hold = null;
   const cam = { x: 0, y: 0, snap: true };
   const near = new Map();
@@ -276,13 +276,21 @@ window.Park = (() => {
     return walking;
   }
 
+  function cancelEnter() {
+    clearTimeout(enterTm); enterTm = 0; entering = false; hold = null;
+    if (me) { me.enter = null; me.tx = me.x; me.ty = me.y; me.el.classList.remove('hop'); }
+  }
   function arrive() {
     const f = me.enter; me.enter = null;
     if (!f || entering) return;
     entering = true;
     me.el.classList.remove('hop'); void me.el.offsetWidth; me.el.classList.add('hop');
     try { deps.Sfx.tone(520, 0.12, 'sine', 0.2, 0, 900); } catch (e) {}
-    setTimeout(() => { entering = false; lastIn = f; savePos(); deps.Shell.open(f, { announce: true }); }, 320);
+    enterTm = setTimeout(() => {
+      enterTm = 0; entering = false;
+      if (!active || deps.Shell.here !== '') return;
+      lastIn = f; savePos(); deps.Shell.open(f, { announce: true });
+    }, 320);
     setTimeout(() => me && me.el.classList.remove('hop'), 1500);
   }
 
@@ -862,10 +870,10 @@ window.Park = (() => {
     addEventListener('pagehide', () => savePos());
     addEventListener('iro-home', () => {
       if (!built) return;
+      cancelEnter();
       if (me && me.ride) dismount(me, false);
       const a = attrs.get(lastIn) || null;
-      if (a) { me.x = me.tx = a.x; me.y = me.ty = a.y + 0.85; me.enter = null; }
-      me.el.classList.remove('hop');
+      if (a) { me.x = me.tx = a.x; me.y = me.ty = a.y + 0.85; }
       lastIn = ''; cam.snap = true; savePos();
       if (active) setTimeout(snapshot, 300);
     });
@@ -914,7 +922,7 @@ window.Park = (() => {
     warpZone,
     onAct,
     onMembers,
-    onEntered(p) { if (p) lastIn = p; },
+    onEntered(p) { cancelEnter(); if (p) lastIn = p; },
     get active() { return active; },
     get world() { return api; },
   };

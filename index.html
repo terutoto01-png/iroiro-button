@@ -149,10 +149,10 @@ window.IroShell = {
 };
 </script>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=16"></script>
+<script src="multi.js?v=17"></script>
 <script src="park-coaster.js?v=1"></script>
 <script src="park-toys.js?v=3"></script>
-<script src="park.js?v=8"></script>
+<script src="park.js?v=9"></script>
 <script>
 IroShell.multi = Multi;
 // 4つめ: そのページに必要な機能（'gpu' = WebGPU, 'mic' = マイク録音）
@@ -564,6 +564,7 @@ const Shell = (() => {
   // いどうが きまったら、みんな えんしゅつを だしながら うらで ページを よみこむ。
   // よみこめたら ready を おくり、サーバーから start が きたら いっせいに ひらく（まつのは さいだい 3びょう）
   let gate = null;
+  const startedNs = new Set();
   function makeGate(p, n, sync) {
     if (gate) gate.cancel();
     let resolve;
@@ -587,7 +588,7 @@ const Shell = (() => {
   // sync = みんなで そろって ひらく、n = いどうの ばんごう、av/hu = えんしゅつに のる どうぶつ
   function show(p, { announce = false, push = true, query = '', s = 0, sync, n, av, hu } = {}) {
     if (p && !pages.has(p)) p = '';
-    if (sync === undefined) sync = announce && Multi.group && Multi.enabled && Multi.connected;
+    if (sync === undefined) sync = announce && Multi.group && Multi.enabled && Multi.connected && others.length > 0;
     if (p === here) {
       if (announce) Multi.setHere(p, true, seed);
       if (Number.isInteger(n)) Multi.ready(n); // もう そこに いる
@@ -667,7 +668,7 @@ const Shell = (() => {
     }
     // この きかいでは ひらけない ボタン（WebGPU など）: ここに いるが、みんなを またせない
     if (p && !pages.has(p)) { if (n !== undefined) Multi.ready(n); return; }
-    const sync = !!(msg && msg.w) && Multi.connected;
+    const sync = !!(msg && msg.w) && Multi.connected && !(n !== undefined && startedNs.has(n));
     const s = msg && Number.isInteger(msg.s) ? msg.s : 0;
     show(p, { s, sync, n, av: msg && msg.av, hu: msg && msg.hu });
     // そろえない（もう はじまっている）ときも、えんしゅつは みせる
@@ -676,7 +677,10 @@ const Shell = (() => {
       setTimeout(() => { if (here === p) clearFollow(); }, 900);
     }
   }
-  function onStart(n) { if (gate && gate.n === n) gate.open(); }
+  function onStart(n) {
+    if (Number.isInteger(n)) { startedNs.add(n); if (startedNs.size > 30) startedNs.delete(startedNs.values().next().value); }
+    if (gate && gate.n === n) gate.open();
+  }
 
   // ---- メニューで なかまが どこに いるか ----
   let others = [];           // [{ id, av, hu, p }]（じぶんいがい）
@@ -753,7 +757,11 @@ const Shell = (() => {
     ready(startPage) {
       isReady = true;
       if (startPage) show(startPage, { query: location.search });
-      if (queued) { const [p, m] = queued; queued = null; onGo(p, m); }
+      if (queued) {
+        const [p, m] = queued; queued = null;
+        // ちょくせつ #/ページ で ひらいた ときは、せつぞくちょくごの ふるい hello.place で うわがき しない
+        if (!startPage || !(m && m.fromHello)) onGo(p, m);
+      }
     },
     members: () => others,
     refreshPresence: renderPresence,

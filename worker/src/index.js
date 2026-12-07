@@ -223,7 +223,9 @@ export class Room extends DurableObject {
         const s = Number.isInteger(msg.s) && msg.s > 0 && msg.s < 2147483647 ? msg.s : 0;
         let place = null;
         try { place = (await this.ctx.storage.get('place')) || null; } catch {}
-        if (place && place.p !== p && (now - place.t < GO_LOCK_MS || (place.w && now - place.t < WAIT_LOCK_MS))) {
+        const sameHome = place && place.id === att.id && p === '';
+        const nobodyAtPlace = place && this.inPage(place.p, ws).length === 0 && att.p !== place.p;
+        if (place && place.p !== p && !sameHome && !nobodyAtPlace && (now - place.t < GO_LOCK_MS || (place.w && now - place.t < WAIT_LOCK_MS))) {
           // ほかの人が さっき 移動させたばかり → その場所へ もどってもらう
           try { ws.send(JSON.stringify({ t: 'go', p: place.p, s: place.s || 0, n: place.n || 0, w: place.w ? 1 : 0, av: place.av, hu: place.hu, from: place.id, ko: place.ko || place.id })); } catch {}
           return;
@@ -365,6 +367,17 @@ export class Room extends DurableObject {
     }
     if (att && att.p !== null && this.inPage(att.p, ws).length === 0) {
       try { await this.ctx.storage.delete('state:' + att.p); } catch {}
+    }
+    // グループ部屋で、place の ページに だれも いなくなったら ふるい place を けす（ホームに はいった 人を かってに べつの ページへ つれていかない）
+    if (att && att.g) {
+      try {
+        const pl = await this.ctx.storage.get('place');
+        if (pl && pl.p && this.inPage(pl.p, ws).length === 0) {
+          const fallback = rest.map(s => this.att(s)).find(a => a && typeof a.p === 'string');
+          if (fallback) await this.ctx.storage.put('place', { p: fallback.p, s: 0, n: pl.n || 0, w: 0, t: 0, id: fallback.id, ko: fallback.id, av: fallback.avatar, hu: fallback.hue });
+          else await this.ctx.storage.delete('place');
+        }
+      } catch {}
     }
     this.broadcastPeers(ws, ws);
     // まっていた ひとが いなくなったら、のこりの みんなで そろって いるか

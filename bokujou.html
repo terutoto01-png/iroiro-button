@@ -66,28 +66,50 @@
   #cook .ing { aspect-ratio: 1; border: none; border-radius: 50%; background: #fffaf0; box-shadow: 0 4px 0 rgba(0,0,0,.18); padding: 4px; cursor: pointer; transition: transform .08s; }
   #cook .ing.picked { opacity: .35; transform: scale(.88); }
 
-  /* ぜんぶ あつめたら でる ながおし リセット */
-  #again { position: fixed; top: max(12px, var(--sat)); left: calc(50% - min(8vw, 34px)); z-index: 40;
-           width: min(15vw, 66px); height: min(15vw, 66px); font-size: min(4.2vw, 20px); --c1: #fff; --c2: #b9c3cf; }
+  /* いつでも つかえる ながおし リセット（🏠の した。1.5びょう ながおしで まちがえて おさない！） */
+  #again { position: fixed; top: calc(max(12px, var(--sat)) + 64px); left: max(12px, var(--sal)); z-index: 40;
+           width: 46px; height: 46px; padding: 0; display: grid; place-items: center; --c1: #fff; --c2: #b9c3cf; opacity: .88; }
+  #again .emoji { font-size: 22px; line-height: 1; display: block; }
+  #again:active, #again.done { opacity: 1; }
+  #again.done { box-shadow: 0 4px 0 #b9c3cf, 0 0 0 4px #ffd23f; }
   #again[hidden] { display: none; }
-  #again::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
+  #again::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
                    background: conic-gradient(#ffd23f calc(var(--k, 0) * 360deg), transparent 0);
-                   -webkit-mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px));
-                   mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px)); }
+                   -webkit-mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px));
+                   mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px)); }
+
+  /* ぼくじょう ロードがめん（もじなし・うしさん＆め が ぴょこぴょこ。マルチどうきちゅうも だしておく！） */
+  #loader { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+            background: radial-gradient(circle at 50% 35%, #8de06a, #4e9e38 78%); touch-action: none;
+            transition: opacity .28s ease-out; }
+  #loader.out { opacity: 0; pointer-events: none; }
+  #loader[hidden] { display: none; }
+  #loader .icons { display: flex; align-items: center; gap: 18px; font-size: min(16vw, 68px); line-height: 1; }
+  #loader .icons span { display: inline-block; filter: drop-shadow(0 6px 0 rgba(0,0,0,.18)); animation: loadHop .85s ease-in-out infinite; }
+  #loader .icons span:nth-child(2) { animation-delay: .16s; }
+  #loader .icons span:nth-child(3) { animation-delay: .32s; }
+  #loader .dots { display: flex; gap: 10px; }
+  #loader .dots i { width: 14px; height: 14px; border-radius: 50%; background: #fff9d6; box-shadow: 0 3px 0 rgba(0,0,0,.18);
+                    animation: loadDot .9s ease-in-out infinite; }
+  #loader .dots i:nth-child(2) { animation-delay: .18s; }
+  #loader .dots i:nth-child(3) { animation-delay: .36s; }
+  @keyframes loadHop { 0%,100% { transform: translateY(0) scale(1); } 45% { transform: translateY(-16px) scale(1.08); } }
+  @keyframes loadDot { 0%,100% { transform: scale(.65); opacity: .5; } 50% { transform: scale(1.15); opacity: 1; } }
 </style>
 </head>
 <body class="no-scroll">
 <!-- ぼくじょう: 4さいむけ 2Dぼくじょうものがたり。タップした ばしょへ しゅじんこうが あるいて じどうで おせわ・はたけしごと。
      しゅっかばこに いれて おうちで ねると よくあさ コインが ふえる。まちで たね・どうぶつ・どうぐ・パンを かえる。
      かぞくべや マルチ（3にんいじょう たいおう）: 子が せかいを もち、みんな いっしょに はたけ・どうぶつ・おかいもの。 -->
+<div id="loader" aria-hidden="true"><div class="icons"><span>☀️</span><span>🐮</span><span>🌱</span></div><div class="dots"><i></i><i></i><i></i></div></div>
 <canvas id="cv" class="full"></canvas>
 <div id="pal"></div>
-<button id="again" class="big-btn" hidden><span class="emoji">🔄</span></button>
+<button id="again" class="big-btn" aria-label="はじめから"><span class="emoji">🔄</span></button>
 <div id="shop" hidden><div class="sign"><canvas></canvas></div><div class="box"></div></div>
 <div id="cook" hidden><div class="box"><div class="row"><button class="slot" data-s="0"><canvas></canvas></button><span class="plus">+</span><button class="slot" data-s="1"><canvas></canvas></button><span class="plus">→</span><button class="res"><canvas></canvas></button></div><div class="grid"></div></div></div>
 <div id="tally" hidden><canvas id="tallyCv"></canvas></div>
 <script src="common.js?v=21"></script>
-<script src="multi.js?v=16"></script>
+<script src="multi.js?v=17"></script>
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const tallyEl = document.getElementById('tally'), tallyCv = document.getElementById('tallyCv'), tctx = tallyCv.getContext('2d');
@@ -1355,7 +1377,7 @@ function npcAt(wx, wy) {
 
 // せかいの いち (wx, wy) を タップした ときの じどうターゲット けってい
 function tapWorld(wx, wy, appendQueue = false) {
-  if (!shopEl.hidden || !cookEl.hidden || !tallyEl.hidden) return false;
+  if (netWait || !shopEl.hidden || !cookEl.hidden || !tallyEl.hidden) return false;
   // じぶんを タップ → かいほうずみの ぼうしを クルクル きせかえ！
   if (!appendQueue && (ST.hat || 0) > 0 && Math.hypot(wx - P.x, wy - (P.y - 0.4)) < 0.55) {
     P.wearHat = ((P.wearHat || 0) + 1) % (ST.hat + 1);
@@ -1532,6 +1554,7 @@ function hudLayout(W = innerWidth) {
 
 // HUD タップ はんてい（スタミナバー / かばん → たべる、みぎうえ そらボタン → おうちで ねんね！）
 function hitHud(sx, sy) {
+  if (netWait) return true;
   const L = hudLayout(innerWidth);
   const inR = (r, pad = 4) => sx >= r.x - pad && sx <= r.x + r.w + pad && sy >= r.y - pad && sy <= r.y + r.h + pad;
   // ひだりうえ スタミナバー
@@ -1561,7 +1584,7 @@ function hitHud(sx, sy) {
 
 let ptr = null;
 cv.addEventListener('pointerdown', (e) => {
-  if (e.button && e.button !== 0) return;
+  if (netWait || (e.button && e.button !== 0)) return;
   if (hitHud(e.clientX, e.clientY)) return;
   const [tx, ty, wx, wy] = screenToTile(e.clientX, e.clientY);
   ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: time, draggedFarm: false, lastKey: '' };
@@ -3300,7 +3323,7 @@ function load() {
 
 // ================= マルチ（かぞくべや 3にんいじょう たいおう！） =================
 const netQ = [];
-let netTok = 6, posT = 0, posSig = '', posLast = -9, stT = 0, stSig = '', aniNetT = 0, aniSig = '', reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [];
+let netTok = 6, posT = 0, posSig = '', posLast = -9, stT = 0, stSig = '', aniNetT = 0, aniSig = '', reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [], lastSnapFrom = '';
 const tileSet = new Set();
 
 function netTile(i) { chg.add(i); if (role !== 'solo' && !netWait) tileSet.add(i); }
@@ -3367,9 +3390,10 @@ function recvSnap(i, m) {
   for (const pc of snapIn.parts) for (let k = 0; k + 1 < pc.length; k += 2) { setTile(pc[k], pc[k + 1]); chg.add(pc[k]); }
   applySt(snapIn.st);
   if (first) { P.x = HOME_X + 0.6; P.y = HOME_Y; P.bag = []; P.path = null; P.target = null; P.queue = []; camX = P.x; camY = P.y; }
-  netWait = false; snapIn = null;
+  netWait = false; netWaitSince = 0; snapIn = null;
   for (const [ii, mm, fr] of deltaBuf) onNet(ii, mm, fr);
   deltaBuf = [];
+  syncLoader();
 }
 
 function sendStNow() {
@@ -3431,7 +3455,7 @@ function onNet(i, m, from = '?', av, hu) {
   }
 
   if (role === 'ko') {
-    if (i === 2) { if (time - snapT > 1.5) sendSnapshot(); return; }
+    if (i === 2) { if (from !== lastSnapFrom || time - snapT > 1.5) { lastSnapFrom = from; sendSnapshot(); } return; }
     if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) { setTile(m[k], m[k + 1]); chg.add(m[k]); } dirtySave = true; return; }
     if (i === 6) { const id = m[0] | 0; if (id > 0) { shipBin.push(id); dirtySave = true; sfxCoin(); } return; }
     if (i === 8) {
@@ -3528,19 +3552,42 @@ function netUpdate(dt) {
   netFlush(dt);
 }
 
+const loaderEl = document.getElementById('loader');
+let loaderT0 = performance.now(), bootDone = false, netWaitSince = 0;
+function syncLoader() {
+  if (!loaderEl) return;
+  const timedOut = netWait && netWaitSince && (performance.now() - netWaitSince > 6000);
+  const want = !bootDone || (netWait && !timedOut);
+  if (want) {
+    loaderEl.hidden = false;
+    loaderEl.classList.remove('out');
+  } else if (!loaderEl.hidden && !loaderEl.classList.contains('out')) {
+    const minWait = SPEED > 1 ? 0 : 220;
+    const rem = Math.max(0, minWait - (performance.now() - loaderT0));
+    const hide = () => {
+      if (!bootDone || (netWait && !(netWaitSince && performance.now() - netWaitSince > 6000))) return;
+      loaderEl.classList.add('out');
+      setTimeout(() => { if (loaderEl.classList.contains('out')) loaderEl.hidden = true; }, 300);
+    };
+    if (rem > 0) setTimeout(hide, rem); else hide();
+  }
+}
+
 function setRole(r) {
   const prev = role;
   if (r === 'oya' && prev !== 'oya') save();
   role = r; posSig = stSig = aniSig = '';
-  if (r === 'solo') { peers.clear(); netQ.length = 0; tileSet.clear(); }
+  if (r === 'solo') { peers.clear(); netQ.length = 0; tileSet.clear(); netWait = false; netWaitSince = 0; }
+  if (r === 'ko' && prev !== 'ko') { snapT = -9; lastSnapFrom = ''; sendSnapshot(); }
   if (r === 'oya' && prev !== 'oya') {
-    netWait = true; reqT = 0; snapIn = null; deltaBuf = []; closeShop(); closeCook(); peers.clear();
+    netWait = true; netWaitSince = performance.now(); reqT = 0; snapIn = null; deltaBuf = []; closeShop(); closeCook(); peers.clear();
   }
   if (prev === 'oya' && r !== 'oya') {
-    netWait = false; snapIn = null; peers.clear();
+    netWait = false; netWaitSince = 0; snapIn = null; peers.clear();
     if (!load()) initMap(true);
     buildPal(); refreshShopGlow();
   }
+  syncLoader();
 }
 
 // ================= コンプリート ながおしリセット =================
@@ -3589,8 +3636,10 @@ function frame() {
   prevT = now;
   update(dt);
   if (tally) renderTally(); else render();
-  const showAgain = isAllComplete() && role !== 'oya';
+  if (netWait) syncLoader();
+  const showAgain = role !== 'oya';
   if (again.hidden === showAgain) again.hidden = !showAgain;
+  again.classList.toggle('done', isAllComplete());
   if (showAgain && againOn) {
     againHold += dt / (SPEED || 1);
     again.style.setProperty('--k', Math.min(1, againHold / 1.5));
@@ -3610,6 +3659,8 @@ Multi.duo('bokujou', {
   onRole(r) { setRole(r); },
   onMsg(msg) { if (msg.a === 'g' && Array.isArray(msg.m)) onNet(msg.i, msg.m.map(Number), String(msg.from || '?'), msg.av, msg.hu); },
 });
+bootDone = true;
+syncLoader();
 requestAnimationFrame(frame);
 
 // テスト用フック
@@ -3626,6 +3677,7 @@ window.__B = {
   openShop, closeShop, buyItem, getShopItems, startSleep, cancelSleep, advanceDay, finishTally, warpTo,
   openCook, closeCook, cookSelected, cookRecipe, isCookableItem, isDishItem, season, assignNpcWants, npcGifted,
   get cookPick() { return cookPick; }, get cookOpen() { return !cookEl.hidden; },
+  get loaderOpen() { return !!loaderEl && !loaderEl.hidden && !loaderEl.classList.contains('out'); },
   resetWorld, save, load, findPath, screenToTile, tileToScreen, hudLayout, setRole, onNet, sendSnapshot, sendStNow, netFlush,
   render, setSpeed: (s) => { SPEED = s; }, maxStamina, maxBag, hasSeed, itemValue, allSleepers, isAllComplete,
 };
