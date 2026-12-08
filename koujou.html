@@ -46,6 +46,24 @@
   #camBtns button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
   #camBtns button canvas { width: 32px; height: 32px; display: block; pointer-events: none; }
 
+  /* みぎうえ バトル ⇄ こうじょう きりかえボタン（もじなし！ ぐんだん が 貯まると ぽよん！） */
+  #battleBtn { position: fixed; top: calc(max(12px, var(--sat)) + 64px); right: max(12px, var(--sar)); z-index: 48;
+               width: 64px; height: 64px; padding: 0; border: 3px solid #fff; border-radius: 50%; cursor: pointer;
+               background: linear-gradient(#ff6b6b, #ef4444); box-shadow: 0 5px 0 #991b1b, 0 8px 20px rgba(0,0,0,.3);
+               display: grid; place-items: center; transition: transform .12s; touch-action: none; }
+  #battleBtn:active { transform: translateY(4px); box-shadow: 0 1px 0 #991b1b; }
+  #battleBtn.in-battle { background: linear-gradient(#fbbf24, #f59e0b); box-shadow: 0 5px 0 #92400e, 0 8px 20px rgba(0,0,0,.3); }
+  #battleBtn.in-battle:active { box-shadow: 0 1px 0 #92400e; }
+  #battleBtn.ready { animation: battlePop .9s ease-in-out infinite; }
+  @keyframes battlePop { 0%,100% { box-shadow: 0 5px 0 #991b1b, 0 0 0 0 rgba(255,210,63,.95); }
+                         50% { box-shadow: 0 5px 0 #991b1b, 0 0 0 12px rgba(255,210,63,.45); } }
+  #battleBtn canvas { width: 100%; height: 100%; display: block; pointer-events: none; border-radius: 50%; }
+
+  /* シェイプヒーローふう バトルがめん（ぜんがめん オーバーレイ・うらで 工場も うごきつづける！） */
+  #battle { position: fixed; inset: 0; z-index: 44; touch-action: none; background: #1e293b; }
+  #battle[hidden] { display: none; }
+  #bcv { width: 100%; height: 100%; display: block; touch-action: none; }
+
   /* レシピ ヒント モーダル（もじなし！ 絵と矢印だけで つくりかた が わかる！） */
   #guide { position: fixed; inset: 0; z-index: 50; background: rgba(18,24,38,.58); display: flex; align-items: center; justify-content: center; }
   #guide[hidden] { display: none; }
@@ -101,6 +119,8 @@
   <button id="zoomOutBtn" aria-label="しゅくしょう">－</button>
   <button id="centerBtn" aria-label="ハブへもどる"><canvas></canvas></button>
 </div>
+<button id="battleBtn" aria-label="バトルきりかえ"><canvas></canvas></button>
+<div id="battle" hidden><canvas id="bcv"></canvas></div>
 <div id="guide" hidden><div class="box"></div></div>
 <div id="clearFx" hidden><div class="card"><div class="stars"><span>⭐</span><span>⭐</span><span>⭐</span></div><canvas></canvas></div></div>
 <script src="common.js?v=21"></script>
@@ -203,11 +223,59 @@ const SpI = new Uint8Array(N);    // ぶんき機 ローテーション
 
 const ST = {
   stage: 0,         // 0..9 (10 = 全クリア フリープレイ！)
-  counts: [0, 0, 0],// いまの ステージの のうひん かず
+  counts: [0, 0, 0],// いまの ステージの のうひん かず（おすすめ 目安ゲージ！）
   total: 0,         // そう のうひん かず
+  army: new Array(14).fill(0), // ハブに ためた おもちゃヒーロー ぐんだん！
+  bossHp: 55,       // いまの かいじゅうボス の のこりHP
+  bossWins: 0,      // たおした ボス の かず
 };
 const turboMiner = () => ST.stage >= 7;
 const curStageDef = () => STAGES[Math.min(ST.stage, STAGES.length - 1)];
+
+// ================= 10たい の いたずら怪獣ボス ＆ おもちゃヒーロー ステータス =================
+const BOSSES = [
+  { kind: 'slime',  hp: 55,   col: '#22c55e', sub: '#86efac', bgTop: '#60a5fa', bgBot: '#dcfce7', ground: '#4ade80', atkT: 2.8, minionCol: '#4ade80' },
+  { kind: 'ghost',  hp: 150,  col: '#a78bfa', sub: '#ede9fe', bgTop: '#6366f1', bgBot: '#e0e7ff', ground: '#6ee7b7', atkT: 2.5, minionCol: '#c4b5fd' },
+  { kind: 'frog',   hp: 360,  col: '#16a34a', sub: '#fde047', bgTop: '#38bdf8', bgBot: '#bbf7d0', ground: '#22c55e', atkT: 2.3, minionCol: '#86efac' },
+  { kind: 'golem',  hp: 580,  col: '#94a3b8', sub: '#fb923c', bgTop: '#fb923c', bgBot: '#fef3c7', ground: '#d97706', atkT: 2.4, minionCol: '#cbd5e1' },
+  { kind: 'dragon', hp: 820,  col: '#ef4444', sub: '#fde047', bgTop: '#ea580c', bgBot: '#fed7aa', ground: '#9a3412', atkT: 2.1, minionCol: '#fb923c' },
+  { kind: 'oni',    hp: 1350, col: '#9333ea', sub: '#facc15', bgTop: '#7e22ce', bgBot: '#fce7f3', ground: '#6b21a8', atkT: 2.0, minionCol: '#d8b4fe' },
+  { kind: 'ufo',    hp: 2100, col: '#38bdf8', sub: '#4ade80', bgTop: '#1e1b4b', bgBot: '#312e81', ground: '#64748b', atkT: 1.9, minionCol: '#7dd3fc' },
+  { kind: 'cloud',  hp: 3100, col: '#475569', sub: '#facc15', bgTop: '#1e293b', bgBot: '#94a3b8', ground: '#475569', atkT: 1.8, minionCol: '#fde047' },
+  { kind: 'mech',   hp: 4600, col: '#6d28d9', sub: '#22d3ee', bgTop: '#0f172a', bgBot: '#3b0764', ground: '#334155', atkT: 1.7, minionCol: '#a78bfa' },
+  { kind: 'cosmic', hp: 9500, col: '#ec4899', sub: '#fde047', bgTop: '#090d26', bgBot: '#4c1d95', ground: '#5b21b6', atkT: 1.6, minionCol: '#f472b6' },
+];
+function curBossDef() {
+  if (ST.stage < BOSSES.length) return BOSSES[ST.stage];
+  const base = BOSSES[BOSSES.length - 1];
+  return { ...base, hp: 6500 + ST.bossWins * 1500 };
+}
+// アイテム(1..13) ごとの バトル能力！（上のおもちゃほど ド派手＆つよい！）
+const HERO_SPEC = [
+  null,
+  { hp: 14, dmg: 6,   spd: 115, rng: 0,   style: 'melee',  sz: 0.9,  power: 6 },   // 1: き
+  { hp: 20, dmg: 8,   spd: 110, rng: 0,   style: 'melee',  sz: 0.92, power: 8 },   // 2: てつ
+  { hp: 14, dmg: 9,   spd: 120, rng: 155, style: 'paint',  sz: 0.9,  power: 10 },  // 3: あかペンキ
+  { hp: 16, dmg: 12,  spd: 125, rng: 175, style: 'zap',    sz: 0.92, power: 13 },  // 4: でんち鉱石
+  { hp: 30, dmg: 11,  spd: 120, rng: 0,   style: 'melee',  sz: 1.0,  power: 12 },  // 5: つみき
+  { hp: 32, dmg: 16,  spd: 155, rng: 0,   style: 'spin',   sz: 1.02, power: 17 },  // 6: はぐるま
+  { hp: 26, dmg: 20,  spd: 130, rng: 195, style: 'zap',    sz: 1.0,  power: 22 },  // 7: バッテリー
+  { hp: 42, dmg: 22,  spd: 185, rng: 0,   style: 'dash',   sz: 1.08, power: 23 },  // 8: くるま
+  { hp: 65, dmg: 38,  spd: 135, rng: 215, style: 'water',  sz: 1.2,  power: 40 },  // 9: しょうぼうしゃ（水鉄砲連射！）
+  { hp: 95, dmg: 48,  spd: 165, rng: 0,   style: 'pierce', sz: 1.26, power: 48 },  // 10: でんしゃ（貫通突進！）
+  { hp: 45, dmg: 76,  spd: 230, rng: 0,   style: 'rocket', sz: 1.22, power: 76 },  // 11: ロケット（空から大爆発！）
+  { hp: 110,dmg: 86,  spd: 260, rng: 0,   style: 'pierce', sz: 1.32, power: 86 },  // 12: しんかんせん（超高速貫通！）
+  { hp: 240,dmg: 165, spd: 110, rng: 250, style: 'beam',   sz: 1.65, power: 170 }, // 13: ぎんがロボ（巨大レーザー！）
+];
+const armyTotal = () => { let s = 0; for (let i = 1; i <= 13; i++) s += ST.army[i] || 0; return s; };
+const armyPower = () => { let s = 0; for (let i = 1; i <= 13; i++) s += (ST.army[i] || 0) * (HERO_SPEC[i] ? HERO_SPEC[i].power : 6); return s; };
+function isBattleReady() {
+  if (ST.stage < STAGES.length) {
+    const def = STAGES[ST.stage];
+    if (def.req.every(([, need], idx) => (ST.counts[idx] || 0) >= need) && armyTotal() > 0) return true;
+  }
+  return ST.bossHp > 0 && armyPower() >= ST.bossHp * 0.85 && armyTotal() > 0;
+}
 
 let selTool = 'belt';
 let placeDir = 0;
@@ -416,10 +484,17 @@ function placeAt(x, y, toolId, forcedDir = -1) {
 // ================= のうひん ＆ ステージ 進行 =================
 function onDeliver(item, fx, fy) {
   hubFlies.push({ id: item, fx, fy, t: 0 });
+  // ハブに とどいた おもちゃは そのまま ヒーローぐんだん に くわわる！（バトル中も リアルタイム援軍！）
+  if (item >= 1 && item <= 13) {
+    ST.army[item] = Math.min(80, (ST.army[item] || 0) + 1);
+    if (battleOpen) BT.gatePulse = 1;
+  }
   if (role === 'oya') return; // ホスト（またはソロ）が カウント＆ステージ けんい！
   ST.total++;
+  dirtySave = true;
   if (ST.stage < STAGES.length) {
     const def = STAGES[ST.stage];
+    const wasReady = def.req.every(([, need], idx) => (ST.counts[idx] || 0) >= need);
     let hit = false;
     def.req.forEach(([reqId, need], idx) => {
       if (reqId === item && (ST.counts[idx] || 0) < need) {
@@ -428,21 +503,21 @@ function onDeliver(item, fx, fy) {
       }
     });
     if (hit) {
-      sfxDeliver();
+      if (!battleOpen) sfxDeliver();
       burst(HUB_CX, HUB_CY - 0.2, '#ffd23f', 6, 2.6, true);
-      dirtySave = true;
-      // 全じょうけん たっせい？
-      if (def.req.every(([, need], idx) => (ST.counts[idx] || 0) >= need)) {
-        advanceStage();
-      } else if (role === 'ko') {
-        sendProgressNow();
+      const nowReady = def.req.every(([, need], idx) => (ST.counts[idx] || 0) >= need);
+      if (nowReady && !wasReady) {
+        // おすすめ 軍団 たまったよ！ バトルボタンが ぴかぴか ひかる合図！
+        snd(() => Sfx.chime());
+        burst(HUB_CX, HUB_CY, '#ff6b6b', 14, 3.6, true);
       }
+      if (role === 'ko') sendProgressNow();
+    } else if (!battleOpen) {
+      snd(() => Sfx.tone(660, 0.05, 'sine', 0.08));
     }
   } else {
-    // クリアご の フリープレイ！
-    sfxDeliver();
+    if (!battleOpen) sfxDeliver();
     burst(HUB_CX, HUB_CY - 0.2, '#ffd23f', 5, 2.2, true);
-    dirtySave = true;
   }
 }
 
@@ -450,6 +525,7 @@ function advanceStage() {
   const prevDef = STAGES[ST.stage];
   ST.stage = Math.min(STAGES.length, ST.stage + 1);
   ST.counts = [0, 0, 0];
+  ST.bossHp = curBossDef().hp;
   dirtySave = true;
   showClearBanner(prevDef ? prevDef.unlock : 'finale');
   buildPal();
@@ -626,6 +702,7 @@ function update(dt) {
   hubFlies = hubFlies.filter(f => f.t < 1);
   for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   parts = parts.filter(p => p.life > 0);
+  if (battleOpen) updateBattle(dt);
 }
 
 // ================= アイテム・きかい びょうが =================
@@ -972,7 +1049,7 @@ function drawHub(g, ox, oy, s) {
     const multiStep = !!STAGE_MULTI[ST.stage];
     const pulseStrong = multiStep && !guideSeenStages.has(ST.stage);
     const pulseSoft = !multiStep && guideSeenStages.size === 0;
-    drawRecipeBadge(g, rx + rw - s * 0.02, ry - s * 0.04, s * 0.22, pulseStrong, pulseSoft);
+    drawRecipeBadge(g, rx + rw - s * 0.02, ry - s * 0.04, Math.max(10.5, s * 0.22), pulseStrong, pulseSoft);
   }
 
   // うえの ふちに ステージ ほしドット（10こ）
@@ -1366,6 +1443,614 @@ centerBtn.addEventListener('pointerdown', (e) => {
   snd(() => Sfx.tone(540, 0.1, 'sine', 0.14, 0, 820));
 });
 
+// ================= シェイプヒーローふう バトルがめん（もじなし・60fps・マルチ対応！） =================
+const battleBtn = document.getElementById('battleBtn'), battleBtnCv = battleBtn.querySelector('canvas');
+const battleEl = document.getElementById('battle'), bcv = document.getElementById('bcv'), bctx = bcv.getContext('2d');
+let battleOpen = false, bdpr = 1;
+const BT = {
+  heroes: [],     // { id, x, lane, hp, maxHp, cd, hitT, phase, vx, vy, arcT }
+  minions: [],    // { x, lane, hp, maxHp, spd, col, hitT, phase }
+  shots: [],      // { x, y, tx, ty, vx, vy, dmg, col, kind, life, sz, pierce, hitIds }
+  beams: [],      // { x0, y0, x1, y1, life, max, col, w }
+  bParts: [],     // { x, y, vx, vy, col, life, max, sz, star }
+  spawnT: 0, bossAtkT: 1.4, bossHit: 0, shake: 0, winTimer: 0, gatePulse: 0,
+  btnPaintT: 0, guestDmg: 0, guestDmgT: 0,
+};
+
+function drawBoss(g, kind, cx, cy, sz, hit = false, dizzy = false) {
+  g.save();
+  g.translate(cx, cy);
+  if (dizzy) g.rotate(Math.sin(time * 16) * 0.18);
+  const sq = hit ? 1.12 : 1 + Math.sin(time * 3.4) * 0.04;
+  g.scale(sq, 2 - sq);
+  const r = sz * 0.44;
+  const b = BOSSES.find(x => x.kind === kind) || BOSSES[0];
+
+  if (kind === 'slime') {
+    g.fillStyle = hit ? '#ffffff' : b.col; g.strokeStyle = '#14532d'; g.lineWidth = Math.max(2, sz * 0.04);
+    g.beginPath(); g.moveTo(-r, r * 0.72); g.quadraticCurveTo(-r * 1.08, -r * 0.75, 0, -r * 0.82);
+    g.quadraticCurveTo(r * 1.08, -r * 0.75, r, r * 0.72); g.quadraticCurveTo(0, r * 0.92, -r, r * 0.72); g.fill(); g.stroke();
+    // ちいさい 王冠
+    g.fillStyle = '#ffd23f'; g.strokeStyle = '#92400e'; g.lineWidth = Math.max(1.5, sz * 0.028);
+    g.beginPath(); g.moveTo(-r * 0.36, -r * 0.68); g.lineTo(-r * 0.42, -r * 1.12); g.lineTo(-r * 0.14, -r * 0.88);
+    g.lineTo(0, -r * 1.2); g.lineTo(r * 0.14, -r * 0.88); g.lineTo(r * 0.42, -r * 1.12); g.lineTo(r * 0.36, -r * 0.68); g.closePath(); g.fill(); g.stroke();
+  } else if (kind === 'ghost') {
+    g.fillStyle = hit ? '#ffffff' : '#ede9fe'; g.strokeStyle = '#5b21b6'; g.lineWidth = Math.max(2, sz * 0.04);
+    g.beginPath(); g.arc(0, -r * 0.12, r * 0.86, Math.PI, 0);
+    g.lineTo(r * 0.86, r * 0.72);
+    for (let k = 2; k >= -2; k--) g.quadraticCurveTo((k + 0.5) * r * 0.34, r * (k % 2 ? 0.96 : 0.54), k * r * 0.34, r * 0.72);
+    g.closePath(); g.fill(); g.stroke();
+  } else if (kind === 'frog') {
+    g.fillStyle = hit ? '#ffffff' : '#16a34a'; g.strokeStyle = '#14532d'; g.lineWidth = Math.max(2, sz * 0.04);
+    g.beginPath(); g.ellipse(0, r * 0.14, r * 0.98, r * 0.76, 0, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#fef08a'; g.beginPath(); g.ellipse(0, r * 0.42, r * 0.58, r * 0.38, 0, 0, 6.28); g.fill();
+    g.fillStyle = hit ? '#fff' : '#16a34a';
+    g.beginPath(); g.arc(-r * 0.46, -r * 0.52, r * 0.32, 0, 6.28); g.arc(r * 0.46, -r * 0.52, r * 0.32, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(-r * 0.24, -r * 0.58); g.lineTo(0, -r * 0.98); g.lineTo(r * 0.24, -r * 0.58); g.closePath(); g.fill();
+  } else if (kind === 'golem') {
+    g.fillStyle = hit ? '#ffffff' : '#94a3b8'; g.strokeStyle = '#334155'; g.lineWidth = Math.max(2, sz * 0.045);
+    g.beginPath(); g.roundRect(-r * 0.92, -r * 0.78, r * 1.84, r * 1.62, r * 0.3); g.fill(); g.stroke();
+    g.fillStyle = '#64748b'; g.beginPath(); g.roundRect(-r * 1.12, -r * 0.12, r * 0.36, r * 0.78, r * 0.14); g.roundRect(r * 0.76, -r * 0.12, r * 0.36, r * 0.78, r * 0.14); g.fill(); g.stroke();
+    g.fillStyle = '#22c55e'; g.beginPath(); g.ellipse(0, -r * 0.96, r * 0.2, r * 0.12, -0.3, 0, 6.28); g.fill();
+  } else if (kind === 'dragon' || kind === 'cosmic') {
+    const isCos = kind === 'cosmic';
+    const wingFlap = Math.sin(time * 9) * r * 0.16;
+    g.fillStyle = isCos ? '#a855f7' : '#f97316'; g.strokeStyle = isCos ? '#3b0764' : '#7c2d12'; g.lineWidth = Math.max(2, sz * 0.038);
+    g.beginPath(); g.moveTo(-r * 0.65, -r * 0.1); g.lineTo(-r * 1.35, -r * 0.78 + wingFlap); g.lineTo(-r * 1.05, r * 0.28); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(r * 0.65, -r * 0.1); g.lineTo(r * 1.35, -r * 0.78 + wingFlap); g.lineTo(r * 1.05, r * 0.28); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = hit ? '#ffffff' : (isCos ? '#ec4899' : '#ef4444');
+    g.beginPath(); g.ellipse(0, r * 0.08, r * 0.88, r * 0.82, 0, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#fde047'; g.beginPath(); g.ellipse(0, r * 0.38, r * 0.48, r * 0.38, 0, 0, 6.28); g.fill();
+    g.fillStyle = '#ffd23f';
+    g.beginPath(); g.moveTo(-r * 0.42, -r * 0.56); g.lineTo(-r * 0.58, -r * 1.1); g.lineTo(-r * 0.18, -r * 0.7); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(r * 0.42, -r * 0.56); g.lineTo(r * 0.58, -r * 1.1); g.lineTo(r * 0.18, -r * 0.7); g.closePath(); g.fill();
+    if (isCos) drawStar(g, 0, -r * 0.96, r * 0.3, '#ffd23f', time * 3);
+  } else if (kind === 'oni') {
+    g.fillStyle = hit ? '#ffffff' : '#9333ea'; g.strokeStyle = '#3b0764'; g.lineWidth = Math.max(2, sz * 0.04);
+    g.beginPath(); g.arc(0, r * 0.08, r * 0.86, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#facc15'; g.strokeStyle = '#854d0e'; g.lineWidth = Math.max(1.5, sz * 0.03);
+    g.beginPath(); g.moveTo(-r * 0.46, -r * 0.54); g.lineTo(-r * 0.36, -r * 1.16); g.lineTo(-r * 0.14, -r * 0.68); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(r * 0.46, -r * 0.54); g.lineTo(r * 0.36, -r * 1.16); g.lineTo(r * 0.14, -r * 0.68); g.closePath(); g.fill(); g.stroke();
+  } else if (kind === 'ufo') {
+    g.fillStyle = 'rgba(186,230,253,.88)'; g.strokeStyle = '#0369a1'; g.lineWidth = Math.max(2, sz * 0.038);
+    g.beginPath(); g.arc(0, -r * 0.24, r * 0.56, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#4ade80'; g.beginPath(); g.arc(0, -r * 0.28, r * 0.26, 0, 6.28); g.fill();
+    g.fillStyle = hit ? '#ffffff' : '#64748b'; g.strokeStyle = '#1e293b';
+    g.beginPath(); g.ellipse(0, r * 0.08, r * 1.08, r * 0.42, 0, 0, 6.28); g.fill(); g.stroke();
+    for (let k = -2; k <= 2; k++) {
+      g.fillStyle = (Math.floor(time * 5 + k) & 1) ? '#fde047' : '#38bdf8';
+      g.beginPath(); g.arc(k * r * 0.38, r * 0.1, r * 0.1, 0, 6.28); g.fill();
+    }
+  } else if (kind === 'cloud') {
+    g.fillStyle = hit ? '#ffffff' : '#475569'; g.strokeStyle = '#1e293b'; g.lineWidth = Math.max(2, sz * 0.04);
+    g.beginPath(); g.arc(-r * 0.48, r * 0.04, r * 0.52, 0, 6.28); g.arc(r * 0.48, r * 0.04, r * 0.52, 0, 6.28);
+    g.arc(0, -r * 0.26, r * 0.62, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#facc15';
+    g.beginPath(); g.moveTo(-r * 0.12, r * 0.48); g.lineTo(-r * 0.28, r * 0.92); g.lineTo(-r * 0.02, r * 0.84); g.lineTo(-r * 0.14, r * 1.18); g.lineTo(r * 0.22, r * 0.72); g.lineTo(0, r * 0.76); g.closePath(); g.fill();
+  } else { // mech
+    g.fillStyle = hit ? '#ffffff' : '#6d28d9'; g.strokeStyle = '#1e1b4b'; g.lineWidth = Math.max(2, sz * 0.042);
+    g.beginPath(); g.roundRect(-r * 0.84, -r * 0.82, r * 1.68, r * 1.64, r * 0.28); g.fill(); g.stroke();
+    g.fillStyle = '#22d3ee'; g.beginPath(); g.roundRect(-r * 0.62, -r * 0.44, r * 1.24, r * 0.34, r * 0.12); g.fill();
+    g.fillStyle = '#fde047'; g.beginPath(); g.arc(0, r * 0.34, r * 0.24, 0, 6.28); g.fill();
+  }
+
+  // かわいい おめめ＆くち（ぜんボス 共通の 愛嬌！）
+  const ey = kind === 'frog' ? -r * 0.52 : (kind === 'ufo' ? -r * 0.34 : -r * 0.14);
+  const ex = kind === 'frog' ? r * 0.46 : (kind === 'ufo' ? r * 0.12 : r * 0.32);
+  const er = kind === 'ufo' ? r * 0.08 : r * 0.16;
+  if (kind !== 'mech') {
+    if (dizzy) {
+      g.strokeStyle = '#1e293b'; g.lineWidth = Math.max(2, sz * 0.036); g.lineCap = 'round';
+      for (const sx of [-ex, ex]) {
+        g.beginPath(); g.moveTo(sx - er * 0.7, ey - er * 0.7); g.lineTo(sx + er * 0.7, ey + er * 0.7);
+        g.moveTo(sx + er * 0.7, ey - er * 0.7); g.lineTo(sx - er * 0.7, ey + er * 0.7); g.stroke();
+      }
+    } else {
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(-ex, ey, er, 0, 6.28); g.arc(ex, ey, er, 0, 6.28); g.fill();
+      g.fillStyle = '#1e293b';
+      g.beginPath(); g.arc(-ex - er * 0.18, ey, er * 0.54, 0, 6.28); g.arc(ex - er * 0.18, ey, er * 0.54, 0, 6.28); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(-ex - er * 0.32, ey - er * 0.22, er * 0.2, 0, 6.28); g.arc(ex - er * 0.32, ey - er * 0.22, er * 0.2, 0, 6.28); g.fill();
+    }
+    if (kind !== 'ufo') {
+      g.strokeStyle = '#1e293b'; g.lineWidth = Math.max(1.8, sz * 0.032); g.lineCap = 'round';
+      g.beginPath(); g.arc(0, ey + r * 0.34, r * 0.2, 0.15, Math.PI - 0.15); g.stroke();
+    }
+  }
+  g.restore();
+}
+
+function bBurst(x, y, col, n = 8, sp = 180, star = true) {
+  if (BT.bParts.length > 90) return;
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * 6.28, v = (0.35 + Math.random() * 0.85) * sp;
+    BT.bParts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, col, life: 0.35 + Math.random() * 0.35, max: 0.7, sz: 5 + Math.random() * 7, star });
+  }
+}
+
+function applyBossDamage(dmg) {
+  if (dmg <= 0 || BT.winTimer > 0 || ST.bossHp <= 0) return;
+  BT.bossHit = 0.16;
+  BT.shake = Math.min(10, BT.shake + Math.min(4, dmg * 0.06));
+  dirtySave = true;
+  if (role === 'oya') {
+    BT.guestDmg += dmg;
+    ST.bossHp = Math.max(1, ST.bossHp - dmg);
+    return;
+  }
+  ST.bossHp = Math.max(0, ST.bossHp - dmg);
+  if (ST.bossHp <= 0) onBossDefeated();
+}
+
+function onBossDefeated() {
+  if (BT.winTimer > 0) return;
+  ST.bossWins++;
+  BT.winTimer = 2.4;
+  BT.minions.length = 0;
+  BT.shots = BT.shots.filter(s => !s.enemy);
+  const bx = innerWidth * 0.78, by = innerHeight * 0.52;
+  bBurst(bx, by, '#ffd23f', 26, 320, true);
+  bBurst(bx, by, '#ff6b8b', 20, 280, true);
+  bBurst(bx, by, '#38bdf8', 16, 260, true);
+  if (ST.stage < STAGES.length) {
+    advanceStage();
+  } else {
+    ST.bossHp = curBossDef().hp;
+    dirtySave = true;
+    showClearBanner('finale');
+    if (role === 'ko') sendProgressNow();
+  }
+}
+
+function pickNextArmyItem() {
+  // つよい おもちゃから どんどん 出撃させる（でも 種類が まざるように 少しランダム！）
+  const avail = [];
+  for (let i = 13; i >= 1; i--) if ((ST.army[i] || 0) > 0) avail.push(i);
+  if (!avail.length) return 0;
+  const pick = avail[Math.min(avail.length - 1, Math.floor(Math.random() * Math.min(3, avail.length)))];
+  ST.army[pick]--;
+  return pick;
+}
+
+function spawnBattleHero(id) {
+  const sp = HERO_SPEC[id] || HERO_SPEC[1];
+  const lane = (Math.random() - 0.5) * 2;
+  BT.heroes.push({
+    id, x: 0.1, lane, hp: sp.hp, maxHp: sp.hp, cd: 0.1, hitT: 0,
+    phase: Math.random() * 6.28, arcT: 0, pierceHits: new Set(),
+  });
+  BT.gatePulse = 1;
+  snd(() => Sfx.tone(420 + id * 35, 0.05, 'triangle', 0.09, 0, 580 + id * 35));
+}
+
+function updateBattle(dt) {
+  const W = innerWidth, H = innerHeight;
+  const gY0 = H * 0.44, gSpan = H * 0.28;
+  const bossX = 0.78, bossPx = W * bossX, bossPy = H * 0.52;
+  const bDef = curBossDef();
+
+  BT.bossHit = Math.max(0, BT.bossHit - dt);
+  BT.shake = Math.max(0, BT.shake - dt * 28);
+  BT.gatePulse = Math.max(0, BT.gatePulse - dt * 4);
+
+  // ゲスト（親や兄弟）が バトル中なら ダメージを ホストへ まとめて送信！
+  if (role === 'oya' && BT.guestDmg > 0) {
+    BT.guestDmgT += dt;
+    if (BT.guestDmgT >= 0.22) {
+      netNow(9, [Math.max(1, Math.round(BT.guestDmg))]);
+      BT.guestDmg = 0; BT.guestDmgT = 0;
+    }
+  }
+
+  if (BT.winTimer > 0) {
+    BT.winTimer = Math.max(0, BT.winTimer - dt / (SPEED || 1));
+    for (const p of BT.bParts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; }
+    BT.bParts = BT.bParts.filter(p => p.life > 0);
+    for (const bm of BT.beams) bm.life -= dt;
+    BT.beams = BT.beams.filter(bm => bm.life > 0);
+    return;
+  }
+
+  // 1. 軍団ストックから どんどん 出撃！（多いほど 高速ラッシュ！）
+  const tot = armyTotal();
+  if (tot > 0 && BT.heroes.length < 52) {
+    BT.spawnT -= dt;
+    if (BT.spawnT <= 0) {
+      const id = pickNextArmyItem();
+      if (id) spawnBattleHero(id);
+      BT.spawnT = tot > 24 ? 0.14 : (tot > 10 ? 0.22 : 0.34);
+    }
+  }
+
+  // 2. ボスの かわいい反撃（ちびスライム召喚 ＆ ぽよん玉）
+  BT.bossAtkT -= dt;
+  if (BT.bossAtkT <= 0) {
+    BT.bossAtkT = bDef.atkT;
+    if (BT.minions.length < 10 && Math.random() < 0.65) {
+      const mhp = Math.max(8, Math.round(bDef.hp * 0.045));
+      BT.minions.push({ x: bossX - 0.06, lane: (Math.random() - 0.5) * 1.8, hp: mhp, maxHp: mhp, spd: 0.075 + Math.random() * 0.03, col: bDef.minionCol, hitT: 0, phase: Math.random() * 6 });
+    } else if (BT.heroes.length > 0) {
+      const tgt = BT.heroes[Math.floor(Math.random() * BT.heroes.length)];
+      const tx = W * tgt.x, ty = gY0 + (tgt.lane * 0.5 + 0.5) * gSpan;
+      const ang = Math.atan2(ty - bossPy, tx - bossPx);
+      const edmg = Math.max(5, Math.round(bDef.hp * 0.014));
+      BT.shots.push({ x: bossPx - 36, y: bossPy, vx: Math.cos(ang) * 320, vy: Math.sin(ang) * 320, dmg: edmg, col: bDef.sub, life: 2.2, sz: 12, enemy: true });
+    }
+  }
+
+  // 3. ちび敵の 移動
+  for (const mn of BT.minions) {
+    mn.hitT = Math.max(0, mn.hitT - dt);
+    mn.x -= mn.spd * dt;
+    if (mn.x < 0.12) mn.hp = 0; // ゲート前で ぽんっと 消える（ゲームオーバーなし！）
+  }
+
+  // 4. ヒーロー軍団の 行動＆わざ！
+  const pxSpeedScale = 1 / Math.max(480, W);
+  for (const h of BT.heroes) {
+    const sp = HERO_SPEC[h.id] || HERO_SPEC[1];
+    h.hitT = Math.max(0, h.hitT - dt);
+    h.cd = Math.max(0, h.cd - dt);
+    const hy = gY0 + (h.lane * 0.5 + 0.5) * gSpan;
+
+    // ロケット: 空たかく 飛んで ボスに ドカーン！
+    if (sp.style === 'rocket') {
+      h.arcT += dt * 1.15;
+      h.x = 0.1 + h.arcT * (bossX - 0.12);
+      if (Math.random() < 0.45) bBurst(W * h.x - 10, hy - Math.sin(Math.min(1, h.arcT) * Math.PI) * H * 0.28, '#fb923c', 1, 40, false);
+      if (h.arcT >= 1) {
+        applyBossDamage(sp.dmg);
+        for (const mn of BT.minions) if (mn.x > 0.55) { mn.hp -= sp.dmg * 0.6; mn.hitT = 0.14; }
+        bBurst(bossPx, bossPy, '#fb923c', 14, 240, true);
+        bBurst(bossPx, bossPy, '#fde047', 10, 190, true);
+        snd(() => Sfx.tone(180, 0.16, 'sawtooth', 0.12, 0, 70));
+        h.hp = 0;
+      }
+      continue;
+    }
+
+    // いちばん近い 敵（ちび敵 or ボス）を さがす
+    let frontMinion = null, bestD = 999;
+    for (const mn of BT.minions) {
+      if (mn.hp <= 0) continue;
+      const dx = mn.x - h.x;
+      if (dx >= -0.04 && dx < bestD && Math.abs(mn.lane - h.lane) < 0.75) { bestD = dx; frontMinion = mn; }
+    }
+    const bossDistPx = (bossX - 0.06 - h.x) * W;
+    const minDistPx = frontMinion ? bestD * W : 9999;
+
+    // 電車・新幹線: ちび敵を なぎたおして 貫通突進！
+    if (sp.style === 'pierce') {
+      h.x += sp.spd * pxSpeedScale * dt;
+      for (const mn of BT.minions) {
+        if (mn.hp > 0 && !h.pierceHits.has(mn) && Math.abs(mn.x - h.x) < 0.045) {
+          h.pierceHits.add(mn); mn.hp -= sp.dmg; mn.hitT = 0.16;
+          bBurst(W * mn.x, gY0 + (mn.lane * 0.5 + 0.5) * gSpan, '#38bdf8', 6, 150, true);
+        }
+      }
+      if (h.x >= bossX - 0.06) {
+        applyBossDamage(sp.dmg);
+        bBurst(bossPx - 20, hy, '#ffd23f', 12, 220, true);
+        snd(() => Sfx.tone(240, 0.12, 'triangle', 0.12, 0, 120));
+        h.x -= 0.12; h.hp -= Math.max(18, sp.hp * 0.45);
+      }
+      continue;
+    }
+
+    // 遠距離（ペンキ / でんち / バッテリー / 消防車 / ぎんがロボ）
+    if (sp.rng > 0 && (bossDistPx <= sp.rng || minDistPx <= sp.rng)) {
+      if (h.cd <= 0) {
+        const tgtIsBoss = minDistPx > sp.rng || !frontMinion;
+        const tx = tgtIsBoss ? bossPx : W * frontMinion.x;
+        const ty = tgtIsBoss ? bossPy : gY0 + (frontMinion.lane * 0.5 + 0.5) * gSpan;
+        if (sp.style === 'beam') {
+          // ぎんがロボ: 巨大 虹色レーザー！
+          h.cd = 1.05;
+          BT.beams.push({ x0: W * h.x + 24, y0: hy - 6, x1: bossPx, y1: bossPy, life: 0.32, max: 0.32, col: '#38bdf8', w: 22 });
+          applyBossDamage(sp.dmg);
+          for (const mn of BT.minions) if (mn.x > h.x) { mn.hp -= sp.dmg * 0.7; mn.hitT = 0.15; }
+          bBurst(bossPx, bossPy, '#5ff0ff', 14, 240, true);
+          snd(() => Sfx.tone(520, 0.18, 'sawtooth', 0.1, 0, 920));
+        } else if (sp.style === 'water') {
+          // しょうぼうしゃ: みずでっぽう 3連射！
+          h.cd = 0.65;
+          for (let k = -1; k <= 1; k++) {
+            const ang = Math.atan2(ty - hy, tx - W * h.x) + k * 0.08;
+            BT.shots.push({ x: W * h.x + 18, y: hy - 6, vx: Math.cos(ang) * 460, vy: Math.sin(ang) * 460, dmg: Math.round(sp.dmg * 0.42), col: '#38bdf8', life: 1.1, sz: 9, enemy: false });
+          }
+          snd(() => Sfx.tone(640, 0.06, 'sine', 0.08, 0, 860));
+        } else {
+          h.cd = 0.75;
+          const ang = Math.atan2(ty - hy, tx - W * h.x);
+          const col = sp.style === 'paint' ? '#ef4444' : '#facc15';
+          BT.shots.push({ x: W * h.x + 14, y: hy - 4, vx: Math.cos(ang) * 480, vy: Math.sin(ang) * 480, dmg: sp.dmg, col, life: 1.2, sz: 8, enemy: false });
+          snd(() => Sfx.tone(720, 0.05, 'triangle', 0.07, 0, 960));
+        }
+        h.hp -= Math.max(4, sp.hp * 0.16);
+      }
+      continue;
+    }
+
+    // 近接アタック（き / てつ / つみき / はぐるま / くるま）
+    if (minDistPx < 34 && frontMinion) {
+      if (h.cd <= 0) {
+        h.cd = 0.45;
+        frontMinion.hp -= sp.dmg; frontMinion.hitT = 0.14;
+        h.hp -= Math.max(5, frontMinion.maxHp * 0.25);
+        h.x -= 0.025;
+        bBurst(W * frontMinion.x, hy, '#ffd23f', 5, 130, true);
+        snd(() => Sfx.tone(360, 0.05, 'triangle', 0.08, 0, 220));
+      }
+    } else if (bossDistPx <= 28) {
+      if (h.cd <= 0) {
+        h.cd = 0.5;
+        applyBossDamage(sp.dmg);
+        h.hp -= Math.max(8, sp.hp * 0.36);
+        h.x -= 0.04;
+        bBurst(bossPx - 28, hy, '#ffd23f', 7, 170, true);
+        snd(() => Sfx.tone(300, 0.07, 'triangle', 0.1, 0, 180));
+      }
+    } else {
+      h.x += sp.spd * pxSpeedScale * dt;
+    }
+  }
+
+  // 5. たま の 移動＆あたり判定
+  for (const sh of BT.shots) {
+    sh.life -= dt;
+    sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+    if (sh.life <= 0) continue;
+    if (sh.enemy) {
+      for (const h of BT.heroes) {
+        if (h.hp <= 0) continue;
+        const hx = W * h.x, hy = gY0 + (h.lane * 0.5 + 0.5) * gSpan;
+        if (Math.hypot(sh.x - hx, sh.y - hy) < 28) {
+          h.hp -= sh.dmg; h.hitT = 0.15; sh.life = 0;
+          bBurst(hx, hy, sh.col, 5, 110, false); break;
+        }
+      }
+    } else {
+      let hit = false;
+      for (const mn of BT.minions) {
+        if (mn.hp <= 0) continue;
+        const mx = W * mn.x, my = gY0 + (mn.lane * 0.5 + 0.5) * gSpan;
+        if (Math.hypot(sh.x - mx, sh.y - my) < 28) {
+          mn.hp -= sh.dmg; mn.hitT = 0.14; sh.life = 0; hit = true;
+          bBurst(mx, my, sh.col, 5, 130, true); break;
+        }
+      }
+      if (!hit && Math.hypot(sh.x - bossPx, sh.y - bossPy) < Math.min(W, H) * 0.15) {
+        applyBossDamage(sh.dmg);
+        bBurst(sh.x, sh.y, sh.col, 6, 150, true);
+        sh.life = 0;
+      }
+    }
+  }
+
+  BT.heroes = BT.heroes.filter(h => h.hp > 0);
+  BT.minions = BT.minions.filter(m => m.hp > 0);
+  BT.shots = BT.shots.filter(s => s.life > 0);
+  for (const bm of BT.beams) bm.life -= dt;
+  BT.beams = BT.beams.filter(bm => bm.life > 0);
+  for (const p of BT.bParts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 240 * dt; }
+  BT.bParts = BT.bParts.filter(p => p.life > 0);
+}
+
+function renderBattle() {
+  const W = innerWidth, H = innerHeight;
+  const bDef = curBossDef();
+  const gY0 = H * 0.44, gSpan = H * 0.28;
+  const sx = BT.shake > 0 ? (Math.random() - 0.5) * BT.shake * 2 : 0;
+  const sy = BT.shake > 0 ? (Math.random() - 0.5) * BT.shake * 2 : 0;
+
+  bctx.save();
+  bctx.translate(sx, sy);
+
+  // 1. そら ＆ くも / ほし
+  const sky = bctx.createLinearGradient(0, 0, 0, H * 0.55);
+  sky.addColorStop(0, bDef.bgTop); sky.addColorStop(1, bDef.bgBot);
+  bctx.fillStyle = sky; bctx.fillRect(-16, -16, W + 32, H + 32);
+
+  const isNight = ST.stage >= 6;
+  for (let k = 0; k < 10; k++) {
+    const cx = ((k * 173 + time * (isNight ? 4 : 18)) % (W + 140)) - 70;
+    const cy = 36 + (k * 53) % Math.max(60, Math.round(H * 0.28));
+    if (isNight) {
+      drawStar(bctx, cx, cy, 4 + (k % 3) * 2.5, 'rgba(255,248,180,.78)', time + k);
+    } else {
+      bctx.fillStyle = 'rgba(255,255,255,.55)';
+      bctx.beginPath(); bctx.arc(cx, cy, 22, 0, 6.28); bctx.arc(cx + 18, cy - 6, 18, 0, 6.28); bctx.arc(cx + 36, cy, 20, 0, 6.28); bctx.fill();
+    }
+  }
+
+  // 2. じめん（バトル フィールド）
+  bctx.fillStyle = bDef.ground;
+  bctx.beginPath(); bctx.moveTo(-20, H * 0.42); bctx.quadraticCurveTo(W * 0.5, H * 0.36, W + 20, H * 0.42);
+  bctx.lineTo(W + 20, H + 20); bctx.lineTo(-20, H + 20); bctx.closePath(); bctx.fill();
+  bctx.fillStyle = 'rgba(255,255,255,.16)';
+  bctx.fillRect(-20, gY0 - 6, W + 40, gSpan + 24);
+
+  // 3. ひだりの おもちゃ工場ゲート（うらから ベルトが 援軍を 運んでくる！）
+  const gx = W * 0.08, gy = H * 0.54, gsz = Math.min(W, H) * 0.13;
+  // ベルト演出
+  bctx.fillStyle = '#4a5568'; bctx.fillRect(0, gy + gsz * 0.2, gx, gsz * 0.42);
+  bctx.fillStyle = '#ffd23f';
+  const boff = ((time * 2) % 1) * 24;
+  for (let x = -24 + boff; x < gx; x += 24) drawArrow(bctx, x, gy + gsz * 0.41, 0, 7, '#ffd23f');
+  const gp = 1 + BT.gatePulse * 0.12;
+  bctx.save(); bctx.translate(gx, gy); bctx.scale(gp, 2 - gp);
+  bctx.fillStyle = '#ff9f1c'; bctx.strokeStyle = '#9e5400'; bctx.lineWidth = 4;
+  bctx.beginPath(); bctx.roundRect(-gsz * 0.55, -gsz * 0.72, gsz * 1.1, gsz * 1.44, gsz * 0.28); bctx.fill(); bctx.stroke();
+  bctx.fillStyle = '#312e81';
+  bctx.beginPath(); bctx.roundRect(-gsz * 0.34, -gsz * 0.46, gsz * 0.68, gsz * 0.96, gsz * 0.22); bctx.fill();
+  drawStar(bctx, 0, -gsz * 0.62, gsz * 0.2, '#ffd23f', time * 2);
+  bctx.restore();
+
+  // 4. かいじゅうボス（みぎがわ）
+  const bossPx = W * 0.78, bossPy = H * 0.52, bossSz = Math.min(W, H) * 0.32;
+  bctx.fillStyle = 'rgba(0,0,0,.22)';
+  bctx.beginPath(); bctx.ellipse(bossPx, bossPy + bossSz * 0.46, bossSz * 0.44, bossSz * 0.12, 0, 0, 6.28); bctx.fill();
+  bctx.save();
+  if (BT.winTimer > 0) bctx.globalAlpha = clamp(BT.winTimer / 1.4, 0, 1);
+  drawBoss(bctx, bDef.kind, bossPx, bossPy, bossSz, BT.bossHit > 0, BT.winTimer > 0);
+  bctx.restore();
+
+  // 5. ちび敵 ＆ ヒーロー軍団（Yじゅんに ならべて 奥行きバッチリ！）
+  const drawList = [];
+  for (const mn of BT.minions) drawList.push({ y: gY0 + (mn.lane * 0.5 + 0.5) * gSpan, fn: (y) => {
+    const x = W * mn.x, r = Math.min(W, H) * 0.032, bob = Math.abs(Math.sin(time * 7 + mn.phase)) * 8;
+    bctx.fillStyle = 'rgba(0,0,0,.2)'; bctx.beginPath(); bctx.ellipse(x, y + r * 0.9, r * 0.85, r * 0.3, 0, 0, 6.28); bctx.fill();
+    bctx.fillStyle = mn.hitT > 0 ? '#ffffff' : mn.col; bctx.strokeStyle = '#1e293b'; bctx.lineWidth = 2.5;
+    bctx.beginPath(); bctx.arc(x, y - bob, r, 0, 6.28); bctx.fill(); bctx.stroke();
+    bctx.fillStyle = '#1e293b'; bctx.beginPath(); bctx.arc(x - r * 0.3, y - bob - r * 0.1, r * 0.16, 0, 6.28); bctx.arc(x + r * 0.18, y - bob - r * 0.1, r * 0.16, 0, 6.28); bctx.fill();
+  } });
+  for (const h of BT.heroes) drawList.push({ y: gY0 + (h.lane * 0.5 + 0.5) * gSpan, fn: (y) => {
+    const sp = HERO_SPEC[h.id] || HERO_SPEC[1];
+    const x = W * h.x, sz = Math.min(W, H) * 0.08 * sp.sz;
+    const arcY = sp.style === 'rocket' ? Math.sin(Math.min(1, h.arcT) * Math.PI) * H * 0.3 : Math.abs(Math.sin(time * 9 + h.phase)) * 7;
+    bctx.fillStyle = 'rgba(0,0,0,.2)'; bctx.beginPath(); bctx.ellipse(x, y + sz * 0.36, sz * 0.36, sz * 0.12, 0, 0, 6.28); bctx.fill();
+    bctx.save(); bctx.translate(x, y - arcY);
+    if (sp.style === 'spin') bctx.rotate(time * 12);
+    else if (sp.style === 'rocket') bctx.rotate((h.arcT - 0.45) * 1.4);
+    drawItem(bctx, h.id, 0, 0, sz);
+    bctx.restore();
+  } });
+  drawList.sort((a, b) => a.y - b.y);
+  for (const o of drawList) o.fn(o.y);
+
+  // 6. レーザー ＆ たま ＆ パーティクル
+  for (const bm of BT.beams) {
+    const k = clamp(bm.life / bm.max, 0, 1);
+    bctx.save(); bctx.globalAlpha = k; bctx.lineCap = 'round';
+    bctx.strokeStyle = '#38bdf8'; bctx.lineWidth = bm.w * k;
+    bctx.beginPath(); bctx.moveTo(bm.x0, bm.y0); bctx.lineTo(bm.x1, bm.y1); bctx.stroke();
+    bctx.strokeStyle = '#ffffff'; bctx.lineWidth = bm.w * 0.45 * k;
+    bctx.beginPath(); bctx.moveTo(bm.x0, bm.y0); bctx.lineTo(bm.x1, bm.y1); bctx.stroke();
+    bctx.restore();
+  }
+  for (const sh of BT.shots) {
+    bctx.fillStyle = sh.col; bctx.strokeStyle = '#fff'; bctx.lineWidth = 2;
+    bctx.beginPath(); bctx.arc(sh.x, sh.y, sh.sz, 0, 6.28); bctx.fill(); bctx.stroke();
+  }
+  for (const p of BT.bParts) {
+    bctx.save(); bctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+    if (p.star) drawStar(bctx, p.x, p.y, p.sz, p.col, time * 6);
+    else { bctx.fillStyle = p.col; bctx.beginPath(); bctx.arc(p.x, p.y, p.sz * 0.7, 0, 6.28); bctx.fill(); }
+    bctx.restore();
+  }
+
+  // 7. うえの ボス HPバー（もじなし！ 赤ゲージ＋ボス顔アイコン！）
+  const barW = Math.min(420, W - 180), barH = 34;
+  const bx = (W - barW) / 2, by = 16;
+  const hpRatio = clamp(ST.bossHp / Math.max(1, bDef.hp), 0, 1);
+  bctx.fillStyle = 'rgba(255,250,240,.92)'; bctx.strokeStyle = '#ef4444'; bctx.lineWidth = 3.5;
+  bctx.beginPath(); bctx.roundRect(bx, by, barW, barH, barH / 2); bctx.fill(); bctx.stroke();
+  const pad = 6, fillW = Math.max(0, (barW - pad * 2 - 34) * hpRatio);
+  bctx.fillStyle = '#fee2e2'; bctx.beginPath(); bctx.roundRect(bx + pad, by + pad, barW - pad * 2 - 34, barH - pad * 2, 12); bctx.fill();
+  if (fillW > 0) {
+    bctx.fillStyle = hpRatio > 0.35 ? '#ef4444' : '#f59e0b';
+    bctx.beginPath(); bctx.roundRect(bx + pad, by + pad, Math.max(14, fillW), barH - pad * 2, 12); bctx.fill();
+  }
+  drawBoss(bctx, bDef.kind, bx + barW - 24, by + barH / 2 + 1, 24, BT.bossHit > 0, BT.winTimer > 0);
+
+  // 8. したの 出撃まち 軍団トレイ（もじなし・アイコン＆ドットで のこり軍団が わかる！）
+  const stocked = [];
+  for (let i = 13; i >= 1; i--) if ((ST.army[i] || 0) > 0) stocked.push([i, ST.army[i]]);
+  if (stocked.length) {
+    const show = stocked.slice(0, 7);
+    const pw = 66, ph = 54, gap = 8;
+    const tw = show.length * pw + (show.length - 1) * gap + 22;
+    const tx0 = (W - tw) / 2, ty0 = H - ph - 22;
+    bctx.fillStyle = 'rgba(255,250,240,.88)'; bctx.strokeStyle = '#ffb703'; bctx.lineWidth = 3;
+    bctx.beginPath(); bctx.roundRect(tx0, ty0, tw, ph + 10, 22); bctx.fill(); bctx.stroke();
+    show.forEach(([id, cnt], idx) => {
+      const cx = tx0 + 11 + idx * (pw + gap) + pw / 2, cy = ty0 + 26;
+      drawItem(bctx, id, cx, cy, 38);
+      // 下に つぶドット（最大5こ＋多いときは金星）で かずを 視覚表示！
+      const dots = Math.min(5, cnt);
+      for (let d = 0; d < dots; d++) {
+        const dx = cx + (d - (dots - 1) / 2) * 8.5;
+        bctx.fillStyle = cnt >= 10 ? '#f59e0b' : '#3b82f6';
+        bctx.beginPath(); bctx.arc(dx, ty0 + ph - 1, 3.2, 0, 6.28); bctx.fill();
+      }
+    });
+  } else if (BT.heroes.length === 0 && BT.winTimer <= 0) {
+    // ぐんだんが 0 のときは みぎうえの 🔨こうじょうボタン へ やさしく 矢印アピール！
+    const bob = Math.sin(time * 5) * 6;
+    drawArrow(bctx, W - 102 + bob, 96, 0, 15, '#ffd23f');
+  }
+
+  bctx.restore();
+}
+
+function paintBattleBtn() {
+  const r = battleBtnCv.getBoundingClientRect();
+  const w = Math.max(64, Math.round((r.width || 64) * dpr)), h = Math.max(64, Math.round((r.height || 64) * dpr));
+  if (battleBtnCv.width !== w || battleBtnCv.height !== h) { battleBtnCv.width = w; battleBtnCv.height = h; }
+  const g = battleBtnCv.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  const s = Math.min(w, h), cx = w / 2, cy = h / 2;
+  if (battleOpen) {
+    // バトルちゅう → 🔨こうじょうへ もどる アイコン（ベルト＋ハブ星！）
+    g.fillStyle = '#fff8e6'; g.beginPath(); g.arc(cx, cy, s * 0.38, 0, 6.28); g.fill();
+    drawMachine(g, M_BELT, 0, cx, cy + s * 0.1, s * 0.44);
+    drawStar(g, cx, cy - s * 0.16, s * 0.16, '#ff9f1c');
+  } else {
+    // こうじょうちゅう → ボスのかお ＋ まわりに 軍団たまりリング！
+    const bDef = curBossDef();
+    const ratio = clamp(armyPower() / Math.max(1, ST.bossHp), 0, 1);
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = s * 0.1;
+    g.beginPath(); g.arc(cx, cy, s * 0.43, 0, 6.28); g.stroke();
+    if (ratio > 0) {
+      g.strokeStyle = ratio >= 0.85 ? '#ffd23f' : '#fef08a'; g.lineWidth = s * 0.11; g.lineCap = 'round';
+      g.beginPath(); g.arc(cx, cy, s * 0.43, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2); g.stroke();
+    }
+    drawBoss(g, bDef.kind, cx, cy + s * 0.03, s * 0.64, false, false);
+    if (armyTotal() > 0) drawStar(g, cx + s * 0.28, cy - s * 0.28, s * 0.14, '#ffd23f', time * 3);
+  }
+}
+
+function openBattle() {
+  if (battleOpen) return;
+  closeGuide();
+  battleOpen = true;
+  battleEl.hidden = false;
+  battleBtn.classList.add('in-battle');
+  battleBtn.classList.remove('ready');
+  bdpr = fitCanvas(bcv, bctx);
+  BT.spawnT = 0.05; BT.bossAtkT = 1.2; BT.winTimer = 0;
+  paintBattleBtn();
+  snd(() => { Sfx.tone(440, 0.08, 'triangle', 0.14, 0, 660); Sfx.tone(660, 0.12, 'triangle', 0.14, 0.07, 880); });
+}
+function closeBattle() {
+  if (!battleOpen) return;
+  // まだ 戦っている ヒーローの ぶんは 軍団に もどしてあげて ソンしないように！
+  for (const h of BT.heroes) if (h.hp > h.maxHp * 0.5) ST.army[h.id] = Math.min(80, (ST.army[h.id] || 0) + 1);
+  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0;
+  battleOpen = false;
+  battleEl.hidden = true;
+  battleBtn.classList.remove('in-battle');
+  paintBattleBtn();
+  snd(() => Sfx.tone(540, 0.08, 'sine', 0.12, 0, 400));
+}
+function toggleBattle() { if (battleOpen) closeBattle(); else openBattle(); }
+
+battleBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); toggleBattle(); });
+bcv.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  if (!battleOpen || BT.winTimer > 0) return;
+  // 4さいが バトル中に タップ応援 → ゲートから キラキラ星だま を 飛ばして 一緒にたたかえる！
+  const W = innerWidth, H = innerHeight;
+  const sx = W * 0.1, sy = H * 0.52;
+  const tx = Math.max(W * 0.25, e.clientX), ty = e.clientY;
+  const ang = Math.atan2(ty - sy, tx - sx);
+  const cheerDmg = Math.max(2, Math.round(curBossDef().hp * 0.014));
+  BT.shots.push({ x: sx, y: sy, vx: Math.cos(ang) * 580, vy: Math.sin(ang) * 580, dmg: cheerDmg, col: '#ffd23f', life: 1.4, sz: 11, enemy: false });
+  bBurst(e.clientX, e.clientY, '#ffd23f', 6, 130, true);
+  snd(() => Sfx.tone(780 + Math.random() * 240, 0.06, 'sine', 0.1));
+});
+
 // ================= タッチ・ドラッグ・なぞり操作 =================
 function screenToGrid(sx, sy) {
   const ox = innerWidth / 2 - camX * S, oy = innerHeight / 2 - camY * S;
@@ -1530,6 +2215,11 @@ function load() {
     ST.stage = clamp((d.ST && d.ST.stage) | 0, 0, STAGES.length);
     ST.counts = Array.isArray(d.ST && d.ST.counts) ? d.ST.counts.slice(0, 3).map(v => Math.max(0, v | 0)) : [0, 0, 0];
     ST.total = Math.max(0, (d.ST && d.ST.total) | 0);
+    ST.bossWins = Math.max(0, (d.ST && d.ST.bossWins) | 0);
+    ST.army = new Array(14).fill(0);
+    if (Array.isArray(d.ST && d.ST.army)) for (let i = 1; i <= 13; i++) ST.army[i] = clamp(d.ST.army[i] | 0, 0, 80);
+    const maxHp = curBossDef().hp;
+    ST.bossHp = (d.ST && typeof d.ST.bossHp === 'number' && d.ST.bossHp > 0) ? Math.min(maxHp, d.ST.bossHp) : maxHp;
     initFactory(true);
     T.fill(M_NONE); D.fill(0);
     for (let y = HUB_Y0; y < HUB_Y0 + HUB_H; y++) for (let x = HUB_X0; x < HUB_X0 + HUB_W; x++) T[ti(x, y)] = M_HUB;
@@ -1560,12 +2250,15 @@ function netFlush(dt) {
   while (netQ.length && netTok >= 1) { const [i, m] = netQ.shift(); netTok--; Multi.send({ a: 'g', i, m }, 0); }
 }
 
-const progArr = () => [ST.stage, ST.counts[0] | 0, ST.counts[1] | 0, ST.counts[2] | 0, Math.min(99999, ST.total)];
+const progArr = () => [ST.stage, ST.counts[0] | 0, ST.counts[1] | 0, ST.counts[2] | 0, Math.min(99999, ST.total), Math.max(0, Math.ceil(ST.bossHp)), ST.bossWins | 0];
 function applyProg(m) {
   const prevStage = ST.stage;
   ST.stage = clamp(m[0] | 0, 0, STAGES.length);
   ST.counts = [Math.max(0, m[1] | 0), Math.max(0, m[2] | 0), Math.max(0, m[3] | 0)];
   if (m.length > 4) ST.total = Math.max(0, m[4] | 0);
+  if (m.length > 6) ST.bossWins = Math.max(0, m[6] | 0);
+  if (m.length > 5) ST.bossHp = clamp(m[5] | 0, 0, curBossDef().hp);
+  else if (ST.stage !== prevStage) ST.bossHp = curBossDef().hp;
   if (ST.stage !== prevStage) {
     buildPal();
     if (ST.stage >= STAGES.length) spawnParade();
@@ -1616,6 +2309,7 @@ function onNet(i, m, from = '?', av, hu) {
   if (role === 'ko') {
     if (i === 2) { if (from !== lastSnapFrom || time - snapT > 1.5) { lastSnapFrom = from; sendSnapshot(); } return; }
     if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) applyTile(m[k], m[k + 1]); dirtySave = true; return; }
+    if (i === 9) { if (!battleOpen && m[0] > 0) { applyBossDamage(Math.min(500, m[0] | 0)); sendProgressNow(); } return; }
     return;
   }
   if (role !== 'oya') return;
@@ -1626,7 +2320,8 @@ function onNet(i, m, from = '?', av, hu) {
   else if (i === 8) {
     const newSt = clamp(m[0] | 0, 0, STAGES.length);
     const prevDef = STAGES[Math.max(0, newSt - 1)];
-    ST.stage = newSt; ST.counts = [0, 0, 0];
+    ST.stage = newSt; ST.counts = [0, 0, 0]; ST.bossWins++; ST.bossHp = curBossDef().hp;
+    if (battleOpen) { BT.winTimer = 2.2; BT.minions.length = 0; }
     showClearBanner(prevDef ? prevDef.unlock : 'finale');
     buildPal();
     if (ST.stage >= STAGES.length) spawnParade();
@@ -1693,11 +2388,13 @@ again.addEventListener('pointerdown', (e) => { e.stopPropagation(); againOn = tr
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventListener(ev, () => { againOn = false; againHold = 0; again.style.setProperty('--k', 0); });
 
 function resetWorld() {
-  ST.stage = 0; ST.counts = [0, 0, 0]; ST.total = 0;
+  ST.stage = 0; ST.counts = [0, 0, 0]; ST.total = 0; ST.bossWins = 0;
+  ST.army = new Array(14).fill(0); ST.bossHp = curBossDef().hp;
   selTool = 'belt'; newBadgeTool = ''; guideSeenStages.clear(); paradeToys = []; parts = []; hubFlies = [];
-  clearTimer = 0; clearEl.hidden = true; closeGuide();
+  clearTimer = 0; clearEl.hidden = true; closeGuide(); closeBattle();
+  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0; BT.winTimer = 0;
   initFactory(true); camX = HUB_CX; camY = HUB_CY;
-  buildPal(); save();
+  buildPal(); paintBattleBtn(); save();
   if (role === 'ko') sendSnapshot();
   snd(() => { Sfx.yay(); Sfx.chime(); });
 }
@@ -1708,10 +2405,12 @@ camX = HUB_CX; camY = HUB_CY;
 
 function resize() {
   dpr = fitCanvas(cv, ctx);
+  if (battleOpen) bdpr = fitCanvas(bcv, bctx);
   if (!userZoomed) S = Math.round(clamp(Math.min(innerWidth, innerHeight) / 11.5, 42, 68));
   buildPal();
-  requestAnimationFrame(() => paintToolIcon(centerBtn.querySelector('canvas'), 'hub'));
+  requestAnimationFrame(() => { paintToolIcon(centerBtn.querySelector('canvas'), 'hub'); paintBattleBtn(); });
   render();
+  if (battleOpen) renderBattle();
 }
 resize();
 addEventListener('resize', resize);
@@ -1722,7 +2421,13 @@ function frame() {
   const dt = Math.min(0.05, (now - prevT) / 1000) * SPEED;
   prevT = now;
   update(dt);
-  render();
+  if (battleOpen) renderBattle(); else render();
+  BT.btnPaintT += dt / (SPEED || 1);
+  if (BT.btnPaintT >= 0.14) {
+    BT.btnPaintT = 0;
+    paintBattleBtn();
+    battleBtn.classList.toggle('ready', !battleOpen && isBattleReady());
+  }
   if (netWait) syncLoader();
   const showAgain = role !== 'oya';
   if (again.hidden === showAgain) again.hidden = !showAgain;
@@ -1758,16 +2463,18 @@ requestAnimationFrame(frame);
 
 // テスト用フック
 window.__K = {
-  GW, GH, N, ti, ing, isHub, R, T, D, It, Pr, InA, InB, ST, STAGES, TOOLS, COMB_RECIPES, CUT_MAP,
+  GW, GH, N, ti, ing, isHub, R, T, D, It, Pr, InA, InB, ST, STAGES, BOSSES, HERO_SPEC, BT, TOOLS, COMB_RECIPES, CUT_MAP,
   M_NONE, M_HUB, M_BELT, M_FBELT, M_MINER, M_CUT, M_COMB, M_SPLIT, M_TUN_IN, M_TUN_OUT,
   R_WOOD, R_IRON, R_PAINT, R_VOLT,
   get selTool() { return selTool; }, setTool: (id) => { selTool = id; buildPal(); },
   get cam() { return [camX, camY]; }, get S() { return S; }, get role() { return role; },
   get netWait() { return netWait; }, get peers() { return peers; },
   get guideOpen() { return !guideEl.hidden; },
+  get battleOpen() { return battleOpen; },
   get loaderOpen() { return !!loaderEl && !loaderEl.hidden && !loaderEl.classList.contains('out'); },
-  placeAt, setTileUser, simStep, update, render, combResult, canAcceptComb, findTunnelExit,
-  openGuide, closeGuide, advanceStage, resetWorld, save, load, screenToGrid, gridToScreen,
+  placeAt, setTileUser, simStep, update, render, updateBattle, renderBattle, combResult, canAcceptComb, findTunnelExit,
+  openGuide, closeGuide, openBattle, closeBattle, toggleBattle, applyBossDamage, armyTotal, armyPower, isBattleReady,
+  advanceStage, resetWorld, save, load, screenToGrid, gridToScreen,
   setRole, onNet, sendSnapshot, sendProgressNow, netFlush, setSpeed: (s) => { SPEED = s; },
 };
 </script>
