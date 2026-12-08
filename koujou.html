@@ -842,7 +842,7 @@ function drawHub(g, ox, oy, s) {
     drawArrow(g, x + w - s * 0.1, y + (k + 0.5) * s, 2, s * 0.09, '#fff');
   }
 
-  // いまの ミッション（まるい 進捗ゲージ ＋ おもちゃアイコン！ もじなし！）
+  // いまの ミッション（まるい 進捗ゲージ ＋ おもちゃアイコン ＋ ハブ下部に ミニレシピ！ もじなし！）
   if (ST.stage >= STAGES.length) {
     // 全クリア！ おうかん＆キラキラ星！
     drawItem(g, 13, cx, cy, s * 1.65);
@@ -853,20 +853,58 @@ function drawHub(g, ox, oy, s) {
   } else {
     const req = STAGES[ST.stage].req;
     const n = req.length;
-    const r = n === 1 ? s * 0.84 : (n === 2 ? s * 0.52 : s * 0.42);
+    const hasRecipe = true;
+    const topY = cy - s * (hasRecipe ? 0.3 : 0);
+    const r = n === 1 ? s * 0.68 : (n === 2 ? s * 0.46 : s * 0.36);
     req.forEach(([id, need], idx) => {
       const cnt = ST.counts[idx] || 0;
       const ratio = clamp(cnt / need, 0, 1);
-      let px = cx, py = cy;
-      if (n === 2) { px = cx + (idx === 0 ? -s * 0.58 : s * 0.58); }
-      else if (n === 3) { const a = -Math.PI / 2 + idx * (Math.PI * 2 / 3); px = cx + Math.cos(a) * s * 0.56; py = cy + Math.sin(a) * s * 0.52; }
+      let px = cx, py = topY;
+      if (n === 2) { px = cx + (idx === 0 ? -s * 0.56 : s * 0.56); }
+      else if (n === 3) { px = cx + (idx - 1) * s * 0.78; py = topY + (idx === 1 ? -s * 0.08 : s * 0.06); }
       g.fillStyle = '#e6d8bd'; g.beginPath(); g.arc(px, py, r, 0, 6.28); g.fill();
       g.fillStyle = ratio >= 1 ? '#3ad65e' : '#ffb703';
       g.beginPath(); g.moveTo(px, py); g.arc(px, py, r, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2); g.closePath(); g.fill();
       g.fillStyle = '#fffdf5'; g.beginPath(); g.arc(px, py, r * 0.78, 0, 6.28); g.fill();
-      drawItem(g, id, px, py, r * 1.55);
-      if (ratio >= 1) drawStar(g, px + r * 0.65, py - r * 0.65, r * 0.25, '#3ad65e');
+      drawItem(g, id, px, py, r * 1.5);
+      if (ratio >= 1) drawStar(g, px + r * 0.62, py - r * 0.62, r * 0.25, '#3ad65e');
     });
+
+    // ハブの なかの 下段に ミニレシピを ドンッと 表示！（視線が迷わない！）
+    const activeIdx = Math.max(0, req.findIndex(([, need], idx) => (ST.counts[idx] || 0) < need));
+    const targetId = req[activeIdx][0];
+    const cutSrc = Object.entries(CUT_MAP).find(([, out]) => out === targetId);
+    const combSrc = COMB_RECIPES.find(([, , out]) => out === targetId);
+    const rw = w - s * 0.62, rh = s * 0.62;
+    const rx = cx - rw / 2, ry = y + h - s * 0.28 - rh;
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = combSrc ? '#8b5cf6' : (cutSrc ? '#10b981' : '#ffb703');
+    g.lineWidth = 2.5;
+    g.beginPath(); g.roundRect(rx, ry, rw, rh, rh / 2); g.fill(); g.stroke();
+    const my = ry + rh / 2, isz = rh * 0.82;
+    if (ST.stage === 0) {
+      drawItem(g, 1, rx + rw * 0.2, my, isz);
+      drawArrow(g, rx + rw * 0.37, my, 0, s * 0.1, '#9c6b30');
+      drawMachine(g, M_BELT, 0, rx + rw * 0.54, my, isz * 0.9);
+      drawArrow(g, rx + rw * 0.71, my, 0, s * 0.1, '#9c6b30');
+      g.fillStyle = '#ff9f1c'; g.beginPath(); g.roundRect(rx + rw * 0.8 - isz * 0.36, my - isz * 0.36, isz * 0.72, isz * 0.72, 5); g.fill();
+      drawStar(g, rx + rw * 0.8, my, isz * 0.22, '#fff8d6');
+    } else if (cutSrc) {
+      drawItem(g, Number(cutSrc[0]), rx + rw * 0.18, my, isz);
+      drawArrow(g, rx + rw * 0.34, my, 0, s * 0.1, '#065f46');
+      drawMachine(g, M_CUT, 0, rx + rw * 0.5, my, isz * 0.9);
+      drawArrow(g, rx + rw * 0.66, my, 0, s * 0.1, '#065f46');
+      drawItem(g, targetId, rx + rw * 0.82, my, isz);
+    } else if (combSrc) {
+      drawItem(g, combSrc[0], rx + rw * 0.14, my, isz * 0.92);
+      g.fillStyle = '#6d28d9'; g.fillRect(rx + rw * 0.27 - s * 0.08, my - s * 0.03, s * 0.16, s * 0.06);
+      g.fillRect(rx + rw * 0.27 - s * 0.03, my - s * 0.08, s * 0.06, s * 0.16);
+      drawItem(g, combSrc[1], rx + rw * 0.4, my, isz * 0.92);
+      drawArrow(g, rx + rw * 0.53, my, 0, s * 0.09, '#6d28d9');
+      drawMachine(g, M_COMB, 0, rx + rw * 0.67, my, isz * 0.88);
+      drawArrow(g, rx + rw * 0.8, my, 0, s * 0.09, '#6d28d9');
+      drawItem(g, targetId, rx + rw * 0.9, my, isz * 0.9);
+    }
   }
 
   // うえの ふちに ステージ ほしドット（10こ）
@@ -990,14 +1028,14 @@ function render() {
   drawTopHud(W);
 }
 
-function drawGhostCell(g, x, y, m, d, ox, oy, s) {
+function drawGhostCell(g, x, y, m, d, ox, oy, s, focus = true) {
   const px = x * s + ox, py = y * s + oy, cx = px + s / 2, cy = py + s / 2;
-  const pulse = 0.56 + 0.22 * Math.sin(time * 5);
+  const pulse = focus ? (0.62 + 0.22 * Math.sin(time * 5.5)) : 0.24;
   g.save();
   g.globalAlpha = pulse;
   drawMachine(g, m, d, cx, cy, s, -1, false);
-  g.globalAlpha = 0.9;
-  g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([6, 4]);
+  g.globalAlpha = focus ? 0.95 : 0.35;
+  g.strokeStyle = focus ? '#ffb703' : '#94a3b8'; g.lineWidth = focus ? 3.5 : 2; g.setLineDash([6, 4]);
   g.beginPath(); g.roundRect(px + 3, py + 3, s - 6, s - 6, 10); g.stroke();
   g.restore();
 }
@@ -1005,46 +1043,78 @@ function drawGhostCell(g, x, y, m, d, ox, oy, s) {
 function drawFingerHint(g, wx, wy, ox, oy, s) {
   const px = wx * s + ox, py = wy * s + oy;
   g.save();
-  g.fillStyle = 'rgba(255,210,63,.42)'; g.beginPath(); g.arc(px, py, s * 0.34, 0, 6.28); g.fill();
+  g.fillStyle = 'rgba(255,210,63,.45)'; g.beginPath(); g.arc(px, py, s * 0.34, 0, 6.28); g.fill();
   g.font = `${Math.round(s * 0.62)}px ${EMOJI_FONT ? EMOJI_FONT + ',' : ''}sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('👆', px + s * 0.08, py + s * 0.28);
   g.restore();
 }
 
+// ステージ1〜3 の 「つぎに どれを 選んで どこへ 置くか」を 1ステップずつ 案内（1こ納品したら 自動消去！）
+function currentGuideTool() {
+  if (ST.stage > 2 || (ST.counts[0] || 0) > 0) return '';
+  if (ST.stage === 0) return (!isBelt(T[ti(12, 10)]) || !isBelt(T[ti(13, 10)])) ? 'belt' : '';
+  if (ST.stage === 1) {
+    for (let i = 0; i < N; i++) if (T[i] === M_CUT) return '';
+    return 'cut';
+  }
+  if (ST.stage === 2) {
+    if (T[ti(15, 7)] !== M_COMB) return 'comb';
+    if (T[ti(12, 7)] !== M_MINER || T[ti(18, 7)] !== M_MINER) return 'miner';
+    const belts = [[13, 7, 0], [14, 7, 0], [17, 7, 2], [16, 7, 2], [15, 8, 1]];
+    if (belts.some(([x, y, d]) => !isBelt(T[ti(x, y)]) || D[ti(x, y)] !== d)) return 'belt';
+  }
+  return '';
+}
+
 function drawStageGuide(g, ox, oy, s) {
   if (ST.stage > 2 || (ST.counts[0] || 0) > 0) return;
   if (ST.stage === 0) {
-    // Stage 1: (12,10) と (13,10) に ベルトを つなぐ おてほん ＋ なぞる ゆび👆！
     let need = false;
     for (const gx of [12, 13]) {
       const i = ti(gx, 10);
-      if (!isBelt(T[i]) || D[i] !== 0) { drawGhostCell(g, gx, 10, M_BELT, 0, ox, oy, s); need = true; }
+      if (!isBelt(T[i]) || D[i] !== 0) { drawGhostCell(g, gx, 10, M_BELT, 0, ox, oy, s, true); need = true; }
     }
     if (need) {
       const u = (time * 0.65) % 1;
       drawFingerHint(g, 11.4 + u * 2.2, 10.5, ox, oy, s);
     }
   } else if (ST.stage === 1) {
-    // Stage 2: (12,10) に 緑の ✂️けずり機 を ポンッと 置くだけ！
     let hasCut = false;
     for (let i = 0; i < N; i++) if (T[i] === M_CUT) { hasCut = true; break; }
     if (!hasCut) {
-      drawGhostCell(g, 12, 10, M_CUT, 0, ox, oy, s);
+      drawGhostCell(g, 12, 10, M_CUT, 0, ox, oy, s, true);
       const bob = Math.abs(Math.sin(time * 4.5)) * 0.22;
       drawFingerHint(g, 12.5, 10.65 - bob, ox, oy, s);
     }
   } else if (ST.stage === 2) {
-    // Stage 3: ハブの うえで 🪵(12,7) → (15,7)🔧 ← 🔩(18,7) ↓ ハブ の かんたん T字合流！
+    // 1ステップずつ 順番に 光らせて 👆 で 案内！（①紫の🔧 → ②⛏️とりだし機2こ → ③ベルトで つなぐ！）
     const plan = [
-      [12, 7, M_MINER, 0], [13, 7, M_BELT, 0], [14, 7, M_BELT, 0],
-      [18, 7, M_MINER, 2], [17, 7, M_BELT, 2], [16, 7, M_BELT, 2],
-      [15, 7, M_COMB, 1],  [15, 8, M_BELT, 1],
+      [15, 7, M_COMB, 1, 'comb'],
+      [12, 7, M_MINER, 0, 'miner'], [18, 7, M_MINER, 2, 'miner'],
+      [13, 7, M_BELT, 0, 'belt'],   [14, 7, M_BELT, 0, 'belt'],
+      [17, 7, M_BELT, 2, 'belt'],   [16, 7, M_BELT, 2, 'belt'],
+      [15, 8, M_BELT, 1, 'belt'],
     ];
-    for (const [gx, gy, m, d] of plan) {
+    const stepTool = currentGuideTool();
+    let finger = null;
+    for (const [gx, gy, m, d, tk] of plan) {
       const i = ti(gx, gy);
       const ok = (m === M_BELT ? isBelt(T[i]) : T[i] === m) && D[i] === d;
-      if (!ok) drawGhostCell(g, gx, gy, m, d, ox, oy, s);
+      if (ok) continue;
+      const focus = tk === stepTool;
+      drawGhostCell(g, gx, gy, m, d, ox, oy, s, focus);
+      if (focus && !finger) finger = [gx, gy, tk, d];
+    }
+    if (finger) {
+      const [fx, fy, tk, d] = finger;
+      const bob = Math.abs(Math.sin(time * 4.5)) * 0.2;
+      if (tk === 'belt') {
+        const u = (time * 0.7) % 1;
+        drawFingerHint(g, fx + 0.5 + DX[d] * u, fy + 0.5 + DY[d] * u, ox, oy, s);
+      } else {
+        drawFingerHint(g, fx + 0.5, fy + 0.65 - bob, ox, oy, s);
+      }
     }
   }
 }
@@ -1076,43 +1146,6 @@ function drawTopHud(W) {
     ctx.fillStyle = ratio >= 1 ? '#3ad65e' : '#ffb703';
     if (ratio > 0) { ctx.beginPath(); ctx.roundRect(gx, by + 15, Math.max(8, gw * ratio), 14, 7); ctx.fill(); }
   });
-
-  // すぐ したに 「いま作るおもちゃの ミニ・レシピ式」を 常時表示！（タップで 全レシピ図ひらく！）
-  const targetId = def.req[0][0];
-  const cutSrc = Object.entries(CUT_MAP).find(([, out]) => out === targetId);
-  const combSrc = COMB_RECIPES.find(([, , out]) => out === targetId);
-  const ry = by + bh + 6, rh = 34;
-  if (ST.stage === 0) {
-    const rw = 144, rx = Math.round((W - rw) / 2);
-    ctx.fillStyle = 'rgba(255,252,242,.9)'; ctx.strokeStyle = 'rgba(255,183,3,.65)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 17); ctx.fill(); ctx.stroke();
-    drawItem(ctx, 1, rx + 24, ry + rh / 2, 26);
-    drawArrow(ctx, rx + 49, ry + rh / 2, 0, 6, '#9c6b30');
-    drawMachine(ctx, M_BELT, 0, rx + 73, ry + rh / 2, 26);
-    drawArrow(ctx, rx + 98, ry + rh / 2, 0, 6, '#9c6b30');
-    ctx.fillStyle = '#ff9f1c'; ctx.beginPath(); ctx.roundRect(rx + 110, ry + 6, 22, 22, 5); ctx.fill();
-    drawStar(ctx, rx + 121, ry + rh / 2, 6, '#fff8d6');
-  } else if (cutSrc) {
-    const rw = 152, rx = Math.round((W - rw) / 2);
-    ctx.fillStyle = 'rgba(255,252,242,.9)'; ctx.strokeStyle = 'rgba(16,185,129,.7)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 17); ctx.fill(); ctx.stroke();
-    drawItem(ctx, Number(cutSrc[0]), rx + 24, ry + rh / 2, 26);
-    drawArrow(ctx, rx + 50, ry + rh / 2, 0, 6, '#065f46');
-    drawMachine(ctx, M_CUT, 0, rx + 76, ry + rh / 2, 26);
-    drawArrow(ctx, rx + 102, ry + rh / 2, 0, 6, '#065f46');
-    drawItem(ctx, targetId, rx + 128, ry + rh / 2, 26);
-  } else if (combSrc) {
-    const rw = 192, rx = Math.round((W - rw) / 2);
-    ctx.fillStyle = 'rgba(255,252,242,.9)'; ctx.strokeStyle = 'rgba(139,92,246,.7)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 17); ctx.fill(); ctx.stroke();
-    drawItem(ctx, combSrc[0], rx + 24, ry + rh / 2, 26);
-    ctx.fillStyle = '#6d28d9'; ctx.fillRect(rx + 42, ry + rh / 2 - 2, 10, 4); ctx.fillRect(rx + 45, ry + rh / 2 - 5, 4, 10);
-    drawItem(ctx, combSrc[1], rx + 68, ry + rh / 2, 26);
-    drawArrow(ctx, rx + 92, ry + rh / 2, 0, 6, '#6d28d9');
-    drawMachine(ctx, M_COMB, 0, rx + 116, ry + rh / 2, 26);
-    drawArrow(ctx, rx + 140, ry + rh / 2, 0, 6, '#6d28d9');
-    drawItem(ctx, targetId, rx + 166, ry + rh / 2, 26);
-  }
   ctx.restore();
 }
 
@@ -1277,8 +1310,8 @@ cv.addEventListener('pointerdown', (e) => {
     pinchPan = { mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2, cx: camX, cy: camY };
     return;
   }
-  // うえの ミッション HUD ＆ ミニレシピリボン タップ → 全レシピ図 ひらく！
-  if (e.clientY < 104 && Math.abs(e.clientX - innerWidth / 2) < 170) { openGuide(); return; }
+  // うえの ミッション HUD タップ → 全レシピ図 ひらく！
+  if (e.clientY < 66 && Math.abs(e.clientX - innerWidth / 2) < 170) { openGuide(); return; }
 
   const [gx, gy] = screenToGrid(e.clientX, e.clientY);
   cursorGX = gx; cursorGY = gy;
@@ -1603,6 +1636,12 @@ function frame() {
   const showAgain = role !== 'oya';
   if (again.hidden === showAgain) again.hidden = !showAgain;
   again.classList.toggle('done', ST.stage >= STAGES.length);
+  // ステージ1〜3 の ステップ案内: つぎに つかう ツールが 未選択なら パレットで ぽよぽよ 光らせる！
+  const gt = currentGuideTool();
+  for (const x of palEl.querySelectorAll('button[data-tool]')) {
+    const wantGlow = (x.dataset.tool === newBadgeTool) || (gt && x.dataset.tool === gt && selTool !== gt);
+    x.classList.toggle('new', !!wantGlow);
+  }
   if (showAgain && againOn) {
     againHold += dt / (SPEED || 1);
     again.style.setProperty('--k', Math.min(1, againHold / 1.5));
