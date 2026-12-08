@@ -224,11 +224,11 @@ function initResources() {
   // 西: 🪵き（すぐ ちかく ＋ すこし おく）
   patch(8, 9, 3, 3, R_WOOD);
   patch(4, 13, 3, 3, R_WOOD);
-  patch(5, 6, 2, 3, R_WOOD);
+  patch(11, 6, 2, 2, R_WOOD); // ステージ3 合体チュートリアル用（ハブの ひだりうえ！）
   // 東: 🔩てつ（ハブの みぎ ＋ おく）
   patch(21, 9, 3, 3, R_IRON);
   patch(25, 13, 3, 3, R_IRON);
-  patch(24, 6, 3, 2, R_IRON);
+  patch(18, 6, 2, 2, R_IRON); // ステージ3 合体チュートリアル用（ハブの みぎうえ！）
   // 南: 🔴あかペンキ
   patch(13, 15, 4, 2, R_PAINT);
   patch(10, 17, 3, 2, R_PAINT);
@@ -395,7 +395,9 @@ function placeAt(x, y, toolId, forcedDir = -1) {
     const nd = (D[i] + 1) & 3;
     setTileUser(x, y, td.m, nd); sfxRotate(); return true;
   }
-  const dir = forcedDir >= 0 ? forcedDir : guessDir(x, y, td.m);
+  // 既存のベルトの上に 機械を ポンッと 置くときは 元のベルトの 向きを そのまま 引き継ぐ！
+  const keepBeltDir = isBelt(T[i]) && td.m !== M_BELT && td.m !== M_FBELT;
+  const dir = forcedDir >= 0 ? forcedDir : (keepBeltDir ? D[i] : guessDir(x, y, td.m));
   if (setTileUser(x, y, td.m, dir)) {
     sfxPlace();
     burst(x + 0.5, y + 0.5, td.m === M_FBELT ? '#4cc9f0' : '#ffd23f', 5, 1.8);
@@ -453,7 +455,10 @@ function showClearBanner(unlock) {
   sfxStage();
   burst(HUB_CX, HUB_CY, '#ffd23f', 24, 4.5, true);
   burst(HUB_CX, HUB_CY, '#ff6b8b', 18, 4.0, true);
-  if (TOOL_IDS.includes(unlock)) newBadgeTool = unlock;
+  if (TOOL_IDS.includes(unlock)) {
+    newBadgeTool = unlock;
+    if (unlock === 'cut' || unlock === 'comb') selTool = unlock;
+  }
   clearIconKind = unlock || 'finale';
   clearTimer = 2.6;
   clearEl.hidden = false;
@@ -758,12 +763,14 @@ function drawMachine(g, t, d, cx, cy, s, i = -1, ghost = false) {
   if (t === M_CUT) {
     g.fillStyle = '#10b981'; g.strokeStyle = '#065f46'; g.lineWidth = Math.max(2, s * 0.045);
     g.beginPath(); g.roundRect(cx - s * 0.44, cy - s * 0.44, s * 0.88, s * 0.88, s * 0.16); g.fill(); g.stroke();
+    // いりぐち（うしろ・しろい 小さい矢印）＆ でぐち（まえ・きいろい 大きい矢印）
+    drawArrow(g, cx - DX[d] * s * 0.34, cy - DY[d] * s * 0.34, d, s * 0.1, 'rgba(255,255,255,.78)');
     // カッター は（うごく！）
     const wob = (i >= 0 && It[i] > 0) ? Math.sin(time * 24) * s * 0.06 : 0;
     g.fillStyle = '#e2e8f0'; g.strokeStyle = '#334155'; g.lineWidth = Math.max(1.5, s * 0.03);
-    g.beginPath(); g.arc(cx, cy + wob, s * 0.2, 0, 6.28); g.fill(); g.stroke();
-    g.fillStyle = '#10b981'; g.beginPath(); g.arc(cx, cy + wob, s * 0.07, 0, 6.28); g.fill();
-    drawArrow(g, cx + DX[d] * s * 0.36, cy + DY[d] * s * 0.36, d, s * 0.14, '#fef08a');
+    g.beginPath(); g.arc(cx, cy + wob, s * 0.19, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#10b981'; g.beginPath(); g.arc(cx, cy + wob, s * 0.065, 0, 6.28); g.fill();
+    drawArrow(g, cx + DX[d] * s * 0.36, cy + DY[d] * s * 0.36, d, s * 0.15, '#fef08a');
     if (i >= 0 && It[i] > 0) {
       g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(cx - s * 0.3, cy + s * 0.28, s * 0.6 * Pr[i], s * 0.1);
     }
@@ -772,22 +779,26 @@ function drawMachine(g, t, d, cx, cy, s, i = -1, ghost = false) {
   if (t === M_COMB) {
     g.fillStyle = '#8b5cf6'; g.strokeStyle = '#4c1d95'; g.lineWidth = Math.max(2, s * 0.045);
     g.beginPath(); g.roundRect(cx - s * 0.45, cy - s * 0.45, s * 0.9, s * 0.9, s * 0.18); g.fill(); g.stroke();
+    // 3ほうこう の いりぐち（白）＆ まえ の でぐち（黄）
+    for (const idir of [(d + 1) & 3, (d + 2) & 3, (d + 3) & 3]) {
+      drawArrow(g, cx + DX[idir] * s * 0.35, cy + DY[idir] * s * 0.35, opp(idir), s * 0.085, 'rgba(255,255,255,.68)');
+    }
     // なかに はいっている そざい ＆ かんせいひん プレビュー！
     const a = i >= 0 ? InA[i] : 0, b = i >= 0 ? InB[i] : 0;
     if (a > 0 && b > 0) {
       const out = combResult(a, b);
-      if (out) drawItem(g, out, cx, cy - s * 0.04, s * 0.72);
+      if (out) drawItem(g, out, cx, cy - s * 0.04, s * 0.68);
       g.fillStyle = '#ffd23f'; g.fillRect(cx - s * 0.3, cy + s * 0.28, s * 0.6 * Pr[i], s * 0.1);
     } else if (a > 0 || b > 0) {
-      drawItem(g, a || b, cx - s * 0.12, cy, s * 0.56);
-      g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(cx + s * 0.18, cy, s * 0.11, 0, 6.28); g.fill();
+      drawItem(g, a || b, cx - s * 0.11, cy, s * 0.52);
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(cx + s * 0.16, cy, s * 0.1, 0, 6.28); g.fill();
     } else {
       // + マーク
       g.fillStyle = '#ede9fe';
-      g.fillRect(cx - s * 0.2, cy - s * 0.055, s * 0.4, s * 0.11);
-      g.fillRect(cx - s * 0.055, cy - s * 0.2, s * 0.11, s * 0.4);
+      g.fillRect(cx - s * 0.17, cy - s * 0.05, s * 0.34, s * 0.1);
+      g.fillRect(cx - s * 0.05, cy - s * 0.17, s * 0.1, s * 0.34);
     }
-    drawArrow(g, cx + DX[d] * s * 0.37, cy + DY[d] * s * 0.37, d, s * 0.14, '#fef08a');
+    drawArrow(g, cx + DX[d] * s * 0.37, cy + DY[d] * s * 0.37, d, s * 0.15, '#fef08a');
     g.restore(); return;
   }
   if (t === M_SPLIT) {
@@ -884,7 +895,14 @@ function render() {
     if (res) {
       const bg = res === R_WOOD ? '#d9f2cc' : (res === R_IRON ? '#d8e3f0' : (res === R_PAINT ? '#ffd6de' : '#fff3b8'));
       ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(px + 2, py + 2, S - 4, S - 4, 8); ctx.fill();
-      if (T[i] === M_NONE) drawItem(ctx, res, px + S / 2, py + S / 2, S * 0.72);
+      if (T[i] === M_NONE) {
+        drawItem(ctx, res, px + S / 2, py + S / 2, S * 0.72);
+        // とりだし機ツール選択ちゅうは 置ける資源マスが ふわっと光る！
+        if (selTool === 'miner') {
+          ctx.strokeStyle = `rgba(255,183,3,${0.45 + 0.4 * Math.sin(time * 6)})`; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.roundRect(px + 3, py + 3, S - 6, S - 6, 8); ctx.stroke();
+        }
+      }
     }
   }
 
@@ -926,6 +944,9 @@ function render() {
 
   // 4. まんなか おもちゃ箱ハブ
   drawHub(ctx, ox, oy, S);
+
+  // 4.5 ステージ1〜3 の おてほんゴースト ＆ ゆびガイド（1こでも 納品すると 自動で 消える！）
+  drawStageGuide(ctx, ox, oy, S);
 
   // 5. ハブへ すいこまれる おもちゃ ＆ 全クリア パレード！
   for (const f of hubFlies) {
@@ -969,32 +990,128 @@ function render() {
   drawTopHud(W);
 }
 
+function drawGhostCell(g, x, y, m, d, ox, oy, s) {
+  const px = x * s + ox, py = y * s + oy, cx = px + s / 2, cy = py + s / 2;
+  const pulse = 0.56 + 0.22 * Math.sin(time * 5);
+  g.save();
+  g.globalAlpha = pulse;
+  drawMachine(g, m, d, cx, cy, s, -1, false);
+  g.globalAlpha = 0.9;
+  g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([6, 4]);
+  g.beginPath(); g.roundRect(px + 3, py + 3, s - 6, s - 6, 10); g.stroke();
+  g.restore();
+}
+
+function drawFingerHint(g, wx, wy, ox, oy, s) {
+  const px = wx * s + ox, py = wy * s + oy;
+  g.save();
+  g.fillStyle = 'rgba(255,210,63,.42)'; g.beginPath(); g.arc(px, py, s * 0.34, 0, 6.28); g.fill();
+  g.font = `${Math.round(s * 0.62)}px ${EMOJI_FONT ? EMOJI_FONT + ',' : ''}sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('👆', px + s * 0.08, py + s * 0.28);
+  g.restore();
+}
+
+function drawStageGuide(g, ox, oy, s) {
+  if (ST.stage > 2 || (ST.counts[0] || 0) > 0) return;
+  if (ST.stage === 0) {
+    // Stage 1: (12,10) と (13,10) に ベルトを つなぐ おてほん ＋ なぞる ゆび👆！
+    let need = false;
+    for (const gx of [12, 13]) {
+      const i = ti(gx, 10);
+      if (!isBelt(T[i]) || D[i] !== 0) { drawGhostCell(g, gx, 10, M_BELT, 0, ox, oy, s); need = true; }
+    }
+    if (need) {
+      const u = (time * 0.65) % 1;
+      drawFingerHint(g, 11.4 + u * 2.2, 10.5, ox, oy, s);
+    }
+  } else if (ST.stage === 1) {
+    // Stage 2: (12,10) に 緑の ✂️けずり機 を ポンッと 置くだけ！
+    let hasCut = false;
+    for (let i = 0; i < N; i++) if (T[i] === M_CUT) { hasCut = true; break; }
+    if (!hasCut) {
+      drawGhostCell(g, 12, 10, M_CUT, 0, ox, oy, s);
+      const bob = Math.abs(Math.sin(time * 4.5)) * 0.22;
+      drawFingerHint(g, 12.5, 10.65 - bob, ox, oy, s);
+    }
+  } else if (ST.stage === 2) {
+    // Stage 3: ハブの うえで 🪵(12,7) → (15,7)🔧 ← 🔩(18,7) ↓ ハブ の かんたん T字合流！
+    const plan = [
+      [12, 7, M_MINER, 0], [13, 7, M_BELT, 0], [14, 7, M_BELT, 0],
+      [18, 7, M_MINER, 2], [17, 7, M_BELT, 2], [16, 7, M_BELT, 2],
+      [15, 7, M_COMB, 1],  [15, 8, M_BELT, 1],
+    ];
+    for (const [gx, gy, m, d] of plan) {
+      const i = ti(gx, gy);
+      const ok = (m === M_BELT ? isBelt(T[i]) : T[i] === m) && D[i] === d;
+      if (!ok) drawGhostCell(g, gx, gy, m, d, ox, oy, s);
+    }
+  }
+}
+
 function drawTopHud(W) {
   const def = ST.stage < STAGES.length ? STAGES[ST.stage] : null;
   const req = def ? def.req : [[13, 1]];
   const itemW = req.length === 1 ? 118 : (req.length === 2 ? 186 : 254);
-  const bw = Math.min(W - 148, itemW + 36), bh = 46;
+  const bw = Math.min(W - 148, itemW + 36), bh = 44;
   const bx = Math.round((W - bw) / 2), by = 12;
   ctx.save();
   ctx.fillStyle = 'rgba(255,250,240,.94)'; ctx.strokeStyle = '#ffb703'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 23); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 22); ctx.fill(); ctx.stroke();
 
   if (!def) {
-    // 全クリア 王冠アイコン
     drawItem(ctx, 13, bx + bw / 2, by + bh / 2, 34);
     drawStar(ctx, bx + bw / 2 - 34, by + bh / 2, 9, '#ffd23f', time * 2);
     drawStar(ctx, bx + bw / 2 + 34, by + bh / 2, 9, '#ffd23f', -time * 2);
-  } else {
-    const segW = (bw - 24) / req.length;
-    req.forEach(([id, need], idx) => {
-      const sx = bx + 12 + idx * segW;
-      const cnt = ST.counts[idx] || 0, ratio = clamp(cnt / need, 0, 1);
-      drawItem(ctx, id, sx + 18, by + bh / 2, 32);
-      const gx = sx + 38, gw = Math.max(24, segW - 46);
-      ctx.fillStyle = '#e6d8bd'; ctx.beginPath(); ctx.roundRect(gx, by + 16, gw, 14, 7); ctx.fill();
-      ctx.fillStyle = ratio >= 1 ? '#3ad65e' : '#ffb703';
-      if (ratio > 0) { ctx.beginPath(); ctx.roundRect(gx, by + 16, Math.max(8, gw * ratio), 14, 7); ctx.fill(); }
-    });
+    ctx.restore(); return;
+  }
+
+  const segW = (bw - 24) / req.length;
+  req.forEach(([id, need], idx) => {
+    const sx = bx + 12 + idx * segW;
+    const cnt = ST.counts[idx] || 0, ratio = clamp(cnt / need, 0, 1);
+    drawItem(ctx, id, sx + 18, by + bh / 2, 32);
+    const gx = sx + 38, gw = Math.max(24, segW - 46);
+    ctx.fillStyle = '#e6d8bd'; ctx.beginPath(); ctx.roundRect(gx, by + 15, gw, 14, 7); ctx.fill();
+    ctx.fillStyle = ratio >= 1 ? '#3ad65e' : '#ffb703';
+    if (ratio > 0) { ctx.beginPath(); ctx.roundRect(gx, by + 15, Math.max(8, gw * ratio), 14, 7); ctx.fill(); }
+  });
+
+  // すぐ したに 「いま作るおもちゃの ミニ・レシピ式」を 常時表示！（タップで 全レシピ図ひらく！）
+  const targetId = def.req[0][0];
+  const cutSrc = Object.entries(CUT_MAP).find(([, out]) => out === targetId);
+  const combSrc = COMB_RECIPES.find(([, , out]) => out === targetId);
+  const ry = by + bh + 6, rh = 34;
+  if (ST.stage === 0) {
+    const rw = 144, rx = Math.round((W - rw) / 2);
+    ctx.fillStyle = 'rgba(255,252,242,.9)'; ctx.strokeStyle = 'rgba(255,183,3,.65)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 17); ctx.fill(); ctx.stroke();
+    drawItem(ctx, 1, rx + 24, ry + rh / 2, 26);
+    drawArrow(ctx, rx + 49, ry + rh / 2, 0, 6, '#9c6b30');
+    drawMachine(ctx, M_BELT, 0, rx + 73, ry + rh / 2, 26);
+    drawArrow(ctx, rx + 98, ry + rh / 2, 0, 6, '#9c6b30');
+    ctx.fillStyle = '#ff9f1c'; ctx.beginPath(); ctx.roundRect(rx + 110, ry + 6, 22, 22, 5); ctx.fill();
+    drawStar(ctx, rx + 121, ry + rh / 2, 6, '#fff8d6');
+  } else if (cutSrc) {
+    const rw = 152, rx = Math.round((W - rw) / 2);
+    ctx.fillStyle = 'rgba(255,252,242,.9)'; ctx.strokeStyle = 'rgba(16,185,129,.7)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 17); ctx.fill(); ctx.stroke();
+    drawItem(ctx, Number(cutSrc[0]), rx + 24, ry + rh / 2, 26);
+    drawArrow(ctx, rx + 50, ry + rh / 2, 0, 6, '#065f46');
+    drawMachine(ctx, M_CUT, 0, rx + 76, ry + rh / 2, 26);
+    drawArrow(ctx, rx + 102, ry + rh / 2, 0, 6, '#065f46');
+    drawItem(ctx, targetId, rx + 128, ry + rh / 2, 26);
+  } else if (combSrc) {
+    const rw = 192, rx = Math.round((W - rw) / 2);
+    ctx.fillStyle = 'rgba(255,252,242,.9)'; ctx.strokeStyle = 'rgba(139,92,246,.7)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 17); ctx.fill(); ctx.stroke();
+    drawItem(ctx, combSrc[0], rx + 24, ry + rh / 2, 26);
+    ctx.fillStyle = '#6d28d9'; ctx.fillRect(rx + 42, ry + rh / 2 - 2, 10, 4); ctx.fillRect(rx + 45, ry + rh / 2 - 5, 4, 10);
+    drawItem(ctx, combSrc[1], rx + 68, ry + rh / 2, 26);
+    drawArrow(ctx, rx + 92, ry + rh / 2, 0, 6, '#6d28d9');
+    drawMachine(ctx, M_COMB, 0, rx + 116, ry + rh / 2, 26);
+    drawArrow(ctx, rx + 140, ry + rh / 2, 0, 6, '#6d28d9');
+    drawItem(ctx, targetId, rx + 166, ry + rh / 2, 26);
   }
   ctx.restore();
 }
@@ -1160,8 +1277,8 @@ cv.addEventListener('pointerdown', (e) => {
     pinchPan = { mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2, cx: camX, cy: camY };
     return;
   }
-  // うえの ミッション HUD タップ → レシピ図 ひらく！
-  if (e.clientY < 66 && Math.abs(e.clientX - innerWidth / 2) < 160) { openGuide(); return; }
+  // うえの ミッション HUD ＆ ミニレシピリボン タップ → 全レシピ図 ひらく！
+  if (e.clientY < 104 && Math.abs(e.clientX - innerWidth / 2) < 170) { openGuide(); return; }
 
   const [gx, gy] = screenToGrid(e.clientX, e.clientY);
   cursorGX = gx; cursorGY = gy;
