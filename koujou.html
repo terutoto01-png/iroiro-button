@@ -225,56 +225,63 @@ const ST = {
   stage: 0,         // 0..9 (10 = 全クリア フリープレイ！)
   counts: [0, 0, 0],// いまの ステージの のうひん かず（おすすめ 目安ゲージ！）
   total: 0,         // そう のうひん かず
-  army: new Array(14).fill(0), // ハブに ためた おもちゃヒーロー ぐんだん！
-  bossHp: 55,       // いまの かいじゅうボス の のこりHP
+  queue: [],        // ゲート前の ちいさい待機列（最大10こ！ ためこみ防止＆送信量と1対1連動！）
+  bossHp: 95,       // いまの かいじゅうボス の のこりHP
   bossWins: 0,      // たおした ボス の かず
 };
+const QUEUE_MAX = 10;
 const turboMiner = () => ST.stage >= 7;
 const curStageDef = () => STAGES[Math.min(ST.stage, STAGES.length - 1)];
 
 // ================= 10たい の いたずら怪獣ボス ＆ おもちゃヒーロー ステータス =================
+// rawMult: 後半ボスは そのままの原料(🪵🔩🔴⚡)に かたい！ → 加工・合体おもちゃを作るほど 一気に効く！
 const BOSSES = [
-  { kind: 'slime',  hp: 55,   col: '#22c55e', sub: '#86efac', bgTop: '#60a5fa', bgBot: '#dcfce7', ground: '#4ade80', atkT: 2.8, minionCol: '#4ade80' },
-  { kind: 'ghost',  hp: 150,  col: '#a78bfa', sub: '#ede9fe', bgTop: '#6366f1', bgBot: '#e0e7ff', ground: '#6ee7b7', atkT: 2.5, minionCol: '#c4b5fd' },
-  { kind: 'frog',   hp: 360,  col: '#16a34a', sub: '#fde047', bgTop: '#38bdf8', bgBot: '#bbf7d0', ground: '#22c55e', atkT: 2.3, minionCol: '#86efac' },
-  { kind: 'golem',  hp: 580,  col: '#94a3b8', sub: '#fb923c', bgTop: '#fb923c', bgBot: '#fef3c7', ground: '#d97706', atkT: 2.4, minionCol: '#cbd5e1' },
-  { kind: 'dragon', hp: 820,  col: '#ef4444', sub: '#fde047', bgTop: '#ea580c', bgBot: '#fed7aa', ground: '#9a3412', atkT: 2.1, minionCol: '#fb923c' },
-  { kind: 'oni',    hp: 1350, col: '#9333ea', sub: '#facc15', bgTop: '#7e22ce', bgBot: '#fce7f3', ground: '#6b21a8', atkT: 2.0, minionCol: '#d8b4fe' },
-  { kind: 'ufo',    hp: 2100, col: '#38bdf8', sub: '#4ade80', bgTop: '#1e1b4b', bgBot: '#312e81', ground: '#64748b', atkT: 1.9, minionCol: '#7dd3fc' },
-  { kind: 'cloud',  hp: 3100, col: '#475569', sub: '#facc15', bgTop: '#1e293b', bgBot: '#94a3b8', ground: '#475569', atkT: 1.8, minionCol: '#fde047' },
-  { kind: 'mech',   hp: 4600, col: '#6d28d9', sub: '#22d3ee', bgTop: '#0f172a', bgBot: '#3b0764', ground: '#334155', atkT: 1.7, minionCol: '#a78bfa' },
-  { kind: 'cosmic', hp: 9500, col: '#ec4899', sub: '#fde047', bgTop: '#090d26', bgBot: '#4c1d95', ground: '#5b21b6', atkT: 1.6, minionCol: '#f472b6' },
+  { kind: 'slime',  hp: 95,    mHp: 8,   mDmg: 6,  mCnt: 1, rawMult: 1.0,  col: '#22c55e', sub: '#86efac', bgTop: '#60a5fa', bgBot: '#dcfce7', ground: '#4ade80', atkT: 2.3, minionCol: '#4ade80' },
+  { kind: 'ghost',  hp: 260,   mHp: 16,  mDmg: 10, mCnt: 1, rawMult: 0.6,  col: '#a78bfa', sub: '#ede9fe', bgTop: '#6366f1', bgBot: '#e0e7ff', ground: '#6ee7b7', atkT: 2.1, minionCol: '#c4b5fd' },
+  { kind: 'frog',   hp: 520,   mHp: 26,  mDmg: 15, mCnt: 2, rawMult: 0.4,  col: '#16a34a', sub: '#fde047', bgTop: '#38bdf8', bgBot: '#bbf7d0', ground: '#22c55e', atkT: 2.0, minionCol: '#86efac' },
+  { kind: 'golem',  hp: 880,   mHp: 38,  mDmg: 18, mCnt: 2, rawMult: 0.3,  col: '#94a3b8', sub: '#fb923c', bgTop: '#fb923c', bgBot: '#fef3c7', ground: '#d97706', atkT: 1.9, minionCol: '#cbd5e1' },
+  { kind: 'dragon', hp: 1500,  mHp: 52,  mDmg: 24, mCnt: 2, rawMult: 0.25, col: '#ef4444', sub: '#fde047', bgTop: '#ea580c', bgBot: '#fed7aa', ground: '#9a3412', atkT: 1.8, minionCol: '#fb923c' },
+  { kind: 'oni',    hp: 2400,  mHp: 75,  mDmg: 30, mCnt: 3, rawMult: 0.2,  col: '#9333ea', sub: '#facc15', bgTop: '#7e22ce', bgBot: '#fce7f3', ground: '#6b21a8', atkT: 1.7, minionCol: '#d8b4fe' },
+  { kind: 'ufo',    hp: 3600,  mHp: 95,  mDmg: 36, mCnt: 3, rawMult: 0.2,  col: '#38bdf8', sub: '#4ade80', bgTop: '#1e1b4b', bgBot: '#312e81', ground: '#64748b', atkT: 1.6, minionCol: '#7dd3fc' },
+  { kind: 'cloud',  hp: 5600,  mHp: 120, mDmg: 44, mCnt: 3, rawMult: 0.15, col: '#475569', sub: '#facc15', bgTop: '#1e293b', bgBot: '#94a3b8', ground: '#475569', atkT: 1.5, minionCol: '#fde047' },
+  { kind: 'mech',   hp: 9500,  mHp: 170, mDmg: 58, mCnt: 4, rawMult: 0.15, col: '#6d28d9', sub: '#22d3ee', bgTop: '#0f172a', bgBot: '#3b0764', ground: '#334155', atkT: 1.4, minionCol: '#a78bfa' },
+  { kind: 'cosmic', hp: 18000, mHp: 220, mDmg: 75, mCnt: 4, rawMult: 0.15, col: '#ec4899', sub: '#fde047', bgTop: '#090d26', bgBot: '#4c1d95', ground: '#5b21b6', atkT: 1.3, minionCol: '#f472b6' },
 ];
 function curBossDef() {
   if (ST.stage < BOSSES.length) return BOSSES[ST.stage];
   const base = BOSSES[BOSSES.length - 1];
-  return { ...base, hp: 6500 + ST.bossWins * 1500 };
+  return { ...base, hp: 15000 + ST.bossWins * 3500 };
 }
 // アイテム(1..13) ごとの バトル能力！（上のおもちゃほど ド派手＆つよい！）
 const HERO_SPEC = [
   null,
-  { hp: 14, dmg: 6,   spd: 115, rng: 0,   style: 'melee',  sz: 0.9,  power: 6 },   // 1: き
-  { hp: 20, dmg: 8,   spd: 110, rng: 0,   style: 'melee',  sz: 0.92, power: 8 },   // 2: てつ
-  { hp: 14, dmg: 9,   spd: 120, rng: 155, style: 'paint',  sz: 0.9,  power: 10 },  // 3: あかペンキ
-  { hp: 16, dmg: 12,  spd: 125, rng: 175, style: 'zap',    sz: 0.92, power: 13 },  // 4: でんち鉱石
-  { hp: 30, dmg: 11,  spd: 120, rng: 0,   style: 'melee',  sz: 1.0,  power: 12 },  // 5: つみき
-  { hp: 32, dmg: 16,  spd: 155, rng: 0,   style: 'spin',   sz: 1.02, power: 17 },  // 6: はぐるま
-  { hp: 26, dmg: 20,  spd: 130, rng: 195, style: 'zap',    sz: 1.0,  power: 22 },  // 7: バッテリー
-  { hp: 42, dmg: 22,  spd: 185, rng: 0,   style: 'dash',   sz: 1.08, power: 23 },  // 8: くるま
-  { hp: 65, dmg: 38,  spd: 135, rng: 215, style: 'water',  sz: 1.2,  power: 40 },  // 9: しょうぼうしゃ（水鉄砲連射！）
-  { hp: 95, dmg: 48,  spd: 165, rng: 0,   style: 'pierce', sz: 1.26, power: 48 },  // 10: でんしゃ（貫通突進！）
-  { hp: 45, dmg: 76,  spd: 230, rng: 0,   style: 'rocket', sz: 1.22, power: 76 },  // 11: ロケット（空から大爆発！）
-  { hp: 110,dmg: 86,  spd: 260, rng: 0,   style: 'pierce', sz: 1.32, power: 86 },  // 12: しんかんせん（超高速貫通！）
-  { hp: 240,dmg: 165, spd: 110, rng: 250, style: 'beam',   sz: 1.65, power: 170 }, // 13: ぎんがロボ（巨大レーザー！）
+  { hp: 16,  dmg: 5,   spd: 112, rng: 0,   style: 'melee',  sz: 0.9,  power: 7 },   // 1: き
+  { hp: 22,  dmg: 6,   spd: 108, rng: 0,   style: 'melee',  sz: 0.92, power: 10 },  // 2: てつ
+  { hp: 14,  dmg: 6,   spd: 118, rng: 150, style: 'paint',  sz: 0.9,  power: 13 },  // 3: あかペンキ
+  { hp: 16,  dmg: 8,   spd: 122, rng: 170, style: 'zap',    sz: 0.92, power: 16 },  // 4: でんち鉱石
+  { hp: 34,  dmg: 9,   spd: 118, rng: 0,   style: 'melee',  sz: 1.0,  power: 18 },  // 5: つみき
+  { hp: 36,  dmg: 13,  spd: 152, rng: 0,   style: 'spin',   sz: 1.02, power: 26 },  // 6: はぐるま
+  { hp: 28,  dmg: 15,  spd: 128, rng: 190, style: 'zap',    sz: 1.0,  power: 32 },  // 7: バッテリー
+  { hp: 44,  dmg: 17,  spd: 182, rng: 0,   style: 'dash',   sz: 1.08, power: 35 },  // 8: くるま
+  { hp: 54,  dmg: 30,  spd: 132, rng: 210, style: 'water',  sz: 1.2,  power: 72 },  // 9: しょうぼうしゃ（水鉄砲3連射！）
+  { hp: 72,  dmg: 55,  spd: 162, rng: 0,   style: 'pierce', sz: 1.26, power: 95 },  // 10: でんしゃ（貫通突進！）
+  { hp: 40,  dmg: 130, spd: 225, rng: 0,   style: 'rocket', sz: 1.22, power: 130 }, // 11: ロケット（空から大爆発！）
+  { hp: 84,  dmg: 90,  spd: 255, rng: 0,   style: 'pierce', sz: 1.32, power: 165 }, // 12: しんかんせん（超高速貫通！）
+  { hp: 160, dmg: 120, spd: 108, rng: 245, style: 'beam',   sz: 1.65, power: 380 }, // 13: ぎんがロボ（巨大レーザー！）
 ];
-const armyTotal = () => { let s = 0; for (let i = 1; i <= 13; i++) s += ST.army[i] || 0; return s; };
-const armyPower = () => { let s = 0; for (let i = 1; i <= 13; i++) s += (ST.army[i] || 0) * (HERO_SPEC[i] ? HERO_SPEC[i].power : 6); return s; };
+const armyTotal = () => ST.queue.length;
+const armyPower = () => {
+  const rm = curBossDef().rawMult || 1;
+  let s = 0;
+  for (const id of ST.queue) s += (HERO_SPEC[id] ? HERO_SPEC[id].power : 7) * (id <= 4 ? rm : 1);
+  return s;
+};
 function isBattleReady() {
   if (ST.stage < STAGES.length) {
     const def = STAGES[ST.stage];
-    if (def.req.every(([, need], idx) => (ST.counts[idx] || 0) >= need) && armyTotal() > 0) return true;
+    if (def.req.every(([, need], idx) => (ST.counts[idx] || 0) >= need)) return true;
   }
-  return ST.bossHp > 0 && armyPower() >= ST.bossHp * 0.85 && armyTotal() > 0;
+  return ST.queue.length >= QUEUE_MAX;
 }
 
 let selTool = 'belt';
@@ -484,10 +491,17 @@ function placeAt(x, y, toolId, forcedDir = -1) {
 // ================= のうひん ＆ ステージ 進行 =================
 function onDeliver(item, fx, fy) {
   hubFlies.push({ id: item, fx, fy, t: 0 });
-  // ハブに とどいた おもちゃは そのまま ヒーローぐんだん に くわわる！（バトル中も リアルタイム援軍！）
+  // バトル中 → ハブに 届いた 1こ ＝ そのまま リアルタイムに 1たい ゲートから 出撃！（送信量と 1:1 連動！）
+  // 工場中   → ゲート前の 小さな待機列(最大10こ)に ならんで、最新のおもちゃから 出撃できる！
   if (item >= 1 && item <= 13) {
-    ST.army[item] = Math.min(80, (ST.army[item] || 0) + 1);
-    if (battleOpen) BT.gatePulse = 1;
+    if (battleOpen && BT.winTimer <= 0) {
+      BT.beltIn.push({ id: item, t: 0 });
+      if (BT.heroes.length < 52) spawnBattleHero(item);
+      else if (ST.queue.length < QUEUE_MAX) ST.queue.push(item);
+    } else {
+      ST.queue.push(item);
+      if (ST.queue.length > QUEUE_MAX) ST.queue.shift();
+    }
   }
   if (role === 'oya') return; // ホスト（またはソロ）が カウント＆ステージ けんい！
   ST.total++;
@@ -525,6 +539,7 @@ function advanceStage() {
   const prevDef = STAGES[ST.stage];
   ST.stage = Math.min(STAGES.length, ST.stage + 1);
   ST.counts = [0, 0, 0];
+  ST.queue.length = 0;
   ST.bossHp = curBossDef().hp;
   dirtySave = true;
   showClearBanner(prevDef ? prevDef.unlock : 'finale');
@@ -1449,10 +1464,11 @@ const battleEl = document.getElementById('battle'), bcv = document.getElementByI
 let battleOpen = false, bdpr = 1;
 const BT = {
   heroes: [],     // { id, x, lane, hp, maxHp, cd, hitT, phase, vx, vy, arcT }
-  minions: [],    // { x, lane, hp, maxHp, spd, col, hitT, phase }
-  shots: [],      // { x, y, tx, ty, vx, vy, dmg, col, kind, life, sz, pierce, hitIds }
+  minions: [],    // { x, lane, hp, maxHp, dmg, spd, col, hitT, phase }
+  shots: [],      // { x, y, vx, vy, dmg, col, life, sz, enemy }
   beams: [],      // { x0, y0, x1, y1, life, max, col, w }
   bParts: [],     // { x, y, vx, vy, col, life, max, sz, star }
+  beltIn: [],     // { id, t } ← 工場から ハブに届いた おもちゃが 左のベルトを 流れてくる演出！
   spawnT: 0, bossAtkT: 1.4, bossHit: 0, shake: 0, winTimer: 0, gatePulse: 0,
   btnPaintT: 0, guestDmg: 0, guestDmgT: 0,
 };
@@ -1604,13 +1620,8 @@ function onBossDefeated() {
 }
 
 function pickNextArmyItem() {
-  // つよい おもちゃから どんどん 出撃させる（でも 種類が まざるように 少しランダム！）
-  const avail = [];
-  for (let i = 13; i >= 1; i--) if ((ST.army[i] || 0) > 0) avail.push(i);
-  if (!avail.length) return 0;
-  const pick = avail[Math.min(avail.length - 1, Math.floor(Math.random() * Math.min(3, avail.length)))];
-  ST.army[pick]--;
-  return pick;
+  if (!ST.queue.length) return 0;
+  return ST.queue.shift();
 }
 
 function spawnBattleHero(id) {
@@ -1652,30 +1663,33 @@ function updateBattle(dt) {
     return;
   }
 
-  // 1. 軍団ストックから どんどん 出撃！（多いほど 高速ラッシュ！）
-  const tot = armyTotal();
-  if (tot > 0 && BT.heroes.length < 52) {
+  // 1. ゲート前の 小さな待機列(最大10こ)を 工場ペースで 出撃！（あとは リアルタイム納品で 1:1 出撃！）
+  for (const bi of BT.beltIn) bi.t += dt * 3.2;
+  BT.beltIn = BT.beltIn.filter(bi => bi.t < 1);
+  if (ST.queue.length > 0 && BT.heroes.length < 52) {
     BT.spawnT -= dt;
     if (BT.spawnT <= 0) {
       const id = pickNextArmyItem();
-      if (id) spawnBattleHero(id);
-      BT.spawnT = tot > 24 ? 0.14 : (tot > 10 ? 0.22 : 0.34);
+      if (id) { BT.beltIn.push({ id, t: 0 }); spawnBattleHero(id); }
+      BT.spawnT = 0.55;
     }
   }
 
-  // 2. ボスの かわいい反撃（ちびスライム召喚 ＆ ぽよん玉）
+  // 2. ボスの かわいい反撃（ちび敵ウェーブ召喚 ＆ ぽよん玉！）
   BT.bossAtkT -= dt;
   if (BT.bossAtkT <= 0) {
     BT.bossAtkT = bDef.atkT;
-    if (BT.minions.length < 10 && Math.random() < 0.65) {
-      const mhp = Math.max(8, Math.round(bDef.hp * 0.045));
-      BT.minions.push({ x: bossX - 0.06, lane: (Math.random() - 0.5) * 1.8, hp: mhp, maxHp: mhp, spd: 0.075 + Math.random() * 0.03, col: bDef.minionCol, hitT: 0, phase: Math.random() * 6 });
-    } else if (BT.heroes.length > 0) {
+    if (BT.minions.length < 12 && Math.random() < 0.72) {
+      const cnt = Math.min(bDef.mCnt || 1, 12 - BT.minions.length);
+      for (let k = 0; k < cnt; k++) {
+        BT.minions.push({ x: bossX - 0.05 - k * 0.025, lane: (Math.random() - 0.5) * 1.8, hp: bDef.mHp, maxHp: bDef.mHp, dmg: bDef.mDmg, spd: 0.075 + Math.random() * 0.03, col: bDef.minionCol, hitT: 0, phase: Math.random() * 6 });
+      }
+    }
+    if (BT.heroes.length > 0) {
       const tgt = BT.heroes[Math.floor(Math.random() * BT.heroes.length)];
       const tx = W * tgt.x, ty = gY0 + (tgt.lane * 0.5 + 0.5) * gSpan;
       const ang = Math.atan2(ty - bossPy, tx - bossPx);
-      const edmg = Math.max(5, Math.round(bDef.hp * 0.014));
-      BT.shots.push({ x: bossPx - 36, y: bossPy, vx: Math.cos(ang) * 320, vy: Math.sin(ang) * 320, dmg: edmg, col: bDef.sub, life: 2.2, sz: 12, enemy: true });
+      BT.shots.push({ x: bossPx - 36, y: bossPy, vx: Math.cos(ang) * 330, vy: Math.sin(ang) * 330, dmg: bDef.mDmg, col: bDef.sub, life: 2.2, sz: 12, enemy: true });
     }
   }
 
@@ -1733,12 +1747,13 @@ function updateBattle(dt) {
         applyBossDamage(sp.dmg);
         bBurst(bossPx - 20, hy, '#ffd23f', 12, 220, true);
         snd(() => Sfx.tone(240, 0.12, 'triangle', 0.12, 0, 120));
-        h.x -= 0.12; h.hp -= Math.max(18, sp.hp * 0.45);
+        h.x -= 0.12; h.hp -= Math.max(36, sp.hp * 0.52);
       }
       continue;
     }
 
     // 遠距離（ペンキ / でんち / バッテリー / 消防車 / ぎんがロボ）
+    const hDmg = h.id <= 4 ? Math.max(1, Math.round(sp.dmg * (bDef.rawMult || 1))) : sp.dmg;
     if (sp.rng > 0 && (bossDistPx <= sp.rng || minDistPx <= sp.rng)) {
       if (h.cd <= 0) {
         const tgtIsBoss = minDistPx > sp.rng || !frontMinion;
@@ -1748,26 +1763,28 @@ function updateBattle(dt) {
           // ぎんがロボ: 巨大 虹色レーザー！
           h.cd = 1.05;
           BT.beams.push({ x0: W * h.x + 24, y0: hy - 6, x1: bossPx, y1: bossPy, life: 0.32, max: 0.32, col: '#38bdf8', w: 22 });
-          applyBossDamage(sp.dmg);
-          for (const mn of BT.minions) if (mn.x > h.x) { mn.hp -= sp.dmg * 0.7; mn.hitT = 0.15; }
+          applyBossDamage(hDmg);
+          for (const mn of BT.minions) if (mn.x > h.x) { mn.hp -= hDmg * 0.75; mn.hitT = 0.15; }
           bBurst(bossPx, bossPy, '#5ff0ff', 14, 240, true);
           snd(() => Sfx.tone(520, 0.18, 'sawtooth', 0.1, 0, 920));
+          h.hp -= 45;
         } else if (sp.style === 'water') {
           // しょうぼうしゃ: みずでっぽう 3連射！
-          h.cd = 0.65;
+          h.cd = 0.72;
           for (let k = -1; k <= 1; k++) {
             const ang = Math.atan2(ty - hy, tx - W * h.x) + k * 0.08;
-            BT.shots.push({ x: W * h.x + 18, y: hy - 6, vx: Math.cos(ang) * 460, vy: Math.sin(ang) * 460, dmg: Math.round(sp.dmg * 0.42), col: '#38bdf8', life: 1.1, sz: 9, enemy: false });
+            BT.shots.push({ x: W * h.x + 18, y: hy - 6, vx: Math.cos(ang) * 460, vy: Math.sin(ang) * 460, dmg: Math.max(1, Math.round(hDmg / 3)), col: '#38bdf8', life: 1.1, sz: 9, enemy: false });
           }
           snd(() => Sfx.tone(640, 0.06, 'sine', 0.08, 0, 860));
+          h.hp -= 18;
         } else {
-          h.cd = 0.75;
+          h.cd = 0.78;
           const ang = Math.atan2(ty - hy, tx - W * h.x);
           const col = sp.style === 'paint' ? '#ef4444' : '#facc15';
-          BT.shots.push({ x: W * h.x + 14, y: hy - 4, vx: Math.cos(ang) * 480, vy: Math.sin(ang) * 480, dmg: sp.dmg, col, life: 1.2, sz: 8, enemy: false });
+          BT.shots.push({ x: W * h.x + 14, y: hy - 4, vx: Math.cos(ang) * 480, vy: Math.sin(ang) * 480, dmg: hDmg, col, life: 1.2, sz: 8, enemy: false });
           snd(() => Sfx.tone(720, 0.05, 'triangle', 0.07, 0, 960));
+          h.hp -= Math.max(5, sp.hp * 0.36);
         }
-        h.hp -= Math.max(4, sp.hp * 0.16);
       }
       continue;
     }
@@ -1775,18 +1792,18 @@ function updateBattle(dt) {
     // 近接アタック（き / てつ / つみき / はぐるま / くるま）
     if (minDistPx < 34 && frontMinion) {
       if (h.cd <= 0) {
-        h.cd = 0.45;
-        frontMinion.hp -= sp.dmg; frontMinion.hitT = 0.14;
-        h.hp -= Math.max(5, frontMinion.maxHp * 0.25);
+        h.cd = 0.48;
+        frontMinion.hp -= hDmg; frontMinion.hitT = 0.14;
+        h.hp -= (frontMinion.dmg || bDef.mDmg || 8);
         h.x -= 0.025;
         bBurst(W * frontMinion.x, hy, '#ffd23f', 5, 130, true);
         snd(() => Sfx.tone(360, 0.05, 'triangle', 0.08, 0, 220));
       }
     } else if (bossDistPx <= 28) {
       if (h.cd <= 0) {
-        h.cd = 0.5;
-        applyBossDamage(sp.dmg);
-        h.hp -= Math.max(8, sp.hp * 0.36);
+        h.cd = 0.52;
+        applyBossDamage(hDmg);
+        h.hp -= Math.max(9, sp.hp * 0.42);
         h.x -= 0.04;
         bBurst(bossPx - 28, hy, '#ffd23f', 7, 170, true);
         snd(() => Sfx.tone(300, 0.07, 'triangle', 0.1, 0, 180));
@@ -1873,11 +1890,12 @@ function renderBattle() {
 
   // 3. ひだりの おもちゃ工場ゲート（うらから ベルトが 援軍を 運んでくる！）
   const gx = W * 0.08, gy = H * 0.54, gsz = Math.min(W, H) * 0.13;
-  // ベルト演出
+  // ベルト演出（工場から 届いた おもちゃが 実際に 1こずつ 流れて ゲートへ！）
   bctx.fillStyle = '#4a5568'; bctx.fillRect(0, gy + gsz * 0.2, gx, gsz * 0.42);
   bctx.fillStyle = '#ffd23f';
   const boff = ((time * 2) % 1) * 24;
   for (let x = -24 + boff; x < gx; x += 24) drawArrow(bctx, x, gy + gsz * 0.41, 0, 7, '#ffd23f');
+  for (const bi of BT.beltIn) drawItem(bctx, bi.id, gx * bi.t, gy + gsz * 0.41, gsz * 0.44);
   const gp = 1 + BT.gatePulse * 0.12;
   bctx.save(); bctx.translate(gx, gy); bctx.scale(gp, 2 - gp);
   bctx.fillStyle = '#ff9f1c'; bctx.strokeStyle = '#9e5400'; bctx.lineWidth = 4;
@@ -1954,29 +1972,17 @@ function renderBattle() {
   }
   drawBoss(bctx, bDef.kind, bx + barW - 24, by + barH / 2 + 1, 24, BT.bossHit > 0, BT.winTimer > 0);
 
-  // 8. したの 出撃まち 軍団トレイ（もじなし・アイコン＆ドットで のこり軍団が わかる！）
-  const stocked = [];
-  for (let i = 13; i >= 1; i--) if ((ST.army[i] || 0) > 0) stocked.push([i, ST.army[i]]);
-  if (stocked.length) {
-    const show = stocked.slice(0, 7);
-    const pw = 66, ph = 54, gap = 8;
-    const tw = show.length * pw + (show.length - 1) * gap + 22;
-    const tx0 = (W - tw) / 2, ty0 = H - ph - 22;
+  // 8. したの 待機列トレイ（ゲート前に ならんでいる おもちゃを そのまま 1:1 表示！）
+  if (ST.queue.length) {
+    const show = ST.queue.slice(0, QUEUE_MAX);
+    const sz = 36, gap = 6;
+    const tw = show.length * sz + (show.length - 1) * gap + 24;
+    const tx0 = (W - tw) / 2, ty0 = H - 64;
     bctx.fillStyle = 'rgba(255,250,240,.88)'; bctx.strokeStyle = '#ffb703'; bctx.lineWidth = 3;
-    bctx.beginPath(); bctx.roundRect(tx0, ty0, tw, ph + 10, 22); bctx.fill(); bctx.stroke();
-    show.forEach(([id, cnt], idx) => {
-      const cx = tx0 + 11 + idx * (pw + gap) + pw / 2, cy = ty0 + 26;
-      drawItem(bctx, id, cx, cy, 38);
-      // 下に つぶドット（最大5こ＋多いときは金星）で かずを 視覚表示！
-      const dots = Math.min(5, cnt);
-      for (let d = 0; d < dots; d++) {
-        const dx = cx + (d - (dots - 1) / 2) * 8.5;
-        bctx.fillStyle = cnt >= 10 ? '#f59e0b' : '#3b82f6';
-        bctx.beginPath(); bctx.arc(dx, ty0 + ph - 1, 3.2, 0, 6.28); bctx.fill();
-      }
-    });
+    bctx.beginPath(); bctx.roundRect(tx0, ty0, tw, 48, 22); bctx.fill(); bctx.stroke();
+    show.forEach((id, idx) => drawItem(bctx, id, tx0 + 12 + idx * (sz + gap) + sz / 2, ty0 + 24, 32));
   } else if (BT.heroes.length === 0 && BT.winTimer <= 0) {
-    // ぐんだんが 0 のときは みぎうえの 🔨こうじょうボタン へ やさしく 矢印アピール！
+    // 工場が とまっていて ヒーローも 0 のときは みぎうえの 🔨こうじょうボタン へ やさしく 矢印アピール！
     const bob = Math.sin(time * 5) * 6;
     drawArrow(bctx, W - 102 + bob, 96, 0, 15, '#ffd23f');
   }
@@ -1997,17 +2003,17 @@ function paintBattleBtn() {
     drawMachine(g, M_BELT, 0, cx, cy + s * 0.1, s * 0.44);
     drawStar(g, cx, cy - s * 0.16, s * 0.16, '#ff9f1c');
   } else {
-    // こうじょうちゅう → ボスのかお ＋ まわりに 軍団たまりリング！
+    // こうじょうちゅう → ボスのかお ＋ まわりに 待機列たまりリング！
     const bDef = curBossDef();
-    const ratio = clamp(armyPower() / Math.max(1, ST.bossHp), 0, 1);
+    const ratio = clamp(ST.queue.length / QUEUE_MAX, 0, 1);
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = s * 0.1;
     g.beginPath(); g.arc(cx, cy, s * 0.43, 0, 6.28); g.stroke();
     if (ratio > 0) {
-      g.strokeStyle = ratio >= 0.85 ? '#ffd23f' : '#fef08a'; g.lineWidth = s * 0.11; g.lineCap = 'round';
+      g.strokeStyle = ratio >= 0.8 ? '#ffd23f' : '#fef08a'; g.lineWidth = s * 0.11; g.lineCap = 'round';
       g.beginPath(); g.arc(cx, cy, s * 0.43, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2); g.stroke();
     }
     drawBoss(g, bDef.kind, cx, cy + s * 0.03, s * 0.64, false, false);
-    if (armyTotal() > 0) drawStar(g, cx + s * 0.28, cy - s * 0.28, s * 0.14, '#ffd23f', time * 3);
+    if (ST.queue.length > 0) drawStar(g, cx + s * 0.28, cy - s * 0.28, s * 0.14, '#ffd23f', time * 3);
   }
 }
 
@@ -2025,9 +2031,7 @@ function openBattle() {
 }
 function closeBattle() {
   if (!battleOpen) return;
-  // まだ 戦っている ヒーローの ぶんは 軍団に もどしてあげて ソンしないように！
-  for (const h of BT.heroes) if (h.hp > h.maxHp * 0.5) ST.army[h.id] = Math.min(80, (ST.army[h.id] || 0) + 1);
-  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0;
+  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0; BT.beltIn.length = 0;
   battleOpen = false;
   battleEl.hidden = true;
   battleBtn.classList.remove('in-battle');
@@ -2037,16 +2041,19 @@ function closeBattle() {
 function toggleBattle() { if (battleOpen) closeBattle(); else openBattle(); }
 
 battleBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); toggleBattle(); });
+let lastCheerT = -9;
 bcv.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   if (!battleOpen || BT.winTimer > 0) return;
-  // 4さいが バトル中に タップ応援 → ゲートから キラキラ星だま を 飛ばして 一緒にたたかえる！
+  if (time - lastCheerT < 0.25) return;
+  lastCheerT = time;
+  // 4さいが バトル中に タップ応援 → ゲートから キラキラ星だま（ちび敵けし＆あとひと押し用！）
   const W = innerWidth, H = innerHeight;
   const sx = W * 0.1, sy = H * 0.52;
   const tx = Math.max(W * 0.25, e.clientX), ty = e.clientY;
   const ang = Math.atan2(ty - sy, tx - sx);
-  const cheerDmg = Math.max(2, Math.round(curBossDef().hp * 0.014));
-  BT.shots.push({ x: sx, y: sy, vx: Math.cos(ang) * 580, vy: Math.sin(ang) * 580, dmg: cheerDmg, col: '#ffd23f', life: 1.4, sz: 11, enemy: false });
+  const cheerDmg = Math.max(1, Math.round(curBossDef().hp * 0.004));
+  BT.shots.push({ x: sx, y: sy, vx: Math.cos(ang) * 580, vy: Math.sin(ang) * 580, dmg: cheerDmg, col: '#ffd23f', life: 1.4, sz: 10, enemy: false });
   bBurst(e.clientX, e.clientY, '#ffd23f', 6, 130, true);
   snd(() => Sfx.tone(780 + Math.random() * 240, 0.06, 'sine', 0.1));
 });
@@ -2216,8 +2223,7 @@ function load() {
     ST.counts = Array.isArray(d.ST && d.ST.counts) ? d.ST.counts.slice(0, 3).map(v => Math.max(0, v | 0)) : [0, 0, 0];
     ST.total = Math.max(0, (d.ST && d.ST.total) | 0);
     ST.bossWins = Math.max(0, (d.ST && d.ST.bossWins) | 0);
-    ST.army = new Array(14).fill(0);
-    if (Array.isArray(d.ST && d.ST.army)) for (let i = 1; i <= 13; i++) ST.army[i] = clamp(d.ST.army[i] | 0, 0, 80);
+    ST.queue = Array.isArray(d.ST && d.ST.queue) ? d.ST.queue.filter(v => v >= 1 && v <= 13).slice(-QUEUE_MAX) : [];
     const maxHp = curBossDef().hp;
     ST.bossHp = (d.ST && typeof d.ST.bossHp === 'number' && d.ST.bossHp > 0) ? Math.min(maxHp, d.ST.bossHp) : maxHp;
     initFactory(true);
@@ -2389,10 +2395,10 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventL
 
 function resetWorld() {
   ST.stage = 0; ST.counts = [0, 0, 0]; ST.total = 0; ST.bossWins = 0;
-  ST.army = new Array(14).fill(0); ST.bossHp = curBossDef().hp;
+  ST.queue = []; ST.bossHp = curBossDef().hp;
   selTool = 'belt'; newBadgeTool = ''; guideSeenStages.clear(); paradeToys = []; parts = []; hubFlies = [];
   clearTimer = 0; clearEl.hidden = true; closeGuide(); closeBattle();
-  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0; BT.winTimer = 0;
+  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0; BT.beltIn.length = 0; BT.winTimer = 0;
   initFactory(true); camX = HUB_CX; camY = HUB_CY;
   buildPal(); paintBattleBtn(); save();
   if (role === 'ko') sendSnapshot();
