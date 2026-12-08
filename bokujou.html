@@ -1378,15 +1378,6 @@ function npcAt(wx, wy) {
 // せかいの いち (wx, wy) を タップした ときの じどうターゲット けってい
 function tapWorld(wx, wy, appendQueue = false) {
   if (netWait || !shopEl.hidden || !cookEl.hidden || !tallyEl.hidden) return false;
-  // じぶんを タップ → かいほうずみの ぼうしを クルクル きせかえ！
-  if (!appendQueue && (ST.hat || 0) > 0 && Math.hypot(wx - P.x, wy - (P.y - 0.4)) < 0.55) {
-    P.wearHat = ((P.wearHat || 0) + 1) % (ST.hat + 1);
-    posSig = '';
-    burst(P.x, P.y - 0.8, '#ffd23f', 8, 2.2, { star: true });
-    snd(() => Sfx.tone(740, 0.1, 'sine', 0.14, 0, 1040));
-    dirtySave = true;
-    return true;
-  }
   const tx = Math.floor(wx), ty = Math.floor(wy);
 
   // ちか こうざんの なか！
@@ -3357,7 +3348,7 @@ function applySt(m) {
   if (m.length > 9) ST.farm = clamp(m[9] | 0, 0, 3);
   if (m.length > 10) ST.rain = m[10] ? 1 : 0;
   if (m.length > 11) ST.house = clamp(m[11] | 0, 0, 2);
-  if (m.length > 12) ST.hat = clamp(m[12] | 0, 0, 3);
+  if (m.length > 12) { ST.hat = clamp(m[12] | 0, 0, 3); P.wearHat = ST.hat; }
   if (m.length > 13) ST.npcGift = m[13] | 0;
   if (ST.seeds !== prevSeeds) buildPal();
   if (ST.day !== prevDay || ST.seeds !== prevSeeds) assignNpcWants();
