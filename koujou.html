@@ -37,12 +37,14 @@
                    -webkit-mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px));
                    mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px)); }
 
-  /* ハブへ もどる ボタン（みぎした） */
-  #centerBtn { position: fixed; bottom: calc(max(10px, var(--sab)) + 82px); right: max(12px, var(--sar)); z-index: 40;
-               width: 48px; height: 48px; border: none; border-radius: 50%; padding: 0; cursor: pointer;
-               background: rgba(255,250,240,.92); box-shadow: 0 4px 0 rgba(0,0,0,.22); display: grid; place-items: center; }
-  #centerBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
-  #centerBtn canvas { width: 34px; height: 34px; display: block; pointer-events: none; }
+  /* みぎした カメラ操作ボタン（＋拡大 / －縮小 / 🎯ハブへもどる — iPadむけ！） */
+  #camBtns { position: fixed; bottom: calc(max(10px, var(--sab)) + 84px); right: max(12px, var(--sar)); z-index: 40;
+             display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  #camBtns button { width: 46px; height: 46px; border: none; border-radius: 50%; padding: 0; cursor: pointer;
+                    background: rgba(255,250,240,.92); box-shadow: 0 4px 0 rgba(0,0,0,.22); display: grid; place-items: center;
+                    font-size: 26px; font-weight: 900; color: #334155; line-height: 1; }
+  #camBtns button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+  #camBtns button canvas { width: 32px; height: 32px; display: block; pointer-events: none; }
 
   /* レシピ ヒント モーダル（もじなし！ 絵と矢印だけで つくりかた が わかる！） */
   #guide { position: fixed; inset: 0; z-index: 50; background: rgba(18,24,38,.58); display: flex; align-items: center; justify-content: center; }
@@ -94,7 +96,11 @@
 <canvas id="cv" class="full"></canvas>
 <div id="pal"></div>
 <button id="again" class="big-btn" aria-label="はじめから"><span class="emoji">🔄</span></button>
-<button id="centerBtn" aria-label="ハブへもどる"><canvas></canvas></button>
+<div id="camBtns">
+  <button id="zoomInBtn" aria-label="かくだい">＋</button>
+  <button id="zoomOutBtn" aria-label="しゅくしょう">－</button>
+  <button id="centerBtn" aria-label="ハブへもどる"><canvas></canvas></button>
+</div>
 <div id="guide" hidden><div class="box"></div></div>
 <div id="clearFx" hidden><div class="card"><div class="stars"><span>⭐</span><span>⭐</span><span>⭐</span></div><canvas></canvas></div></div>
 <script src="common.js?v=21"></script>
@@ -1279,9 +1285,20 @@ function openGuide() {
 }
 function closeGuide() { guideEl.hidden = true; }
 guideEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); closeGuide(); });
+const zoomInBtn = document.getElementById('zoomInBtn'), zoomOutBtn = document.getElementById('zoomOutBtn');
+const MIN_S = 26, MAX_S = 86;
+let userZoomed = false;
+function setZoom(nextS) {
+  userZoomed = true;
+  S = Math.round(clamp(nextS, MIN_S, MAX_S));
+}
+zoomInBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); setZoom(S * 1.22); snd(() => Sfx.tone(680, 0.06, 'sine', 0.12, 0, 860)); });
+zoomOutBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); setZoom(S / 1.22); snd(() => Sfx.tone(540, 0.06, 'sine', 0.12, 0, 420)); });
 centerBtn.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   camX = HUB_CX; camY = HUB_CY;
+  userZoomed = false;
+  S = Math.round(clamp(Math.min(innerWidth, innerHeight) / 11.5, 42, 68));
   snd(() => Sfx.tone(540, 0.1, 'sine', 0.14, 0, 820));
 });
 
@@ -1303,11 +1320,14 @@ let pinchPan = null;
 cv.addEventListener('pointerdown', (e) => {
   if (netWait || !guideEl.hidden || (e.button && e.button !== 0)) return;
   activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  // 2本ゆび → どのツールでも そのまま カメラ移動！
+  // 2本ゆび → どのツールでも そのまま ピンチ拡大縮小 ＆ カメラ移動！（iPadネイティブ感覚！）
   if (activePtrs.size === 2) {
     ptr = null;
     const pts = [...activePtrs.values()];
-    pinchPan = { mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2, cx: camX, cy: camY };
+    const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+    const d0 = Math.max(20, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    const [, , wmx, wmy] = screenToGrid(mx, my);
+    pinchPan = { d0, s0: S, wmx, wmy };
     return;
   }
   // うえの ミッション HUD タップ → 全レシピ図 ひらく！
@@ -1316,13 +1336,12 @@ cv.addEventListener('pointerdown', (e) => {
   const [gx, gy] = screenToGrid(e.clientX, e.clientY);
   cursorGX = gx; cursorGY = gy;
 
-  // ハブをタップ → レシピ図 ひらく！
-  if (isHub(gx, gy) && selTool !== 'pan') { openGuide(); return; }
-
+  // ハブの うえは 短いシングルタップ（pointerup）で レシピ図を ひらく（2本ゆびピンチを じゃましない！）
+  const onHub = isHub(gx, gy);
   const td0 = TOOLS.find(t => t.id === selTool);
   const wasSameBelt = !!(td0 && (selTool === 'belt' || selTool === 'fbelt') && ing(gx, gy) && T[ti(gx, gy)] === td0.m);
-  ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, cx0: camX, cy0: camY, lastGX: gx, lastGY: gy, startGX: gx, startGY: gy, moved: false, wasSameBelt };
-  if (selTool === 'pan') return;
+  ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, cx0: camX, cy0: camY, lastGX: gx, lastGY: gy, startGX: gx, startGY: gy, moved: false, wasSameBelt, onHub };
+  if (selTool === 'pan' || onHub) return;
   if (selTool === 'belt' || selTool === 'fbelt') {
     if (ing(gx, gy) && !isHub(gx, gy) && !wasSameBelt) placeAt(gx, gy, selTool);
   } else if (selTool === 'erase') {
@@ -1337,8 +1356,12 @@ cv.addEventListener('pointermove', (e) => {
   if (pinchPan && activePtrs.size >= 2) {
     const pts = [...activePtrs.values()];
     const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
-    camX = clamp(pinchPan.cx - (mx - pinchPan.mx) / S, 2, GW - 2);
-    camY = clamp(pinchPan.cy - (my - pinchPan.my) / S, 2, GH - 2);
+    const d = Math.max(20, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    userZoomed = true;
+    S = clamp(pinchPan.s0 * (d / pinchPan.d0), MIN_S, MAX_S);
+    // 2本ゆびの まんなかの ワールド座標が ずれないように アンカー追従！
+    camX = clamp(pinchPan.wmx - (mx - innerWidth / 2) / S, 2, GW - 2);
+    camY = clamp(pinchPan.wmy - (my - innerHeight / 2) / S, 2, GH - 2);
     return;
   }
   if (!ptr || e.pointerId !== ptr.id) return;
@@ -1389,6 +1412,10 @@ function endPtr(e) {
   if (!ptr || e.pointerId !== ptr.id) return;
   const p = ptr; ptr = null;
   const [gx, gy] = screenToGrid(e.clientX, e.clientY);
+  if (p.onHub) {
+    if (!p.moved && selTool !== 'pan' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 18) openGuide();
+    return;
+  }
   if (selTool === 'tun') {
     // 1アクションで 入口→出口 ペアを ドラッグ設置 できる！（タップだけでもOK！）
     const dx = gx - p.startGX, dy = gy - p.startGY;
@@ -1416,7 +1443,7 @@ cv.addEventListener('pointercancel', endPtr);
 // ホイールで かんたん ズーム（PCむけ）
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
-  S = clamp(S + (e.deltaY < 0 ? 4 : -4), 34, 80);
+  setZoom(S + (e.deltaY < 0 ? 5 : -5));
 }, { passive: false });
 
 // ================= セーブ ＆ ロード =================
@@ -1617,7 +1644,7 @@ camX = HUB_CX; camY = HUB_CY;
 
 function resize() {
   dpr = fitCanvas(cv, ctx);
-  S = Math.round(clamp(Math.min(innerWidth, innerHeight) / 11.5, 42, 68));
+  if (!userZoomed) S = Math.round(clamp(Math.min(innerWidth, innerHeight) / 11.5, 42, 68));
   buildPal();
   requestAnimationFrame(() => paintToolIcon(centerBtn.querySelector('canvas'), 'hub'));
   render();
