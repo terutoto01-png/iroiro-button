@@ -212,6 +212,7 @@ const curStageDef = () => STAGES[Math.min(ST.stage, STAGES.length - 1)];
 let selTool = 'belt';
 let placeDir = 0;
 let newBadgeTool = '';
+const guideSeenStages = new Set();
 let camX = HUB_CX, camY = HUB_CY, S = 54, time = 0, dirtySave = false;
 let parts = [], hubFlies = [], paradeToys = [];
 let clearTimer = 0, clearIconKind = '';
@@ -830,6 +831,49 @@ function drawMachine(g, t, d, cx, cy, s, i = -1, ghost = false) {
   g.restore();
 }
 
+function drawRecipeBadge(g, bx, by, br, pulseStrong, pulseSoft) {
+  g.save();
+  g.translate(bx, by);
+  if (pulseStrong) {
+    const p = (time * 0.85) % 1;
+    g.strokeStyle = `rgba(14,165,233,${(0.55 * (1 - p)).toFixed(3)})`;
+    g.lineWidth = Math.max(2, br * 0.16);
+    g.beginPath(); g.arc(0, 0, br * (1.02 + p * 0.85), 0, 6.28); g.stroke();
+  }
+  const bnc = pulseStrong ? Math.max(0, Math.sin(time * 4.4)) : 0;
+  const sc = pulseStrong ? (1 + 0.15 * bnc * bnc) : (pulseSoft ? 1 + 0.045 * Math.sin(time * 3) : 1);
+  g.scale(sc, sc);
+  // かげ ＆ 立体フチ（他のボタンと おそろいの ぷっくり感！）
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.arc(0, br * 0.2, br * 1.02, 0, 6.28); g.fill();
+  g.fillStyle = '#0369a1'; g.beginPath(); g.arc(0, br * 0.12, br, 0, 6.28); g.fill();
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, br * 1.02, 0, 6.28); g.fill();
+  g.fillStyle = '#0ea5e9'; g.beginPath(); g.arc(0, 0, br * 0.86, 0, 6.28); g.fill();
+  // ひらいた レシピ本 アイコン（拡大縮小しても くっきり！）
+  const bw = br * 0.56, bh = br * 0.58;
+  g.fillStyle = '#ffffff'; g.strokeStyle = '#0369a1'; g.lineWidth = Math.max(1.2, br * 0.085); g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(0, -bh * 0.34);
+  g.quadraticCurveTo(-bw * 0.5, -bh * 0.64, -bw, -bh * 0.36);
+  g.lineTo(-bw, bh * 0.5);
+  g.quadraticCurveTo(-bw * 0.5, bh * 0.24, 0, bh * 0.54);
+  g.closePath(); g.fill(); g.stroke();
+  g.beginPath();
+  g.moveTo(0, -bh * 0.34);
+  g.quadraticCurveTo(bw * 0.5, -bh * 0.64, bw, -bh * 0.36);
+  g.lineTo(bw, bh * 0.5);
+  g.quadraticCurveTo(bw * 0.5, bh * 0.24, 0, bh * 0.54);
+  g.closePath(); g.fill(); g.stroke();
+  // ページの ちょんちょん線
+  g.strokeStyle = '#38bdf8'; g.lineWidth = Math.max(1, br * 0.085); g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(-bw * 0.72, -bh * 0.06); g.lineTo(-bw * 0.26, -bh * 0.06);
+  g.moveTo(-bw * 0.72, bh * 0.18); g.lineTo(-bw * 0.3, bh * 0.18);
+  g.moveTo(bw * 0.26, -bh * 0.06); g.lineTo(bw * 0.72, -bh * 0.06);
+  g.moveTo(bw * 0.3, bh * 0.18); g.lineTo(bw * 0.72, bh * 0.18);
+  g.stroke();
+  g.restore();
+}
+
 function drawHub(g, ox, oy, s) {
   const x = HUB_X0 * s + ox, y = HUB_Y0 * s + oy, w = HUB_W * s, h = HUB_H * s;
   const cx = x + w / 2, cy = y + h / 2;
@@ -856,12 +900,13 @@ function drawHub(g, ox, oy, s) {
       const a = time * 1.4 + k * (Math.PI * 2 / 5);
       drawStar(g, cx + Math.cos(a) * s * 0.95, cy + Math.sin(a) * s * 0.95, s * 0.16, '#ffd23f', time * 3);
     }
+    drawRecipeBadge(g, x + w - s * 0.44, y + h - s * 0.44, s * 0.23, false, false);
   } else {
     const req = STAGES[ST.stage].req;
     const n = req.length;
     const hasRecipe = true;
-    const topY = cy - s * (hasRecipe ? 0.3 : 0);
-    const r = n === 1 ? s * 0.68 : (n === 2 ? s * 0.46 : s * 0.36);
+    const topY = cy - s * (hasRecipe ? 0.33 : 0);
+    const r = n === 1 ? s * 0.67 : (n === 2 ? s * 0.45 : s * 0.35);
     req.forEach(([id, need], idx) => {
       const cnt = ST.counts[idx] || 0;
       const ratio = clamp(cnt / need, 0, 1);
@@ -876,25 +921,37 @@ function drawHub(g, ox, oy, s) {
       if (ratio >= 1) drawStar(g, px + r * 0.62, py - r * 0.62, r * 0.25, '#3ad65e');
     });
 
-    // ハブの なかの 下段に ミニレシピを ドンッと 表示！（視線が迷わない！）
+    // ハブの なかの 下段に「ぷっくり立体ボタン」ミニレシピ！（タップで ぜんぶの レシピ図！）
     const activeIdx = Math.max(0, req.findIndex(([, need], idx) => (ST.counts[idx] || 0) < need));
     const targetId = req[activeIdx][0];
     const cutSrc = Object.entries(CUT_MAP).find(([, out]) => out === targetId);
     const combSrc = COMB_RECIPES.find(([, , out]) => out === targetId);
-    const rw = w - s * 0.62, rh = s * 0.62;
-    const rx = cx - rw / 2, ry = y + h - s * 0.28 - rh;
+    const hubPressed = !!(ptr && ptr.onHub && !ptr.moved && selTool !== 'pan');
+    const depth = Math.max(3, s * 0.085);
+    const pressY = hubPressed ? depth * 0.72 : 0;
+    const rw = w - s * 0.58, rh = s * 0.6;
+    const rx = cx - rw / 2, ry = y + h - s * 0.34 - rh + pressY;
+    const bdCol = combSrc ? '#8b5cf6' : (cutSrc ? '#10b981' : '#f59e0b');
+    const lipCol = combSrc ? '#5b21b6' : (cutSrc ? '#047857' : '#b45309');
+    // ふわっと 接地かげ ＋ 立体ボタンの 厚み
+    if (!hubPressed) {
+      g.fillStyle = 'rgba(0,0,0,.16)';
+      g.beginPath(); g.roundRect(rx, ry + depth + 2, rw, rh, rh / 2); g.fill();
+    }
+    g.fillStyle = lipCol;
+    g.beginPath(); g.roundRect(rx, ry + Math.max(1, depth - pressY), rw, rh, rh / 2); g.fill();
     g.fillStyle = '#ffffff';
-    g.strokeStyle = combSrc ? '#8b5cf6' : (cutSrc ? '#10b981' : '#ffb703');
-    g.lineWidth = 2.5;
+    g.strokeStyle = bdCol;
+    g.lineWidth = Math.max(2, s * 0.045);
     g.beginPath(); g.roundRect(rx, ry, rw, rh, rh / 2); g.fill(); g.stroke();
     const my = ry + rh / 2, isz = rh * 0.82;
     if (ST.stage === 0) {
       drawItem(g, 1, rx + rw * 0.2, my, isz);
-      drawArrow(g, rx + rw * 0.37, my, 0, s * 0.1, '#9c6b30');
-      drawMachine(g, M_BELT, 0, rx + rw * 0.54, my, isz * 0.9);
-      drawArrow(g, rx + rw * 0.71, my, 0, s * 0.1, '#9c6b30');
-      g.fillStyle = '#ff9f1c'; g.beginPath(); g.roundRect(rx + rw * 0.8 - isz * 0.36, my - isz * 0.36, isz * 0.72, isz * 0.72, 5); g.fill();
-      drawStar(g, rx + rw * 0.8, my, isz * 0.22, '#fff8d6');
+      drawArrow(g, rx + rw * 0.36, my, 0, s * 0.1, '#9c6b30');
+      drawMachine(g, M_BELT, 0, rx + rw * 0.52, my, isz * 0.9);
+      drawArrow(g, rx + rw * 0.68, my, 0, s * 0.1, '#9c6b30');
+      g.fillStyle = '#ff9f1c'; g.beginPath(); g.roundRect(rx + rw * 0.79 - isz * 0.36, my - isz * 0.36, isz * 0.72, isz * 0.72, 5); g.fill();
+      drawStar(g, rx + rw * 0.79, my, isz * 0.22, '#fff8d6');
     } else if (cutSrc) {
       drawItem(g, Number(cutSrc[0]), rx + rw * 0.18, my, isz);
       drawArrow(g, rx + rw * 0.34, my, 0, s * 0.1, '#065f46');
@@ -902,15 +959,20 @@ function drawHub(g, ox, oy, s) {
       drawArrow(g, rx + rw * 0.66, my, 0, s * 0.1, '#065f46');
       drawItem(g, targetId, rx + rw * 0.82, my, isz);
     } else if (combSrc) {
-      drawItem(g, combSrc[0], rx + rw * 0.14, my, isz * 0.92);
-      g.fillStyle = '#6d28d9'; g.fillRect(rx + rw * 0.27 - s * 0.08, my - s * 0.03, s * 0.16, s * 0.06);
-      g.fillRect(rx + rw * 0.27 - s * 0.03, my - s * 0.08, s * 0.06, s * 0.16);
-      drawItem(g, combSrc[1], rx + rw * 0.4, my, isz * 0.92);
-      drawArrow(g, rx + rw * 0.53, my, 0, s * 0.09, '#6d28d9');
-      drawMachine(g, M_COMB, 0, rx + rw * 0.67, my, isz * 0.88);
-      drawArrow(g, rx + rw * 0.8, my, 0, s * 0.09, '#6d28d9');
-      drawItem(g, targetId, rx + rw * 0.9, my, isz * 0.9);
+      drawItem(g, combSrc[0], rx + rw * 0.13, my, isz * 0.9);
+      g.fillStyle = '#6d28d9'; g.fillRect(rx + rw * 0.255 - s * 0.075, my - s * 0.028, s * 0.15, s * 0.056);
+      g.fillRect(rx + rw * 0.255 - s * 0.028, my - s * 0.075, s * 0.056, s * 0.15);
+      drawItem(g, combSrc[1], rx + rw * 0.38, my, isz * 0.9);
+      drawArrow(g, rx + rw * 0.51, my, 0, s * 0.088, '#6d28d9');
+      drawMachine(g, M_COMB, 0, rx + rw * 0.64, my, isz * 0.86);
+      drawArrow(g, rx + rw * 0.765, my, 0, s * 0.088, '#6d28d9');
+      drawItem(g, targetId, rx + rw * 0.875, my, isz * 0.88);
     }
+    // みぎうえに まるい レシピ本バッジ！（多段レシピ突入じは 開くまで ポヨンっと アピール！）
+    const multiStep = !!STAGE_MULTI[ST.stage];
+    const pulseStrong = multiStep && !guideSeenStages.has(ST.stage);
+    const pulseSoft = !multiStep && guideSeenStages.size === 0;
+    drawRecipeBadge(g, rx + rw - s * 0.02, ry - s * 0.04, s * 0.22, pulseStrong, pulseSoft);
   }
 
   // うえの ふちに ステージ ほしドット（10こ）
@@ -1251,8 +1313,10 @@ function collectRecipesFor(targetIds) {
   for (const id of targetIds) visit(id);
   return rows;
 }
+const STAGE_MULTI = STAGES.map(st => collectRecipesFor(st.hint).length >= 2);
 
 function openGuide() {
+  guideSeenStages.add(ST.stage);
   const targets = ST.stage < STAGES.length ? STAGES[ST.stage].hint : [13, 12, 11];
   const rows = collectRecipesFor(targets);
   guideBox.innerHTML = '';
@@ -1630,7 +1694,7 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventL
 
 function resetWorld() {
   ST.stage = 0; ST.counts = [0, 0, 0]; ST.total = 0;
-  selTool = 'belt'; newBadgeTool = ''; paradeToys = []; parts = []; hubFlies = [];
+  selTool = 'belt'; newBadgeTool = ''; guideSeenStages.clear(); paradeToys = []; parts = []; hubFlies = [];
   clearTimer = 0; clearEl.hidden = true; closeGuide();
   initFactory(true); camX = HUB_CX; camY = HUB_CY;
   buildPal(); save();
