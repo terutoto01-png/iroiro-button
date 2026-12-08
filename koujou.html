@@ -1,0 +1,1528 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>おもちゃこうじょう</title>
+<link rel="stylesheet" href="common.css?v=23">
+<style>
+  html, body { background: #222938; touch-action: none; }
+  #cv { touch-action: none; }
+
+  /* したの ツールパレット（もじなし・アイコンだけ！） */
+  #pal { position: fixed; bottom: max(10px, var(--sab)); left: 50%; transform: translateX(-50%); z-index: 40;
+         display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 24px;
+         background: rgba(255,250,240,.88); box-shadow: 0 6px 20px rgba(0,0,0,.35);
+         --pb: min(60px, calc((100vw - 64px) / 9 - 6px), 9.5vh); max-width: calc(100vw - 16px); }
+  #pal button { position: relative; width: var(--pb); height: var(--pb); padding: 0; border: none; border-radius: 15px;
+                background: #fff; box-shadow: 0 3px 0 rgba(0,0,0,.22); cursor: pointer; transition: transform .1s; flex: 0 0 auto; }
+  #pal button.sel { background: #fff9db; box-shadow: 0 0 0 4px #ffb703, 0 3px 0 rgba(0,0,0,.22); transform: translateY(-4px) scale(1.08); }
+  #pal button.new { animation: palPop .85s ease-in-out infinite; }
+  @keyframes palPop { 0%,100% { box-shadow: 0 3px 0 rgba(0,0,0,.22), 0 0 0 0 rgba(255,205,40,.95); }
+                      50% { box-shadow: 0 3px 0 rgba(0,0,0,.22), 0 0 0 9px rgba(255,205,40,.55); } }
+  #pal button canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #pal .sep { width: 3px; height: calc(var(--pb) * 0.65); border-radius: 2px; background: rgba(70,85,115,.22); flex: 0 0 auto; }
+  #pal button.erase { background: #ffe4e8; }
+  #pal button.pan { background: #e2f2ff; }
+
+  /* 🏠の したの ながおし リセット（1.5びょう ながおしで まちがえて おさない） */
+  #again { position: fixed; top: calc(max(12px, var(--sat)) + 64px); left: max(12px, var(--sal)); z-index: 40;
+           width: 46px; height: 46px; padding: 0; display: grid; place-items: center; --c1: #fff; --c2: #b9c3cf; opacity: .88; }
+  #again .emoji { font-size: 22px; line-height: 1; display: block; }
+  #again:active, #again.done { opacity: 1; }
+  #again.done { box-shadow: 0 4px 0 #b9c3cf, 0 0 0 4px #ffd23f; }
+  #again[hidden] { display: none; }
+  #again::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
+                   background: conic-gradient(#ffd23f calc(var(--k, 0) * 360deg), transparent 0);
+                   -webkit-mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px));
+                   mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px)); }
+
+  /* ハブへ もどる ボタン（みぎした） */
+  #centerBtn { position: fixed; bottom: calc(max(10px, var(--sab)) + 82px); right: max(12px, var(--sar)); z-index: 40;
+               width: 48px; height: 48px; border: none; border-radius: 50%; padding: 0; cursor: pointer;
+               background: rgba(255,250,240,.92); box-shadow: 0 4px 0 rgba(0,0,0,.22); display: grid; place-items: center; }
+  #centerBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+  #centerBtn canvas { width: 34px; height: 34px; display: block; pointer-events: none; }
+
+  /* レシピ ヒント モーダル（もじなし！ 絵と矢印だけで つくりかた が わかる！） */
+  #guide { position: fixed; inset: 0; z-index: 50; background: rgba(18,24,38,.58); display: flex; align-items: center; justify-content: center; }
+  #guide[hidden] { display: none; }
+  #guide .box { background: linear-gradient(#fffaf0, #ffecc7); border-radius: 28px; padding: 20px 22px;
+                box-shadow: 0 10px 0 #c48f36, 0 20px 50px rgba(0,0,0,.45);
+                display: flex; flex-direction: column; gap: 12px; max-width: 94vw; max-height: 82vh; overflow-y: auto; }
+  #guide .row { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px;
+                border-radius: 20px; background: rgba(255,255,255,.85); box-shadow: 0 3px 0 rgba(0,0,0,.1); }
+  #guide .row.hi { background: #fff5c2; box-shadow: 0 0 0 3px #ffb703, 0 3px 0 rgba(0,0,0,.12); }
+  #guide .row canvas { width: 48px; height: 48px; display: block; flex: 0 0 auto; }
+  #guide .op { font-size: 24px; font-weight: 900; color: #8c6239; user-select: none; }
+
+  /* ステージクリア おいわい＆アンロック バナー（もじなし！） */
+  #clearFx { position: fixed; inset: 0; z-index: 55; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+  #clearFx[hidden] { display: none; }
+  #clearFx .card { background: radial-gradient(circle at 50% 35%, #fffef5, #ffe27a); border-radius: 34px; padding: 22px 30px;
+                   box-shadow: 0 10px 0 #d48c00, 0 0 0 6px #fff, 0 22px 50px rgba(0,0,0,.45);
+                   display: flex; flex-direction: column; align-items: center; gap: 10px;
+                   animation: popCard .45s cubic-bezier(.3,1.5,.5,1) both; }
+  #clearFx .stars { display: flex; gap: 8px; font-size: 32px; }
+  #clearFx canvas { width: 96px; height: 96px; display: block; }
+  @keyframes popCard { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* ロードがめん（もじなし・マルチどうきちゅうも 表示！） */
+  #loader { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+            background: radial-gradient(circle at 50% 35%, #4d9aff, #23498c 78%); touch-action: none;
+            transition: opacity .28s ease-out; }
+  #loader.out { opacity: 0; pointer-events: none; }
+  #loader[hidden] { display: none; }
+  #loader .icons { display: flex; align-items: center; gap: 18px; font-size: min(16vw, 66px); line-height: 1; }
+  #loader .icons span { display: inline-block; filter: drop-shadow(0 6px 0 rgba(0,0,0,.22)); animation: loadHop .85s ease-in-out infinite; }
+  #loader .icons span:nth-child(2) { animation-delay: .16s; }
+  #loader .icons span:nth-child(3) { animation-delay: .32s; }
+  #loader .dots { display: flex; gap: 10px; }
+  #loader .dots i { width: 14px; height: 14px; border-radius: 50%; background: #fff9d6; box-shadow: 0 3px 0 rgba(0,0,0,.18);
+                    animation: loadDot .9s ease-in-out infinite; }
+  #loader .dots i:nth-child(2) { animation-delay: .18s; }
+  #loader .dots i:nth-child(3) { animation-delay: .36s; }
+  @keyframes loadHop { 0%,100% { transform: translateY(0) scale(1); } 45% { transform: translateY(-16px) scale(1.08); } }
+  @keyframes loadDot { 0%,100% { transform: scale(.65); opacity: .5; } 50% { transform: scale(1.15); opacity: 1; } }
+</style>
+</head>
+<body class="no-scroll">
+<!-- おもちゃこうじょう: Factorio / Shapez ふう じどうか こうじょうゲーム（4さいむけ・もじなし）。
+     ゆびで なぞるだけで ベルトがつながり、入ったそざいで じどうごうたい！全10だんかいの スケールアップミッション。
+     かぞくべや（3〜4にんいじょう）で べつべつの ラインを どうじに くめる！ -->
+<div id="loader" aria-hidden="true"><div class="icons"><span>🔨</span><span>🚂</span><span>🤖</span></div><div class="dots"><i></i><i></i><i></i></div></div>
+<canvas id="cv" class="full"></canvas>
+<div id="pal"></div>
+<button id="again" class="big-btn" aria-label="はじめから"><span class="emoji">🔄</span></button>
+<button id="centerBtn" aria-label="ハブへもどる"><canvas></canvas></button>
+<div id="guide" hidden><div class="box"></div></div>
+<div id="clearFx" hidden><div class="card"><div class="stars"><span>⭐</span><span>⭐</span><span>⭐</span></div><canvas></canvas></div></div>
+<script src="common.js?v=21"></script>
+<script src="multi.js?v=17"></script>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let dpr = fitCanvas(cv, ctx);
+let SPEED = 1; // テスト用
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const snd = (f) => { try { f(); } catch (e) {} };
+const hash2 = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+// ================= せかい ていすう =================
+const GW = 32, GH = 22, N = GW * GH;
+const ti = (x, y) => x + y * GW;
+const ing = (x, y) => x >= 0 && y >= 0 && x < GW && y < GH;
+const HUB_X0 = 14, HUB_Y0 = 9, HUB_W = 3, HUB_H = 3; // まんなか 3x3 (x:14..16, y:9..11)
+const HUB_CX = 15.5, HUB_CY = 10.5;
+const isHub = (x, y) => x >= HUB_X0 && x < HUB_X0 + HUB_W && y >= HUB_Y0 && y < HUB_Y0 + HUB_H;
+
+// むき: 0 みぎ(+1,0)  1 した(0,+1)  2 ひだり(-1,0)  3 うえ(0,-1)
+const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+const opp = (d) => (d + 2) & 3;
+
+// しげん R[i]: 0 なし, 1 き(🪵), 2 てつ(🔩), 3 あかペンキ(🔴), 4 でんち鉱脈(⚡)
+const R_NONE = 0, R_WOOD = 1, R_IRON = 2, R_PAINT = 3, R_VOLT = 4;
+
+// きかい T[i]: 0 なし, 1 ハブ, 2 ベルト, 3 高速ベルト, 4 とりだし機, 5 けずり機, 6 くみたて機, 7 ぶんき機, 8 トンネル入口, 9 トンネル出口
+const M_NONE = 0, M_HUB = 1, M_BELT = 2, M_FBELT = 3, M_MINER = 4, M_CUT = 5, M_COMB = 6, M_SPLIT = 7, M_TUN_IN = 8, M_TUN_OUT = 9;
+const isBelt = (t) => t === M_BELT || t === M_FBELT;
+const isAutoOrient = (t) => t === M_MINER || t === M_CUT || t === M_COMB || t === M_SPLIT || t === M_TUN_IN || t === M_TUN_OUT;
+
+// アイテム ID (1..13)
+// 1:き  2:てつ  3:あかペンキ  4:でんち鉱石
+// 5:つみき(切:1)  6:はぐるま(切:2)  7:バッテリー(切:4)
+// 8:くるま(1+2)  9:しょうぼうしゃ(8+3)  10:でんしゃ(5+6)  11:ロケット(6+7)  12:しんかんせん(10+7)  13:ぎんがロボ(9+11)
+const CUT_MAP = { 1: 5, 2: 6, 4: 7 };
+const COMB_RECIPES = [
+  [1, 2, 8],   // き + てつ → くるま
+  [8, 3, 9],   // くるま + あかペンキ → しょうぼうしゃ
+  [5, 6, 10],  // つみき + はぐるま → でんしゃ
+  [6, 7, 11],  // はぐるま + バッテリー → ロケット
+  [10, 7, 12], // でんしゃ + バッテリー → しんかんせん
+  [9, 11, 13], // しょうぼうしゃ + ロケット → ぎんがロボ
+];
+function combResult(a, b) {
+  for (const [x, y, out] of COMB_RECIPES) {
+    if ((a === x && b === y) || (a === y && b === x)) return out;
+  }
+  return 0;
+}
+function canAcceptComb(inA, inB, item) {
+  if (inA === 0 && inB === 0) return COMB_RECIPES.some(([x, y]) => x === item || y === item);
+  if (inA > 0 && inB === 0) return combResult(inA, item) > 0;
+  if (inB > 0 && inA === 0) return combResult(inB, item) > 0;
+  return false;
+}
+
+// 全10だんかい スケールアップ ミッション！
+// unlock: クリアじに ひらく ツール or 'turbo_miner' or 'finale'
+const STAGES = [
+  { req: [[1, 10]],                    unlock: 'cut',         hint: [1] },          // 1: き x10
+  { req: [[5, 15]],                    unlock: 'comb',        hint: [5] },          // 2: つみき x15
+  { req: [[8, 20]],                    unlock: 'split',       hint: [8] },          // 3: くるま x20
+  { req: [[6, 25], [5, 25]],           unlock: 'fbelt',       hint: [6, 5] },       // 4: はぐるま25 + つみき25
+  { req: [[9, 25]],                    unlock: 'tun',         hint: [9] },          // 5: しょうぼうしゃ x25
+  { req: [[10, 35]],                   unlock: 'volt',        hint: [10] },         // 6: でんしゃ x35
+  { req: [[11, 35]],                   unlock: 'turbo_miner', hint: [11] },         // 7: ロケット x35
+  { req: [[12, 45]],                   unlock: 'star1',       hint: [12] },         // 8: しんかんせん x45
+  { req: [[13, 35]],                   unlock: 'star2',       hint: [13] },         // 9: ぎんがロボ x35
+  { req: [[13, 50], [11, 50], [9, 50]],unlock: 'finale',      hint: [13, 11, 9] },  // 10: グランドフィナーレ！
+];
+
+// パレット ツール ていぎ（unlockAt = そのステージ(0始まり)いじょうで つかえる）
+const TOOLS = [
+  { id: 'belt',  m: M_BELT,   unlockAt: 0 },
+  { id: 'fbelt', m: M_FBELT,  unlockAt: 4 },
+  { id: 'miner', m: M_MINER,  unlockAt: 0 },
+  { id: 'cut',   m: M_CUT,    unlockAt: 1 },
+  { id: 'comb',  m: M_COMB,   unlockAt: 2 },
+  { id: 'split', m: M_SPLIT,  unlockAt: 3 },
+  { id: 'tun',   m: M_TUN_IN, unlockAt: 5 },
+  { id: 'erase', m: M_NONE,   unlockAt: 0, cls: 'erase' },
+  { id: 'pan',   m: -1,       unlockAt: 0, cls: 'pan' },
+];
+const TOOL_IDS = TOOLS.map(t => t.id);
+
+// ================= じょうたい =================
+const KEY = 'iroiro-koujou-v1';
+const R = new Uint8Array(N);      // しげん（こてい）
+const T = new Uint8Array(N);      // きかい (0..9)
+const D = new Uint8Array(N);      // むき (0..3)
+const It = new Uint8Array(N);     // マスの うえの アイテム (0..13)
+const Pr = new Float32Array(N);   // すすみぐあい (0..1)
+const Fr = new Uint8Array(N);     // どの むきから はいってきたか (0..3)
+const InA = new Uint8Array(N);    // くみたて機 そざい1
+const InB = new Uint8Array(N);    // くみたて機 そざい2
+const Work = new Float32Array(N); // とりだし機 / けずり機 / くみたて機 タイマー
+const SpI = new Uint8Array(N);    // ぶんき機 ローテーション
+
+const ST = {
+  stage: 0,         // 0..9 (10 = 全クリア フリープレイ！)
+  counts: [0, 0, 0],// いまの ステージの のうひん かず
+  total: 0,         // そう のうひん かず
+};
+const turboMiner = () => ST.stage >= 7;
+const curStageDef = () => STAGES[Math.min(ST.stage, STAGES.length - 1)];
+
+let selTool = 'belt';
+let placeDir = 0;
+let newBadgeTool = '';
+let camX = HUB_CX, camY = HUB_CY, S = 54, time = 0, dirtySave = false;
+let parts = [], hubFlies = [], paradeToys = [];
+let clearTimer = 0, clearIconKind = '';
+
+// マルチプレイ（3〜4にんいじょう たいおう！）
+let role = 'solo', netWait = false, netWaitSince = 0;
+const peers = new Map(); // from -> { id, x, y, tx, ty, tool, dir, av, col, seenT, on }
+const mates = () => [...peers.values()].filter(q => q.on);
+
+// ================= しげん マップ せいせい =================
+function initResources() {
+  R.fill(R_NONE);
+  const patch = (x0, y0, w, h, kind) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (ing(x, y) && !isHub(x, y)) R[ti(x, y)] = kind;
+  };
+  // 西: 🪵き（すぐ ちかく ＋ すこし おく）
+  patch(8, 9, 3, 3, R_WOOD);
+  patch(4, 13, 3, 3, R_WOOD);
+  patch(5, 6, 2, 3, R_WOOD);
+  // 東: 🔩てつ（ハブの みぎ ＋ おく）
+  patch(21, 9, 3, 3, R_IRON);
+  patch(25, 13, 3, 3, R_IRON);
+  patch(24, 6, 3, 2, R_IRON);
+  // 南: 🔴あかペンキ
+  patch(13, 15, 4, 2, R_PAINT);
+  patch(10, 17, 3, 2, R_PAINT);
+  patch(19, 16, 3, 2, R_PAINT);
+  // 四隅・北: ⚡でんち鉱脈（すこし とおい → 高速ベルト＆トンネルが かつやく！）
+  patch(3, 2, 3, 3, R_VOLT);
+  patch(26, 2, 3, 3, R_VOLT);
+  patch(14, 3, 3, 2, R_VOLT);
+  patch(26, 18, 3, 2, R_VOLT);
+}
+
+function initFactory(clearGrid = true) {
+  initResources();
+  if (clearGrid) {
+    T.fill(M_NONE); D.fill(0); It.fill(0); Pr.fill(0); Fr.fill(0);
+    InA.fill(0); InB.fill(0); Work.fill(0); SpI.fill(0);
+  }
+  for (let y = HUB_Y0; y < HUB_Y0 + HUB_H; y++) {
+    for (let x = HUB_X0; x < HUB_X0 + HUB_W; x++) T[ti(x, y)] = M_HUB;
+  }
+  // さいしょに 1こだけ 🪵の うえに とりだし機＆ベルト 1マス おいておくと、4さいでも 「あ！つなげばいいんだ！」と 1びょうで わかる！
+  if (clearGrid && ST.stage === 0 && ST.total === 0) {
+    T[ti(10, 10)] = M_MINER; D[ti(10, 10)] = 0;
+    T[ti(11, 10)] = M_BELT;  D[ti(11, 10)] = 0;
+  }
+}
+
+// ================= おと（Web Audio） =================
+function sfxPlace()  { snd(() => Sfx.tone(520, 0.06, 'triangle', 0.16, 0, 740)); }
+function sfxErase()  { snd(() => Sfx.tone(320, 0.07, 'sine', 0.14, 0, 190)); }
+function sfxRotate() { snd(() => Sfx.tone(680, 0.05, 'sine', 0.12, 0, 820)); }
+function sfxDeliver(){ snd(() => { Sfx.tone(784, 0.07, 'sine', 0.12); Sfx.tone(1047, 0.1, 'sine', 0.12, 0.05); }); }
+function sfxStage()  { snd(() => { Sfx.yay(); Sfx.chime(); }); }
+
+function burst(wx, wy, col, n = 8, sp = 2.4, star = false) {
+  if (parts.length > 90) return;
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * 6.28, v = (0.4 + Math.random() * 0.9) * sp;
+    parts.push({ x: wx, y: wy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col, life: 0.4 + Math.random() * 0.3, max: 0.7, sz: 0.08 + Math.random() * 0.07, star });
+  }
+}
+
+// ================= はいち・へんしゅう ロジック =================
+const packTD = (i) => (T[i] & 15) | ((D[i] & 3) << 4);
+function applyTile(i, packed) {
+  if (i < 0 || i >= N) return;
+  const x = i % GW, y = (i / GW) | 0;
+  if (isHub(x, y)) return;
+  const nt = packed & 15, nd = (packed >> 4) & 3;
+  if (T[i] !== nt) {
+    It[i] = 0; Pr[i] = 0; InA[i] = 0; InB[i] = 0; Work[i] = 0; SpI[i] = 0;
+  }
+  T[i] = nt; D[i] = nd;
+}
+
+// となり の ベルトや ハブから しぜん な むきを すいそく（4さい むけ しんせつ！）
+function guessDir(x, y, m) {
+  // 1. とりだし機 → ハブ の ほうへ むける（となりに ベルトが あれば そっち優先）
+  for (let d = 0; d < 4; d++) {
+    const nx = x + DX[d], ny = y + DY[d];
+    if (!ing(nx, ny)) continue;
+    const nt = T[ti(nx, ny)];
+    if (nt === M_HUB || (isBelt(nt) && D[ti(nx, ny)] !== opp(d))) return d;
+  }
+  // 2. うしろから ベルトが むかってきて いれば その むきを ひきつぐ
+  for (let d = 0; d < 4; d++) {
+    const bx = x - DX[d], by = y - DY[d];
+    if (!ing(bx, by)) continue;
+    const bt = T[ti(bx, by)];
+    if ((isBelt(bt) || bt === M_MINER || bt === M_CUT || bt === M_COMB || bt === M_SPLIT || bt === M_TUN_OUT) && D[ti(bx, by)] === d) return d;
+  }
+  // 3. ハブ の ほうへ むける
+  const dx = HUB_CX - (x + 0.5), dy = HUB_CY - (y + 0.5);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 0 : 2;
+  return dy >= 0 ? 1 : 3;
+}
+
+// ちかくの まだ つながって いない トンネル入口を さがす（2..6マス まえに おいたら 自動で出口に！）
+function findMatchingTunnelIn(x, y) {
+  for (let d = 0; d < 4; d++) {
+    for (let dist = 2; dist <= 6; dist++) {
+      const ix = x - DX[d] * dist, iy = y - DY[d] * dist;
+      if (!ing(ix, iy)) break;
+      const ii = ti(ix, iy);
+      if (T[ii] === M_TUN_OUT && D[ii] === d) break; // すでに べつの 出口あり
+      if (T[ii] === M_TUN_IN && D[ii] === d) return { ix, iy, dir: d };
+    }
+  }
+  return null;
+}
+
+function findTunnelExit(ix, iy, d) {
+  for (let dist = 2; dist <= 6; dist++) {
+    const ox = ix + DX[d] * dist, oy = iy + DY[d] * dist;
+    if (!ing(ox, oy)) return -1;
+    const oi = ti(ox, oy);
+    if (T[oi] === M_TUN_IN && D[oi] === d) return -1;
+    if (T[oi] === M_TUN_OUT && D[oi] === d) return oi;
+  }
+  return -1;
+}
+
+function setTileUser(x, y, m, dir, broadcast = true) {
+  if (!ing(x, y) || isHub(x, y)) return false;
+  const i = ti(x, y);
+  if (m === M_MINER && R[i] === R_NONE) return false;
+  if (T[i] === m && D[i] === dir) return false;
+  applyTile(i, (m & 15) | ((dir & 3) << 4));
+  if (broadcast) netTile(i);
+  dirtySave = true;
+  return true;
+}
+
+function placeAt(x, y, toolId, forcedDir = -1) {
+  if (!ing(x, y) || isHub(x, y)) return false;
+  const i = ti(x, y);
+  if (toolId === 'erase') {
+    if (T[i] === M_NONE) return false;
+    setTileUser(x, y, M_NONE, 0);
+    sfxErase();
+    burst(x + 0.5, y + 0.5, '#ff7a8a', 6, 2.0);
+    return true;
+  }
+  const td = TOOLS.find(t => t.id === toolId);
+  if (!td || td.m <= 0) return false;
+  if (td.unlockAt > ST.stage) return false;
+
+  if (toolId === 'miner') {
+    if (R[i] === R_NONE) { snd(() => Sfx.boing()); return false; }
+    if (T[i] === M_MINER && forcedDir < 0) {
+      const nd = (D[i] + 1) & 3;
+      setTileUser(x, y, M_MINER, nd); sfxRotate(); return true;
+    }
+    const dir = forcedDir >= 0 ? forcedDir : guessDir(x, y, M_MINER);
+    if (setTileUser(x, y, M_MINER, dir)) { sfxPlace(); burst(x + 0.5, y + 0.5, '#ffd23f', 6, 2.2); return true; }
+    return false;
+  }
+
+  if (toolId === 'tun') {
+    // まえに 入口が あれば じどうで 出口に する！
+    if (forcedDir < 0) {
+      const pair = findMatchingTunnelIn(x, y);
+      if (pair) {
+        if (setTileUser(x, y, M_TUN_OUT, pair.dir)) {
+          sfxPlace(); snd(() => Sfx.chime());
+          burst(x + 0.5, y + 0.5, '#5ff0ff', 10, 2.6, true);
+          return true;
+        }
+        return false;
+      }
+    }
+    if ((T[i] === M_TUN_IN || T[i] === M_TUN_OUT) && forcedDir < 0) {
+      const nd = (D[i] + 1) & 3;
+      setTileUser(x, y, T[i], nd); sfxRotate(); return true;
+    }
+    const dir = forcedDir >= 0 ? forcedDir : guessDir(x, y, M_TUN_IN);
+    if (setTileUser(x, y, M_TUN_IN, dir)) { sfxPlace(); burst(x + 0.5, y + 0.5, '#5ff0ff', 7, 2.2); return true; }
+    return false;
+  }
+
+  // ベルト / 高速ベルト / けずり機 / くみたて機 / ぶんき機
+  if (T[i] === td.m && forcedDir < 0) {
+    // おなじ 機械を もう1回タップ → 90ど かいてん！
+    const nd = (D[i] + 1) & 3;
+    setTileUser(x, y, td.m, nd); sfxRotate(); return true;
+  }
+  const dir = forcedDir >= 0 ? forcedDir : guessDir(x, y, td.m);
+  if (setTileUser(x, y, td.m, dir)) {
+    sfxPlace();
+    burst(x + 0.5, y + 0.5, td.m === M_FBELT ? '#4cc9f0' : '#ffd23f', 5, 1.8);
+    return true;
+  }
+  return false;
+}
+
+// ================= のうひん ＆ ステージ 進行 =================
+function onDeliver(item, fx, fy) {
+  hubFlies.push({ id: item, fx, fy, t: 0 });
+  if (role === 'oya') return; // ホスト（またはソロ）が カウント＆ステージ けんい！
+  ST.total++;
+  if (ST.stage < STAGES.length) {
+    const def = STAGES[ST.stage];
+    let hit = false;
+    def.req.forEach(([reqId, need], idx) => {
+      if (reqId === item && (ST.counts[idx] || 0) < need) {
+        ST.counts[idx] = (ST.counts[idx] || 0) + 1;
+        hit = true;
+      }
+    });
+    if (hit) {
+      sfxDeliver();
+      burst(HUB_CX, HUB_CY - 0.2, '#ffd23f', 6, 2.6, true);
+      dirtySave = true;
+      // 全じょうけん たっせい？
+      if (def.req.every(([, need], idx) => (ST.counts[idx] || 0) >= need)) {
+        advanceStage();
+      } else if (role === 'ko') {
+        sendProgressNow();
+      }
+    }
+  } else {
+    // クリアご の フリープレイ！
+    sfxDeliver();
+    burst(HUB_CX, HUB_CY - 0.2, '#ffd23f', 5, 2.2, true);
+    dirtySave = true;
+  }
+}
+
+function advanceStage() {
+  const prevDef = STAGES[ST.stage];
+  ST.stage = Math.min(STAGES.length, ST.stage + 1);
+  ST.counts = [0, 0, 0];
+  dirtySave = true;
+  showClearBanner(prevDef ? prevDef.unlock : 'finale');
+  buildPal();
+  if (ST.stage >= STAGES.length) spawnParade();
+  if (role === 'ko') { sendProgressNow(); netNow(8, [ST.stage]); }
+}
+
+const clearEl = document.getElementById('clearFx'), clearCv = clearEl.querySelector('canvas');
+function showClearBanner(unlock) {
+  sfxStage();
+  burst(HUB_CX, HUB_CY, '#ffd23f', 24, 4.5, true);
+  burst(HUB_CX, HUB_CY, '#ff6b8b', 18, 4.0, true);
+  if (TOOL_IDS.includes(unlock)) newBadgeTool = unlock;
+  clearIconKind = unlock || 'finale';
+  clearTimer = 2.6;
+  clearEl.hidden = false;
+  requestAnimationFrame(() => paintToolIcon(clearCv, clearIconKind));
+}
+
+function spawnParade() {
+  paradeToys = [];
+  const ids = [8, 9, 10, 11, 12, 13];
+  for (let k = 0; k < 12; k++) {
+    paradeToys.push({ id: ids[k % ids.length], ang: (k / 12) * Math.PI * 2, r: 2.6 + (k % 2) * 0.7 });
+  }
+}
+
+// ================= シミュレーション（決定論・60fps軽量！） =================
+function tryInsert(ni, item, fromDir) {
+  const nt = T[ni];
+  if (nt === M_HUB) {
+    const x = ni % GW, y = (ni / GW) | 0;
+    onDeliver(item, x + 0.5, y + 0.5);
+    return true;
+  }
+  if (isBelt(nt) || nt === M_SPLIT || nt === M_TUN_IN) {
+    if (It[ni] !== 0) return false;
+    It[ni] = item; Pr[ni] = 0; Fr[ni] = fromDir;
+    return true;
+  }
+  if (nt === M_CUT) {
+    if (It[ni] !== 0 || !CUT_MAP[item]) return false;
+    It[ni] = item; Pr[ni] = 0; Fr[ni] = fromDir; Work[ni] = 0;
+    return true;
+  }
+  if (nt === M_COMB) {
+    if (!canAcceptComb(InA[ni], InB[ni], item)) return false;
+    if (InA[ni] === 0) InA[ni] = item; else InB[ni] = item;
+    return true;
+  }
+  return false;
+}
+
+function simStep(dt) {
+  const minePeriod = turboMiner() ? 0.56 : 1.12;
+  const cutDur = 0.65, combDur = 0.75;
+
+  for (let i = 0; i < N; i++) {
+    const t = T[i];
+    if (t === M_NONE || t === M_HUB) continue;
+    const x = i % GW, y = (i / GW) | 0, d = D[i];
+
+    // 1. とりだし機（資源 → まえの マスへ！）
+    if (t === M_MINER) {
+      const res = R[i];
+      if (!res) continue;
+      Work[i] += dt;
+      if (Work[i] >= minePeriod) {
+        const nx = x + DX[d], ny = y + DY[d];
+        if (ing(nx, ny) && tryInsert(ti(nx, ny), res, opp(d))) {
+          Work[i] = 0;
+        } else {
+          Work[i] = minePeriod; // まえが つまっていたら 待機
+        }
+      }
+      continue;
+    }
+
+    // 2. けずり機 (1入力 → 1出力)
+    if (t === M_CUT) {
+      if (It[i] > 0) {
+        Work[i] += dt;
+        Pr[i] = clamp(Work[i] / cutDur, 0, 1);
+        if (Work[i] >= cutDur) {
+          const out = CUT_MAP[It[i]] || It[i];
+          const nx = x + DX[d], ny = y + DY[d];
+          if (ing(nx, ny) && tryInsert(ti(nx, ny), out, opp(d))) {
+            It[i] = 0; Pr[i] = 0; Work[i] = 0;
+          } else {
+            Work[i] = cutDur;
+          }
+        }
+      }
+      continue;
+    }
+
+    // 3. くみたて機 (2入力 → 1出力・じどう レシピ！)
+    if (t === M_COMB) {
+      if (InA[i] > 0 && InB[i] > 0) {
+        const out = combResult(InA[i], InB[i]);
+        if (!out) { InA[i] = 0; InB[i] = 0; Work[i] = 0; continue; }
+        Work[i] += dt;
+        Pr[i] = clamp(Work[i] / combDur, 0, 1);
+        if (Work[i] >= combDur) {
+          const nx = x + DX[d], ny = y + DY[d];
+          if (ing(nx, ny) && tryInsert(ti(nx, ny), out, opp(d))) {
+            InA[i] = 0; InB[i] = 0; Work[i] = 0; Pr[i] = 0;
+          } else {
+            Work[i] = combDur;
+          }
+        }
+      }
+      continue;
+    }
+
+    // 4. ベルト / 高速ベルト / ぶんき機 / トンネル
+    if (It[i] === 0) continue;
+    const sp = (t === M_FBELT || t === M_TUN_IN || t === M_TUN_OUT || t === M_SPLIT) ? 2.5 : 1.25;
+    Pr[i] = Math.min(1, Pr[i] + dt * sp);
+    if (Pr[i] < 1) continue;
+
+    if (t === M_TUN_IN) {
+      const oi = findTunnelExit(x, y, d);
+      if (oi >= 0 && It[oi] === 0) {
+        It[oi] = It[i]; Pr[oi] = 0.25; Fr[oi] = opp(d);
+        It[i] = 0; Pr[i] = 0;
+      }
+    } else if (t === M_SPLIT) {
+      // まえ・みぎ・ひだり の うち つながっている 出口へ こうごに ふりわけ！
+      const dirs = [d, (d + 1) & 3, (d + 3) & 3];
+      for (let k = 0; k < 3; k++) {
+        const idx = (SpI[i] + k) % 3;
+        const od = dirs[idx];
+        const nx = x + DX[od], ny = y + DY[od];
+        if (!ing(nx, ny)) continue;
+        const ni = ti(nx, ny);
+        if (isBelt(T[ni]) && D[ni] === opp(od)) continue; // こっち向きに 入ってくるベルトには 出さない
+        if (tryInsert(ni, It[i], opp(od))) {
+          It[i] = 0; Pr[i] = 0;
+          SpI[i] = (idx + 1) % 3;
+          break;
+        }
+      }
+    } else {
+      const nx = x + DX[d], ny = y + DY[d];
+      if (ing(nx, ny) && tryInsert(ti(nx, ny), It[i], opp(d))) {
+        It[i] = 0; Pr[i] = 0;
+      }
+    }
+  }
+}
+
+function update(dt) {
+  time += dt;
+  netUpdate(dt);
+  if (clearTimer > 0) {
+    clearTimer -= dt / (SPEED || 1);
+    if (clearTimer <= 0) { clearTimer = 0; clearEl.hidden = true; }
+  }
+  if (netWait) return;
+
+  // 固定ステップで 安定シミュレーション（SPEEDが高くても トンネルしない）
+  let rem = dt;
+  while (rem > 0) {
+    const step = Math.min(0.05, rem);
+    simStep(step);
+    rem -= step;
+  }
+
+  for (const f of hubFlies) f.t += dt * 2.8;
+  hubFlies = hubFlies.filter(f => f.t < 1);
+  for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+  parts = parts.filter(p => p.life > 0);
+}
+
+// ================= アイテム・きかい びょうが =================
+function drawStar(g, x, y, r, col, rot = 0) {
+  g.fillStyle = col; g.beginPath();
+  for (let k = 0; k < 10; k++) { const a = rot + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  g.closePath(); g.fill();
+}
+
+function drawItem(g, id, x, y, s) {
+  g.save(); g.translate(x, y);
+  const ol = Math.max(1.3, s * 0.045);
+  if (id === 1) { // 🪵 き（まるた）
+    g.fillStyle = '#a86432'; g.strokeStyle = '#5e3212'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.34, -s * 0.18, s * 0.68, s * 0.36, s * 0.12); g.fill(); g.stroke();
+    g.fillStyle = '#e5b887'; g.beginPath(); g.ellipse(s * 0.24, 0, s * 0.1, s * 0.16, 0, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#8c4c20'; g.fillRect(-s * 0.18, -s * 0.04, s * 0.24, s * 0.06);
+  } else if (id === 2) { // 🔩 てつ（プレート）
+    g.fillStyle = '#b4c5d8'; g.strokeStyle = '#506074'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.32, -s * 0.22, s * 0.64, s * 0.44, s * 0.08); g.fill(); g.stroke();
+    g.fillStyle = '#e6f0fa'; g.fillRect(-s * 0.24, -s * 0.15, s * 0.48, s * 0.09);
+    g.fillStyle = '#607288';
+    for (const [rx, ry] of [[-0.2, -0.1], [0.2, -0.1], [-0.2, 0.1], [0.2, 0.1]]) { g.beginPath(); g.arc(rx * s, ry * s, s * 0.04, 0, 6.28); g.fill(); }
+  } else if (id === 3) { // 🔴 あかペンキ（ぷっくり しずく！）
+    g.fillStyle = '#ff3b5c'; g.strokeStyle = '#a6142e'; g.lineWidth = ol;
+    g.beginPath(); g.moveTo(0, -s * 0.34);
+    g.bezierCurveTo(s * 0.28, -s * 0.04, s * 0.3, s * 0.3, 0, s * 0.3);
+    g.bezierCurveTo(-s * 0.3, s * 0.3, -s * 0.28, -s * 0.04, 0, -s * 0.34);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(-s * 0.09, s * 0.08, s * 0.075, 0, 6.28); g.fill();
+  } else if (id === 4) { // ⚡ でんち鉱石
+    g.fillStyle = '#ffe047'; g.strokeStyle = '#b87a00'; g.lineWidth = ol;
+    g.beginPath(); g.moveTo(s * 0.06, -s * 0.36); g.lineTo(-s * 0.24, s * 0.04); g.lineTo(-s * 0.02, s * 0.04);
+    g.lineTo(-s * 0.08, s * 0.36); g.lineTo(s * 0.24, -s * 0.04); g.lineTo(s * 0.02, -s * 0.04); g.closePath(); g.fill(); g.stroke();
+  } else if (id === 5) { // 🧱 つみき（ブロック）
+    g.fillStyle = '#ff9234'; g.strokeStyle = '#b55408'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.3, -s * 0.14, s * 0.6, s * 0.38, s * 0.07); g.fill(); g.stroke();
+    g.fillStyle = '#ffb347';
+    g.beginPath(); g.roundRect(-s * 0.22, -s * 0.28, s * 0.17, s * 0.16, s * 0.04); g.roundRect(s * 0.05, -s * 0.28, s * 0.17, s * 0.16, s * 0.04); g.fill(); g.stroke();
+  } else if (id === 6) { // ⚙️ はぐるま
+    g.fillStyle = '#d4e2f0'; g.strokeStyle = '#4f6278'; g.lineWidth = ol;
+    g.beginPath();
+    for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, rr = k % 2 ? s * 0.23 : s * 0.34; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#4f6278'; g.beginPath(); g.arc(0, 0, s * 0.11, 0, 6.28); g.fill();
+  } else if (id === 7) { // 🔋 バッテリー
+    g.fillStyle = '#3ad65e'; g.strokeStyle = '#18752e'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.22, -s * 0.24, s * 0.44, s * 0.54, s * 0.08); g.fill(); g.stroke();
+    g.fillStyle = '#cfd8e3'; g.fillRect(-s * 0.1, -s * 0.34, s * 0.2, s * 0.11); g.strokeRect(-s * 0.1, -s * 0.34, s * 0.2, s * 0.11);
+    g.fillStyle = '#fff580'; g.beginPath(); g.moveTo(s * 0.04, -s * 0.14); g.lineTo(-s * 0.09, s * 0.04); g.lineTo(s * 0.01, s * 0.04); g.lineTo(-s * 0.04, s * 0.2); g.lineTo(s * 0.1, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+  } else if (id === 8) { // 🚗 くるま
+    g.fillStyle = '#3b9eff'; g.strokeStyle = '#17549e'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.34, -s * 0.06, s * 0.68, s * 0.26, s * 0.09); g.fill(); g.stroke();
+    g.beginPath(); g.roundRect(-s * 0.2, -s * 0.26, s * 0.4, s * 0.22, s * 0.08); g.fill(); g.stroke();
+    g.fillStyle = '#d4f3ff'; g.fillRect(-s * 0.13, -s * 0.21, s * 0.26, s * 0.13);
+    g.fillStyle = '#2b303a'; g.beginPath(); g.arc(-s * 0.19, s * 0.2, s * 0.1, 0, 6.28); g.arc(s * 0.19, s * 0.2, s * 0.1, 0, 6.28); g.fill();
+  } else if (id === 9) { // 🚒 しょうぼうしゃ
+    g.fillStyle = '#ff3b4e'; g.strokeStyle = '#9e1320'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.36, -s * 0.16, s * 0.72, s * 0.36, s * 0.08); g.fill(); g.stroke();
+    g.fillStyle = '#d4f3ff'; g.fillRect(s * 0.08, -s * 0.11, s * 0.2, s * 0.14);
+    g.fillStyle = '#ffe066'; g.fillRect(-s * 0.32, -s * 0.26, s * 0.38, s * 0.1); // はしご
+    g.fillStyle = '#4cc9f0'; g.beginPath(); g.arc(s * 0.16, -s * 0.21, s * 0.07, 0, 6.28); g.fill(); // サイレン
+    g.fillStyle = '#2b303a'; g.beginPath(); g.arc(-s * 0.2, s * 0.21, s * 0.1, 0, 6.28); g.arc(s * 0.2, s * 0.21, s * 0.1, 0, 6.28); g.fill();
+  } else if (id === 10) { // 🚂 でんしゃ（SL）
+    g.fillStyle = '#2cb85a'; g.strokeStyle = '#15662f'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.34, -s * 0.14, s * 0.68, s * 0.34, s * 0.08); g.fill(); g.stroke();
+    g.fillStyle = '#239448'; g.fillRect(-s * 0.32, -s * 0.3, s * 0.28, s * 0.2); g.strokeRect(-s * 0.32, -s * 0.3, s * 0.28, s * 0.2);
+    g.fillStyle = '#2b303a'; g.fillRect(s * 0.14, -s * 0.32, s * 0.12, s * 0.18); // えんとつ
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(-s * 0.18, s * 0.21, s * 0.1, 0, 6.28); g.arc(s * 0.16, s * 0.21, s * 0.1, 0, 6.28); g.fill();
+  } else if (id === 11) { // 🚀 ロケット
+    g.fillStyle = '#ff4b5c';
+    g.beginPath(); g.moveTo(-s * 0.18, s * 0.08); g.lineTo(-s * 0.34, s * 0.28); g.lineTo(-s * 0.12, s * 0.24); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(s * 0.18, s * 0.08); g.lineTo(s * 0.34, s * 0.28); g.lineTo(s * 0.12, s * 0.24); g.closePath(); g.fill();
+    g.fillStyle = '#fff'; g.strokeStyle = '#4f6278'; g.lineWidth = ol;
+    g.beginPath(); g.moveTo(0, -s * 0.38); g.quadraticCurveTo(s * 0.24, -s * 0.1, s * 0.16, s * 0.24); g.lineTo(-s * 0.16, s * 0.24); g.quadraticCurveTo(-s * 0.24, -s * 0.1, 0, -s * 0.38); g.fill(); g.stroke();
+    g.fillStyle = '#ff4b5c'; g.beginPath(); g.moveTo(0, -s * 0.38); g.lineTo(s * 0.12, -s * 0.18); g.lineTo(-s * 0.12, -s * 0.18); g.closePath(); g.fill();
+    g.fillStyle = '#4cc9f0'; g.beginPath(); g.arc(0, -s * 0.02, s * 0.09, 0, 6.28); g.fill();
+    g.fillStyle = '#ffb703'; g.beginPath(); g.moveTo(-s * 0.08, s * 0.24); g.lineTo(s * 0.08, s * 0.24); g.lineTo(0, s * 0.4); g.closePath(); g.fill();
+  } else if (id === 12) { // 🚄 しんかんせん
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#3a5a8c'; g.lineWidth = ol;
+    g.beginPath(); g.moveTo(-s * 0.36, s * 0.18); g.lineTo(-s * 0.36, -s * 0.14); g.lineTo(s * 0.08, -s * 0.14);
+    g.quadraticCurveTo(s * 0.36, -s * 0.12, s * 0.38, s * 0.18); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#2088ff'; g.fillRect(-s * 0.34, s * 0.03, s * 0.68, s * 0.08);
+    g.fillStyle = '#334155'; g.fillRect(-s * 0.22, -s * 0.09, s * 0.14, s * 0.08); g.fillRect(s * 0.02, -s * 0.09, s * 0.14, s * 0.08);
+  } else if (id === 13) { // 🤖 ぎんがロボ
+    g.fillStyle = 'rgba(255,215,60,.36)'; g.beginPath(); g.arc(0, 0, s * 0.44, 0, 6.28); g.fill();
+    g.fillStyle = '#ffd23f'; g.fillRect(-s * 0.03, -s * 0.4, s * 0.06, s * 0.12);
+    g.beginPath(); g.arc(0, -s * 0.42, s * 0.06, 0, 6.28); g.fill();
+    g.fillStyle = '#3b82f6'; g.strokeStyle = '#1d3d82'; g.lineWidth = ol;
+    g.beginPath(); g.roundRect(-s * 0.24, -s * 0.28, s * 0.48, s * 0.3, s * 0.08); g.fill(); g.stroke(); // あたま
+    g.fillStyle = '#5ff0ff'; g.fillRect(-s * 0.16, -s * 0.2, s * 0.32, s * 0.11); // バイザー
+    g.fillStyle = '#ff4b5c'; g.beginPath(); g.roundRect(-s * 0.28, s * 0.03, s * 0.56, s * 0.3, s * 0.08); g.fill(); g.stroke(); // からだ
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(0, s * 0.18, s * 0.08, 0, 6.28); g.fill();
+  }
+  g.restore();
+}
+
+function drawArrow(g, x, y, dir, sz, col) {
+  g.save(); g.translate(x, y); g.rotate(dir * Math.PI / 2);
+  g.fillStyle = col; g.beginPath();
+  g.moveTo(sz, 0); g.lineTo(-sz * 0.65, -sz * 0.72); g.lineTo(-sz * 0.25, 0); g.lineTo(-sz * 0.65, sz * 0.72);
+  g.closePath(); g.fill();
+  g.restore();
+}
+
+function drawMachine(g, t, d, cx, cy, s, i = -1, ghost = false) {
+  g.save();
+  if (ghost) g.globalAlpha = 0.55;
+  if (t === M_BELT || t === M_FBELT) {
+    const fast = t === M_FBELT;
+    g.translate(cx, cy); g.rotate(d * Math.PI / 2);
+    g.fillStyle = fast ? '#2563eb' : '#4a5568';
+    g.beginPath(); g.roundRect(-s * 0.48, -s * 0.38, s * 0.96, s * 0.76, s * 0.08); g.fill();
+    g.fillStyle = fast ? '#60a5fa' : '#718096';
+    g.fillRect(-s * 0.48, -s * 0.36, s * 0.96, s * 0.08); g.fillRect(-s * 0.48, s * 0.28, s * 0.96, s * 0.08);
+    // うごく しまもよう＆やじるし！
+    const spd = fast ? 2.5 : 1.25;
+    const off = ((time * spd) % 1) * s * 0.48;
+    g.fillStyle = fast ? '#fef08a' : '#ffd23f';
+    for (let k = -1; k <= 1; k++) {
+      const ax = k * s * 0.48 + off - s * 0.24;
+      if (ax > -s * 0.4 && ax < s * 0.4) {
+        g.beginPath(); g.moveTo(ax + s * 0.14, 0); g.lineTo(ax - s * 0.06, -s * 0.16); g.lineTo(ax, 0); g.lineTo(ax - s * 0.06, s * 0.16); g.closePath(); g.fill();
+      }
+    }
+    g.restore(); return;
+  }
+  if (t === M_MINER) {
+    const tb = turboMiner();
+    g.fillStyle = tb ? '#ffb703' : '#f59e0b'; g.strokeStyle = '#78350f'; g.lineWidth = Math.max(2, s * 0.045);
+    g.beginPath(); g.roundRect(cx - s * 0.42, cy - s * 0.42, s * 0.84, s * 0.84, s * 0.16); g.fill(); g.stroke();
+    // くるくる ギア
+    g.save(); g.translate(cx, cy); g.rotate(time * (tb ? 5.5 : 2.8));
+    g.fillStyle = tb ? '#5ff0ff' : '#e2e8f0'; g.strokeStyle = '#334155'; g.lineWidth = Math.max(1.5, s * 0.03);
+    g.beginPath();
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, rr = k % 2 ? s * 0.16 : s * 0.25; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    g.closePath(); g.fill(); g.stroke();
+    g.restore();
+    drawArrow(g, cx + DX[d] * s * 0.34, cy + DY[d] * s * 0.34, d, s * 0.14, '#fff');
+    g.restore(); return;
+  }
+  if (t === M_CUT) {
+    g.fillStyle = '#10b981'; g.strokeStyle = '#065f46'; g.lineWidth = Math.max(2, s * 0.045);
+    g.beginPath(); g.roundRect(cx - s * 0.44, cy - s * 0.44, s * 0.88, s * 0.88, s * 0.16); g.fill(); g.stroke();
+    // カッター は（うごく！）
+    const wob = (i >= 0 && It[i] > 0) ? Math.sin(time * 24) * s * 0.06 : 0;
+    g.fillStyle = '#e2e8f0'; g.strokeStyle = '#334155'; g.lineWidth = Math.max(1.5, s * 0.03);
+    g.beginPath(); g.arc(cx, cy + wob, s * 0.2, 0, 6.28); g.fill(); g.stroke();
+    g.fillStyle = '#10b981'; g.beginPath(); g.arc(cx, cy + wob, s * 0.07, 0, 6.28); g.fill();
+    drawArrow(g, cx + DX[d] * s * 0.36, cy + DY[d] * s * 0.36, d, s * 0.14, '#fef08a');
+    if (i >= 0 && It[i] > 0) {
+      g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(cx - s * 0.3, cy + s * 0.28, s * 0.6 * Pr[i], s * 0.1);
+    }
+    g.restore(); return;
+  }
+  if (t === M_COMB) {
+    g.fillStyle = '#8b5cf6'; g.strokeStyle = '#4c1d95'; g.lineWidth = Math.max(2, s * 0.045);
+    g.beginPath(); g.roundRect(cx - s * 0.45, cy - s * 0.45, s * 0.9, s * 0.9, s * 0.18); g.fill(); g.stroke();
+    // なかに はいっている そざい ＆ かんせいひん プレビュー！
+    const a = i >= 0 ? InA[i] : 0, b = i >= 0 ? InB[i] : 0;
+    if (a > 0 && b > 0) {
+      const out = combResult(a, b);
+      if (out) drawItem(g, out, cx, cy - s * 0.04, s * 0.72);
+      g.fillStyle = '#ffd23f'; g.fillRect(cx - s * 0.3, cy + s * 0.28, s * 0.6 * Pr[i], s * 0.1);
+    } else if (a > 0 || b > 0) {
+      drawItem(g, a || b, cx - s * 0.12, cy, s * 0.56);
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(cx + s * 0.18, cy, s * 0.11, 0, 6.28); g.fill();
+    } else {
+      // + マーク
+      g.fillStyle = '#ede9fe';
+      g.fillRect(cx - s * 0.2, cy - s * 0.055, s * 0.4, s * 0.11);
+      g.fillRect(cx - s * 0.055, cy - s * 0.2, s * 0.11, s * 0.4);
+    }
+    drawArrow(g, cx + DX[d] * s * 0.37, cy + DY[d] * s * 0.37, d, s * 0.14, '#fef08a');
+    g.restore(); return;
+  }
+  if (t === M_SPLIT) {
+    g.fillStyle = '#f97316'; g.strokeStyle = '#9a3412'; g.lineWidth = Math.max(2, s * 0.045);
+    g.beginPath(); g.roundRect(cx - s * 0.43, cy - s * 0.43, s * 0.86, s * 0.86, s * 0.16); g.fill(); g.stroke();
+    drawArrow(g, cx + DX[d] * s * 0.3, cy + DY[d] * s * 0.3, d, s * 0.11, '#fff');
+    drawArrow(g, cx + DX[(d + 1) & 3] * s * 0.3, cy + DY[(d + 1) & 3] * s * 0.3, (d + 1) & 3, s * 0.11, '#fff');
+    drawArrow(g, cx + DX[(d + 3) & 3] * s * 0.3, cy + DY[(d + 3) & 3] * s * 0.3, (d + 3) & 3, s * 0.11, '#fff');
+    g.restore(); return;
+  }
+  if (t === M_TUN_IN || t === M_TUN_OUT) {
+    const isIn = t === M_TUN_IN;
+    g.translate(cx, cy); g.rotate(d * Math.PI / 2);
+    g.fillStyle = isIn ? '#0ea5e9' : '#06b6d4'; g.strokeStyle = '#0c4a6e'; g.lineWidth = Math.max(2, s * 0.045);
+    g.beginPath(); g.roundRect(-s * 0.42, -s * 0.4, s * 0.84, s * 0.8, s * 0.16); g.fill(); g.stroke();
+    // くらい トンネル あな
+    g.fillStyle = '#0f172a';
+    if (isIn) { g.beginPath(); g.roundRect(-s * 0.02, -s * 0.26, s * 0.4, s * 0.52, [s * 0.2, 0, 0, s * 0.2]); g.fill(); }
+    else { g.beginPath(); g.roundRect(-s * 0.38, -s * 0.26, s * 0.4, s * 0.52, [0, s * 0.2, s * 0.2, 0]); g.fill(); }
+    drawArrow(g, isIn ? -s * 0.2 : s * 0.2, 0, 0, s * 0.14, '#fef08a');
+    g.restore(); return;
+  }
+  g.restore();
+}
+
+function drawHub(g, ox, oy, s) {
+  const x = HUB_X0 * s + ox, y = HUB_Y0 * s + oy, w = HUB_W * s, h = HUB_H * s;
+  const cx = x + w / 2, cy = y + h / 2;
+  g.save();
+  // かげ ＆ 土台（12口 どこからでも 入る！）
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.roundRect(x - 4, y + 6, w + 8, h + 4, s * 0.32); g.fill();
+  g.fillStyle = '#ff9f1c'; g.strokeStyle = '#9e5400'; g.lineWidth = 4;
+  g.beginPath(); g.roundRect(x, y, w, h, s * 0.28); g.fill(); g.stroke();
+  g.fillStyle = '#fff8e6'; g.beginPath(); g.roundRect(x + s * 0.22, y + s * 0.22, w - s * 0.44, h - s * 0.44, s * 0.2); g.fill();
+
+  // 12口の うけいれ アロー
+  for (let k = 0; k < 3; k++) {
+    drawArrow(g, x + (k + 0.5) * s, y + s * 0.1, 1, s * 0.09, '#fff');
+    drawArrow(g, x + (k + 0.5) * s, y + h - s * 0.1, 3, s * 0.09, '#fff');
+    drawArrow(g, x + s * 0.1, y + (k + 0.5) * s, 0, s * 0.09, '#fff');
+    drawArrow(g, x + w - s * 0.1, y + (k + 0.5) * s, 2, s * 0.09, '#fff');
+  }
+
+  // いまの ミッション（まるい 進捗ゲージ ＋ おもちゃアイコン！ もじなし！）
+  if (ST.stage >= STAGES.length) {
+    // 全クリア！ おうかん＆キラキラ星！
+    drawItem(g, 13, cx, cy, s * 1.65);
+    for (let k = 0; k < 5; k++) {
+      const a = time * 1.4 + k * (Math.PI * 2 / 5);
+      drawStar(g, cx + Math.cos(a) * s * 0.95, cy + Math.sin(a) * s * 0.95, s * 0.16, '#ffd23f', time * 3);
+    }
+  } else {
+    const req = STAGES[ST.stage].req;
+    const n = req.length;
+    const r = n === 1 ? s * 0.84 : (n === 2 ? s * 0.52 : s * 0.42);
+    req.forEach(([id, need], idx) => {
+      const cnt = ST.counts[idx] || 0;
+      const ratio = clamp(cnt / need, 0, 1);
+      let px = cx, py = cy;
+      if (n === 2) { px = cx + (idx === 0 ? -s * 0.58 : s * 0.58); }
+      else if (n === 3) { const a = -Math.PI / 2 + idx * (Math.PI * 2 / 3); px = cx + Math.cos(a) * s * 0.56; py = cy + Math.sin(a) * s * 0.52; }
+      g.fillStyle = '#e6d8bd'; g.beginPath(); g.arc(px, py, r, 0, 6.28); g.fill();
+      g.fillStyle = ratio >= 1 ? '#3ad65e' : '#ffb703';
+      g.beginPath(); g.moveTo(px, py); g.arc(px, py, r, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2); g.closePath(); g.fill();
+      g.fillStyle = '#fffdf5'; g.beginPath(); g.arc(px, py, r * 0.78, 0, 6.28); g.fill();
+      drawItem(g, id, px, py, r * 1.55);
+      if (ratio >= 1) drawStar(g, px + r * 0.65, py - r * 0.65, r * 0.25, '#3ad65e');
+    });
+  }
+
+  // うえの ふちに ステージ ほしドット（10こ）
+  for (let k = 0; k < STAGES.length; k++) {
+    const sx = x + s * 0.32 + k * ((w - s * 0.64) / (STAGES.length - 1));
+    g.fillStyle = k < ST.stage ? '#ffd23f' : (k === ST.stage ? '#ff595e' : 'rgba(120,80,20,.25)');
+    g.beginPath(); g.arc(sx, y - s * 0.16, k === ST.stage ? s * 0.1 : s * 0.075, 0, 6.28); g.fill();
+  }
+  g.restore();
+}
+
+function render() {
+  const W = innerWidth, H = innerHeight;
+  ctx.clearRect(0, 0, W, H);
+  const ox = W / 2 - camX * S, oy = H / 2 - camY * S;
+  const x0 = Math.max(0, Math.floor(-ox / S) - 1), x1 = Math.min(GW - 1, Math.ceil((W - ox) / S) + 1);
+  const y0 = Math.max(0, Math.floor(-oy / S) - 1), y1 = Math.min(GH - 1, Math.ceil((H - oy) / S) + 1);
+
+  // 1. こうじょう の ゆか ＆ しげん（タイル単位カリング）
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = ti(x, y), px = x * S + ox, py = y * S + oy, res = R[i];
+    ctx.fillStyle = (x + y) % 2 ? '#eef3f8' : '#e6edf5';
+    ctx.fillRect(px, py, S + 0.5, S + 0.5);
+    ctx.strokeStyle = 'rgba(120,140,170,.16)'; ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+    if (res) {
+      const bg = res === R_WOOD ? '#d9f2cc' : (res === R_IRON ? '#d8e3f0' : (res === R_PAINT ? '#ffd6de' : '#fff3b8'));
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(px + 2, py + 2, S - 4, S - 4, 8); ctx.fill();
+      if (T[i] === M_NONE) drawItem(ctx, res, px + S / 2, py + S / 2, S * 0.72);
+    }
+  }
+
+  // 1.5 トンネルの ちか れんけつ せん（みやすく！）
+  ctx.save();
+  ctx.strokeStyle = 'rgba(14,165,233,.45)'; ctx.lineWidth = Math.max(3, S * 0.08); ctx.setLineDash([8, 6]);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = ti(x, y);
+    if (T[i] !== M_TUN_IN) continue;
+    const oi = findTunnelExit(x, y, D[i]);
+    if (oi >= 0) {
+      const ex = oi % GW, ey = (oi / GW) | 0;
+      ctx.beginPath(); ctx.moveTo((x + 0.5) * S + ox, (y + 0.5) * S + oy); ctx.lineTo((ex + 0.5) * S + ox, (ey + 0.5) * S + oy); ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // 2. きかい（ベルト・とりだし機・加工機・ぶんき機・トンネル）
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = ti(x, y), t = T[i];
+    if (t === M_NONE || t === M_HUB) continue;
+    drawMachine(ctx, t, D[i], (x + 0.5) * S + ox, (y + 0.5) * S + oy, S, i, false);
+  }
+
+  // 3. ベルトの うえを ながれる アイテム！（カーブ補間で なめらか！）
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = ti(x, y), it = It[i], t = T[i];
+    if (!it || t === M_CUT || t === M_COMB) continue;
+    const d = D[i], fr = Fr[i], p = Pr[i];
+    const ex0 = x + 0.5 + DX[fr] * 0.5, ey0 = y + 0.5 + DY[fr] * 0.5;
+    const cx0 = x + 0.5, cy0 = y + 0.5;
+    const ex1 = x + 0.5 + DX[d] * 0.5, ey1 = y + 0.5 + DY[d] * 0.5;
+    // 2じ ベジェ曲線で 角も スーッと きれいに まがる！
+    const u = 1 - p;
+    const wx = u * u * ex0 + 2 * u * p * cx0 + p * p * ex1;
+    const wy = u * u * ey0 + 2 * u * p * cy0 + p * p * ey1;
+    drawItem(ctx, it, wx * S + ox, wy * S + oy, S * 0.64);
+  }
+
+  // 4. まんなか おもちゃ箱ハブ
+  drawHub(ctx, ox, oy, S);
+
+  // 5. ハブへ すいこまれる おもちゃ ＆ 全クリア パレード！
+  for (const f of hubFlies) {
+    const u = clamp(f.t, 0, 1);
+    const wx = f.fx + (HUB_CX - f.fx) * u, wy = f.fy + (HUB_CY - f.fy) * u - Math.sin(u * Math.PI) * 0.7;
+    drawItem(ctx, f.id, wx * S + ox, wy * S + oy, S * (0.72 * (1 - u * 0.35)));
+  }
+  if (ST.stage >= STAGES.length && paradeToys.length) {
+    for (const pt of paradeToys) {
+      const a = pt.ang + time * 0.9;
+      const wx = HUB_CX + Math.cos(a) * pt.r, wy = HUB_CY + Math.sin(a) * pt.r + Math.sin(time * 6 + pt.ang) * 0.14;
+      drawItem(ctx, pt.id, wx * S + ox, wy * S + oy, S * 0.82);
+    }
+  }
+
+  // 6. マルチ なかま の カーソル＆おこうとしている 機械ゴースト！
+  for (const m of mates()) {
+    const mx = (m.x + 0.5) * S + ox, my = (m.y + 0.5) * S + oy;
+    const td = TOOLS[m.tool];
+    if (td && td.m > 0) drawMachine(ctx, td.m, m.dir, mx, my, S, -1, true);
+    ctx.save();
+    ctx.strokeStyle = m.col; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(m.x * S + ox + 2, m.y * S + oy + 2, S - 4, S - 4, 8); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx, my - S * 0.62, S * 0.28, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.font = `${Math.round(S * 0.34)}px ${EMOJI_FONT ? EMOJI_FONT + ',' : ''}sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(m.av, mx, my - S * 0.6);
+    ctx.restore();
+  }
+
+  // 7. パーティクル
+  for (const p of parts) {
+    const px = p.x * S + ox, py = p.y * S + oy;
+    ctx.save(); ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+    if (p.star) drawStar(ctx, px, py, p.sz * S * 1.4, p.col, time * 5);
+    else { ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(px, py, p.sz * S, 0, 6.28); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // 8. うえの ミッション HUD（クリックで レシピ図 ひらく！）
+  drawTopHud(W);
+}
+
+function drawTopHud(W) {
+  const def = ST.stage < STAGES.length ? STAGES[ST.stage] : null;
+  const req = def ? def.req : [[13, 1]];
+  const itemW = req.length === 1 ? 118 : (req.length === 2 ? 186 : 254);
+  const bw = Math.min(W - 148, itemW + 36), bh = 46;
+  const bx = Math.round((W - bw) / 2), by = 12;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,250,240,.94)'; ctx.strokeStyle = '#ffb703'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 23); ctx.fill(); ctx.stroke();
+
+  if (!def) {
+    // 全クリア 王冠アイコン
+    drawItem(ctx, 13, bx + bw / 2, by + bh / 2, 34);
+    drawStar(ctx, bx + bw / 2 - 34, by + bh / 2, 9, '#ffd23f', time * 2);
+    drawStar(ctx, bx + bw / 2 + 34, by + bh / 2, 9, '#ffd23f', -time * 2);
+  } else {
+    const segW = (bw - 24) / req.length;
+    req.forEach(([id, need], idx) => {
+      const sx = bx + 12 + idx * segW;
+      const cnt = ST.counts[idx] || 0, ratio = clamp(cnt / need, 0, 1);
+      drawItem(ctx, id, sx + 18, by + bh / 2, 32);
+      const gx = sx + 38, gw = Math.max(24, segW - 46);
+      ctx.fillStyle = '#e6d8bd'; ctx.beginPath(); ctx.roundRect(gx, by + 16, gw, 14, 7); ctx.fill();
+      ctx.fillStyle = ratio >= 1 ? '#3ad65e' : '#ffb703';
+      if (ratio > 0) { ctx.beginPath(); ctx.roundRect(gx, by + 16, Math.max(8, gw * ratio), 14, 7); ctx.fill(); }
+    });
+  }
+  ctx.restore();
+}
+
+// ================= パレット ＆ レシピ図 UI =================
+const palEl = document.getElementById('pal');
+const guideEl = document.getElementById('guide'), guideBox = guideEl.querySelector('.box');
+const centerBtn = document.getElementById('centerBtn');
+
+function paintToolIcon(c, id) {
+  if (!c) return;
+  const r = c.getBoundingClientRect(), w = Math.max(48, Math.round(r.width * dpr)), h = Math.max(48, Math.round(r.height * dpr));
+  c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.clearRect(0, 0, w, h);
+  const s = Math.min(w, h), cx = w / 2, cy = h / 2;
+  if (id === 'belt') {
+    g.fillStyle = '#4a5568'; g.beginPath(); g.roundRect(cx - s * 0.4, cy - s * 0.32, s * 0.8, s * 0.64, s * 0.1); g.fill();
+    g.fillStyle = '#718096'; g.fillRect(cx - s * 0.4, cy - s * 0.3, s * 0.8, s * 0.07); g.fillRect(cx - s * 0.4, cy + s * 0.23, s * 0.8, s * 0.07);
+    drawArrow(g, cx + s * 0.04, cy, 0, s * 0.2, '#ffd23f');
+  } else if (id === 'fbelt') {
+    g.fillStyle = '#2563eb'; g.beginPath(); g.roundRect(cx - s * 0.4, cy - s * 0.32, s * 0.8, s * 0.64, s * 0.1); g.fill();
+    g.fillStyle = '#60a5fa'; g.fillRect(cx - s * 0.4, cy - s * 0.3, s * 0.8, s * 0.07); g.fillRect(cx - s * 0.4, cy + s * 0.23, s * 0.8, s * 0.07);
+    drawArrow(g, cx - s * 0.12, cy, 0, s * 0.17, '#fef08a');
+    drawArrow(g, cx + s * 0.16, cy, 0, s * 0.17, '#fef08a');
+  } else if (id === 'miner' || id === 'turbo_miner') drawMachine(g, M_MINER, 0, cx, cy, s * 0.82);
+  else if (id === 'cut') drawMachine(g, M_CUT, 0, cx, cy, s * 0.82);
+  else if (id === 'comb') drawMachine(g, M_COMB, 0, cx, cy, s * 0.82);
+  else if (id === 'split') drawMachine(g, M_SPLIT, 0, cx, cy, s * 0.82);
+  else if (id === 'tun') drawMachine(g, M_TUN_IN, 0, cx, cy, s * 0.82);
+  else if (id === 'volt') drawItem(g, 4, cx, cy, s * 0.95);
+  else if (id === 'finale' || id === 'star1' || id === 'star2') drawItem(g, 13, cx, cy, s * 0.95);
+  else if (id === 'erase') {
+    g.strokeStyle = '#e11d48'; g.lineWidth = s * 0.12; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx - s * 0.24, cy - s * 0.24); g.lineTo(cx + s * 0.24, cy + s * 0.24);
+    g.moveTo(cx + s * 0.24, cy - s * 0.24); g.lineTo(cx - s * 0.24, cy + s * 0.24); g.stroke();
+  } else if (id === 'pan') {
+    g.strokeStyle = '#0284c7'; g.lineWidth = s * 0.08; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx - s * 0.26, cy); g.lineTo(cx + s * 0.26, cy); g.moveTo(cx, cy - s * 0.26); g.lineTo(cx, cy + s * 0.26); g.stroke();
+    for (let d = 0; d < 4; d++) drawArrow(g, cx + DX[d] * s * 0.28, cy + DY[d] * s * 0.28, d, s * 0.1, '#0284c7');
+  } else if (id === 'hub') {
+    g.fillStyle = '#ff9f1c'; g.beginPath(); g.roundRect(cx - s * 0.34, cy - s * 0.34, s * 0.68, s * 0.68, s * 0.14); g.fill();
+    g.fillStyle = '#fff8e6'; g.beginPath(); g.arc(cx, cy, s * 0.22, 0, 6.28); g.fill();
+    drawStar(g, cx, cy, s * 0.16, '#ffb703');
+  }
+}
+
+function buildPal() {
+  palEl.innerHTML = '';
+  for (const td of TOOLS) {
+    if (td.unlockAt > ST.stage) continue;
+    if (td.id === 'erase') { const sep = document.createElement('div'); sep.className = 'sep'; palEl.appendChild(sep); }
+    const b = document.createElement('button');
+    b.dataset.tool = td.id;
+    if (td.cls) b.classList.add(td.cls);
+    if (selTool === td.id) b.classList.add('sel');
+    if (newBadgeTool === td.id) b.classList.add('new');
+    b.innerHTML = '<canvas></canvas>';
+    b.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      selTool = td.id;
+      if (newBadgeTool === td.id) newBadgeTool = '';
+      for (const x of palEl.querySelectorAll('button[data-tool]')) {
+        x.classList.toggle('sel', x.dataset.tool === selTool);
+        if (x.dataset.tool === selTool) x.classList.remove('new');
+      }
+      curSig = '';
+      snd(() => Sfx.tone(620, 0.05, 'sine', 0.14));
+    });
+    palEl.appendChild(b);
+    requestAnimationFrame(() => paintToolIcon(b.querySelector('canvas'), td.id));
+  }
+}
+
+function paintItemCanvas(c, id, kind = 'item') {
+  if (!c) return;
+  const r = c.getBoundingClientRect(), w = Math.max(48, Math.round(r.width * dpr)), h = Math.max(48, Math.round(r.height * dpr));
+  c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.clearRect(0, 0, w, h);
+  if (kind === 'cut') drawMachine(g, M_CUT, 0, w / 2, h / 2, Math.min(w, h) * 0.8);
+  else drawItem(g, id, w / 2, h / 2, Math.min(w, h) * 0.92);
+}
+
+// いま ほしい おもちゃの つくりかた ステップを 自動で さかのぼって 並べる（もじなし！）
+function collectRecipesFor(targetIds) {
+  const seen = new Set(), rows = [];
+  const visit = (id) => {
+    if (seen.has(id) || id <= 4) return;
+    seen.add(id);
+    for (const [inp, out] of Object.entries(CUT_MAP)) {
+      if (out === id) { rows.push({ kind: 'cut', a: Number(inp), out }); return; }
+    }
+    const cr = COMB_RECIPES.find(([, , out]) => out === id);
+    if (cr) {
+      visit(cr[0]); visit(cr[1]);
+      rows.push({ kind: 'comb', a: cr[0], b: cr[1], out: cr[2] });
+    }
+  };
+  for (const id of targetIds) visit(id);
+  return rows;
+}
+
+function openGuide() {
+  const targets = ST.stage < STAGES.length ? STAGES[ST.stage].hint : [13, 12, 11];
+  const rows = collectRecipesFor(targets);
+  guideBox.innerHTML = '';
+  if (!rows.length) {
+    // Stage 1: 🪵 → ⛏️ → ➡️ → ハブ！
+    const r = document.createElement('div'); r.className = 'row hi';
+    r.innerHTML = '<canvas></canvas><span class="op">→</span><canvas></canvas><span class="op">→</span><canvas></canvas>';
+    guideBox.appendChild(r);
+    const cs = r.querySelectorAll('canvas');
+    requestAnimationFrame(() => { paintItemCanvas(cs[0], 1); paintToolIcon(cs[1], 'belt'); paintToolIcon(cs[2], 'hub'); });
+  } else {
+    for (const rw of rows) {
+      const d = document.createElement('div');
+      d.className = 'row' + (targets.includes(rw.out) ? ' hi' : '');
+      if (rw.kind === 'cut') {
+        d.innerHTML = '<canvas></canvas><span class="op">→</span><canvas></canvas><span class="op">→</span><canvas></canvas>';
+        guideBox.appendChild(d);
+        const cs = d.querySelectorAll('canvas');
+        requestAnimationFrame(() => { paintItemCanvas(cs[0], rw.a); paintItemCanvas(cs[1], 0, 'cut'); paintItemCanvas(cs[2], rw.out); });
+      } else {
+        d.innerHTML = '<canvas></canvas><span class="op">+</span><canvas></canvas><span class="op">→</span><canvas></canvas>';
+        guideBox.appendChild(d);
+        const cs = d.querySelectorAll('canvas');
+        requestAnimationFrame(() => { paintItemCanvas(cs[0], rw.a); paintItemCanvas(cs[1], rw.b); paintItemCanvas(cs[2], rw.out); });
+      }
+    }
+  }
+  guideEl.hidden = false;
+  snd(() => Sfx.chime());
+}
+function closeGuide() { guideEl.hidden = true; }
+guideEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); closeGuide(); });
+centerBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  camX = HUB_CX; camY = HUB_CY;
+  snd(() => Sfx.tone(540, 0.1, 'sine', 0.14, 0, 820));
+});
+
+// ================= タッチ・ドラッグ・なぞり操作 =================
+function screenToGrid(sx, sy) {
+  const ox = innerWidth / 2 - camX * S, oy = innerHeight / 2 - camY * S;
+  const wx = (sx - ox) / S, wy = (sy - oy) / S;
+  return [Math.floor(wx), Math.floor(wy), wx, wy];
+}
+function gridToScreen(wx, wy) {
+  const ox = innerWidth / 2 - camX * S, oy = innerHeight / 2 - camY * S;
+  return [wx * S + ox, wy * S + oy];
+}
+
+let ptr = null, cursorGX = 15, cursorGY = 10;
+const activePtrs = new Map();
+let pinchPan = null;
+
+cv.addEventListener('pointerdown', (e) => {
+  if (netWait || !guideEl.hidden || (e.button && e.button !== 0)) return;
+  activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  // 2本ゆび → どのツールでも そのまま カメラ移動！
+  if (activePtrs.size === 2) {
+    ptr = null;
+    const pts = [...activePtrs.values()];
+    pinchPan = { mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2, cx: camX, cy: camY };
+    return;
+  }
+  // うえの ミッション HUD タップ → レシピ図 ひらく！
+  if (e.clientY < 66 && Math.abs(e.clientX - innerWidth / 2) < 160) { openGuide(); return; }
+
+  const [gx, gy] = screenToGrid(e.clientX, e.clientY);
+  cursorGX = gx; cursorGY = gy;
+
+  // ハブをタップ → レシピ図 ひらく！
+  if (isHub(gx, gy) && selTool !== 'pan') { openGuide(); return; }
+
+  const td0 = TOOLS.find(t => t.id === selTool);
+  const wasSameBelt = !!(td0 && (selTool === 'belt' || selTool === 'fbelt') && ing(gx, gy) && T[ti(gx, gy)] === td0.m);
+  ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, cx0: camX, cy0: camY, lastGX: gx, lastGY: gy, startGX: gx, startGY: gy, moved: false, wasSameBelt };
+  if (selTool === 'pan') return;
+  if (selTool === 'belt' || selTool === 'fbelt') {
+    if (ing(gx, gy) && !isHub(gx, gy) && !wasSameBelt) placeAt(gx, gy, selTool);
+  } else if (selTool === 'erase') {
+    placeAt(gx, gy, 'erase');
+  } else if (selTool !== 'tun') {
+    placeAt(gx, gy, selTool);
+  }
+});
+
+cv.addEventListener('pointermove', (e) => {
+  if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinchPan && activePtrs.size >= 2) {
+    const pts = [...activePtrs.values()];
+    const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+    camX = clamp(pinchPan.cx - (mx - pinchPan.mx) / S, 2, GW - 2);
+    camY = clamp(pinchPan.cy - (my - pinchPan.my) / S, 2, GH - 2);
+    return;
+  }
+  if (!ptr || e.pointerId !== ptr.id) return;
+  const [gx, gy] = screenToGrid(e.clientX, e.clientY);
+  cursorGX = gx; cursorGY = gy;
+
+  if (selTool === 'pan') {
+    camX = clamp(ptr.cx0 - (e.clientX - ptr.x0) / S, 2, GW - 2);
+    camY = clamp(ptr.cy0 - (e.clientY - ptr.y0) / S, 2, GH - 2);
+    return;
+  }
+  if (gx === ptr.lastGX && gy === ptr.lastGY) return;
+  ptr.moved = true;
+
+  if (selTool === 'belt' || selTool === 'fbelt') {
+    // なぞった 方向へ 1マスずつ 自動カーブ連結！（4さいでも スーッと ラインが 引ける！）
+    let cx = ptr.lastGX, cy = ptr.lastGY;
+    let guard = 0;
+    while ((cx !== gx || cy !== gy) && guard++ < 12) {
+      const dx = gx - cx, dy = gy - cy;
+      let stepD = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+      const nx = cx + DX[stepD], ny = cy + DY[stepD];
+      const td = TOOLS.find(t => t.id === selTool);
+      // 前のマスの ベルト向きを 今回の進行方向へ そろえる！
+      if (ing(cx, cy) && !isHub(cx, cy) && (T[ti(cx, cy)] === M_BELT || T[ti(cx, cy)] === M_FBELT || T[ti(cx, cy)] === M_NONE)) {
+        setTileUser(cx, cy, td.m, stepD);
+      }
+      if (ing(nx, ny) && !isHub(nx, ny)) {
+        // すでに べつの 機械が ある マスに つっこんだら 止めずに 前の向きだけ 合流させる
+        if (T[ti(nx, ny)] === M_NONE || isBelt(T[ti(nx, ny)])) {
+          setTileUser(nx, ny, td.m, stepD);
+          sfxPlace();
+        }
+      }
+      placeDir = stepD;
+      cx = nx; cy = ny;
+    }
+    ptr.lastGX = gx; ptr.lastGY = gy;
+  } else if (selTool === 'erase') {
+    placeAt(gx, gy, 'erase');
+    ptr.lastGX = gx; ptr.lastGY = gy;
+  }
+});
+
+function endPtr(e) {
+  activePtrs.delete(e.pointerId);
+  if (activePtrs.size < 2) pinchPan = null;
+  if (!ptr || e.pointerId !== ptr.id) return;
+  const p = ptr; ptr = null;
+  const [gx, gy] = screenToGrid(e.clientX, e.clientY);
+  if (selTool === 'tun') {
+    // 1アクションで 入口→出口 ペアを ドラッグ設置 できる！（タップだけでもOK！）
+    const dx = gx - p.startGX, dy = gy - p.startGY;
+    if (p.moved && ((dx === 0 && Math.abs(dy) >= 2 && Math.abs(dy) <= 6) || (dy === 0 && Math.abs(dx) >= 2 && Math.abs(dx) <= 6))) {
+      const d = dx > 0 ? 0 : (dy > 0 ? 1 : (dx < 0 ? 2 : 3));
+      setTileUser(p.startGX, p.startGY, M_TUN_IN, d);
+      setTileUser(gx, gy, M_TUN_OUT, d);
+      sfxPlace(); snd(() => Sfx.chime());
+      burst(gx + 0.5, gy + 0.5, '#5ff0ff', 10, 2.6, true);
+    } else {
+      placeAt(p.startGX, p.startGY, 'tun');
+    }
+  } else if ((selTool === 'belt' || selTool === 'fbelt') && !p.moved && p.wasSameBelt) {
+    // すでにある ベルトを ちょんっと タップ → 90ど 回転！
+    const td = TOOLS.find(t => t.id === selTool);
+    if (ing(gx, gy) && T[ti(gx, gy)] === td.m && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 16) {
+      setTileUser(gx, gy, td.m, (D[ti(gx, gy)] + 1) & 3);
+      sfxRotate();
+    }
+  }
+}
+cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointercancel', endPtr);
+
+// ホイールで かんたん ズーム（PCむけ）
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  S = clamp(S + (e.deltaY < 0 ? 4 : -4), 34, 80);
+}, { passive: false });
+
+// ================= セーブ ＆ ロード =================
+function save() {
+  if (role === 'oya') return;
+  try {
+    const tiles = [];
+    for (let i = 0; i < N; i++) if (T[i] !== M_NONE && T[i] !== M_HUB) tiles.push(i, packTD(i));
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, ST, tiles }));
+    dirtySave = false;
+  } catch (e) {}
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || d.v !== 1) return false;
+    ST.stage = clamp((d.ST && d.ST.stage) | 0, 0, STAGES.length);
+    ST.counts = Array.isArray(d.ST && d.ST.counts) ? d.ST.counts.slice(0, 3).map(v => Math.max(0, v | 0)) : [0, 0, 0];
+    ST.total = Math.max(0, (d.ST && d.ST.total) | 0);
+    initFactory(true);
+    T.fill(M_NONE); D.fill(0);
+    for (let y = HUB_Y0; y < HUB_Y0 + HUB_H; y++) for (let x = HUB_X0; x < HUB_X0 + HUB_W; x++) T[ti(x, y)] = M_HUB;
+    if (Array.isArray(d.tiles)) {
+      for (let k = 0; k + 1 < d.tiles.length; k += 2) applyTile(d.tiles[k], d.tiles[k + 1]);
+    }
+    if (ST.stage >= STAGES.length) spawnParade();
+    return true;
+  } catch (e) { return false; }
+}
+
+// ================= マルチ（かぞくべや 3〜4にんいじょう たいおう！） =================
+const netQ = [];
+let netTok = 6, curT = 0, curSig = '', curLast = -9, stT = 0, stSig = '', reqT = 0, snapT = -9, snapId = 0, snapIn = null, deltaBuf = [], lastSnapFrom = '';
+const tileSet = new Set();
+
+function netTile(i) { if (role !== 'solo' && !netWait) tileSet.add(i); }
+function netNow(i, m) { if (role === 'solo') return; if (netTok >= 1) { netTok--; Multi.send({ a: 'g', i, m }, 0); } else netQ.push([i, m]); }
+function netFlush(dt) {
+  netTok = Math.min(6, netTok + dt * 34);
+  if (tileSet.size) {
+    const a = [...tileSet]; tileSet.clear();
+    for (let k = 0; k < a.length; k += 46) {
+      const m = []; for (const i of a.slice(k, k + 46)) m.push(i, packTD(i));
+      netQ.push([5, m]);
+    }
+  }
+  while (netQ.length && netTok >= 1) { const [i, m] = netQ.shift(); netTok--; Multi.send({ a: 'g', i, m }, 0); }
+}
+
+const progArr = () => [ST.stage, ST.counts[0] | 0, ST.counts[1] | 0, ST.counts[2] | 0, Math.min(99999, ST.total)];
+function applyProg(m) {
+  const prevStage = ST.stage;
+  ST.stage = clamp(m[0] | 0, 0, STAGES.length);
+  ST.counts = [Math.max(0, m[1] | 0), Math.max(0, m[2] | 0), Math.max(0, m[3] | 0)];
+  if (m.length > 4) ST.total = Math.max(0, m[4] | 0);
+  if (ST.stage !== prevStage) {
+    buildPal();
+    if (ST.stage >= STAGES.length) spawnParade();
+  }
+}
+function sendProgressNow() {
+  if (role !== 'ko') return;
+  const arr = progArr(); stSig = arr.join(','); stT = time;
+  netNow(7, arr);
+}
+
+function sendSnapshot() {
+  snapT = time; snapId = (snapId + 1) % 1000;
+  netQ.length = 0; tileSet.clear();
+  const c = [];
+  for (let i = 0; i < N; i++) if (T[i] !== M_NONE && T[i] !== M_HUB) c.push(i, packTD(i));
+  const n = Math.ceil(c.length / 90);
+  netQ.push([3, [snapId, n, ...progArr()]]);
+  for (let k = 0, q = 0; k < c.length; k += 90, q++) netQ.push([4, [snapId, q, ...c.slice(k, k + 90)]]);
+}
+
+function recvSnap(i, m) {
+  if (i === 3) { snapIn = { id: m[0], total: m[1], st: m.slice(2), parts: [], n: 0 }; deltaBuf = []; }
+  else { if (!snapIn || m[0] !== snapIn.id) return; if (snapIn.parts[m[1]] === undefined) snapIn.n++; snapIn.parts[m[1]] = m.slice(2); }
+  if (!snapIn || snapIn.n < snapIn.total) return;
+  initFactory(true);
+  T.fill(M_NONE); D.fill(0);
+  for (let y = HUB_Y0; y < HUB_Y0 + HUB_H; y++) for (let x = HUB_X0; x < HUB_X0 + HUB_W; x++) T[ti(x, y)] = M_HUB;
+  for (const pc of snapIn.parts) for (let k = 0; k + 1 < pc.length; k += 2) applyTile(pc[k], pc[k + 1]);
+  applyProg(snapIn.st);
+  netWait = false; netWaitSince = 0; snapIn = null;
+  for (const [ii, mm, fr] of deltaBuf) onNet(ii, mm, fr);
+  deltaBuf = [];
+  buildPal();
+  syncLoader();
+}
+
+function onNet(i, m, from = '?', av, hu) {
+  if (i === 1) { // なかま の カーソル
+    let O = peers.get(from);
+    if (!O) { O = { id: from, x: HUB_CX, y: HUB_CY, tx: HUB_CX, ty: HUB_CY, tool: 0, dir: 0, av: '🧒', col: '#4cc9f0', seenT: time, on: false }; peers.set(from, O); }
+    O.col = `hsl(${hu ?? 200}, 85%, 58%)`; O.av = av || '🧒'; O.on = true; O.seenT = time;
+    O.tx = clamp(m[0] | 0, 0, GW - 1); O.ty = clamp(m[1] | 0, 0, GH - 1);
+    O.tool = clamp(m[2] | 0, 0, TOOLS.length - 1); O.dir = (m[3] | 0) & 3;
+    O.x = O.tx; O.y = O.ty;
+    return;
+  }
+  if (role === 'ko') {
+    if (i === 2) { if (from !== lastSnapFrom || time - snapT > 1.5) { lastSnapFrom = from; sendSnapshot(); } return; }
+    if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) applyTile(m[k], m[k + 1]); dirtySave = true; return; }
+    return;
+  }
+  if (role !== 'oya') return;
+  if (i === 3 || i === 4) { recvSnap(i, m); return; }
+  if (netWait || snapIn) { deltaBuf.push([i, m, from]); return; }
+  if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) applyTile(m[k], m[k + 1]); }
+  else if (i === 7) applyProg(m);
+  else if (i === 8) {
+    const newSt = clamp(m[0] | 0, 0, STAGES.length);
+    const prevDef = STAGES[Math.max(0, newSt - 1)];
+    ST.stage = newSt; ST.counts = [0, 0, 0];
+    showClearBanner(prevDef ? prevDef.unlock : 'finale');
+    buildPal();
+    if (ST.stage >= STAGES.length) spawnParade();
+  }
+}
+
+function netUpdate(dt) {
+  if (role === 'solo') return;
+  for (const [id, O] of peers) if (time - O.seenT > 8) peers.delete(id);
+  curT -= dt;
+  if (curT <= 0 && !netWait) {
+    curT = 0.12;
+    const m = [clamp(cursorGX, 0, GW - 1), clamp(cursorGY, 0, GH - 1), Math.max(0, TOOL_IDS.indexOf(selTool)), placeDir];
+    const sig = m.join(',');
+    if (sig !== curSig || time - curLast > 2.5) { curSig = sig; curLast = time; netNow(1, m); }
+  }
+  if (role === 'ko') {
+    const sig = progArr().join(',');
+    if ((sig !== stSig && time - stT > 0.35) || time - stT > 2.0) { stSig = sig; stT = time; netQ.push([7, progArr()]); }
+  } else if (role === 'oya' && netWait) {
+    reqT -= dt; if (reqT <= 0) { reqT = 1.2; netNow(2, [1]); }
+  }
+  netFlush(dt);
+}
+
+const loaderEl = document.getElementById('loader');
+let loaderT0 = performance.now(), bootDone = false;
+function syncLoader() {
+  if (!loaderEl) return;
+  const timedOut = netWait && netWaitSince && (performance.now() - netWaitSince > 6000);
+  const want = !bootDone || (netWait && !timedOut);
+  if (want) { loaderEl.hidden = false; loaderEl.classList.remove('out'); }
+  else if (!loaderEl.hidden && !loaderEl.classList.contains('out')) {
+    const rem = Math.max(0, (SPEED > 1 ? 0 : 200) - (performance.now() - loaderT0));
+    const hide = () => {
+      if (!bootDone || (netWait && !(netWaitSince && performance.now() - netWaitSince > 6000))) return;
+      loaderEl.classList.add('out');
+      setTimeout(() => { if (loaderEl.classList.contains('out')) loaderEl.hidden = true; }, 300);
+    };
+    if (rem > 0) setTimeout(hide, rem); else hide();
+  }
+}
+
+function setRole(r) {
+  const prev = role;
+  if (r === 'oya' && prev !== 'oya') save();
+  role = r; curSig = stSig = '';
+  if (r === 'solo') { peers.clear(); netQ.length = 0; tileSet.clear(); netWait = false; netWaitSince = 0; }
+  if (r === 'ko' && prev !== 'ko') { snapT = -9; lastSnapFrom = ''; sendSnapshot(); }
+  if (r === 'oya' && prev !== 'oya') {
+    netWait = true; netWaitSince = performance.now(); reqT = 0; snapIn = null; deltaBuf = []; closeGuide(); peers.clear();
+  }
+  if (prev === 'oya' && r !== 'oya') {
+    netWait = false; netWaitSince = 0; snapIn = null; peers.clear();
+    if (!load()) initFactory(true);
+    buildPal();
+  }
+  syncLoader();
+}
+
+// ================= ながおし リセット =================
+const again = document.getElementById('again'); let againHold = 0, againOn = false;
+again.addEventListener('pointerdown', (e) => { e.stopPropagation(); againOn = true; againHold = 0; snd(() => Sfx.tone(500, 0.08, 'sine', 0.14)); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventListener(ev, () => { againOn = false; againHold = 0; again.style.setProperty('--k', 0); });
+
+function resetWorld() {
+  ST.stage = 0; ST.counts = [0, 0, 0]; ST.total = 0;
+  selTool = 'belt'; newBadgeTool = ''; paradeToys = []; parts = []; hubFlies = [];
+  clearTimer = 0; clearEl.hidden = true; closeGuide();
+  initFactory(true); camX = HUB_CX; camY = HUB_CY;
+  buildPal(); save();
+  if (role === 'ko') sendSnapshot();
+  snd(() => { Sfx.yay(); Sfx.chime(); });
+}
+
+// ================= きどう ＆ メインループ =================
+if (!load()) initFactory(true);
+camX = HUB_CX; camY = HUB_CY;
+
+function resize() {
+  dpr = fitCanvas(cv, ctx);
+  S = Math.round(clamp(Math.min(innerWidth, innerHeight) / 11.5, 42, 68));
+  buildPal();
+  requestAnimationFrame(() => paintToolIcon(centerBtn.querySelector('canvas'), 'hub'));
+  render();
+}
+resize();
+addEventListener('resize', resize);
+
+let prevT = performance.now(), saveT = 0;
+function frame() {
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - prevT) / 1000) * SPEED;
+  prevT = now;
+  update(dt);
+  render();
+  if (netWait) syncLoader();
+  const showAgain = role !== 'oya';
+  if (again.hidden === showAgain) again.hidden = !showAgain;
+  again.classList.toggle('done', ST.stage >= STAGES.length);
+  if (showAgain && againOn) {
+    againHold += dt / (SPEED || 1);
+    again.style.setProperty('--k', Math.min(1, againHold / 1.5));
+    if (againHold >= 1.5) { againOn = false; againHold = 0; again.style.setProperty('--k', 0); resetWorld(); }
+  }
+  saveT += dt;
+  if (saveT > 3 && dirtySave) { saveT = 0; save(); }
+  requestAnimationFrame(frame);
+}
+
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { try { save(); } catch (e) {} try { prev && prev(); } catch (e) {} }; }
+
+Multi.duo('koujou', {
+  swap: false,
+  onRole(r) { setRole(r); },
+  onMsg(msg) { if (msg.a === 'g' && Array.isArray(msg.m)) onNet(msg.i, msg.m.map(Number), String(msg.from || '?'), msg.av, msg.hu); },
+});
+bootDone = true;
+syncLoader();
+requestAnimationFrame(frame);
+
+// テスト用フック
+window.__K = {
+  GW, GH, N, ti, ing, isHub, R, T, D, It, Pr, InA, InB, ST, STAGES, TOOLS, COMB_RECIPES, CUT_MAP,
+  M_NONE, M_HUB, M_BELT, M_FBELT, M_MINER, M_CUT, M_COMB, M_SPLIT, M_TUN_IN, M_TUN_OUT,
+  R_WOOD, R_IRON, R_PAINT, R_VOLT,
+  get selTool() { return selTool; }, setTool: (id) => { selTool = id; buildPal(); },
+  get cam() { return [camX, camY]; }, get S() { return S; }, get role() { return role; },
+  get netWait() { return netWait; }, get peers() { return peers; },
+  get guideOpen() { return !guideEl.hidden; },
+  get loaderOpen() { return !!loaderEl && !loaderEl.hidden && !loaderEl.classList.contains('out'); },
+  placeAt, setTileUser, simStep, update, render, combResult, canAcceptComb, findTunnelExit,
+  openGuide, closeGuide, advanceStage, resetWorld, save, load, screenToGrid, gridToScreen,
+  setRole, onNet, sendSnapshot, sendProgressNow, netFlush, setSpeed: (s) => { SPEED = s; },
+};
+</script>
+</body>
+</html>
