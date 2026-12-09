@@ -1,0 +1,1261 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>くずし</title>
+<link rel="stylesheet" href="common.css?v=23">
+<style>
+  html, body { background: #0e0b1a; touch-action: none; }
+  #cv { touch-action: none; }
+  :root { --cb: min(54px, 8vh, 12vw); --cg: 6px; --pw: min(64px, calc((100vw - 24px - 42px) / 8), 9.5vh); --pb: calc(max(10px, var(--sab)) + var(--pw) + 16px); }
+  .camb { position: fixed; z-index: 40; width: var(--cb); height: var(--cb); padding: 0; border: none; border-radius: 50%; cursor: pointer;
+          background: rgba(255,255,255,.78); box-shadow: 0 4px 0 rgba(0,0,0,.3); touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .camb::after { content: ''; position: absolute; inset: -5px; }
+  .camb:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.3); }
+  .camb canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+  /* ひだり: じゅうじの やじるし（パレットの うえ） */
+  #panL { left: max(12px, var(--sal)); bottom: calc(var(--pb) + var(--cb) + var(--cg)); }
+  #panR { left: calc(max(12px, var(--sal)) + 2 * (var(--cb) + var(--cg))); bottom: calc(var(--pb) + var(--cb) + var(--cg)); }
+  #panU { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: calc(var(--pb) + 2 * (var(--cb) + var(--cg))); }
+  #panH { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: calc(var(--pb) + var(--cb) + var(--cg)); background: rgba(255,246,200,.9); }
+  #panD { left: calc(max(12px, var(--sal)) + var(--cb) + var(--cg)); bottom: var(--pb); }
+  /* みぎ: ＋ の したに − */
+  #zoomIn { right: max(12px, var(--sar)); bottom: calc(var(--pb) + var(--cb) + var(--cg) * 2); }
+  #zoomOut { right: max(12px, var(--sar)); bottom: var(--pb); }
+  /* したの まんなか: ボールの パレット */
+  #pal { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: max(10px, var(--sab)); display: flex; gap: 6px; }
+  .pb { position: relative; width: var(--pw); height: var(--pw); padding: 0; border: none; border-radius: 50%; cursor: pointer; background: transparent;
+        touch-action: none; -webkit-tap-highlight-color: transparent; transition: transform .12s; }
+  .pb::after { content: ''; position: absolute; inset: -3px; }
+  .pb canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+  .pb.sel { transform: translateY(-9px); }
+  .pb.pop { animation: pop .7s; }
+  .pb.no { animation: no .3s; }
+  @keyframes pop { 0% { transform: scale(1); } 30% { transform: scale(1.45) translateY(-10px); } 60% { transform: scale(.9); } 100% { transform: scale(1); } }
+  @keyframes no { 0%, 100% { margin-left: 0; } 25% { margin-left: -6px; } 75% { margin-left: 6px; } }
+  /* リセット: ゴールの あと、ながおしで あたらしい せかい。ホームの となり */
+  #again { position: fixed; top: max(12px, var(--sat)); left: calc(max(12px, var(--sal)) + 84px); z-index: 40; width: 58px; height: 58px; font-size: 20px; --c1: #fff; --c2: #b9c3cf; }
+  #again[hidden] { display: none; }
+  #again::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
+                   background: conic-gradient(#ffd23f calc(var(--k, 0) * 360deg), transparent 0);
+                   -webkit-mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px)); mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px)); }
+</style>
+</head>
+<body class="no-scroll">
+<!-- くずし: こまかい ドットの ブロックが 100まん こ。ボールが はねて どんどん くずす（インクリメンタル）
+     ・ブロックを こわすと コイン（どの いろでも おなじ コイン）。コインで ボールを ふやす
+     ・こわした ブロックの いろの ゲージが たまる。たまると その いろの ボールが でてくる。もっと こわすと その いろの ボールが つよくなる
+     ・したの パレット: おすと その ボールを えらんで、コインが たりれば 1こ ふえる。ブロックの ない ところを タップしても そこに ふえる
+     ・ブロックを タップすると ゆびでも くずせる
+     ・あいた ところを ながおし（ひきずり）すると バキューム: まわりの ボールを すいよせて ためて、はなすと ばらばらに はじける（しばらく はやくて つよい）
+     ・しろ ふつう / きいろ はやい / あか ほのお（まわりも）/ みどり ぶんれつ / あお つらぬく / オレンジ ばくだん / むらさき ねらう / ピンク おおきい
+     ・カメラは ひだりの やじるしと みぎの むしめがね。くずれている ところへ すこし じどうで うごく
+     ・いちばん うえの キラキラブロックを こわすと おしまい。もじ・かずは ださない -->
+<canvas id="cv" class="full"></canvas>
+<button class="camb" id="panU"><canvas></canvas></button>
+<button class="camb" id="panL"><canvas></canvas></button>
+<button class="camb" id="panR"><canvas></canvas></button>
+<button class="camb" id="panD"><canvas></canvas></button>
+<button class="camb" id="panH"><canvas></canvas></button>
+<button class="camb" id="zoomIn"><canvas></canvas></button>
+<button class="camb" id="zoomOut"><canvas></canvas></button>
+<div id="pal"></div>
+<button id="again" class="big-btn" hidden><span class="emoji">🔄</span></button>
+<script src="common.js?v=22"></script>
+<script src="multi.js?v=17"></script>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let dpr = fitCanvas(cv, ctx);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const snd = (f) => { try { f(); } catch (e) {} };
+let time = 0;
+
+// ================= せかい =================
+const W = 1024, H = 1024, N = W * H, E = 255; // E = から
+// スタートは まんなか（はた）。ゴールの キラキラは せかいごとに よすみの どれか
+const SX = 512, SY = 512, GR = 7, GIN = 26;
+let GX = GIN, GY = GIN;
+const GOAL = 8, GEM = 9;
+const DMAX = Math.hypot(SX - GIN, SY - GIN);
+const HPK = Math.log(70) / DMAX; // ゴールの あたりで かたさ 70 ばい
+// いろ: rgb、ボールの いろ
+const COL = [
+  { rgb: [208, 218, 236], ball: '#f4f7fb', dark: '#9aa6b5' }, // しろ ふつう
+  { rgb: [255, 210, 63], ball: '#ffd23f', dark: '#c48a00' },  // きいろ はやい
+  { rgb: [255, 77, 77], ball: '#ff4d4d', dark: '#a81c1c' },   // あか ほのお
+  { rgb: [91, 214, 91], ball: '#5bd65b', dark: '#258a25' },   // みどり ぶんれつ
+  { rgb: [63, 140, 255], ball: '#3f8cff', dark: '#1d4fb0' },  // あお つらぬく
+  { rgb: [255, 154, 46], ball: '#ff9a2e', dark: '#b85a00' },  // オレンジ ばくだん
+  { rgb: [163, 91, 255], ball: '#a35bff', dark: '#5b24b0' },  // むらさき ねらう
+  { rgb: [255, 122, 200], ball: '#ff7ac8', dark: '#b8307f' }, // ピンク おおきい
+];
+const NT = 8;
+const holes = new Uint8Array(N >> 3); // こわれた ます（セーブよう）
+const col = new Uint8Array(N), hp = new Float32Array(N), hp0 = new Float32Array(N), basePx = new Uint32Array(N);
+// こまかい かたまり（32×32）ごとの のこりの かず: ボールが つぎの ブロックを さがす ときに つかう
+const SC = 32, SCW = W / SC, scnt = new Int32Array(SCW * SCW);
+// えの かたまり（64×64）
+const CS = 64, CW = W / CS;
+const tex = document.createElement('canvas'); tex.width = W; tex.height = H;
+const tctx = tex.getContext('2d');
+const chunkImg = [], chunkPx = [], chunkDirty = new Uint8Array(CW * CW);
+for (let k = 0; k < CW * CW; k++) { const im = tctx.createImageData(CS, CS); chunkImg.push(im); chunkPx.push(new Uint32Array(im.data.buffer)); }
+function setPx(i, v) {
+  const x = i % W, y = (i / W) | 0, k = (y >> 6) * CW + (x >> 6);
+  chunkPx[k][((y & 63) << 6) | (x & 63)] = v; chunkDirty[k] = 1;
+}
+function flushTex() { for (let k = 0; k < CW * CW; k++) if (chunkDirty[k]) { chunkDirty[k] = 0; tctx.putImageData(chunkImg[k], (k % CW) * CS, ((k / CW) | 0) * CS); } }
+function shadePx(i) { // けずれた ブロックは くらく
+  const b = basePx[i], f = 0.45 + 0.55 * clamp(hp[i] / hp0[i], 0, 1);
+  return (b & 0xff000000) | ((((b >>> 16) & 255) * f) << 16) | ((((b >>> 8) & 255) * f) << 8) | ((b & 255) * f);
+}
+function mulberry(a) { return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hash01(x, y, s) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+let seed = 1, gems = [], goalLeft = 0;
+function gen(sd) {
+  const R = mulberry(sd);
+  const cr = Math.floor(R() * 4); GX = cr & 1 ? W - 1 - GIN : GIN; GY = cr & 2 ? H - 1 - GIN : GIN;
+  // いろの しま（ボロノイ）: スタートから とおいほど あとの いろ
+  const P = 18, GN = Math.ceil(W / P) + 2; // しまは ちいさめ
+  const pcx = new Float32Array(GN * GN), pcy = new Float32Array(GN * GN), pcol = new Uint8Array(GN * GN), ptone = new Float32Array(GN * GN);
+  for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
+    const k = gy * GN + gx, cx = (gx - 1 + 0.15 + R() * 0.7) * P, cy = (gy - 1 + 0.15 + R() * 0.7) * P;
+    pcx[k] = cx; pcy[k] = cy; ptone[k] = 0.9 + R() * 0.18;
+    const d = Math.hypot(cx - SX, cy - SY) / DMAX;
+    let c;
+    if (d < 0.07) c = R() < 0.3 ? 1 : 0;
+    else { c = clamp(Math.round(d * 7.6 - 0.2 + (R() - 0.5) * 1.7), 0, 7); if (R() < 0.17) c = Math.floor(R() * (c + 1)); }
+    pcol[k] = c;
+  }
+  // ゆらぎ（しまの さかいめを ぐにゃっと）
+  const NL = 34, lat = new Float32Array(NL * NL * 2); for (let k = 0; k < lat.length; k++) lat[k] = R() * 2 - 1;
+  const nz = (x, y, o) => { const fx = x / 32, fy = y / 32, ix = fx | 0, iy = fy | 0, u = fx - ix, v = fy - iy, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+    const a = lat[(iy * NL + ix) * 2 + o], b = lat[(iy * NL + ix + 1) * 2 + o], c = lat[((iy + 1) * NL + ix) * 2 + o], d = lat[((iy + 1) * NL + ix + 1) * 2 + o];
+    return (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv; };
+  scnt.fill(0); holes.fill(0);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, d = Math.hypot(x - SX, y - SY);
+    if (d < 8) { col[i] = E; basePx[i] = 0; holes[i >> 3] |= 1 << (i & 7); continue; }
+    const wx = x + nz(x, y, 0) * 16, wy = y + nz(x, y, 1) * 16;
+    const gx = Math.floor(wx / P) + 1, gy = Math.floor(wy / P) + 1;
+    let best = 0, bd = 1e9;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const qx = gx + ox, qy = gy + oy; if (qx < 0 || qy < 0 || qx >= GN || qy >= GN) continue;
+      const k = qy * GN + qx, dd = (pcx[k] - wx) ** 2 + (pcy[k] - wy) ** 2; if (dd < bd) { bd = dd; best = k; }
+    }
+    let c = pcol[best];
+    // しまの なかにも ほかの いろの ドットが まざる（まえの いろが おおめ）
+    const hz = hash01(x, y, sd + 7);
+    if (hz < 0.2 && d > 20) c = clamp(hz < 0.06 ? c + 1 : c - 1 - (hz < 0.12 ? 1 : 0), 0, 7);
+    const rgb = COL[c].rgb;
+    const f = ptone[best] * (0.9 + 0.1 * hash01(x, y, sd)) * (1 - 0.3 * Math.min(1, d / 1150));
+    col[i] = c; hp0[i] = hp[i] = Math.exp(HPK * d);
+    basePx[i] = 0xff000000 | (Math.min(255, rgb[2] * f) << 16) | (Math.min(255, rgb[1] * f) << 8) | Math.min(255, rgb[0] * f);
+  }
+  // キラキラの ゴール（にじいろ、とても かたい）
+  goalLeft = 0;
+  for (let y = GY - GR; y <= GY + GR; y++) for (let x = GX - GR; x <= GX + GR; x++) {
+    const i = y * W + x; col[i] = GOAL; hp0[i] = hp[i] = Math.exp(HPK * DMAX) * 14; goalLeft++;
+    const hu = ((x + y) * 18) % 360, [r, g, b] = hsl(hu, 0.9, 0.7);
+    basePx[i] = 0xff000000 | (b << 16) | (g << 8) | r;
+  }
+  // ほうせき（3×3、コインが たくさん）
+  gems = [];
+  for (let n = 0; n < 90; n++) {
+    const x = 6 + Math.floor(R() * (W - 12)), y = 6 + Math.floor(R() * (H - 12));
+    if (Math.hypot(x - SX, y - SY) < 60 || Math.hypot(x - GX, y - GY) < 30) continue;
+    gems.push({ x: x + 0.5, y: y + 0.5, left: 9 });
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const i = (y + oy) * W + x + ox, d = Math.hypot(x - SX, y - SY);
+      col[i] = GEM; hp0[i] = hp[i] = Math.exp(HPK * d) * 3;
+      const t = (ox + oy + 2) / 4; basePx[i] = 0xff000000 | ((255) << 16) | ((230 - t * 40) << 8) | (150 + t * 60);
+    }
+  }
+  tot.fill(0);
+  for (let i = 0; i < N; i++) if (col[i] !== E) { const x = i % W, y = (i / W) | 0; scnt[((y / SC) | 0) * SCW + ((x / SC) | 0)]++; if (col[i] < NT) tot[col[i]]++; }
+}
+function hsl(h, s, l) { const a = s * Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return [f(0), f(8), f(4)]; }
+function paintAll() {
+  for (let i = 0; i < N; i++) { const x = i % W, y = (i / W) | 0; chunkPx[(y >> 6) * CW + (x >> 6)][((y & 63) << 6) | (x & 63)] = col[i] === E ? 0 : basePx[i]; }
+  chunkDirty.fill(1); flushTex();
+}
+
+// ================= ゲームの じょうたい =================
+let coins = 0, gauge = new Float64Array(NT), owned = new Int32Array(NT), sel = 0, won = false, best = 0; // best: ゴールへ どこまで ちかづいたか（0〜1）
+const UNLOCK = [0, 60, 120, 220, 360, 520, 720, 950]; // その いろを これだけ こわすと でてくる
+// レベル: その いろの ブロックの かずに あわせて、ほぼ ぜんぶ こわす ころに さいだい（はじめは はやめ、だんだん ゆっくり）
+const MAXLV = 10, tot = new Float64Array(NT);
+const lvSpan = (t) => Math.max(200, tot[t] * 0.86 - UNLOCK[t]), LVA = 400, LVLOG = Math.log(LVA + 1);
+const P0 = [6, 50, 260, 1100, 3600, 10000, 26000, 70000]; let PGv = 1.14;
+const unlocked = (t) => gauge[t] >= UNLOCK[t];
+const level = (t) => unlocked(t) ? Math.min(MAXLV, Math.floor(MAXLV * Math.log(1 + Math.max(0, gauge[t] - UNLOCK[t]) / lvSpan(t) * LVA) / LVLOG)) : 0;
+const lvAt = (t, L) => UNLOCK[t] + lvSpan(t) * (Math.exp(LVLOG * L / MAXLV) - 1) / LVA;
+const price = (t) => Math.ceil(P0[t] * Math.pow(PGv, owned[t]));
+const lvCache = new Int32Array(NT);
+// ボールの つよさ（レベルで かわる）
+const SPD = [16, 34, 15, 16, 16, 12, 18, 12], DMG = [1, 0.8, 2.5, 1.2, 2, 2.2, 2.2, 2.6];
+const stat = { spd: new Float32Array(NT), dmg: new Float32Array(NT), r: new Float32Array(NT) };
+function restat() {
+  for (let t = 0; t < NT; t++) {
+    const L = level(t); lvCache[t] = L;
+    stat.spd[t] = SPD[t] * (1 + 0.05 * L); stat.dmg[t] = DMG[t] * Math.pow(1.38, L);
+    stat.r[t] = t === 7 ? 1.4 + 0.22 * L : 0.36;
+  }
+}
+restat();
+
+// ================= ボール =================
+let balls = [], minis = [], bidN = 0;
+const MAXMINI = 220;
+// がったい: おなじ いろ・おなじ だんの ボールが 10こ そろうと 1こに。だん（k）ごとに はやく・つよく・おおきく（おおきいと いちどに たくさん あたる）
+const MAXK = 4; let MERGE_N = 10; const KSPD = [1, 1.8, 2.5, 3.1, 3.6], KDMG = [1, 3, 9, 27, 81], KAR = [0, 5, 10, 16, 24];
+const ballR = (b) => b.mini ? 0.25 : b.t === 7 ? stat.r[7] * (1 + 0.3 * b.k) : stat.r[b.t] + 0.25 * b.k;
+function mkBall(t, x, y, ang, mini = false, k = 0) {
+  if (ang == null) ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+  const b = { id: bidN = bidN % 99998 + 1, t, k, x, y, dx: Math.cos(ang), dy: Math.sin(ang), idle: 0, tgt: -1, tT: 0, drill: 0, mini, life: mini ? 4 + lvCache[3] * 0.25 : 0, tr: [] };
+  fixDir(b);
+  (mini ? minis : balls).push(b); return b;
+}
+function fixDir(b) { // まっすぐ よこ・たて に ならない ように
+  if (Math.abs(b.dx) < 0.18) b.dx = (b.dx < 0 ? -0.18 : 0.18);
+  if (Math.abs(b.dy) < 0.18) b.dy = (b.dy < 0 ? -0.18 : 0.18);
+  const l = Math.hypot(b.dx, b.dy); b.dx /= l; b.dy /= l;
+}
+const solidAt = (cx, cy) => (cx < 0 || cy < 0 || cx >= W || cy >= H) ? 2 : (col[cy * W + cx] !== E ? 1 : 0);
+// こわれた ところの きろく（カメラと ねらい）
+const RB = 1024, rbx = new Float32Array(RB), rby = new Float32Array(RB), rbt = new Float32Array(RB); let rbi = 0, rbn = 0;
+let sndT = 0, sndN = 0, brokeN = 0;
+// こわれる おとは がめんに みえている ところだけ。ひいて みている ときは きこえない（よるほど おおきく）
+function onScreen(x, y) { const sx = OX + x * VC, sy = OY + y * VC; return sx >= 0 && sy >= 0 && sx <= innerWidth && sy <= innerHeight; }
+function hearAt(x, y) { return onScreen(x, y) ? clamp((VC - 3) / 9, 0, 1) : 0; }
+function breakCell(i, quiet) {
+  const c = col[i]; clearCell(i, quiet ? 1 : 2);
+  if (c < NT) {
+    coins += hp0[i];
+    const was = unlocked(c), L0 = lvCache[c]; gauge[c]++;
+    if (!was && unlocked(c)) onUnlock(c); else if (was && level(c) !== L0) onLevel(c);
+  } else if (c === GEM) coins += hp0[i] * 40;
+  else if (c === GOAL && goalLeft <= 0 && !won) win();
+  if (netOn()) dQ.push(i); // なかまへ おくる
+}
+// こわれる みため（ひとりでも、マルチの 親でも おなじ）。fx: 0 = なにも ださない（まとめて なおす とき）、1 = しずか、2 = つぶ と おと
+function clearCell(i, fx) {
+  const c = col[i]; col[i] = E; setPx(i, 0); brokeN++; holes[i >> 3] |= 1 << (i & 7);
+  const x = i % W, y = (i / W) | 0;
+  scnt[((y / SC) | 0) * SCW + ((x / SC) | 0)]--;
+  if (c === GEM) {
+    const g = gems.find(o => Math.abs(o.x - x - 0.5) < 2 && Math.abs(o.y - y - 0.5) < 2);
+    if (g && --g.left === 0 && fx) { burst(g.x, g.y, '#fff6a8', 26, 2.2); burst(g.x, g.y, '#8fe8ff', 18, 1.6); if (!fastMode && onScreen(g.x, g.y)) snd(() => Sfx.chime()); }
+  } else if (c === GOAL) {
+    goalLeft--; if (fx) burst(x + 0.5, y + 0.5, `hsl(${(x + y) * 18 % 360},90%,70%)`, 4, 1.4);
+  }
+  const dg = 1 - Math.hypot(x - GX, y - GY) / DMAX; if (dg > best) best = dg;
+  if (!fx) return;
+  rbx[rbi] = x + 0.5; rby[rbi] = y + 0.5; rbt[rbi] = time; rbi = (rbi + 1) % RB; if (rbn < RB) rbn++;
+  if (fx > 1 && pN < PMAX && Math.random() < 0.6) debris(x + 0.5, y + 0.5, basePx[i]);
+  if (fx > 1 && time > sndT && !fastMode) { const v = hearAt(x + 0.5, y + 0.5); if (v > 0) { sndT = time + 0.3 + Math.random() * 0.35; snd(() => Sfx.tone(380 + c * 60 + Math.random() * 60, 0.09, 'triangle', 0.045 * v, 0, 280 + c * 40)); } }
+}
+// いち つに ダメージ。こわれたら のこりを かえす（-1 = こわれない）
+function hit(i, dmg) {
+  if (col[i] === E) return -1;
+  hp[i] -= dmg;
+  if (hp[i] <= 0) { const over = -hp[i]; breakCell(i); return over; }
+  setPx(i, shadePx(i)); return -1;
+}
+function hitXY(cx, cy, dmg) { if (cx < 0 || cy < 0 || cx >= W || cy >= H) return -1; return hit(cy * W + cx, dmg); }
+// ボールが ブロックに あたった。とおりぬけるなら true
+function strike(b, cx, cy, sx, sy) {
+  const t = b.t, L = lvCache[t];
+  let dmg = stat.dmg[t] * KDMG[b.k] * (b.mini ? 0.5 : 1) * (b.boost > 0 ? 2 : 1);
+  b.idle = 0; b.tgt = -1;
+  if (t === 5 && !b.mini) { explode(cx + 0.5, cy + 0.5, 2.2 + 0.32 * L + 1.2 * b.k, dmg); return false; }
+  // あまった ちからは おくへ つきぬける（つよく なるほど いっきに けずれる）
+  // がったい ボールは あたった まわりも まとめて けずる（だんが あがるほど ひろく）
+  if (b.k > 0 && !b.mini) { const ar = KAR[b.k], ac = Math.ceil(ar); for (let oy = -ac; oy <= ac; oy++) for (let ox = -ac; ox <= ac; ox++) if ((ox || oy) && ox * ox + oy * oy <= ar * ar) hitXY(cx + ox, cy + oy, dmg); if (b.k >= 2 && rings.length < 40 && onScreen(cx, cy)) rings.push({ x: cx + 0.5, y: cy + 0.5, r: ar, life: 0.3 }); }
+  let over = hitXY(cx, cy, dmg), x = cx, y = cy, n = 0;
+  const broke = over >= 0;
+  while (over > 0 && n < 8 + 6 * b.k) { x += sx; y += sy; n++; if (solidAt(x, y) !== 1) break; over = hitXY(x, y, over); }
+  if (t === 2) { // ほのお: まわりも
+    const h = dmg * (0.4 + 0.03 * L);
+    hitXY(cx + 1, cy, h); hitXY(cx - 1, cy, h); hitXY(cx, cy + 1, h); hitXY(cx, cy - 1, h);
+    if (L >= 4) { hitXY(cx + 1, cy + 1, h * 0.6); hitXY(cx - 1, cy - 1, h * 0.6); hitXY(cx - 1, cy + 1, h * 0.6); hitXY(cx + 1, cy - 1, h * 0.6); }
+    if (pN < PMAX && Math.random() < 0.3) spark(cx + 0.5, cy + 0.5, '#ffb347');
+  }
+  if (t === 3 && broke && !b.mini && minis.length < MAXMINI && Math.random() < 0.12 + 0.02 * L) { // ぶんれつ
+    const a = Math.atan2(-b.dy, -b.dx) + (Math.random() - 0.5) * 1.6;
+    mkBall(3, b.x, b.y, a, true, b.k);
+  }
+  if (t === 4 && broke && b.drill > 0) { b.drill--; return true; } // つらぬく
+  return false;
+}
+function explode(x, y, r, dmg) {
+  const r2 = r * r, x0 = Math.floor(x - r), x1 = Math.ceil(x + r), y0 = Math.floor(y - r), y1 = Math.ceil(y + r);
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    if ((cx + 0.5 - x) ** 2 + (cy + 0.5 - y) ** 2 > r2) continue;
+    if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
+    const i = cy * W + cx; if (col[i] !== E) { hp[i] -= dmg; if (hp[i] <= 0) breakCell(i, true); else setPx(i, shadePx(i)); }
+  }
+  if (rings.length < 60) rings.push({ x, y, r, life: 0.35 });
+  if (!fastMode && time > boomT) { const v = hearAt(x, y); if (v > 0) { boomT = time + 0.45 + Math.random() * 0.3; snd(() => Sfx.noise(0.25, 0.1 * v, 700)); } }
+}
+let boomT = 0;
+// つぎの ブロックを さがす（16ほうこうに みる → だめなら ブロックの のこる いちばん ちかい かたまり）
+function findTarget(b) {
+  let bd = 1e9, tx = 0, ty = 0;
+  const off = Math.random() * 0.39;
+  for (let k = 0; k < 16; k++) {
+    const a = off + k * Math.PI / 8, ax = Math.cos(a), ay = Math.sin(a);
+    for (let s = 1.5; s < 56 && s < bd; s += 1) {
+      const cx = Math.floor(b.x + ax * s), cy = Math.floor(b.y + ay * s), so = solidAt(cx, cy);
+      if (so === 2) break;
+      if (so === 1) { if (s < bd) { bd = s; tx = cx + 0.5; ty = cy + 0.5; } break; }
+    }
+  }
+  if (bd < 1e9) { b.tx = tx; b.ty = ty; b.tgt = 1; return; }
+  const bx = (b.x / SC) | 0, by = (b.y / SC) | 0; let bk = -1; bd = 1e9;
+  for (let k = 0; k < SCW * SCW; k++) if (scnt[k] > 0) { const d = (k % SCW - bx) ** 2 + (((k / SCW) | 0) - by) ** 2; if (d < bd) { bd = d; bk = k; } }
+  if (bk >= 0) { b.tx = (bk % SCW + 0.5) * SC; b.ty = (((bk / SCW) | 0) + 0.5) * SC; b.tgt = 1; }
+}
+function moveBall(b, dt) {
+  const t = b.t, r = ballR(b);
+  let spd = Math.min(90, stat.spd[t] * KSPD[b.k]) * (b.mini ? 1.15 : 1);
+  b.idle += dt;
+  if (t === 4 && b.drill < 3 + lvCache[4]) { b.drillT = (b.drillT || 0) + dt; if (b.drillT > 0.3) { b.drillT = 0; b.drill++; } }
+  if (b.boost > 0) { b.boost -= dt; spd *= 1 + Math.max(0, b.boost) * 1.3; }
+  // バキューム: ゆびの ほうへ まっすぐ すいよせられる
+  if (b.pull) {
+    const c = b.mg || b.vc, vx = c.x - b.x, vy = c.y - b.y, d = Math.hypot(vx, vy);
+    if (d < 1.2) { b.pull = false; b.held = true; b.oa = Math.atan2(-vy, -vx); return; }
+    b.dx = vx / d; b.dy = vy / d; spd = Math.max(spd, 20) * 2.2; b.idle = 0;
+  }
+  // しばらく なにも こわさないと ブロックの ほうへ まがる（むらさきは いつも ねらう）
+  const homing = t === 6 && !b.mini;
+  if (!b.pull && b.idle > (homing ? 0.1 : 1.8 / (1 + b.k))) {
+    b.tT -= dt;
+    if (b.tgt < 0 || b.tT <= 0) { b.tT = 0.45; findTarget(b); }
+    if (b.tgt > 0) {
+      const want = Math.atan2(b.ty - b.y, b.tx - b.x), cur = Math.atan2(b.dy, b.dx);
+      let da = want - cur; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      const turn = (homing ? 7 : 1.6 * (1 + 0.5 * b.k)) * dt, na = cur + clamp(da, -turn, turn);
+      b.dx = Math.cos(na); b.dy = Math.sin(na);
+      if (homing) spd *= 1.3;
+    }
+  }
+  const dist = spd * dt, n = Math.max(1, Math.ceil(dist / 0.45)), s = dist / n;
+  for (let k = 0; k < n; k++) {
+    // よこ
+    const nx = b.x + b.dx * s, sx = b.dx > 0 ? 1 : -1, ex = Math.floor(nx + sx * r);
+    if (stepAxis(b, ex, b.y, r, true, sx)) b.x = nx; else { b.dx = -b.dx; jiggle(b); }
+    // たて
+    const ny = b.y + b.dy * s, sy = b.dy > 0 ? 1 : -1, ey = Math.floor(ny + sy * r);
+    if (stepAxis(b, ey, b.x, r, false, sy)) b.y = ny; else { b.dy = -b.dy; jiggle(b); }
+  }
+}
+// その じくで すすめるなら true
+function stepAxis(b, e, o, r, isX, sg) {
+  if (r < 0.5) {
+    const cx = isX ? e : Math.floor(o), cy = isX ? Math.floor(o) : e, so = solidAt(cx, cy);
+    if (so === 0) return true; if (so === 2) return false;
+    return strike(b, cx, cy, isX ? sg : 0, isX ? 0 : sg);
+  }
+  // おおきい ボール: ふちの ますを ぜんぶ
+  const a = Math.floor(o - r * 0.8), z = Math.floor(o + r * 0.8);
+  let blocked = false;
+  for (let q = a; q <= z; q++) {
+    const cx = isX ? e : q, cy = isX ? q : e, so = solidAt(cx, cy);
+    if (so === 2) { blocked = true; continue; }
+    if (so === 1) { strike(b, cx, cy, isX ? sg : 0, isX ? 0 : sg); blocked = true; }
+  }
+  return !blocked;
+}
+function jiggle(b) { const a = Math.atan2(b.dy, b.dx) + (Math.random() - 0.5) * 0.14; b.dx = Math.cos(a); b.dy = Math.sin(a); fixDir(b); }
+
+// ================= バキュームショット: あいた ところを ながおし → まわりの ボールを すいよせて ためる → はなすと ばらばらに はじける =================
+// vac = じぶんの バキューム。rvacs = なかまの バキューム（子は ほんとうに すいよせる、親は みためだけ）
+const mkVac = () => ({ on: false, x: 0, y: 0, R: 0, t: 0, n: 0, sT: 0, last: 0 });
+const vac = mkVac(), rvacs = new Map();
+function startVac(x, y, v = vac) {
+  v.on = true; v.x = x; v.y = y; v.t = 0; v.n = 0; v.R = 0; v.sT = 0; v.last = time;
+  if (!fastMode && (v === vac || onScreen(x, y))) snd(() => Sfx.tone(220, 0.3, 'sine', v === vac ? 0.12 : 0.06, 0, 440));
+}
+function updVac(dt, v = vac) {
+  v.t += dt;
+  // ながく おすほど ひろく すいこむ（がめんの おおきさで きめる。なかまの ぶんは なかまの がめんで きまった ひろさが とどく）
+  if (v === vac) v.R = clamp((70 + 230 * Math.min(1, v.t / 1.6)) / C, 4, 160);
+  const R2 = v.R * v.R; let n = 0;
+  if (isGuest()) { // 親: ボールは 子が うごかす。ちかくに あつまった かずだけ かぞえる
+    for (const arr of [balls, minis]) for (const b of arr) if ((b.x - v.x) ** 2 + (b.y - v.y) ** 2 < 4) n++;
+  } else for (const arr of [balls, minis]) for (const b of arr) {
+    if (b.mg) continue; // がったい ちゅう
+    if (b.held) { if (b.vc === v) n++; continue; }
+    if (!b.pull && (b.x - v.x) ** 2 + (b.y - v.y) ** 2 < R2) { b.pull = true; b.vc = v; }
+  }
+  if (n > v.n && !fastMode && time - v.sT > 0.15 && (v === vac || onScreen(v.x, v.y))) { v.sT = time; snd(() => Sfx.tone(500 + Math.min(n, 60) * 18, 0.06, 'sine', 0.06, 0, 700 + Math.min(n, 60) * 20)); }
+  v.n = n;
+}
+function holdBall(b, dt) { // ゆびの まわりを ぐるぐる
+  b.oa = (b.oa || 0) + dt * (7 + (b.t % 3));
+  const c = b.mg || b.vc, rad = b.mg ? 0.6 + b.k * 0.4 : 0.5 + Math.sqrt(c.n) * 0.32 + (b.t % 4) * 0.12, k = Math.min(1, dt * 14);
+  b.x += (c.x + Math.cos(b.oa) * rad - b.x) * k; b.y += (c.y + Math.sin(b.oa) * rad - b.y) * k;
+}
+function releaseVac(v = vac) {
+  if (!v.on) return;
+  v.on = false; let n = isGuest() ? v.n : 0;
+  if (!isGuest()) for (const arr of [balls, minis]) for (const b of arr) {
+    if (b.mg || b.vc !== v) continue;
+    if (b.held) { n++; b.held = false; const a = Math.random() * 6.283; b.dx = Math.cos(a); b.dy = Math.sin(a); fixDir(b); b.boost = 1.6; b.idle = 0; b.tgt = -1; }
+    b.pull = false; b.vc = null;
+  }
+  if (n) {
+    burst(v.x, v.y, '#fff6a8', Math.min(40, 8 + n), 1.6); burst(v.x, v.y, '#8fe8ff', Math.min(30, 6 + n), 1.2);
+    if (rings.length < 60) rings.push({ x: v.x, y: v.y, r: 3 + Math.sqrt(n) * 1.5, life: 0.35 });
+    if (!fastMode && (v === vac || onScreen(v.x, v.y))) { snd(() => Sfx.noise(0.35, 0.25, 1400)); snd(() => Sfx.tone(300, 0.25, 'triangle', 0.18, 0, 1200)); }
+  }
+}
+function drawVac(v = vac) {
+  if (!v.on) return;
+  const [sx, sy] = toScr(v.x, v.y), R = v.R * VC;
+  ctx.save(); ctx.lineCap = 'round';
+  for (let k = 0; k < 4; k++) { // うずまき
+    ctx.strokeStyle = `rgba(160,230,255,${0.35 - k * 0.05})`; ctx.lineWidth = 3; ctx.beginPath();
+    for (let u = 0; u <= 1.001; u += 0.05) { const a = -time * 5 + k * Math.PI / 2 + u * 4, r = R * (1 - u); ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(160,230,255,.35)'; ctx.setLineDash([6, 8]); ctx.lineDashOffset = time * 30; ctx.beginPath(); ctx.arc(sx, sy, R, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+  const g = Math.min(1, v.n / 30), gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, 14 + g * 30);
+  gr.addColorStop(0, `rgba(255,255,230,${0.5 + g * 0.4})`); gr.addColorStop(1, 'rgba(160,230,255,0)');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sx, sy, 14 + g * 30, 0, 6.283); ctx.fill();
+  ctx.restore();
+}
+
+// ================= がったい =================
+let merges = [];
+function checkMerge(t, k) {
+  if (k >= MAXK) return;
+  const cand = balls.filter(b => b.t === t && b.k === k && !b.mg && !b.held && !b.pull);
+  if (cand.length < MERGE_N) return;
+  const use = cand.slice(-MERGE_N), last = use[use.length - 1]; // あつまる ばしょ: いちばん あたらしい ボールの ところ（あいている）
+  const m = { t, k, x: last.x, y: last.y, n: 0, tm: 0, use };
+  for (const b of use) { b.mg = m; b.pull = true; b.held = false; }
+  merges.push(m);
+  if (!fastMode && onScreen(m.x, m.y)) snd(() => Sfx.tone(300, 0.5, 'sine', 0.12, 0, 900));
+}
+function updMerges(dt) {
+  for (let i = merges.length - 1; i >= 0; i--) {
+    const m = merges[i]; m.tm += dt; m.n = 0; for (const b of m.use) if (b.held) m.n++;
+    if (m.n < m.use.length && m.tm < 2.5) continue;
+    merges.splice(i, 1);
+    const set = new Set(m.use); balls = balls.filter(b => !set.has(b));
+    const nb = mkBall(m.t, m.x, m.y, null, false, m.k + 1); nb.born = 0.9;
+    burst(m.x, m.y, COL[m.t].ball, 30, 1.8); burst(m.x, m.y, '#fff6a8', 20, 1.4);
+    if (rings.length < 60) rings.push({ x: m.x, y: m.y, r: 4 + m.k * 2, life: 0.35 });
+    if (!fastMode && onScreen(m.x, m.y)) snd(() => [0, 4, 7, 12].forEach((s, j) => Sfx.tone(523 * Math.pow(2, (s + m.k * 2) / 12), 0.2, 'triangle', 0.14, j * 0.07)));
+    checkMerge(m.t, m.k + 1); checkMerge(m.t, m.k);
+  }
+}
+function drawMerges() {
+  for (const m of merges) {
+    const [sx, sy] = toScr(m.x, m.y), g = m.n / m.use.length, R = 10 + g * 26 + m.k * 6;
+    const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
+    gr.addColorStop(0, `rgba(255,255,230,${0.4 + g * 0.5})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sx, sy, R, 0, 6.283); ctx.fill();
+  }
+}
+
+// ================= かう =================
+function openNear(x, y, maxR = 48) {
+  x = Math.floor(clamp(x, 0, W - 1)); y = Math.floor(clamp(y, 0, H - 1));
+  if (col[y * W + x] === E) return [x + 0.5, y + 0.5];
+  for (let rr = 1; rr <= maxR; rr++) for (let k = -rr; k <= rr; k++) {
+    for (const [cx, cy] of [[x + k, y - rr], [x + k, y + rr], [x - rr, y + k], [x + rr, y + k]]) if (solidAt(cx, cy) === 0) return [cx + 0.5, cy + 0.5];
+  }
+  return null;
+}
+function buy(t, x, y, near = 6) {
+  if (!unlocked(t)) return false;
+  const p = price(t); if (coins < p) return false;
+  let at = x != null ? openNear(x, y, near) : null;
+  if (!at) at = openNear(cam.x, cam.y);
+  if (!at && balls.length) { const o = balls[Math.floor(Math.random() * balls.length)]; at = [o.x, o.y]; }
+  if (!at) at = [SX + 0.5, SY - 3.5];
+  coins -= p; owned[t]++;
+  const b = mkBall(t, at[0], at[1]);
+  b.born = 0.5; burst(at[0], at[1], COL[t].ball, 10, 1.2);
+  checkMerge(t, 0);
+  dirtySave = true; return true;
+}
+
+// ================= つぶ・こうか =================
+const PMAX = 900; let pN = 0;
+const pxA = new Float32Array(PMAX), pyA = new Float32Array(PMAX), pvx = new Float32Array(PMAX), pvy = new Float32Array(PMAX), pl = new Float32Array(PMAX), pc = new Array(PMAX), ps = new Float32Array(PMAX);
+function addP(x, y, vx, vy, life, c, s) { if (pN >= PMAX) return; pxA[pN] = x; pyA[pN] = y; pvx[pN] = vx; pvy[pN] = vy; pl[pN] = life; pc[pN] = c; ps[pN] = s; pN++; }
+function pxStr(v) { return `rgb(${v & 255},${(v >>> 8) & 255},${(v >>> 16) & 255})`; }
+function debris(x, y, v) { const c = pxStr(v); for (let k = 0; k < 2; k++) addP(x, y, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, 0.35 + Math.random() * 0.3, c, 0.35); }
+function spark(x, y, c) { addP(x, y, (Math.random() - 0.5) * 5, -2 - Math.random() * 4, 0.4, c, 0.3); }
+function burst(x, y, c, n, s = 1) { for (let k = 0; k < n; k++) { const a = Math.random() * 6.283, v = (2 + Math.random() * 8) * s; addP(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.5 + Math.random() * 0.6, c, 0.5 * s); } }
+let rings = [];
+function updFx(dt) {
+  for (let k = 0; k < pN; k++) {
+    pl[k] -= dt; if (pl[k] <= 0) { pN--; pxA[k] = pxA[pN]; pyA[k] = pyA[pN]; pvx[k] = pvx[pN]; pvy[k] = pvy[pN]; pl[k] = pl[pN]; pc[k] = pc[pN]; ps[k] = ps[pN]; k--; continue; }
+    pxA[k] += pvx[k] * dt; pyA[k] += pvy[k] * dt; pvx[k] *= 0.94; pvy[k] *= 0.94;
+  }
+  for (const r of rings) r.life -= dt; rings = rings.filter(r => r.life > 0);
+}
+
+// ================= かいきん・パワーアップ・ゴール =================
+function onUnlock(t) {
+  restat();
+  if (fastMode) return;
+  const b = palBtns[t]; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+  snd(() => Sfx.chime());
+  palDirty = true; dirtySave = true;
+}
+function onLevel(t) {
+  restat();
+  if (fastMode) return;
+  const b = palBtns[t]; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+  snd(() => [0, 4, 7].forEach((s, i) => Sfx.tone(660 * Math.pow(2, (s + t) / 12), 0.18, 'triangle', 0.1, i * 0.06)));
+  for (const o of balls) if (o.t === t) burst(o.x, o.y, COL[t].ball, 4, 0.8);
+  palDirty = true;
+}
+let winT = -1;
+function win() {
+  won = true; winT = time; dirtySave = true;
+  for (let k = 0; k < 6; k++) burst(GX + 0.5, GY + 0.5, `hsl(${k * 60},90%,65%)`, 30, 3);
+  if (!fastMode) { snd(() => Sfx.yay()); snd(() => Sfx.chime()); }
+  camTo.x = GX; camTo.y = GY; camTo.C = clamp(Math.min(innerWidth, innerHeight) / 60, zoomMin(), zoomMax()); manualT = time;
+  document.getElementById('again').hidden = false;
+}
+
+// ================= カメラ =================
+let C = 12, VC = 12, OX = 0, OY = 0; // C: カメラの おおきさ、VC: えに つかう おおきさ（いまは おなじ）
+const cam = { x: SX, y: SY };
+const zoomMin = () => Math.min(innerWidth / W, innerHeight / H) * 0.92;
+const zoomMax = () => Math.min(innerWidth, innerHeight) / 8;
+function applyCam() {
+  C = clamp(C, zoomMin(), zoomMax());
+  // はしの そとは すこしだけ（うえは バー、したは パレットの ぶん）
+  const vw = innerWidth / C, vh = innerHeight / C, mx = 16 / C, mt = 60 / C, mb = 210 / C;
+  cam.x = vw >= W + 2 * mx ? W / 2 : clamp(cam.x, vw / 2 - mx, W - vw / 2 + mx);
+  cam.y = vh >= H + mt + mb ? H / 2 + (mb - mt) / 2 : clamp(cam.y, vh / 2 - mt, H - vh / 2 + mb);
+  // ズームは なめらかに（だんだんに すると ワープして みえた）。ずらしは ピクセルに あわせる（よこに うごかしても ちらつかない）
+  VC = C;
+  OX = Math.round((innerWidth / 2 - cam.x * VC) * dpr) / dpr; OY = Math.round((innerHeight / 2 - cam.y * VC) * dpr) / dpr;
+}
+const homeC = () => Math.min(innerWidth, innerHeight) / 44;
+function layout() { C = homeC(); cam.x = SX; cam.y = SY; applyCam(); }
+addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); fitLayer(); applyCam(); });
+const toScr = (x, y) => [OX + x * VC, OY + y * VC];
+const toW = (sx, sy) => [(sx - OX) / VC, (sy - OY) / VC];
+// じどう: こわれている ところへ すこしずつ（じぶんで うごかした あとは しばらく まつ）
+let manualT = -99, autoT = 0;
+const auto = { x: null, y: null, C: null };
+function updAuto(dt) {
+  autoT -= dt;
+  if (autoT <= 0) {
+    autoT = 0.3;
+    let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0;
+    for (let k = 0; k < rbn; k++) if (time - rbt[k] < 5) { n++; sx += rbx[k]; sy += rby[k]; sxx += rbx[k] * rbx[k]; syy += rby[k] * rby[k]; }
+    if (n >= 4) {
+      const mx = sx / n, my = sy / n, dx = Math.sqrt(Math.max(0, sxx / n - mx * mx)), dy = Math.sqrt(Math.max(0, syy / n - my * my));
+      const needW = dx * 3.1 + 12, needH = dy * 3.1 + 12; // こわれている ところが がめんの 8わりくらいに
+      auto.x = mx; auto.y = my + 70 / Math.max(C, 0.5); auto.C = clamp(Math.min(innerWidth / needW, (innerHeight - 160) / needH), zoomMin(), Math.min(zoomMax(), Math.min(innerWidth, innerHeight) / 30));
+    } else auto.x = null;
+  }
+  if (time - manualT < 7 || auto.x == null || camTo.x != null || camTo.C != null) return;
+  const k = Math.min(1, dt * 0.45);
+  cam.x += (auto.x - cam.x) * k; cam.y += (auto.y - cam.y) * k;
+  // ひろがったら ひいて、せまく なったら ゆっくり よる
+  if (auto.C < C * 0.9) C += (auto.C - C) * Math.min(1, dt * 0.5);
+  else if (auto.C > C * 1.25) C += (auto.C - C) * Math.min(1, dt * 0.25);
+}
+
+// ================= カメラの ボタン（ほかの ボタンと おなじ） =================
+const camHold = {};
+const camBtns = [...document.querySelectorAll('.camb')];
+function paintCam() {
+  for (const b of camBtns) {
+    const id = b.id, cnv = b.querySelector('canvas'), r = cnv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    cnv.width = Math.max(1, r.width * d); cnv.height = Math.max(1, r.height * d);
+    const g = cnv.getContext('2d'), Wd = cnv.width, c = Wd / 2; g.clearRect(0, 0, Wd, Wd); g.lineCap = 'round';
+    if (id === 'zoomIn' || id === 'zoomOut') {
+      const R = Wd * 0.2, cx = c - Wd * 0.06, cy = c - Wd * 0.06;
+      g.strokeStyle = '#8a5a2e'; g.lineWidth = Wd * 0.1; g.beginPath(); g.moveTo(cx + R * 0.75, cy + R * 0.75); g.lineTo(c + Wd * 0.27, c + Wd * 0.27); g.stroke();
+      g.fillStyle = '#cfefff'; g.strokeStyle = '#3a4a5c'; g.lineWidth = Wd * 0.06; g.beginPath(); g.arc(cx, cy, R, 0, 6.283); g.fill(); g.stroke();
+      g.strokeStyle = id === 'zoomIn' ? '#2a7d3a' : '#c0392b'; g.lineWidth = Wd * 0.07; g.beginPath(); g.moveTo(cx - R * 0.55, cy); g.lineTo(cx + R * 0.55, cy);
+      if (id === 'zoomIn') { g.moveTo(cx, cy - R * 0.55); g.lineTo(cx, cy + R * 0.55); }
+      g.stroke();
+    } else if (id === 'panH') {
+      drawFlag(g, Wd * 0.36, Wd * 0.82, Wd * 0.62);
+    } else {
+      const a = { panL: Math.PI, panR: 0, panU: -Math.PI / 2, panD: Math.PI / 2 }[id], s = Wd * 0.24;
+      g.fillStyle = '#2f80ed'; g.beginPath();
+      g.moveTo(c + Math.cos(a) * s, c + Math.sin(a) * s); g.lineTo(c + Math.cos(a + 2.3) * s, c + Math.sin(a + 2.3) * s); g.lineTo(c + Math.cos(a - 2.3) * s, c + Math.sin(a - 2.3) * s); g.closePath(); g.fill();
+    }
+  }
+}
+for (const b of camBtns) {
+  for (const ev of ['pointermove', 'touchstart', 'click']) b.addEventListener(ev, (e) => e.stopPropagation());
+  b.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (er) {}
+    camHold[b.id] = 0.0001; camStep(b.id, 1); manualT = time;
+    snd(() => Sfx.tone(b.id === 'zoomOut' ? 500 : 650, 0.07, 'sine', 0.12, 0, b.id === 'zoomOut' ? 350 : 900));
+  });
+  const stop = (e) => { e.stopPropagation(); delete camHold[b.id]; };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, stop);
+}
+const camTo = { x: null, y: null, C: null };
+function camStep(id, k) {
+  const tx = camTo.x ?? cam.x, ty = camTo.y ?? cam.y, tc = camTo.C ?? C, step = Math.min(innerWidth, innerHeight) / tc * 0.3 * k;
+  if (id === 'panH') { if (k === 1) { camTo.x = SX + 0.5; camTo.y = SY + 0.5; camTo.C = clamp(homeC(), zoomMin(), zoomMax()); } return; }
+  if (id === 'panL') camTo.x = tx - step; else if (id === 'panR') camTo.x = tx + step;
+  else if (id === 'panU') camTo.y = ty - step; else if (id === 'panD') camTo.y = ty + step;
+  else camTo.C = clamp(tc * Math.pow(id === 'zoomIn' ? 1.4 : 1 / 1.4, k), zoomMin(), zoomMax());
+}
+function updCam(dt) {
+  for (const id in camHold) { camHold[id] += dt; manualT = time; if (camHold[id] > 0.3) camStep(id, dt * 3); }
+  if (camTo.C != null) { const wx = cam.x, wy = cam.y; C += (camTo.C - C) * Math.min(1, dt * 10); cam.x = wx; cam.y = wy; if (Math.abs(camTo.C - C) < C * 0.004) camTo.C = null; }
+  if (camTo.x != null) { cam.x += (camTo.x - cam.x) * Math.min(1, dt * 10); if (Math.abs(camTo.x - cam.x) < 0.05) camTo.x = null; }
+  if (camTo.y != null) { cam.y += (camTo.y - cam.y) * Math.min(1, dt * 10); if (Math.abs(camTo.y - cam.y) < 0.05) camTo.y = null; }
+  updAuto(dt);
+  const px = cam.x, py = cam.y;
+  applyCam();
+  if (camTo.x != null && Math.abs(px - cam.x) > 1e-6) camTo.x = cam.x; // はしに ついたら とめる
+  if (camTo.y != null && Math.abs(py - cam.y) > 1e-6) camTo.y = cam.y;
+}
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault(); manualT = time;
+  const [wx, wy] = toW(e.clientX, e.clientY); C = clamp(C * Math.exp(-e.deltaY * 0.0015), zoomMin(), zoomMax());
+  cam.x = wx - (e.clientX - innerWidth / 2) / C; cam.y = wy - (e.clientY - innerHeight / 2) / C; camTo.C = null; applyCam();
+}, { passive: false });
+
+// ================= タップ: ブロックは ゆびで くずす、あいた ところは ボールが ふえる =================
+cv.addEventListener('pointerdown', (e) => {
+  const [x, y] = toW(e.clientX, e.clientY), cx = Math.floor(x), cy = Math.floor(y);
+  const so = solidAt(cx, cy);
+  if (so === 2) return;
+  // ゆびの ちかくで あなに めんした ブロックを さがす（ゆびの ずれぶんだけ ゆるく）
+  const tol = clamp(10 / VC, 0.6, 8), tc = Math.ceil(tol);
+  let bx = -1, by = -1, bd = 1e9;
+  for (let oy = -tc; oy <= tc; oy++) for (let ox = -tc; ox <= tc; ox++) {
+    const qx = cx + ox, qy = cy + oy, d = (qx + 0.5 - x) ** 2 + (qy + 0.5 - y) ** 2;
+    if (d < bd && d <= tol * tol + 0.5 && exposed(qx, qy)) { bd = d; bx = qx; by = qy; }
+  }
+  if (bx >= 0 && (so === 1 || bd <= Math.min(tol, 2.5) ** 2)) {
+    if (isGuest()) { nsend(8, [bx, by]); burst(bx + 0.5, by + 0.5, '#ffffff', 6, 0.6); snd(() => Sfx.tone(300 + Math.random() * 100, 0.07, 'square', 0.06, 0, 160)); }
+    else { peel(bx, by); markMe(bx + 0.5, by + 0.5); }
+    return;
+  }
+  if (so === 1) { // まだ ボールが とどいていない おく: けずれない
+    burst(x, y, 'rgba(255,255,255,.6)', 3, 0.3);
+    snd(() => Sfx.tone(140, 0.08, 'sine', 0.05));
+    return;
+  }
+  // あいた ところ: みじかく おして はなす = ボールを かう、ながおし・ひきずる = バキューム
+  press = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t0: performance.now(), x, y };
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+});
+let press = null;
+cv.addEventListener('pointermove', (e) => {
+  if (!press || e.pointerId !== press.id) return;
+  if (!vac.on && Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 14) startVac(press.x, press.y);
+  if (vac.on) { const [x, y] = toW(e.clientX, e.clientY); if (solidAt(Math.floor(x), Math.floor(y)) === 0) { vac.x = x; vac.y = y; sendVac(); } }
+});
+cv.addEventListener('pointerup', (e) => {
+  if (!press || e.pointerId !== press.id) return;
+  const p = press; press = null;
+  if (vac.on) { releaseVac(); sendVacEnd(); return; }
+  if (anyBuy(sel, p.x, p.y, 6)) { snd(() => Sfx.pop()); markMe(p.x, p.y); }
+  else nope(sel);
+});
+cv.addEventListener('pointercancel', (e) => { if (press && e.pointerId === press.id) { press = null; releaseVac(); sendVacEnd(); } });
+// かう（親は 子に たのむ。コインは さきに へらして おく → 子から ほんとうの かずが とどく）
+function anyBuy(t, x, y, near) {
+  if (!isGuest()) return buy(t, x, y, near);
+  if (!synced || !unlocked(t) || coins < price(t)) return false;
+  coins -= price(t); owned[t]++;
+  nsend(7, [t, Math.round(clamp(x, 0, W) * 16), Math.round(clamp(y, 0, H) * 16), near]);
+  return true;
+}
+
+// あなに めんして いる（うえ・した・ひだり・みぎの どれかが から）
+function exposed(qx, qy) {
+  if (solidAt(qx, qy) !== 1) return false;
+  return solidAt(qx - 1, qy) === 0 || solidAt(qx + 1, qy) === 0 || solidAt(qx, qy - 1) === 0 || solidAt(qx, qy + 1) === 0;
+}
+// ゆびで けずる: いつも おなじ おおきさ（はんけい 1.6ます）、あなに めんした ブロック だけ
+function peel(bx, by, quiet = false) {
+  let dm = 2; for (let t = 0; t < NT; t++) if (unlocked(t)) dm = Math.max(dm, stat.dmg[t] * 3);
+  const list = [];
+  for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) if (ox * ox + oy * oy <= 2.6 && exposed(bx + ox, by + oy)) list.push((by + oy) * W + bx + ox);
+  for (const i of list) hit(i, dm);
+  burst(bx + 0.5, by + 0.5, '#ffffff', 6, 0.6);
+  if (!quiet || onScreen(bx, by)) snd(() => Sfx.tone(300 + Math.random() * 100, 0.07, 'square', quiet ? 0.03 : 0.06, 0, 160));
+}
+
+// ================= パレット =================
+const pal = document.getElementById('pal'), palBtns = [];
+let palDirty = true, palT = 0;
+for (let t = 0; t < NT; t++) {
+  const b = document.createElement('button'); b.className = 'pb'; b.innerHTML = '<canvas></canvas>'; pal.appendChild(b); palBtns.push(b);
+  for (const ev of ['pointermove', 'touchstart', 'click']) b.addEventListener(ev, (e) => e.stopPropagation());
+  b.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (!unlocked(t)) { nope(t); return; }
+    sel = t; palDirty = true;
+    if (anyBuy(t, cam.x, cam.y, 48)) snd(() => Sfx.tone(520 + t * 60, 0.12, 'sine', 0.2, 0, 900 + t * 80)); else nope(t);
+  });
+  b.addEventListener('animationend', () => b.classList.remove('pop', 'no'));
+}
+function nope(t) { const b = palBtns[t]; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); snd(() => Sfx.tone(160, 0.12, 'square', 0.06)); }
+function drawBallIcon(g, t, x, y, r, gray = false) {
+  const c = COL[t], base = gray ? '#b9bec7' : c.ball, dk = gray ? '#7d838c' : c.dark;
+  const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, base); gr.addColorStop(1, dk);
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
+  if (gray) return;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (t === 1) { // かみなり
+    g.fillStyle = '#fff8d0'; g.strokeStyle = '#b86e00'; g.lineWidth = r * 0.08; g.beginPath();
+    g.moveTo(x + r * 0.1, y - r * 0.7); g.lineTo(x - r * 0.35, y + r * 0.08); g.lineTo(x - r * 0.02, y + r * 0.08); g.lineTo(x - r * 0.15, y + r * 0.7); g.lineTo(x + r * 0.38, y - r * 0.12); g.lineTo(x + r * 0.04, y - r * 0.12); g.closePath(); g.fill(); g.stroke();
+  } else if (t === 2) { // ほのお
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(x, y - r * 0.75); g.quadraticCurveTo(x + r * 0.55, y - r * 0.1, x + r * 0.3, y + r * 0.45); g.quadraticCurveTo(x, y + r * 0.65, x - r * 0.3, y + r * 0.45); g.quadraticCurveTo(x - r * 0.5, y, x - r * 0.12, y - r * 0.35); g.quadraticCurveTo(x - r * 0.05, y - r * 0.05, x, y - r * 0.75); g.fill();
+    g.fillStyle = '#fff6c8'; g.beginPath(); g.ellipse(x, y + r * 0.25, r * 0.15, r * 0.25, 0, 0, 6.283); g.fill();
+  } else if (t === 3) { // ぶんれつ: ちいさい たま
+    for (const [ox, oy] of [[-0.42, 0.3], [0.42, 0.3], [0, -0.42]]) { g.fillStyle = '#d9ffd0'; g.beginPath(); g.arc(x + ox * r, y + oy * r, r * 0.22, 0, 6.283); g.fill(); g.fillStyle = '#258a25'; g.beginPath(); g.arc(x + ox * r + r * 0.05, y + oy * r + r * 0.05, r * 0.08, 0, 6.283); g.fill(); }
+  } else if (t === 4) { // ドリル
+    g.fillStyle = '#e8f2ff'; g.beginPath(); g.moveTo(x + r * 0.75, y); g.lineTo(x - r * 0.35, y - r * 0.45); g.lineTo(x - r * 0.35, y + r * 0.45); g.closePath(); g.fill();
+    g.strokeStyle = '#1d4fb0'; g.lineWidth = r * 0.08; for (const k of [0.25, 0.5, 0.75]) { const px = x - r * 0.35 + k * r * 1.1, h = r * 0.45 * (1 - k); g.beginPath(); g.moveTo(px - r * 0.1, y - h); g.lineTo(px + r * 0.1, y + h); g.stroke(); }
+  } else if (t === 5) { // ばくだん
+    g.fillStyle = '#3a2a1a'; g.beginPath(); g.arc(x, y + r * 0.12, r * 0.5, 0, 6.283); g.fill();
+    g.strokeStyle = '#7a5a3a'; g.lineWidth = r * 0.1; g.beginPath(); g.moveTo(x + r * 0.2, y - r * 0.3); g.quadraticCurveTo(x + r * 0.45, y - r * 0.7, x + r * 0.2, y - r * 0.78); g.stroke();
+    g.fillStyle = '#fff36b'; g.beginPath(); g.arc(x + r * 0.2, y - r * 0.8, r * 0.13, 0, 6.283); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(x - r * 0.18, y - r * 0.05, r * 0.12, 0, 6.283); g.fill();
+  } else if (t === 6) { // ねらう め
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, y, r * 0.58, r * 0.4, 0, 0, 6.283); g.fill();
+    g.fillStyle = '#3a1670'; g.beginPath(); g.arc(x + r * 0.08, y, r * 0.24, 0, 6.283); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x + r * 0.15, y - r * 0.08, r * 0.08, 0, 6.283); g.fill();
+  } else if (t === 7) { // おおきい: ハート
+    g.fillStyle = '#fff0f8'; g.beginPath(); const hs = r * 0.42; g.moveTo(x, y + hs * 0.9);
+    g.bezierCurveTo(x - hs * 1.6, y - hs * 0.2, x - hs * 0.6, y - hs * 1.3, x, y - hs * 0.45); g.bezierCurveTo(x + hs * 0.6, y - hs * 1.3, x + hs * 1.6, y - hs * 0.2, x, y + hs * 0.9); g.fill();
+  }
+  // てかり
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x - r * 0.42, y - r * 0.48, r * 0.2, r * 0.12, -0.6, 0, 6.283); g.fill();
+}
+function paintPal() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  for (let t = 0; t < NT; t++) {
+    const b = palBtns[t], cnv = b.firstChild, r0 = b.getBoundingClientRect(), Wd = Math.max(1, Math.round(r0.width * d));
+    if (cnv.width !== Wd) { cnv.width = Wd; cnv.height = Wd; }
+    const g = cnv.getContext('2d'), c = Wd / 2, R = Wd / 2 - Wd * 0.03;
+    g.clearRect(0, 0, Wd, Wd);
+    const un = unlocked(t), L = lvCache[t];
+    // まるい だい
+    g.fillStyle = t === sel && un ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.72)'; g.beginPath(); g.arc(c, c, R, 0, 6.283); g.fill();
+    // いろの ゲージ（したから たまる）: つぎの かいきん / パワーアップまで
+    const g0 = un ? lvAt(t, L) : 0, g1 = un ? lvAt(t, L + 1) : UNLOCK[t];
+    const f = L >= MAXLV ? 1 : clamp((gauge[t] - g0) / (g1 - g0), 0, 1);
+    g.save(); g.beginPath(); g.arc(c, c, R * 0.92, 0, 6.283); g.clip();
+    g.fillStyle = COL[t].ball; g.globalAlpha = un ? 0.4 : 0.75; g.fillRect(0, c + R * 0.92 - f * R * 1.84, Wd, Wd); g.restore(); g.globalAlpha = 1;
+    // ボール
+    drawBallIcon(g, t, c, c, R * (t === 7 ? 0.62 : 0.5), !un);
+    // つよさの ほし（レベルの かず）
+    for (let k = 0; k < L; k++) { const a = -Math.PI / 2 + (k - (L - 1) / 2) * 0.26; drawStar(g, c + Math.cos(a) * R * 0.8, c + Math.sin(a) * R * 0.8, R * 0.11, '#ffd23f'); }
+    // コインの わ（たまると ひかる）
+    if (un) {
+      const full = false, cf = clamp(coins / price(t), 0, 1);
+      g.lineWidth = Wd * 0.07; g.lineCap = 'round';
+      g.strokeStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.arc(c, c, R - Wd * 0.035, 0, 6.283); g.stroke();
+      g.strokeStyle = full ? '#c9ccd2' : cf >= 1 ? `hsl(48,100%,${55 + Math.sin(time * 8) * 12}%)` : '#e0a800';
+      if (cf > 0) { g.beginPath(); g.arc(c, c, R - Wd * 0.035, -Math.PI / 2, -Math.PI / 2 + cf * 6.283); g.stroke(); }
+    }
+    if (t === sel && un) { g.strokeStyle = COL[t].dark; g.lineWidth = Wd * 0.04; g.beginPath(); g.arc(c, c, R * 0.86, 0, 6.283); g.stroke(); }
+    b.classList.toggle('sel', t === sel && un);
+  }
+}
+// スタートの はた（x, y = ぼうの ねもと、h = たかさ）
+function drawFlag(g, x, y, h) {
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x, y, h * 0.16, h * 0.05, 0, 0, 6.283); g.fill();
+  g.fillStyle = '#8a5a2e'; g.fillRect(x - h * 0.035, y - h, h * 0.07, h);
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(x, y - h, h * 0.06, 0, 6.283); g.fill();
+  const fw = h * 0.6, fh = h * 0.36, top = y - h + h * 0.05;
+  g.fillStyle = '#ff4d4d'; g.beginPath(); g.moveTo(x + h * 0.03, top);
+  for (let k = 0; k <= 8; k++) { const u = k / 8; g.lineTo(x + h * 0.03 + u * fw, top + Math.sin(time * 5 - u * 4) * fh * 0.12 * u + fh * 0.5 * u * 0); }
+  for (let k = 8; k >= 0; k--) { const u = k / 8; g.lineTo(x + h * 0.03 + u * fw, top + fh + Math.sin(time * 5 - u * 4) * fh * 0.12 * u); }
+  g.closePath(); g.fill();
+  g.fillStyle = '#fff'; drawStar(g, x + h * 0.03 + fw * 0.45, top + fh * 0.5 + Math.sin(time * 5 - 1.8) * fh * 0.06, fh * 0.28, '#fff');
+}
+function drawStar(g, x, y, r, c, rot = 0) { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 10; k++) { const a = rot - Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
+
+// ================= かく =================
+const lay = document.createElement('canvas'), lctx = lay.getContext('2d');
+function fitLayer() { lay.width = cv.width; lay.height = cv.height; lctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+// ドットの ふち（ひかり と かげ）: ますの さかいめに デバイスの ピクセル せいすうの ふとさで せんを ひく
+// （もようを のびちぢみ させると ふとさが ばらついて しまもようが でた）
+function drawBevel(x0, x1, y0, y1) {
+  const sd = VC * dpr, ox = OX * dpr, oy = OY * dpr, w = Math.max(1, Math.round(sd / 9));
+  const top = Math.round(oy + y0 * sd), bot = Math.round(oy + y1 * sd), lef = Math.round(ox + x0 * sd), rig = Math.round(ox + x1 * sd);
+  lctx.save(); lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.fillStyle = 'rgba(255,255,255,.3)';
+  for (let i = x0; i < x1; i++) lctx.fillRect(Math.round(ox + i * sd), top, w, bot - top);
+  for (let j = y0; j < y1; j++) lctx.fillRect(lef, Math.round(oy + j * sd), rig - lef, w);
+  lctx.fillStyle = 'rgba(0,0,0,.32)';
+  for (let i = x0 + 1; i <= x1; i++) lctx.fillRect(Math.round(ox + i * sd) - w, top, w, bot - top);
+  for (let j = y0 + 1; j <= y1; j++) lctx.fillRect(lef, Math.round(oy + j * sd) - w, rig - lef, w);
+  lctx.restore();
+}
+function draw() {
+  const iw = innerWidth, ih = innerHeight;
+  flushTex();
+  ctx.fillStyle = '#07050d'; ctx.fillRect(0, 0, iw, ih);
+  ctx.fillStyle = '#17122a'; ctx.fillRect(OX, OY, W * VC, H * VC);
+  // ほしの ような うしろの つぶ（あいた ところ）
+  const x0 = Math.max(0, Math.floor(-OX / VC)), x1 = Math.min(W, Math.ceil((iw - OX) / VC)), y0 = Math.max(0, Math.floor(-OY / VC)), y1 = Math.min(H, Math.ceil((ih - OY) / VC));
+  if (x1 > x0 && y1 > y0) {
+    const big = VC * dpr >= 8, g = big ? lctx : ctx;
+    if (big) lctx.clearRect(0, 0, iw, ih);
+    g.imageSmoothingEnabled = VC * dpr < 2.5;
+    g.drawImage(tex, x0, y0, x1 - x0, y1 - y0, OX + x0 * VC, OY + y0 * VC, (x1 - x0) * VC, (y1 - y0) * VC);
+    if (big) {
+      lctx.globalCompositeOperation = 'source-atop';
+      drawBevel(x0, x1, y0, y1);
+      lctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(lay, 0, 0, iw, ih);
+    }
+  }
+  // ほうせきの きらきら
+  for (const gm of gems) {
+    if (!gm.left) continue;
+    const [sx, sy] = toScr(gm.x, gm.y); if (sx < -20 || sy < -20 || sx > iw + 20 || sy > ih + 20) continue;
+    const tw = (Math.sin(time * 4 + gm.x) + 1) / 2, rr = Math.max(4, VC * 1.2) * (0.6 + tw * 0.5);
+    drawStar(ctx, sx + VC * 0.6, sy - VC * 0.6, rr, `rgba(255,255,255,${0.5 + tw * 0.5})`, time);
+  }
+  drawGoal();
+  { const [fx, fy] = toScr(SX + 0.5, SY + 3.5); drawFlag(ctx, fx, fy, Math.max(26, VC * 6)); }
+  // こうか
+  for (const r of rings) { const [sx, sy] = toScr(r.x, r.y); ctx.strokeStyle = `rgba(255,220,120,${r.life * 2.5})`; ctx.lineWidth = Math.max(1, VC * 0.4); ctx.beginPath(); ctx.arc(sx, sy, r.r * VC * (1.3 - r.life), 0, 6.283); ctx.stroke(); }
+  for (let k = 0; k < pN; k++) { const sz = Math.max(1.5, ps[k] * VC); ctx.globalAlpha = Math.min(1, pl[k] * 3); ctx.fillStyle = pc[k]; ctx.fillRect(OX + pxA[k] * VC - sz / 2, OY + pyA[k] * VC - sz / 2, sz, sz); }
+  ctx.globalAlpha = 1;
+  // ボール
+  drawVac(); for (const v of rvacs.values()) drawVac(v); drawMerges();
+  drawBalls(minis, iw, ih); drawBalls(balls, iw, ih);
+  drawTop(iw);
+  if (isGuest() && !synced) drawWait(iw, ih);
+}
+// 親: 子の せかいが とどくまで
+function drawWait(iw, ih) {
+  ctx.fillStyle = 'rgba(7,5,13,.72)'; ctx.fillRect(0, 0, iw, ih);
+  for (let k = 0; k < 8; k++) { const a = time * 2.4 + k * 0.785, r = 46; drawBallIcon(ctx, k, iw / 2 + Math.cos(a) * r, ih / 2 + Math.sin(a) * r, 9 + 4 * Math.max(0, Math.sin(time * 5 - k * 0.8))); }
+}
+function drawBalls(arr, iw, ih) {
+  for (const b of arr) {
+    const sx = OX + b.x * VC, sy = OY + b.y * VC, r = ballR(b) * VC;
+    if (sx < -r - 12 || sy < -r - 12 || sx > iw + r + 12 || sy > ih + r + 12) continue;
+    const rr = Math.max(r * 1.15, (b.mini ? 1.6 : 2.4) + b.k * 1.6) * (b.born > 0 ? 1 + b.born * 1.5 : 1);
+    if (b.k > 0) { // がったい ボール: ひかりの わ と まわる ほし
+      ctx.globalAlpha = 0.35 + Math.sin(time * 6 + b.x) * 0.1; ctx.fillStyle = COL[b.t].ball; ctx.beginPath(); ctx.arc(sx, sy, rr * 1.6, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+      if (rr >= 4) for (let j = 0; j < b.k; j++) { const a = time * 3 + j * 6.283 / b.k; drawStar(ctx, sx + Math.cos(a) * rr * 1.55, sy + Math.sin(a) * rr * 1.55, Math.max(3, rr * 0.35), '#ffd23f', time * 4); }
+    }
+    if (rr < 6) { ctx.fillStyle = COL[b.t].ball; ctx.fillRect(sx - rr, sy - rr, rr * 2, rr * 2); continue; }
+    // しっぽ
+    ctx.globalAlpha = 0.25; ctx.fillStyle = COL[b.t].ball; ctx.beginPath(); ctx.arc(sx - b.dx * rr * 1.1, sy - b.dy * rr * 1.1, rr * 0.7, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    if (rr < 11 || b.mini) { ctx.fillStyle = COL[b.t].ball; ctx.beginPath(); ctx.arc(sx, sy, rr, 0, 6.283); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(sx - rr * 0.35, sy - rr * 0.35, rr * 0.3, 0, 6.283); ctx.fill(); }
+    else drawBallIcon(ctx, b.t, sx, sy, rr);
+  }
+}
+function drawGoal() {
+  if (goalLeft <= 0 && time - winT > 8) return;
+  const [sx, sy] = toScr(GX + 0.5, GY + 0.5), iw = innerWidth, ih = innerHeight;
+  const sz = (GR + 0.5) * VC;
+  if (goalLeft > 0) {
+    // にじいろに うごく
+    ctx.save(); ctx.globalAlpha = 0.45; ctx.globalCompositeOperation = 'lighter';
+    const gr = ctx.createLinearGradient(sx - sz, sy - sz, sx + sz, sy + sz), o = (time * 0.4) % 1;
+    for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, `hsl(${(k * 60 + o * 360) % 360},100%,60%)`);
+    ctx.fillStyle = gr; ctx.fillRect(sx - sz, sy - sz, sz * 2, sz * 2); ctx.restore();
+  }
+  // きらきら（とおくからでも みえる）
+  const R = Math.max(18, sz * 1.1);
+  for (let k = 0; k < 5; k++) { const a = time * 0.8 + k * 1.2566, tw = (Math.sin(time * 5 + k * 2) + 1) / 2; drawStar(ctx, sx + Math.cos(a) * R, sy + Math.sin(a) * R, R * 0.16 * (0.6 + tw), `hsla(${k * 72 + time * 60},100%,75%,${0.6 + tw * 0.4})`, time * 2); }
+  if (goalLeft > 0) drawStar(ctx, sx, sy, Math.max(9, sz * 0.5), '#ffffff', time * 0.5);
+  // がめんの そとなら はしに しるし
+  if (goalLeft > 0 && (sx < 0 || sy < 0 || sx > iw || sy > ih)) {
+    const m = 44, ex = clamp(sx, m, iw - m), ey = clamp(sy, m + 60, ih - m - 150), a = Math.atan2(sy - ey, sx - ex);
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * 26, ey + Math.sin(a) * 26); ctx.lineTo(ex + Math.cos(a + 2.5) * 14, ey + Math.sin(a + 2.5) * 14); ctx.lineTo(ex + Math.cos(a - 2.5) * 14, ey + Math.sin(a - 2.5) * 14); ctx.closePath(); ctx.fill();
+    drawStar(ctx, ex, ey, 11 + Math.sin(time * 6) * 2, `hsl(${time * 90 % 360},100%,70%)`, time);
+  }
+}
+// うえの まんなか: ゴールまでの みちのり
+let satTop = 32;
+function readSat() { satTop = Math.max(14, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0) + 18; }
+function drawTop(iw) {
+  const top = satTop;
+  const w = Math.min(iw * 0.44, 340), h = 16, x = iw / 2 - w / 2, y = top;
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(x - 4, y - 4, w + 8, h + 8, (h + 8) / 2); ctx.fill();
+  const f = won ? 1 : clamp(best, 0, 1);
+  if (f > 0) { const gr = ctx.createLinearGradient(x, 0, x + w, 0); for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, `hsl(${k * 55},90%,62%)`); ctx.fillStyle = gr; rr(x, y, Math.max(h, w * f), h, h / 2); ctx.fill(); }
+  drawStar(ctx, x + w + 4, y + h / 2, 15 + Math.sin(time * 5) * 2, won ? `hsl(${time * 120 % 360},100%,70%)` : '#fff6a8', time);
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+// ================= すすめる =================
+let fastMode = false;
+function step(dt) {
+  time += dt;
+  if (isGuest()) { stepRemote(dt); if (vac.on) updVac(dt); return; }
+  if (vac.on) updVac(dt);
+  for (const [id, v] of rvacs) { if (!v.on) continue; if (time - v.last > 2) { releaseVac(v); rvacs.delete(id); } else updVac(dt, v); }
+  for (const b of balls) { if (b.held) holdBall(b, dt); else moveBall(b, dt); if (b.born > 0) b.born -= dt; }
+  for (let k = minis.length - 1; k >= 0; k--) { const b = minis[k]; if (b.held) { holdBall(b, dt); continue; } moveBall(b, dt); b.life -= dt; if (b.life <= 0) minis.splice(k, 1); }
+  if (merges.length) updMerges(dt);
+}
+let last = performance.now(), palAcc = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (press && !vac.on && now - press.t0 > 280) startVac(press.x, press.y);
+  const n = Math.max(1, Math.ceil(dt / (1 / 60)));
+  for (let k = 0; k < n; k++) step(dt / n);
+  updFx(dt); updCam(dt);
+  palAcc -= dt; if (palAcc <= 0 || palDirty) { palAcc = 0.12; palDirty = false; paintPal(); }
+  saveTick(dt); netTick(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ================= セーブ =================
+const KEY = 'iroiro-kuzushi';
+let dirtySave = false, saveT = 0;
+function packMap() { // こわれた ます（1ビット、こわれる たびに つけておく）
+  const bits = holes;
+  let s = ''; for (let k = 0; k < bits.length; k += 8192) s += String.fromCharCode.apply(null, bits.subarray(k, k + 8192));
+  return btoa(s);
+}
+function save() {
+  if (isGuest()) return; // 親の ときは 子の せかいを みているだけ
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ v: 3, seed, map: packMap(), coins, gauge: [...gauge], owned: [...owned], sel, won, best,
+      balls: balls.slice(0, 800).map(b => [b.t, +b.x.toFixed(2), +b.y.toFixed(2), +b.dx.toFixed(3), +b.dy.toFixed(3), b.k]) }));
+  } catch (e) {}
+  dirtySave = false; saveT = 0;
+}
+function saveTick(dt) { saveT += dt; if (saveT > 15) save(); }
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { try { save(); } catch (e) {} try { prev && prev(); } catch (e) {} }; }
+function load() {
+  let d; try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || d.v !== 3) return false;
+  seed = d.seed; gen(seed);
+  const bin = atob(d.map);
+  for (let k = 0; k < bin.length; k++) { const v = bin.charCodeAt(k); if (!v) continue; holes[k] |= v; for (let j = 0; j < 8; j++) if (v & (1 << j)) { const i = (k << 3) | j; if (col[i] !== E) { const c = col[i]; col[i] = E; const x = i % W, y = (i / W) | 0; scnt[((y / SC) | 0) * SCW + ((x / SC) | 0)]--; if (c === GOAL) goalLeft--; if (c === GEM) { const g = gems.find(o => Math.abs(o.x - x - 0.5) < 2 && Math.abs(o.y - y - 0.5) < 2); if (g) g.left--; } } } }
+  coins = d.coins || 0; gauge = Float64Array.from(d.gauge || []); if (gauge.length !== NT) gauge = new Float64Array(NT); owned = Int32Array.from(d.owned || []); if (owned.length !== NT) owned = new Int32Array(NT);
+  sel = d.sel || 0; won = !!d.won; best = d.best || 0; restat();
+  balls = []; merges = []; for (const [t, x, y, dx, dy, k] of d.balls || []) { const p = openNear(x, y, 20) || [SX + 0.5, SY - 3.5]; const b = mkBall(t, p[0], p[1], null, false, clamp(k | 0, 0, MAXK)); b.dx = dx; b.dy = dy; fixDir(b); }
+  for (let t = 0; t < NT; t++) for (let k = 0; k < MAXK; k++) checkMerge(t, k);
+  return true;
+}
+function fresh(sd) {
+  seed = sd; gen(seed);
+  coins = 0; gauge = new Float64Array(NT); owned = new Int32Array(NT); sel = 0; won = false; best = 0; winT = -1; restat();
+  balls = []; minis = []; merges = []; mkBall(0, SX + 0.5, SY - 3.5, -Math.PI / 2 + 0.5);
+  owned[0] = 1;
+}
+// ================= あたらしい せかい（ゴールの あと、ながおし） =================
+const again = document.getElementById('again');
+let agHold = null;
+again.addEventListener('pointerdown', (e) => {
+  e.stopPropagation(); const t0 = performance.now();
+  const tick = () => { const k = (performance.now() - t0) / 1500; again.style.setProperty('--k', Math.min(1, k));
+    if (k >= 1) { agHold = null; again.style.setProperty('--k', 0); again.hidden = true; if (isGuest()) nsend(13, [1]); else newWorld(); snd(() => Sfx.chime()); return; }
+    agHold = requestAnimationFrame(tick); };
+  agHold = requestAnimationFrame(tick);
+});
+function newWorld() { fresh((Math.random() * 2 ** 31) | 0); paintAll(); layout(); save(); again.hidden = true; rvacs.clear(); if (role === 'ko') sendSnapshot(); }
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventListener(ev, () => { if (agHold) cancelAnimationFrame(agHold); agHold = null; again.style.setProperty('--k', 0); });
+
+// ================= マルチ（かぞくべや: みんなで ひとつの せかいを くずす） =================
+// ・子（さいしょに ひらいた 人）だけが ボールを うごかして ブロックを こわす。コイン・ゲージも 子が もつ
+// ・親には こわれた ます・ボール・コインを おくる。せかいは たねから つくるので ちずは おくらない
+// ・親の そうさ（かう・けずる・バキューム・あたらしい せかい）は 子に おくって 子が やる
+// ・なかまの しるし: かった・けずった ところに どうぶつ、バキュームは うずまき
+// おくる もの（a:'g'、m は すうじ 96こ まで、0〜100000）
+//   1 親→子 せかいを ちょうだい
+//   2 子→親 せかいの はじめ [id, たね うえ, たね した, カメラx*10, カメラy*10]
+//   3 子→親 こわれた ます（せかいの つづき）[id, きろく…] 64ます ごと: 16384+s, 16ビット×4 / ぜんぶ こわれた ならび: 32768+s, かず
+//   4 子→親 いま こわれた ます（64ます ごと）: s, 16ビット×4 / 16384*n+s, (いち*64+いち)… （n = 1〜4こ）
+//   5 子→親 コイン・ゲージ
+//   6 子→親 ボール [じゅんばん, なんまいめ, ぜんぶで, (id, x*4*24+しゅるい, y*4*24+しゅるい) …]
+//   7 親→子 かう [いろ, x*16, y*16, さがす ひろさ]   8 親→子 けずる [x, y]
+//   9 みんな バキューム [x*16, y*16, ひろさ*10]   10 みんな バキューム おわり   11 子→親 子が さわった ところ [x*16, y*16]
+//   13 親→子 あたらしい せかい   14 子→親 32ぎょう ごとの こわれた かず（3びょう ごと）   15 親→子 その おびを もういちど   16 子→親 おびの こわれた ます（3 と おなじ かたち）
+let role = 'solo', mates = 0, koId = '', synced = false;
+const isGuest = () => role === 'oya';
+const netOn = () => role === 'ko' && mates > 0;
+const netQ = [];
+let chkT = 3, hostBands = null, netTok = 6, dQ = [], dT = 0, stT = 0, stSig = '', stLast = -9, bT = 0, bLast = -9, bSeq = 0, snapId = 0, snapBusy = 0, snapAgain = false, reqT = 0, mySnap = -1, stGot = false, vacT = 0, vacWas = false;
+const rmap = new Map(); // 親: とどいた ボール（id → ボール）
+const netStat = {};
+function nsend(i, m, gap = 0) { if (role !== 'solo') { netStat[i] = (netStat[i] || 0) + 1; Multi.send({ a: 'g', i, m }, gap); } }
+function markMe(x, y) { if (netOn()) nsend(11, [Math.round(x * 16), Math.round(y * 16)], 150); }
+function sendVac() { vacT = 0; }
+function sendVacEnd() { if (role !== 'solo') nsend(10, [1]); }
+function netTick(dt) {
+  if (role === 'solo') return;
+  // じぶんの バキュームを みんなへ（うごかしている あいだと、ときどき）
+  vacT -= dt;
+  if (vac.on && vacT <= 0) { vacT = 0.12; nsend(9, [Math.round(vac.x * 16), Math.round(vac.y * 16), Math.round(vac.R * 10)]); }
+  if (vacWas && !vac.on) sendVacEnd();
+  vacWas = vac.on;
+  if (isGuest()) {
+    if (!synced) { reqT -= dt; if (reqT <= 0) { reqT = 1.5; nsend(1, [1]); } }
+    for (const [id, v] of rvacs) if (time - v.last > 2) rvacs.delete(id);
+    return;
+  }
+  if (!netOn()) { netQ.length = 0; dQ = []; return; }
+  netTok = Math.min(6, netTok + dt * 34); // なかつぎは 1びょう 45こ まで（こえると すてられる）
+  // ときどき おびごとの かずを くらべて、たりない ところを おくりなおす
+  chkT -= dt;
+  if (chkT <= 0 && netTok >= 1 && snapBusy <= 0) { chkT = 3; netTok--; nsend(14, bandCounts()); }
+  stT -= dt;
+  if (stT <= 0 && netTok >= 1) { stT = 0.4; const m = stArr(), sg = m.join(); if (sg !== stSig || time - stLast > 3) { stSig = sg; stLast = time; netTok--; nsend(5, m); } }
+  // ボール: 0.25びょう ごと（せかいを おくっている あいだは ゆっくり）
+  bT -= dt;
+  if (bT <= 0) {
+    const n = Math.min(124, balls.length + minis.length), parts = Math.max(1, Math.ceil(n / 31));
+    if (netTok >= parts) {
+      bT = netQ.length > 3 ? 0.6 : 0.25; bLast = time; bSeq = (bSeq + 1) % 1000; netTok -= parts;
+      let q = 0;
+      for (let p = 0; p < parts; p++) {
+        const m = [bSeq, p, parts];
+        for (; q < n && m.length < 96; q++) {
+          const b = q < balls.length ? balls[q] : minis[q - balls.length];
+          const c = (b.t * 5 + b.k) * 2 + (b.mini ? 1 : 0);
+          m.push(b.id, clamp(Math.round(b.x * 4), 0, 4095) * 24 + c % 24, clamp(Math.round(b.y * 4), 0, 4095) * 24 + ((c / 24) | 0));
+        }
+        nsend(6, m);
+      }
+    } else bT = 0.05;
+  }
+  // こわれた ます: おくる ものが たまっている あいだは ためて おく（あとで まとめると ちいさく なる）
+  dT -= dt;
+  if (dQ.length && dT <= 0 && netQ.length < 4) { dT = 0.2; flushDeltas(); }
+  while (netQ.length && netTok >= 1) {
+    const [i, m] = netQ.shift(); netTok--; nsend(i, m);
+    if ((i === 2 || i === 3) && --snapBusy <= 0 && snapAgain) sendSnapshot();
+  }
+}
+// 64ます ごとに まとめる: 5こ いじょう こわれたら ビット（5すうじ）、すくなければ いち だけ
+function flushDeltas() {
+  const segs = new Map();
+  for (const i of dQ) { const x = i & 1023, s = ((i >> 10) << 4) | (x >> 6); let a = segs.get(s); if (!a) segs.set(s, a = []); a.push(x & 63); }
+  dQ = [];
+  let m = [];
+  const put = (rec) => { if (m.length + rec.length > 96) { netQ.push([4, m]); m = []; } m.push(...rec); };
+  for (const [s, a] of segs) {
+    if (a.length >= 5) { const o = ((s >> 4) * W + (s & 15) * 64) >> 3; put([s, holes[o] | holes[o + 1] << 8, holes[o + 2] | holes[o + 3] << 8, holes[o + 4] | holes[o + 5] << 8, holes[o + 6] | holes[o + 7] << 8]); }
+    else { const r = [s + 16384 * a.length]; for (let k = 0; k < a.length; k += 2) r.push(a[k] * 64 + (a[k + 1] ?? a[k])); put(r); }
+  }
+  if (m.length) netQ.push([4, m]);
+}
+const stArr = () => {
+  const c = Math.max(0, Math.min(coins, 9.9e9)), m = [Math.floor(c / 1e5), Math.floor(c % 1e5), won ? 1 : 0, Math.round(best * 1000)];
+  for (let t = 0; t < NT; t++) m.push(Math.floor(gauge[t] / 1e5), gauge[t] % 1e5, owned[t]);
+  return m;
+};
+function applySt(m) {
+  if (m.length < 4 + NT * 3) return;
+  coins = m[0] * 1e5 + m[1]; best = Math.max(best, m[2] ? 1 : m[3] / 1000);
+  const was = [], L0 = [];
+  for (let t = 0; t < NT; t++) { was.push(unlocked(t)); L0.push(lvCache[t]); gauge[t] = m[4 + t * 3] * 1e5 + m[5 + t * 3]; owned[t] = m[6 + t * 3]; }
+  restat();
+  if (stGot) for (let t = 0; t < NT; t++) { if (!was[t] && unlocked(t)) onUnlock(t); else if (was[t] && lvCache[t] !== L0[t]) onLevel(t); }
+  stGot = true; palDirty = true;
+  if (m[2] && !won) win();
+}
+const POPC = new Uint8Array(256); for (let k = 1; k < 256; k++) POPC[k] = POPC[k >> 1] + (k & 1);
+function bandCounts() { const r = new Array(32).fill(0); for (let k = 0; k < holes.length; k++) r[k >> 12] += POPC[holes[k]]; return r; }
+// おび（32ぎょう）の こわれた ますを おくる
+function segRecords(s0, s1, put) {
+  let run = 0, rn = 0;
+  const endRun = () => { if (rn) put([32768 + run, rn]); rn = 0; };
+  for (let s = s0; s < s1; s++) {
+    const o = ((s >> 4) * W + (s & 15) * 64) >> 3;
+    let all = true, none = true;
+    for (let q = 0; q < 8; q++) { const v = holes[o + q]; if (v !== 255) all = false; if (v) none = false; }
+    if (all) { if (!rn) run = s; rn++; continue; }
+    endRun();
+    if (!none) put([16384 + s, holes[o] | holes[o + 1] << 8, holes[o + 2] | holes[o + 3] << 8, holes[o + 4] | holes[o + 5] << 8, holes[o + 6] | holes[o + 7] << 8]);
+  }
+  endRun();
+}
+function sendBand(b) {
+  let m = [];
+  segRecords(b * 512, b * 512 + 512, (rec) => { if (m.length + rec.length > 96) { netQ.push([16, m]); m = []; } m.push(...rec); });
+  if (m.length) netQ.push([16, m]);
+}
+function applyRecords(m, k, fx) {
+  while (k < m.length) {
+    const v = m[k];
+    if (v >= 32768) { const s0 = v - 32768, n = Math.min(16384, m[k + 1] | 0); for (let s = s0; s < s0 + n; s++) segBreak(s, 0xffff, 0xffff, 0xffff, 0xffff, fx); k += 2; }
+    else if (v >= 16384) { segBreak(v - 16384, m[k + 1], m[k + 2], m[k + 3], m[k + 4], fx); k += 5; }
+    else break;
+  }
+}
+// 子: せかいを ぜんぶ おくる（こわれた ますだけ）
+function sendSnapshot() {
+  snapId = (snapId + 1) % 1000; snapAgain = false;
+  netQ.length = 0; dQ = []; stSig = '';
+  netQ.push([2, [snapId, Math.floor(seed / 65536), seed % 65536, Math.round(cam.x * 10), Math.round(cam.y * 10)]]);
+  let m = [snapId];
+  segRecords(0, 16384, (rec) => { if (m.length + rec.length > 96) { netQ.push([3, m]); m = [snapId]; } m.push(...rec); });
+  if (m.length > 1) netQ.push([3, m]);
+  snapBusy = netQ.length;
+}
+function segBreak(s, w0, w1, w2, w3, fx = 0) {
+  if (!(s >= 0 && s < 16384)) return;
+  const base = (s >> 4) * W + (s & 15) * 64, ws = [w0, w1, w2, w3];
+  for (let q = 0; q < 4; q++) { const w = ws[q] | 0; if (!w) continue; for (let j = 0; j < 16; j++) if (w >> j & 1) { const i = base + q * 16 + j; if (col[i] !== E) clearCell(i, fx); } }
+}
+// 親: とどいた ボールを なめらかに
+function stepRemote(dt) {
+  const k = Math.min(1, dt * 12);
+  for (const o of rmap.values()) {
+    const age = Math.min(0.3, time - o.lt), px = o.tx + o.vx * age, py = o.ty + o.vy * age;
+    o.x += (px - o.x) * k; o.y += (py - o.y) * k;
+    const sp = Math.hypot(o.vx, o.vy); if (sp > 0.5) { o.dx = o.vx / sp; o.dy = o.vy / sp; }
+    if (o.born > 0) o.born -= dt;
+  }
+}
+function recvBalls(m) {
+  const seq = m[0], part = m[1], parts = m[2], first = !rmap.size && bSeq < 0;
+  for (let q = 3; q + 2 < m.length; q += 3) {
+    const id = m[q], a = m[q + 1], b2 = m[q + 2], X = ((a / 24) | 0) / 4, Y = ((b2 / 24) | 0) / 4, c = (b2 % 24) * 24 + a % 24;
+    const mini = !!(c & 1), t = clamp(((c >> 1) / 5) | 0, 0, NT - 1), kk = clamp((c >> 1) % 5, 0, MAXK);
+    let o = rmap.get(id);
+    if (!o || o.t !== t || o.k !== kk) {
+      o = { id, t, k: kk, mini, x: X, y: Y, tx: X, ty: Y, vx: 0, vy: 0, dx: 0, dy: -1, lt: time, born: first ? 0 : 0.5, life: 1, tr: [] };
+      rmap.set(id, o);
+      if (!first && !mini) { burst(X, Y, COL[t].ball, kk ? 24 : 8, kk ? 1.6 : 1.1); if (kk && !fastMode && onScreen(X, Y)) snd(() => [0, 4, 7, 12].forEach((s, j) => Sfx.tone(523 * Math.pow(2, (s + kk * 2 - 2) / 12), 0.2, 'triangle', 0.14, j * 0.07))); }
+    } else {
+      const d = Math.max(0.05, time - o.lt);
+      if (Math.hypot(X - o.tx, Y - o.ty) > 10) { o.x = X; o.y = Y; o.vx = o.vy = 0; } else { o.vx = (X - o.tx) / d; o.vy = (Y - o.ty) / d; }
+      o.tx = X; o.ty = Y; o.lt = time;
+    }
+    o.seq = seq;
+  }
+  if (part === parts - 1) {
+    for (const [id, o] of rmap) if (o.seq !== seq) rmap.delete(id);
+    balls = []; minis = [];
+    for (const o of rmap.values()) (o.mini ? minis : balls).push(o);
+    if (bSeq < 0) bSeq = 0;
+  }
+}
+function onNet(i, m, msg) {
+  const from = String(msg.from || '');
+  // なかまの しるし
+  if (i === 7 || i === 8 || i === 11) {
+    const x = i === 8 ? m[0] + 0.5 : m[1 - (i === 11)] / 16, y = i === 8 ? m[1] + 0.5 : m[2 - (i === 11)] / 16;
+    const [sx, sy] = toScr(x, y); if (sx > 0 && sy > 0 && sx < innerWidth && sy < innerHeight) Multi.showPeer(msg, sx, sy);
+  }
+  if (i === 9 || i === 10) {
+    let v = rvacs.get(from);
+    if (i === 10) { if (v) { if (isGuest()) v.on = false; else releaseVac(v); rvacs.delete(from); } return; }
+    if (!v) { v = mkVac(); rvacs.set(from, v); }
+    if (!v.on) startVac(m[0] / 16, m[1] / 16, v);
+    v.x = clamp(m[0] / 16, 0, W); v.y = clamp(m[1] / 16, 0, H); v.R = clamp(m[2] / 10, 4, 160); v.last = time;
+    return;
+  }
+  if (role === 'ko') {
+    if (i === 1) { if (snapBusy > 0) snapAgain = true; else sendSnapshot(); }
+    else if (i === 15) sendBand(clamp(m[0] | 0, 0, 31));
+    else if (i === 7) buy(clamp(m[0] | 0, 0, NT - 1), m[1] / 16, m[2] / 16, clamp(m[3] | 0, 1, 48));
+    else if (i === 8) { const bx = m[0] | 0, by = m[1] | 0; if (exposed(bx, by)) peel(bx, by, true); }
+    else if (i === 13 && won) newWorld();
+    return;
+  }
+  if (!isGuest() || (koId && from !== koId)) return;
+  if (i === 2) {
+    const sd = m[1] * 65536 + m[2], firstSync = !synced;
+    mySnap = m[0]; hostBands = null;
+    if (firstSync || sd !== seed) {
+      seed = sd; gen(seed); paintAll();
+      rmap.clear(); balls = []; minis = []; merges = []; bSeq = -1; won = false; winT = -1; best = 0; again.hidden = true; stGot = false;
+      if (firstSync) { C = clamp(homeC(), zoomMin(), zoomMax()); cam.x = clamp(m[3] / 10, 0, W); cam.y = clamp(m[4] / 10, 0, H); camTo.x = camTo.y = camTo.C = null; applyCam(); }
+      else layout();
+    }
+    synced = true;
+  } else if (i === 3) {
+    if (!synced || m[0] !== mySnap) return;
+    applyRecords(m, 1, 0);
+  } else if (i === 16) { if (synced) applyRecords(m, 0, 0); }
+  else if (i === 14) {
+    // まえに きた かずより すくない おびは とどいて いない ものが ある（いま とんでいる ぶんは 3びょうで とどく）
+    if (!synced) return;
+    if (hostBands) { const mine = bandCounts(); let n = 0; for (let b = 0; b < 32 && n < 2; b++) if (mine[b] < hostBands[b]) { nsend(15, [b], 0); n++; } }
+    hostBands = m;
+  } else if (i === 4) {
+    if (!synced) return;
+    for (let k = 0; k < m.length;) {
+      const v = m[k] | 0, kind = (v / 16384) | 0, s = v % 16384;
+      if (kind === 0) { segBreak(s, m[k + 1], m[k + 2], m[k + 3], m[k + 4], 2); k += 5; }
+      else if (kind <= 4) {
+        const n = Math.ceil(kind / 2), base = (s >> 4) * W + (s & 15) * 64;
+        for (let j = 1; j <= n; j++) { const pp = m[k + j] | 0; for (const q of [pp >> 6, pp & 63]) { const c = base + (q & 63); if (col[c] !== E) clearCell(c, 2); } }
+        k += 1 + n;
+      } else break;
+    }
+  } else if (i === 5) { if (synced) applySt(m); }
+  else if (i === 6) { if (synced) recvBalls(m); }
+}
+function setRole(r, info) {
+  const prev = role;
+  mates = ((info && info.mates) || []).length; koId = (info && info.ko && info.ko.id) || '';
+  if (r === prev) return;
+  if (r === 'oya') {
+    save(); // じぶんの せかいは しまって おく
+    releaseVac(); press = null;
+    role = r; synced = false; reqT = 0; mySnap = -1; hostBands = null; stGot = false; bSeq = -1;
+    rmap.clear(); balls = []; minis = []; merges = []; rvacs.clear(); netQ.length = 0; dQ = [];
+    return;
+  }
+  if (prev !== 'oya') for (const v of rvacs.values()) releaseVac(v);
+  role = r; rvacs.clear(); netQ.length = 0; dQ = []; snapBusy = 0; snapAgain = false; stSig = '';
+  if (prev === 'oya') { // じぶんの せかいに もどる
+    synced = false; rmap.clear(); vac.on = false;
+    if (!load()) fresh((Math.random() * 2 ** 31) | 0);
+    paintAll(); layout(); again.hidden = !won; palDirty = true;
+  }
+}
+
+// ================= はじめ =================
+if (!load()) fresh((Math.random() * 2 ** 31) | 0);
+paintAll(); fitLayer(); layout(); paintCam(); paintPal();
+if (won) again.hidden = false;
+addEventListener('resize', () => { paintCam(); palDirty = true; readSat(); });
+readSat();
+Multi.duo('kuzushi', {
+  swap: false,
+  onRole(r, info) { setRole(r, info); },
+  onMsg(msg) { if (msg.a === 'g' && Array.isArray(msg.m)) onNet(msg.i | 0, msg.m.map(Number), msg); },
+});
+requestAnimationFrame(frame);
+
+// テストよう
+window.__K = {
+  get coins() { return coins; }, set coins(v) { coins = v; }, get balls() { return balls; }, get minis() { return minis; }, gauge: () => gauge, owned: () => owned, get won() { return won; }, get merges() { return merges; }, mk: mkBall, set mergeN(v) { MERGE_N = v; }, checkMerge, set pg(v) { PGv = v; }, vac, startVac, releaseVac, get best() { return best; },
+  get brokeN() { return brokeN; }, get role() { return role; }, get synced() { return synced; }, get netQ() { return netQ; }, get snapN() { return snapId; }, netStat, get rmap() { return rmap; }, get seed() { return seed; }, holes, rvacs, setRole, onNet, sendSnapshot, get goalLeft() { return goalLeft; }, get time() { return time; }, level, unlocked, price, buy, toScr, cam, paintAll, load, get C() { return C; }, get VC() { return VC; }, exposed, save, fresh, col,
+  // じかんを はやおくり（えは かかない）
+  sim(sec, bot = false) {
+    fastMode = true; const n = Math.round(sec * 60); let bt = 0;
+    for (let k = 0; k < n; k++) {
+      step(1 / 60); pN = 0;
+      if (bot && (bt -= 1 / 60) <= 0) { bt = 0.5; for (let t = NT - 1; t >= 0; t--) while (unlocked(t) && coins >= price(t)) { const o = balls[Math.floor(Math.random() * balls.length)]; buy(t, o.x, o.y); } }
+      if (won) break;
+    }
+    fastMode = false;
+  },
+};
+</script>
+</body>
+</html>
