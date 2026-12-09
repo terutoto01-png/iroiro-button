@@ -46,8 +46,8 @@
   #camBtns button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
   #camBtns button canvas { width: 32px; height: 32px; display: block; pointer-events: none; }
 
-  /* みぎうえ バトル ⇄ こうじょう きりかえボタン（もじなし！ ぐんだん が 貯まると ぽよん！） */
-  #battleBtn { position: fixed; top: calc(max(12px, var(--sat)) + 64px); right: max(12px, var(--sar)); z-index: 48;
+  /* みぎうえ バトル ⇄ こうじょう きりかえボタン（もじなし！ .multi-pill の したに スッキリ配置！） */
+  #battleBtn { position: fixed; top: calc(max(12px, var(--sat)) + 114px); right: max(12px, var(--sar)); z-index: 48;
                width: 64px; height: 64px; padding: 0; border: 3px solid #fff; border-radius: 50%; cursor: pointer;
                background: linear-gradient(#ff6b6b, #ef4444); box-shadow: 0 5px 0 #991b1b, 0 8px 20px rgba(0,0,0,.3);
                display: grid; place-items: center; transition: transform .12s; touch-action: none; }
@@ -62,6 +62,7 @@
   /* シェイプヒーローふう バトルがめん（ぜんがめん オーバーレイ・うらで 工場も うごきつづける！） */
   #battle { position: fixed; inset: 0; z-index: 44; touch-action: none; background: #1e293b; }
   #battle[hidden] { display: none; }
+  body.in-battle .back { display: none; }
   #bcv { width: 100%; height: 100%; display: block; touch-action: none; }
 
   /* レシピ ヒント モーダル（もじなし！ 絵と矢印だけで つくりかた が わかる！） */
@@ -1984,7 +1985,7 @@ function renderBattle() {
   } else if (BT.heroes.length === 0 && BT.winTimer <= 0) {
     // 工場が とまっていて ヒーローも 0 のときは みぎうえの 🔨こうじょうボタン へ やさしく 矢印アピール！
     const bob = Math.sin(time * 5) * 6;
-    drawArrow(bctx, W - 102 + bob, 96, 0, 15, '#ffd23f');
+    drawArrow(bctx, W - 102 + bob, 158, 0, 15, '#ffd23f');
   }
 
   bctx.restore();
@@ -2022,6 +2023,7 @@ function openBattle() {
   closeGuide();
   battleOpen = true;
   battleEl.hidden = false;
+  document.body.classList.add('in-battle');
   battleBtn.classList.add('in-battle');
   battleBtn.classList.remove('ready');
   bdpr = fitCanvas(bcv, bctx);
@@ -2034,6 +2036,7 @@ function closeBattle() {
   BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0; BT.beltIn.length = 0;
   battleOpen = false;
   battleEl.hidden = true;
+  document.body.classList.remove('in-battle');
   battleBtn.classList.remove('in-battle');
   paintBattleBtn();
   snd(() => Sfx.tone(540, 0.08, 'sine', 0.12, 0, 400));
