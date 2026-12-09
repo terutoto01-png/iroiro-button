@@ -3377,13 +3377,14 @@ function recvSnap(i, m) {
   else { if (!snapIn || m[0] !== snapIn.id) return; if (snapIn.parts[m[1]] === undefined) snapIn.n++; snapIn.parts[m[1]] = m.slice(2); }
   if (!snapIn || snapIn.n < snapIn.total) return;
   const first = netWait;
+  applySt(snapIn.st);
   initMap(true); chg.clear();
   for (const pc of snapIn.parts) for (let k = 0; k + 1 < pc.length; k += 2) { setTile(pc[k], pc[k + 1]); chg.add(pc[k]); }
-  applySt(snapIn.st);
   if (first) { P.x = HOME_X + 0.6; P.y = HOME_Y; P.bag = []; P.path = null; P.target = null; P.queue = []; camX = P.x; camY = P.y; }
   netWait = false; netWaitSince = 0; snapIn = null;
   for (const [ii, mm, fr] of deltaBuf) onNet(ii, mm, fr);
   deltaBuf = [];
+  refreshShopGlow(); refreshPalGlow();
   syncLoader();
 }
 
