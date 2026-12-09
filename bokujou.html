@@ -515,7 +515,7 @@ const isFarmTile = (x, y) => {
   const [x0, x1, y0, y1] = FARM_BOUNDS[clamp(ST.farm || 0, 0, 3)];
   return x >= x0 && x <= x1 && y >= y0 && y <= y1;
 };
-function expandFarm(lv) {
+function expandFarm(lv, sync = true) {
   const [x0, x1, y0, y1] = FARM_BOUNDS[clamp(lv, 0, 3)];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = ti(x, y);
@@ -525,7 +525,7 @@ function expandFarm(lv) {
       if (lv === 1) O[i] = h < 0.7 ? O_WEED : O_NONE;
       else if (lv === 2) O[i] = h < 0.55 ? O_WEED : (h < 0.78 ? O_ROCK : O_NONE);
       else O[i] = h < 0.45 ? O_WEED : (h < 0.68 ? O_ROCK : (h < 0.85 ? O_STUMP : O_NONE));
-      netTile(i);
+      if (sync) netTile(i); else chg.add(i);
       burst(x + 0.5, y + 0.5, '#d9a45b', 3, 2);
     }
   }
@@ -3323,8 +3323,8 @@ function netFlush(dt) {
   netTok = Math.min(6, netTok + dt * 34);
   if (tileSet.size) {
     const a = [...tileSet]; tileSet.clear();
-    for (let k = 0; k < a.length; k += 48) {
-      const m = []; for (const i of a.slice(k, k + 48)) m.push(i, tcode(i));
+    for (let k = 0; k < a.length; k += 44) {
+      const m = []; for (const i of a.slice(k, k + 44)) m.push(i, tcode(i));
       netQ.push([5, m]);
     }
   }
@@ -3336,8 +3336,8 @@ const stArr = () => [
   Math.round(dayT * 1000), shipBin.length, ST.farm || 0,
   ST.rain ? 1 : 0, ST.house || 0, ST.hat || 0, ST.npcGift || 0,
 ];
-function applySt(m) {
-  const prevSeeds = ST.seeds, prevDay = ST.day;
+function applySt(m, fromSnap = false) {
+  const prevSeeds = ST.seeds, prevDay = ST.day, prevFarm = ST.farm || 0, prevLunch = ST.lunch || 0;
   [ST.wallet, ST.day, ST.seeds, ST.water, ST.hoe, ST.boots, ST.lunch] = m.slice(0, 7).map(v => v | 0);
   if (m.length > 7) dayT = clamp((m[7] | 0) / 1000, 0, 1);
   if (m.length > 8) {
@@ -3350,6 +3350,11 @@ function applySt(m) {
   if (m.length > 11) ST.house = clamp(m[11] | 0, 0, 2);
   if (m.length > 12) { ST.hat = clamp(m[12] | 0, 0, 3); P.wearHat = ST.hat; }
   if (m.length > 13) ST.npcGift = m[13] | 0;
+  // はたけ 拡張が 増えたら タイル差分パケット(i:5)が 欠損しても 同じ決定論マップで 即じどう拡張！
+  if (!fromSnap && ST.farm > prevFarm) {
+    for (let lv = prevFarm + 1; lv <= ST.farm; lv++) expandFarm(lv, false);
+  }
+  if (!fromSnap && ST.lunch > prevLunch) P.stamina = maxStamina();
   if (ST.seeds !== prevSeeds) buildPal();
   if (ST.day !== prevDay || ST.seeds !== prevSeeds) assignNpcWants();
   refreshShopGlow(); refreshPalGlow();
@@ -3377,7 +3382,7 @@ function recvSnap(i, m) {
   else { if (!snapIn || m[0] !== snapIn.id) return; if (snapIn.parts[m[1]] === undefined) snapIn.n++; snapIn.parts[m[1]] = m.slice(2); }
   if (!snapIn || snapIn.n < snapIn.total) return;
   const first = netWait;
-  applySt(snapIn.st);
+  applySt(snapIn.st, true);
   initMap(true); chg.clear();
   for (const pc of snapIn.parts) for (let k = 0; k + 1 < pc.length; k += 2) { setTile(pc[k], pc[k + 1]); chg.add(pc[k]); }
   if (first) { P.x = HOME_X + 0.6; P.y = HOME_Y; P.bag = []; P.path = null; P.target = null; P.queue = []; camX = P.x; camY = P.y; }
