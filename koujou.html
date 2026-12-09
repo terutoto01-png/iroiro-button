@@ -224,6 +224,7 @@ const SpI = new Uint8Array(N);    // ぶんき機 ローテーション
 
 const ST = {
   stage: 0,         // 0..9 (10 = 全クリア フリープレイ！)
+  maxStage: 0,      // いままで 到達した 最高ステージ（リセットしても パレット解放を 引き継ぐ！）
   counts: [0, 0, 0],// いまの ステージの のうひん かず（おすすめ 目安ゲージ！）
   total: 0,         // そう のうひん かず
   queue: [],        // ゲート前の ちいさい待機列（最大10こ！ ためこみ防止＆送信量と1対1連動！）
@@ -231,7 +232,7 @@ const ST = {
   bossWins: 0,      // たおした ボス の かず
 };
 const QUEUE_MAX = 10;
-const turboMiner = () => ST.stage >= 7;
+const turboMiner = () => Math.max(ST.stage, ST.maxStage) >= 7;
 const curStageDef = () => STAGES[Math.min(ST.stage, STAGES.length - 1)];
 
 // ================= 10たい の いたずら怪獣ボス ＆ おもちゃヒーロー ステータス =================
@@ -539,6 +540,7 @@ function onDeliver(item, fx, fy) {
 function advanceStage() {
   const prevDef = STAGES[ST.stage];
   ST.stage = Math.min(STAGES.length, ST.stage + 1);
+  ST.maxStage = Math.max(ST.maxStage, ST.stage);
   ST.counts = [0, 0, 0];
   ST.queue.length = 0;
   ST.bossHp = curBossDef().hp;
@@ -718,6 +720,8 @@ function update(dt) {
   hubFlies = hubFlies.filter(f => f.t < 1);
   for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   parts = parts.filter(p => p.life > 0);
+  // ホストが 工場がめん の ままでも winTimer が かならず 減るようにする！（ゲストが 2体目いこうの ボスも 倒せる！）
+  if (!battleOpen && BT.winTimer > 0) BT.winTimer = Math.max(0, BT.winTimer - dt / (SPEED || 1));
   if (battleOpen) updateBattle(dt);
 }
 
@@ -1354,8 +1358,9 @@ function paintToolIcon(c, id) {
 
 function buildPal() {
   palEl.innerHTML = '';
+  const unlocked = Math.max(ST.stage, ST.maxStage);
   for (const td of TOOLS) {
-    if (td.unlockAt > ST.stage) continue;
+    if (td.unlockAt > unlocked) continue;
     if (td.id === 'erase') { const sep = document.createElement('div'); sep.className = 'sep'; palEl.appendChild(sep); }
     const b = document.createElement('button');
     b.dataset.tool = td.id;
@@ -1586,13 +1591,21 @@ function bBurst(x, y, col, n = 8, sp = 180, star = true) {
   }
 }
 
-function applyBossDamage(dmg) {
+function applyBossDamage(dmg, isCheer = false) {
   if (dmg <= 0 || BT.winTimer > 0 || ST.bossHp <= 0) return;
   BT.bossHit = 0.16;
   BT.shake = Math.min(10, BT.shake + Math.min(4, dmg * 0.06));
   dirtySave = true;
   if (role === 'oya') {
-    BT.guestDmg += dmg;
+    if (isCheer) {
+      netNow(10, [Math.max(1, Math.round(dmg))]);
+    } else {
+      BT.guestDmg += dmg;
+      if (ST.bossHp - dmg <= 0) {
+        netNow(9, [Math.max(1, Math.round(BT.guestDmg))]);
+        BT.guestDmg = 0; BT.guestDmgT = 0;
+      }
+    }
     ST.bossHp = Math.max(1, ST.bossHp - dmg);
     return;
   }
@@ -1603,7 +1616,7 @@ function applyBossDamage(dmg) {
 function onBossDefeated() {
   if (BT.winTimer > 0) return;
   ST.bossWins++;
-  BT.winTimer = 2.4;
+  BT.winTimer = battleOpen ? 2.4 : 0.4;
   BT.minions.length = 0;
   BT.shots = BT.shots.filter(s => !s.enemy);
   const bx = innerWidth * 0.78, by = innerHeight * 0.52;
@@ -1649,7 +1662,7 @@ function updateBattle(dt) {
   // ゲスト（親や兄弟）が バトル中なら ダメージを ホストへ まとめて送信！
   if (role === 'oya' && BT.guestDmg > 0) {
     BT.guestDmgT += dt;
-    if (BT.guestDmgT >= 0.22) {
+    if (BT.guestDmgT >= 0.15) {
       netNow(9, [Math.max(1, Math.round(BT.guestDmg))]);
       BT.guestDmg = 0; BT.guestDmgT = 0;
     }
@@ -1839,7 +1852,7 @@ function updateBattle(dt) {
         }
       }
       if (!hit && Math.hypot(sh.x - bossPx, sh.y - bossPy) < Math.min(W, H) * 0.15) {
-        applyBossDamage(sh.dmg);
+        applyBossDamage(sh.dmg, !!sh.cheer);
         bBurst(sh.x, sh.y, sh.col, 6, 150, true);
         sh.life = 0;
       }
@@ -2056,7 +2069,7 @@ bcv.addEventListener('pointerdown', (e) => {
   const tx = Math.max(W * 0.25, e.clientX), ty = e.clientY;
   const ang = Math.atan2(ty - sy, tx - sx);
   const cheerDmg = Math.max(1, Math.round(curBossDef().hp * 0.004));
-  BT.shots.push({ x: sx, y: sy, vx: Math.cos(ang) * 580, vy: Math.sin(ang) * 580, dmg: cheerDmg, col: '#ffd23f', life: 1.4, sz: 10, enemy: false });
+  BT.shots.push({ x: sx, y: sy, vx: Math.cos(ang) * 580, vy: Math.sin(ang) * 580, dmg: cheerDmg, col: '#ffd23f', life: 1.4, sz: 10, enemy: false, cheer: true });
   bBurst(e.clientX, e.clientY, '#ffd23f', 6, 130, true);
   snd(() => Sfx.tone(780 + Math.random() * 240, 0.06, 'sine', 0.1));
 });
@@ -2223,6 +2236,7 @@ function load() {
     const d = JSON.parse(raw);
     if (!d || d.v !== 1) return false;
     ST.stage = clamp((d.ST && d.ST.stage) | 0, 0, STAGES.length);
+    ST.maxStage = clamp(Math.max(ST.stage, (d.ST && d.ST.maxStage) | 0), 0, STAGES.length);
     ST.counts = Array.isArray(d.ST && d.ST.counts) ? d.ST.counts.slice(0, 3).map(v => Math.max(0, v | 0)) : [0, 0, 0];
     ST.total = Math.max(0, (d.ST && d.ST.total) | 0);
     ST.bossWins = Math.max(0, (d.ST && d.ST.bossWins) | 0);
@@ -2259,16 +2273,20 @@ function netFlush(dt) {
   while (netQ.length && netTok >= 1) { const [i, m] = netQ.shift(); netTok--; Multi.send({ a: 'g', i, m }, 0); }
 }
 
-const progArr = () => [ST.stage, ST.counts[0] | 0, ST.counts[1] | 0, ST.counts[2] | 0, Math.min(99999, ST.total), Math.max(0, Math.ceil(ST.bossHp)), ST.bossWins | 0];
+const progArr = () => [ST.stage, ST.counts[0] | 0, ST.counts[1] | 0, ST.counts[2] | 0, Math.min(99999, ST.total), Math.max(0, Math.ceil(ST.bossHp)), ST.bossWins | 0, Math.max(ST.stage, ST.maxStage) | 0];
 function applyProg(m) {
-  const prevStage = ST.stage;
+  const prevStage = ST.stage, prevMax = ST.maxStage;
   ST.stage = clamp(m[0] | 0, 0, STAGES.length);
   ST.counts = [Math.max(0, m[1] | 0), Math.max(0, m[2] | 0), Math.max(0, m[3] | 0)];
   if (m.length > 4) ST.total = Math.max(0, m[4] | 0);
   if (m.length > 6) ST.bossWins = Math.max(0, m[6] | 0);
-  if (m.length > 5) ST.bossHp = clamp(m[5] | 0, 0, curBossDef().hp);
-  else if (ST.stage !== prevStage) ST.bossHp = curBossDef().hp;
-  if (ST.stage !== prevStage) {
+  if (m.length > 7) ST.maxStage = clamp(Math.max(ST.stage, m[7] | 0), 0, STAGES.length);
+  else ST.maxStage = Math.max(ST.maxStage, ST.stage);
+  if (m.length > 5) {
+    const srvHp = clamp(m[5] | 0, 0, curBossDef().hp);
+    ST.bossHp = (role === 'oya' && srvHp > 0 && BT.guestDmg > 0) ? Math.max(1, srvHp - BT.guestDmg) : srvHp;
+  } else if (ST.stage !== prevStage) ST.bossHp = curBossDef().hp;
+  if (ST.stage !== prevStage || ST.maxStage !== prevMax) {
     buildPal();
     if (ST.stage >= STAGES.length) spawnParade();
   }
@@ -2318,7 +2336,8 @@ function onNet(i, m, from = '?', av, hu) {
   if (role === 'ko') {
     if (i === 2) { if (from !== lastSnapFrom || time - snapT > 1.5) { lastSnapFrom = from; sendSnapshot(); } return; }
     if (i === 5) { for (let k = 0; k + 1 < m.length; k += 2) applyTile(m[k], m[k + 1]); dirtySave = true; return; }
-    if (i === 9) { if (!battleOpen && m[0] > 0) { applyBossDamage(Math.min(500, m[0] | 0)); sendProgressNow(); } return; }
+    if (i === 9) { if (!battleOpen && m[0] > 0) { applyBossDamage(Math.min(2000, m[0] | 0)); sendProgressNow(); } return; }
+    if (i === 10) { if (m[0] > 0) { applyBossDamage(Math.min(500, m[0] | 0), true); sendProgressNow(); } return; }
     return;
   }
   if (role !== 'oya') return;
@@ -2329,8 +2348,8 @@ function onNet(i, m, from = '?', av, hu) {
   else if (i === 8) {
     const newSt = clamp(m[0] | 0, 0, STAGES.length);
     const prevDef = STAGES[Math.max(0, newSt - 1)];
-    ST.stage = newSt; ST.counts = [0, 0, 0]; ST.bossWins++; ST.bossHp = curBossDef().hp;
-    if (battleOpen) { BT.winTimer = 2.2; BT.minions.length = 0; }
+    ST.stage = newSt; ST.maxStage = Math.max(ST.maxStage, newSt); ST.counts = [0, 0, 0]; ST.queue.length = 0; ST.bossWins++; ST.bossHp = curBossDef().hp;
+    if (battleOpen) { BT.winTimer = 2.2; BT.minions.length = 0; BT.guestDmg = 0; BT.guestDmgT = 0; }
     showClearBanner(prevDef ? prevDef.unlock : 'finale');
     buildPal();
     if (ST.stage >= STAGES.length) spawnParade();
@@ -2396,12 +2415,13 @@ const again = document.getElementById('again'); let againHold = 0, againOn = fal
 again.addEventListener('pointerdown', (e) => { e.stopPropagation(); againOn = true; againHold = 0; snd(() => Sfx.tone(500, 0.08, 'sine', 0.14)); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) again.addEventListener(ev, () => { againOn = false; againHold = 0; again.style.setProperty('--k', 0); });
 
-function resetWorld() {
+function resetWorld(fullWipe = false) {
+  ST.maxStage = fullWipe ? 0 : Math.max(ST.maxStage, ST.stage);
   ST.stage = 0; ST.counts = [0, 0, 0]; ST.total = 0; ST.bossWins = 0;
   ST.queue = []; ST.bossHp = curBossDef().hp;
   selTool = 'belt'; newBadgeTool = ''; guideSeenStages.clear(); paradeToys = []; parts = []; hubFlies = [];
   clearTimer = 0; clearEl.hidden = true; closeGuide(); closeBattle();
-  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0; BT.beltIn.length = 0; BT.winTimer = 0;
+  BT.heroes.length = 0; BT.minions.length = 0; BT.shots.length = 0; BT.beams.length = 0; BT.bParts.length = 0; BT.beltIn.length = 0; BT.winTimer = 0; BT.guestDmg = 0; BT.guestDmgT = 0;
   initFactory(true); camX = HUB_CX; camY = HUB_CY;
   buildPal(); paintBattleBtn(); save();
   if (role === 'ko') sendSnapshot();
