@@ -118,8 +118,8 @@ html.no-scroll, html.no-scroll body { touch-action: none; }
 html.can-scroll, html.can-scroll body { touch-action: pan-y; }
 
 /* ゆびで あそぶ ページ: ボタンは みぎしたに ちいさめに おく */
-.corner { position: fixed; right: max(20px, var(--sar)); bottom: max(20px, var(--sab)); z-index: 30; }
-.corner .big-btn { width: min(24vw, 120px); height: min(24vw, 120px); font-size: min(7vw, 34px); }
+.corner { position: fixed; right: max(16px, var(--sar)); bottom: max(16px, var(--sab)); z-index: 30; }
+.corner .big-btn { width: min(24vw, 22vh, 120px); height: min(24vw, 22vh, 120px); font-size: min(7vw, 6.2vh, 34px); }
 
 /* ゲームの ハート・てんすう・きろく（うえの まんなか） */
 .hud { position: fixed; top: max(10px, var(--sat)); left: 50%; transform: translateX(-50%); z-index: 45; pointer-events: none;

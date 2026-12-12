@@ -6,29 +6,34 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#5cc96f">
 <title>かくれんぼ</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: linear-gradient(180deg, #a8e6ff 0%, #d8f6ff 32%, #a6e388 32%, #7cc95c 100%); overflow: hidden; }
   #stage { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-           padding: calc(max(12px, var(--sat)) + 58px) 18px calc(max(16px, var(--sab)) + 16px); gap: min(3vh, 22px); }
-  #hud { display: inline-flex; align-items: center; gap: 14px; padding: 10px 22px; border-radius: 999px;
-         background: rgba(255,255,255,.92); box-shadow: 0 6px 0 rgba(0,0,0,.14); font-size: min(9vw, 44px); line-height: 1; }
+           padding: calc(max(12px, var(--sat)) + 54px) 16px calc(max(12px, var(--sab)) + 14px); gap: min(2.2vh, 18px); }
+  #hud { display: inline-flex; align-items: center; gap: 14px; padding: min(1.6vh, 10px) 22px; border-radius: 999px; flex: 0 0 auto;
+         background: rgba(255,255,255,.92); box-shadow: 0 6px 0 rgba(0,0,0,.14); font-size: min(8.5vw, 7vh, 42px); line-height: 1; }
   #hud .av { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; background: #fff;
              box-shadow: 0 0 0 4px var(--c, #4fc3f7); transition: transform .3s; }
   #hud .av.act { animation: hudBob .9s ease-in-out infinite; }
   #hud .act-icon { font-size: 1.05em; }
   @keyframes hudBob { 50% { transform: translateY(-7px) scale(1.08); } }
 
-  #spots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: min(4vw, 24px);
-           width: min(92vw, 760px); max-height: 68vh; }
+  #spots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr));
+           gap: min(3vw, 2.5vh, 20px); width: min(92vw, 740px, calc((100vh - 150px) * 1.18));
+           flex: 1 1 auto; min-height: 0; max-height: calc(100vh - 150px); }
   @media (orientation: portrait) {
-    #spots { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(92vw, 560px); gap: min(3.5vw, 20px); } .spot .prop { font-size: min(14vw, 80px); }
+    #spots { width: min(92vw, 560px); max-height: min(68vh, 560px); }
   }
-  .spot { position: relative; aspect-ratio: 1.15; border: none; border-radius: 28px; cursor: pointer; font-family: inherit;
+  @media (max-height: 460px) {
+    #stage { padding-top: calc(max(8px, var(--sat)) + 44px); padding-bottom: 10px; gap: 8px; }
+    #spots { width: min(92vw, calc((100vh - 110px) * 1.45)); max-height: calc(100vh - 110px); gap: 10px; }
+  }
+  .spot { position: relative; min-height: 0; border: none; border-radius: min(28px, 4.5vh); cursor: pointer; font-family: inherit;
           background: radial-gradient(circle at 30% 22%, rgba(255,255,255,.65) 0 18%, transparent 19%), var(--bg);
-          box-shadow: 0 10px 0 var(--bd), 0 14px 24px rgba(0,0,0,.18);
+          box-shadow: 0 min(10px, 1.5vh) 0 var(--bd), 0 12px 20px rgba(0,0,0,.18);
           display: grid; place-items: center; touch-action: none; transition: transform .15s, opacity .25s, filter .25s; }
-  .spot .prop { font-size: min(17vw, 94px); line-height: 1; pointer-events: none; transition: transform .25s; }
+  .spot .prop { font-size: min(14vw, 13vh, 86px); line-height: 1; pointer-events: none; transition: transform .25s; }
   .spot.pickable { animation: spotPulse 1.5s ease-in-out infinite; }
   .spot.pickable:nth-child(even) { animation-delay: -.75s; }
   .spot:active { transform: translateY(6px); }

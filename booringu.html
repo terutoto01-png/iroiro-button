@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>ボウリング</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #3a2a4f; }
   #cv { touch-action: none; }
@@ -31,13 +31,18 @@ const PHASES = ['ready', 'roll', 'sweep', 'reset', 'dance', 'wait'];
 let sentAt = 0, peerPins = [], pinViews = new Map();
 
 function layout() {
+  const top = H < 500 ? 28 : 70;
+  const laneH = Math.max(220, H - top - 20);
   const lw = Math.min(W * 0.66, 340);
-  L = { x: W / 2, w: lw, top: 70, bot: H - 20, ps: lw / 5.2 };
-  L.hy = L.top + 60 + L.ps * 3; L.pr = L.ps * 0.3; L.br = L.ps * 0.42; L.start = { x: W / 2, y: H - Math.max(170, L.br + 150) };
+  const ps = Math.min(lw / 5.2, laneH / 8.8);
+  L = { x: W / 2, w: Math.max(lw, ps * 5.2), top, bot: H - 16, ps };
+  L.hy = L.top + Math.min(60, laneH * 0.1) + L.ps * 3;
+  L.pr = L.ps * 0.3; L.br = L.ps * 0.42;
+  L.start = { x: W / 2, y: Math.max(L.hy + L.ps * 2.4, H - Math.min(170, Math.max(L.br + 36, laneH * 0.24))) };
 }
 function rack() {
   pins = [];
-  const hy = L.top + 60 + L.ps * 3;
+  const hy = L.hy;
   for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) pins.push({ id: pins.length, x: L.x + (i - r / 2) * L.ps, y: hy - r * L.ps * 0.9, vx: 0, vy: 0, down: false, rot: 0, hx: 0, hy: 0 });
   pins.forEach(p => { p.hx = p.x; p.hy = p.y; });
 }

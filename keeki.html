@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>ケーキ</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #ffe6f0; transition: background .5s; }
   body.dark { background: #3a2a40; }
@@ -27,6 +27,15 @@
   .tier::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 22px; border-radius: 14px 14px 50% 50%;
                   background: radial-gradient(circle at 10% 100%, #fff 0 12px, transparent 13px) 0 0 / 40px 22px repeat-x, #fff; }
   .berry { position: absolute; top: -10px; font-size: 30px; }
+  @media (max-height: 540px) {
+    #cake { top: 32%; width: min(62vw, 290px); }
+    #candles { height: 64px; }
+    .candle { width: 12px; height: 42px; }
+    .t1 { height: 48px; }
+    .t2 { height: 64px; }
+    .berry { font-size: 22px; top: -8px; }
+    .bottom-center { bottom: max(12px, var(--sab) + 8px); }
+  }
 </style>
 </head>
 <body>

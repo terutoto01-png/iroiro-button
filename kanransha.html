@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>かんらんしゃ</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #9fdcff; }
   #cv { touch-action: none; }
@@ -28,11 +28,16 @@ let Wh, rot = 0, spin = 0.15, boost = 0, night = 0, nightTo = 0, laps = 0, lapAc
 let gond = [], queue = [], flyers = [], stars = [];
 for (let i = 0; i < N; i++) gond.push(iroTag({ rider: i % 3 === 2 ? null : ANIMALS[i % ANIMALS.length], hop: 0, wave: 0, sway: 0 }));
 for (let i = 0; i < 3; i++) queue.push(ANIMALS[(i + 8) % ANIMALS.length]);
-function layout() { const R = Math.min(W * 0.38, H * 0.3, 260); Wh = { x: W > 600 ? W / 2 : W * 0.47, y: Math.max(110 + R, H * 0.42), R }; stars = []; for (let i = 0; i < 40; i++) stars.push({ x: Math.random() * W, y: Math.random() * H * 0.6, p: rand(0, 6) }); }
+function layout() {
+  const topPad = H < 500 ? 46 : 96, gPad = H < 500 ? 44 : 70;
+  const R = Math.min(W * 0.38, (H - topPad - gPad - 24) * 0.48, 260);
+  Wh = { x: W > 600 ? W / 2 : W * 0.47, y: Math.max(topPad + R, Math.min(H - R - gPad - 12, H * 0.42)), R, gPad };
+  stars = []; for (let i = 0; i < 40; i++) stars.push({ x: Math.random() * W, y: Math.random() * H * 0.6, p: rand(0, 6) });
+}
 layout();
 addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); W = innerWidth; H = innerHeight; layout(); });
 const gpos = (i) => { const a = rot + i * Math.PI * 2 / N; return { x: Wh.x + Math.cos(a) * Wh.R, y: Wh.y + Math.sin(a) * Wh.R }; };
-const ground = () => Wh.y + Wh.R + 70;
+const ground = () => Wh.y + Wh.R + Wh.gPad;
 const qx = (k) => Math.max(26, Wh.x - Wh.R * 0.45 - 34) - k * 44 + (Wh.x - Wh.R * 0.45 - 34 < 26 + 88 ? 88 : 0); // のりばの れつ（ひだりへ ならぶ）
 // マルチ: なかまが さわった ゴンドラを、この がめんでも おなじ ゴンドラとして さわる（まわる はやさが ずれても）
 iroGrab(() => gond, (g) => { const p = gpos(gond.indexOf(g)); return [p.x, p.y + 34]; }, 40);

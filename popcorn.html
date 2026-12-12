@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>ぽっぷこーん</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: repeating-linear-gradient(90deg, #ff5a5a 0 60px, #fff 60px 120px); }
   .big-btn { --c1: #ffcc00; --c2: #b38f00; }
@@ -40,8 +40,9 @@ const drawK = (x, y, s, rot) => { ctx.save(); ctx.translate(x, y); ctx.rotate(ro
 // なべ（ボタンの うえ）。y は ふちの たかさ
 function pot() {
   const W = innerWidth, top = btn.getBoundingClientRect().top;
-  const h = 150, w = Math.min(380, W * 0.6);
-  return { x: W / 2, y: Math.max(160, top - h - 70), w, h, bottom: Math.max(160, top - h - 70) + h };
+  const h = Math.min(150, Math.max(72, (top - 86) * 0.56)), w = Math.min(380, W * 0.6);
+  const y = Math.max(54, Math.min(top - h - 42, 160));
+  return { x: W / 2, y, w, h, bottom: y + h };
 }
 function cols(p) { return Math.floor((p.w - 24) / COL); }
 function colX(p, i) { return p.x - p.w / 2 + 12 + (i + 0.5) * COL; }

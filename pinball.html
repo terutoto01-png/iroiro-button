@@ -6,14 +6,14 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>ピンボール</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: radial-gradient(circle at 50% 30%, #3b2a7a, #120b2e); }
   #cv { touch-action: none; }
   /* フリッパーの ボタン: まんなかに よせて ならべる（フリッパーの ちかく） */
-  .fls { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, var(--sab) + 6px); z-index: 30;
+  .fls { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(10px, var(--sab) + 6px); z-index: 30;
          display: flex; gap: min(12vw, 70px); }
-  .fls .big-btn { width: min(26vw, 130px); height: min(26vw, 130px); font-size: min(7vw, 34px); --c1: #ff5e7e; --c2: #b8304d; }
+  .fls .big-btn { width: min(26vw, 24vh, 130px); height: min(26vw, 24vh, 130px); font-size: min(7vw, 6.5vh, 34px); --c1: #ff5e7e; --c2: #b8304d; }
 </style>
 </head>
 <body>
@@ -33,7 +33,7 @@ let T, walls = [], bumpers = [], stars = [], ball = null, flip = { l: 0, r: 0 },
 const SW = 400, SH = 640;
 function layout() {
   dpr = fitCanvas(cv, ctx);
-  const top = 70, bottom = Math.min(innerHeight - 10, Math.min(bl.getBoundingClientRect().top, innerHeight) + 40);
+  const top = innerHeight < 500 ? 48 : 70, bottom = Math.min(innerHeight - 10, Math.min(bl.getBoundingClientRect().top, innerHeight) + 8);
   const S = Math.min(innerWidth / SW, (bottom - top) / SH);
   T = { S, ox: (innerWidth - SW * S) / 2, oy: top };
 }

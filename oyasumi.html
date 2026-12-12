@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>おやすみ</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #1b2350; }
   #cv { touch-action: none; }
@@ -27,11 +27,15 @@ let light = 1, lightOn = true, pals = [], zz = [], star = null, allT = 0, noteT 
 const NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 
 function layout() {
+  const br = btn.getBoundingClientRect();
   const n = W < 600 ? 3 : 5, fy = H * 0.68;
   const kinds = KIDS.slice().sort(() => Math.random() - 0.5);
   if (pals.length !== n) pals = Array.from({ length: n }, (_, i) => ({ e: kinds[i], st: 'awake', t: 0, flip: i % 2 ? -1 : 1, hop: 0 }));
-  pals.forEach((p, i) => { p.x = W * (i + 0.5) / n; p.y = fy; });
-  win = { x: W * 0.62, y: Math.max(100, H * 0.12), w: Math.min(W * 0.32, 220), h: Math.min(H * 0.22, 170) };
+  // みぎはしの べっどが みぎしたの 🌙 ボタンに かぶらないように おさめる
+  const rightLim = (br.width && fy + 50 > br.top - 8) ? Math.min(W - 20, br.left - 14) : W - 20;
+  const leftLim = 20, span = Math.max(180, rightLim - leftLim);
+  pals.forEach((p, i) => { p.x = leftLim + span * (i + 0.5) / n; p.y = fy; });
+  win = { x: W * 0.62, y: Math.max(66, Math.min(100, H * 0.14)), w: Math.min(W * 0.32, 220), h: Math.min(H * 0.24, 170) };
   stars = []; for (let i = 0; i < 18; i++) stars.push({ x: Math.random(), y: Math.random(), p: rand(0, 6) });
 }
 layout();

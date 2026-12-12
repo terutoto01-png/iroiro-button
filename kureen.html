@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>クレーンゲーム</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: linear-gradient(#ffe0f0, #ffd0e6); }
   #cv { touch-action: none; }
@@ -27,11 +27,12 @@ let B, toys = [], claw = { x: 0, dir: 1, y: 0, st: 'move', open: 1, hold: [], t:
 
 function layout() {
   const bt = btn.getBoundingClientRect().top;
-  B = { l: W * 0.06, r: W * 0.94, top: 80, bot: Math.max(260, bt - 26) };
-  B.chute = B.l + Math.max(70, (B.r - B.l) * 0.22); B.rail = B.top + 26;
-  if (!claw.y) { claw.x = (B.chute + B.r) / 2; claw.y = B.rail + 30; }
+  const top = H < 500 ? 48 : 80;
+  B = { l: W * 0.06, r: W * 0.94, top, bot: Math.max(top + 120, bt - 18) };
+  B.chute = B.l + Math.max(70, (B.r - B.l) * 0.22); B.rail = B.top + 22;
+  if (!claw.y) { claw.x = (B.chute + B.r) / 2; claw.y = B.rail + 24; }
 }
-const TS = () => Math.max(50, Math.min(84, (B.r - B.chute) / 4));
+const TS = () => Math.max(34, Math.min(84, (B.r - B.chute) / 4, (B.bot - B.top) * 0.34));
 function fill() {
   const s = TS();
   while (toys.length < 7) {

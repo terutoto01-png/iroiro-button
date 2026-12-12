@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>おべんとう</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #fff4d6; }
   #cv { touch-action: none; }
@@ -27,13 +27,30 @@ const EATERS = ['🐻', '🐰', '🐼', '🐶', '🐱', '🐷', '🐵'];
 let B, tray = [], slots = [], drag = null, fly = [], phase = 'fill', pt = 0, eater = null, hearts = [];
 
 function layout() {
-  const w = Math.min(W * 0.82, 440), h = w * 0.6;
-  B = { x: W / 2, y: Math.max(110 + h / 2, H * 0.36), w, h };
+  const br = btn.getBoundingClientRect();
+  // ひくい がめん（スマホ横など）でも はこ と おかず2だん が ぜんぶ おさまるように たかさから きめる
+  const topPad = H < 500 ? 22 : Math.min(100, H * 0.14);
+  const maxBoxH = Math.max(120, (H - topPad - 20) * 0.52);
+  const w = Math.min(W * 0.82, 440, maxBoxH / 0.6), h = w * 0.6;
+  B = { x: W / 2, y: Math.min(topPad + h / 2 + 12, Math.max(topPad + h / 2, H * 0.34)), w, h };
   const cols = 3, rows = 2;
   slots = slots.length ? slots : Array.from({ length: 6 }, () => ({ f: null, s: 0 }));
   slots.forEach((s, i) => { s.x = B.x - w / 2 + w * ((i % cols) + 0.5) / cols; s.y = B.y - h / 2 + h * (Math.floor(i / cols) + 0.5) / rows; });
-  const per = 5, size = Math.min(56, (W - 40) / per * 0.8), top = B.y + h / 2 + 40;
-  tray = FOODS.map((e, i) => ({ e, x: W / 2 + ((i % per) - (per - 1) / 2) * (W - 40) / per * 0.95, y: top + Math.floor(i / per) * size * 1.35 + size / 2, size }));
+  const per = 5;
+  const availH = Math.max(96, H - (B.y + h / 2) - 18);
+  const gap = Math.min(34, Math.max(10, availH * 0.12));
+  const top = B.y + h / 2 + gap;
+  // おかずの ならびは みぎしたの ボタンに かからない はばに おさめる
+  let span = Math.min(W - 40, 640);
+  const maxSizeH = Math.max(28, (H - top - 12) / 2.35);
+  const size0 = Math.min(56, span / per * 0.8, maxSizeH), bottom = top + size0 * 2.2;
+  if (br.width && br.top - 10 < bottom) {
+    const rightLimit = br.left - 14;
+    if (W / 2 + span / 2 > rightLimit) span = Math.max(Math.min(W - 40, 260), 2 * (rightLimit - W / 2) - size0 * 0.3);
+  }
+  const size = Math.min(56, span / per * 0.8, maxSizeH);
+  const rowStep = Math.min(size * 1.32, (H - top - size - 8));
+  tray = FOODS.map((e, i) => ({ e, x: W / 2 + ((i % per) - (per - 1) / 2) * span / per * 0.95, y: top + Math.floor(i / per) * rowStep + size / 2, size }));
 }
 layout();
 addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); W = innerWidth; H = innerHeight; layout(); });

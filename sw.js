@@ -12,7 +12,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './common.css?v=24',
+  './common.css?v=25',
   './common.js?v=22',
   './park.css?v=6',
   './park-coaster.js?v=1',

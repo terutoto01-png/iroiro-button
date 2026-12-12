@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <title>おもちゃこうじょう</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   html, body { background: #222938; touch-action: none; }
   #cv { touch-action: none; }
@@ -58,6 +58,12 @@
   @keyframes battlePop { 0%,100% { box-shadow: 0 5px 0 #991b1b, 0 0 0 0 rgba(255,210,63,.95); }
                          50% { box-shadow: 0 5px 0 #991b1b, 0 0 0 12px rgba(255,210,63,.45); } }
   #battleBtn canvas { width: 100%; height: 100%; display: block; pointer-events: none; border-radius: 50%; }
+  @media (max-height: 460px) {
+    #camBtns { bottom: max(8px, var(--sab)); flex-direction: row; gap: 6px; }
+    #camBtns button { width: 38px; height: 38px; font-size: 20px; }
+    #camBtns button canvas { width: 24px; height: 24px; }
+    #battleBtn { top: calc(max(8px, var(--sat)) + 96px); width: 52px; height: 52px; }
+  }
 
   /* シェイプヒーローふう バトルがめん（ぜんがめん オーバーレイ・うらで 工場も うごきつづける！） */
   #battle { position: fixed; inset: 0; z-index: 44; touch-action: none; background: #1e293b; }

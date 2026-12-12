@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>かたちパズル</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: linear-gradient(#fff4d6, #ffe0b8); }
   #cv { touch-action: none; }
@@ -137,10 +137,18 @@ function apart(q, p, gx, gy) {
   return !q.cells.some(([cx, cy]) => mine.has((q.placed.x + cx) + ',' + (q.placed.y + cy)));
 }
 function geo() {
-  const W = innerWidth, H = innerHeight, bTop = btn.getBoundingClientRect().top;
-  const cs = Math.min((W - 40) / Math.max(BW, 4.5), (H * 0.36) / Math.max(BH, 3), 92);
-  const bx = (W - cs * BW) / 2, by = 90 + Math.max(0, (H * 0.36 - cs * BH) / 2);
-  return { cs, bx, by, trayTop: by + cs * BH + 40, trayBottom: bTop - 10, W };
+  const W = innerWidth, H = innerHeight, br = btn.getBoundingClientRect();
+  const topPad = H < 520 ? 32 : 84;
+  const boardMaxH = H < 520 ? H * 0.42 : H * 0.36;
+  const cs = Math.min((W - 40) / Math.max(BW, 4.5), boardMaxH / Math.max(BH, 3), 92);
+  const bx = (W - cs * BW) / 2, by = topPad + Math.max(0, (boardMaxH - cs * BH) / 2);
+  const trayGap = H < 520 ? 18 : 38;
+  const trayTop = by + cs * BH + trayGap;
+  // ひくい よこがめん では 右下の 🔄 の ひだりまで つかって たかさを たっぷり とる
+  const short = H < 520;
+  const trayBottom = short ? H - 14 : br.top - 10;
+  const trayRight = (short && br.width) ? br.left - 14 : W - 12;
+  return { cs, bx, by, trayTop, trayBottom, trayRight, W };
 }
 // したの おきばに ならべる。ぜんぶ はいる おおきさ（trayK）を さがして、だんごとに まんなか よせ。
 // ばしょは もんだいごとに きまった まま（ほかの ブロックを はめても ずれない。もどる ときも じぶんの ばしょへ）
@@ -148,7 +156,7 @@ let trayK = 0.8;
 function layoutTray(snap) {
   if (!pieces.length) return;
   const g = geo(), all = pieces.slice().sort((a, b) => a.id - b.id);
-  const areaW = g.W - 24, areaH = g.trayBottom - g.trayTop;
+  const areaW = Math.max(180, g.trayRight - 12), areaH = Math.max(60, g.trayBottom - g.trayTop);
   let k = 0.85, res;
   for (; k > 0.3; k -= 0.05) { res = pack(all, g.cs * k, areaW); if (res.h <= areaH) break; }
   trayK = k;

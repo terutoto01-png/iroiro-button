@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>どうぶつベル</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #fff4f8; }
   #cv { touch-action: none; }
@@ -44,17 +44,19 @@ let players = ANIMALS.map(a => ({ ...a, x: 0, y: 0, r: 40, hop: 0, ring: 0 }));
 let notes = [], sparks = [], stars = [], night = false, songI = 0, stepI = 0, timers = [], drag = null;
 
 function layout() {
+  const br = btn.getBoundingClientRect();
   const narrow = W < 620;
   const cols = narrow ? 4 : 8;
   const marginX = Math.max(24, W * 0.06);
   const usableW = W - marginX * 2;
-  const r = Math.min(50, usableW / cols * 0.42);
+  const r = Math.min(50, usableW / cols * 0.42, H * 0.13);
+  const baseY = br.width ? Math.min(H * 0.56, br.top - r - 18) : H * 0.56;
   players.forEach((p, i) => {
     const col = i % cols, row = Math.floor(i / cols);
     p.r = r;
     p.x = marginX + usableW * (col + 0.5) / cols;
     if (narrow) p.y = H * (row === 0 ? 0.36 : 0.62);
-    else p.y = H * 0.56 - Math.sin((col + 0.5) / cols * Math.PI) * 34;
+    else p.y = Math.max(r + 74, baseY) - Math.sin((col + 0.5) / cols * Math.PI) * Math.min(34, H * 0.07);
   });
   stars = Array.from({ length: 45 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.7, p: rand(0, 6) }));
 }

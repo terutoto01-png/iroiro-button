@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>ドーナツやさん</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #fff2e2; }
   #cv { touch-action: none; }
@@ -29,14 +29,16 @@ let L, donuts = [], boxCount = 0, boxPhase = 'open', boxT = 0, cust = iroTag({ e
 let beltOff = 0, boost = 0, nozzleAnim = [0, 0, 0], drops = [], sparks = [], hearts = [], ci = 0;
 
 function layout() {
-  const by = Math.max(195, Math.min(H * 0.56, H - 165));
-  const bw = Math.min(W * 0.72, 620);
-  const bx0 = Math.max(16, (W - bw) / 2 - 42);
+  const br = btn.getBoundingClientRect();
+  const by = Math.max(125, Math.min(H * 0.56, br.width ? Math.min(H - 135, br.top - 22) : H - 165));
+  const rightLim = (br.width && by + 44 > br.top) ? Math.min(W - 62, br.left - 48) : W - 62;
+  const bw = Math.min(W * 0.72, 620, Math.max(200, rightLim - 60));
+  const bx0 = Math.max(16, (rightLim - bw) / 2);
   L = {
-    by, bx0, bx1: Math.min(W - 115, bx0 + bw),
+    by, bx0, bx1: Math.min(rightLim - 52, bx0 + bw),
     st: [bx0 + bw * 0.22, bx0 + bw * 0.52, bx0 + bw * 0.80],
-    boxX: Math.min(W - 62, bx0 + bw + 44),
-    r: Math.min(34, Math.max(24, W * 0.055)),
+    boxX: Math.min(rightLim, bx0 + bw + 44),
+    r: Math.min(34, Math.max(22, W * 0.055, H * 0.06)),
   };
   L.st = [L.bx0 + (L.bx1 - L.bx0) * 0.22, L.bx0 + (L.bx1 - L.bx0) * 0.52, L.bx0 + (L.bx1 - L.bx0) * 0.82];
   if (!cust.x || boxPhase === 'open') cust.x = L.boxX;

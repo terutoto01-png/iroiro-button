@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>つり</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: #bfe9ff; }
   #cv { touch-action: none; }
@@ -25,7 +25,7 @@ let dpr = fitCanvas(cv, ctx), W = innerWidth, H = innerHeight;
 const FISH = ['🐟', '🐠', '🐡', '🦑', '🐙', '🦀', '🐟', '🐠'];
 let wy, floorY, boatX, boatTo, hook, fish = [], bed = [], bucket = [], bubbles = [], flyers = [], releaseT = -1;
 
-function layout() { wy = Math.max(150, H * 0.3); floorY = H - 70; if (boatX === undefined) { boatX = boatTo = W * 0.42; } boatX = Math.min(boatX, W - 60); boatTo = Math.min(boatTo, W - 60); }
+function layout() { wy = Math.max(106, Math.min(150, H * 0.3)); floorY = H - Math.min(70, Math.max(44, H * 0.14)); if (boatX === undefined) { boatX = boatTo = W * 0.42; } boatX = Math.min(boatX, W - 60); boatTo = Math.min(boatTo, W - 60); }
 layout();
 addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); W = innerWidth; H = innerHeight; layout(); });
 const rodTip = () => ({ x: boatX + 62, y: wy - 92 });
@@ -33,7 +33,9 @@ hook = { st: 'up', x: 0, y: 0, caught: null };
 
 function newFish(kind) {
   const big = kind === 'whale', dir = Math.random() < 0.5 ? -1 : 1;
-  return iroTag({ e: big ? '🐋' : pick(FISH), x: dir > 0 ? -60 : W + 60, y: big ? rand(wy + 120, floorY - 80) : rand(wy + 60, floorY - 30), vx: dir * (big ? 40 : rand(40, 90)), size: big ? 110 : rand(36, 52), w: big ? 2.5 : 1, ph: rand(0, 6), dart: 0 });
+  const lo = Math.min(floorY - 36, wy + (big ? Math.min(120, (floorY - wy) * 0.38) : Math.min(60, (floorY - wy) * 0.22)));
+  const hi = Math.max(lo + 10, floorY - (big ? Math.min(80, (floorY - wy) * 0.25) : 30));
+  return iroTag({ e: big ? '🐋' : pick(FISH), x: dir > 0 ? -60 : W + 60, y: rand(lo, hi), vx: dir * (big ? 40 : rand(40, 90)), size: big ? Math.min(110, (floorY - wy) * 0.45) : rand(36, 52), w: big ? 2.5 : 1, ph: rand(0, 6), dart: 0 });
 }
 for (let i = 0; i < 6; i++) { const f = newFish(); f.x = rand(40, W - 40); fish.push(f); }
 function fillBed() { bed = []; for (let i = 0; i < 2; i++) bed.push({ e: pick(['👢', '🎁', '👑', '💎', '🥫']), x: rand(40, W - 160), w: 1.5 }); }

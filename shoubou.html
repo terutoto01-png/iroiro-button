@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>しょうぼうしゃ</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: linear-gradient(#9fdcff, #e4f6ff 70%); }
   #cv { touch-action: none; }
@@ -27,15 +27,19 @@ let houses = [], fires = [], drops = [], puffs = [], cat = null, aim = null, btn
 let nextFireT = 0.8, sprayT = 0, hissT = 0, clearT = -1, tk = { x: 0, y: 0 };
 
 function layout() {
-  const n = Math.max(2, Math.min(4, Math.floor(W / 170))), base = H - 110;
-  const hw = Math.min(170, (W - 40) / n * 0.8);
+  const br = btn.getBoundingClientRect();
+  const base = Math.min(H - 96, br.width ? Math.max(H * 0.66, br.top + 8) : H - 110);
+  const rightLim = (br.width && base > br.top - 10) ? Math.min(W - 20, br.left - 14) : W - 20;
+  const leftLim = 20, span = Math.max(180, rightLim - leftLim);
+  const n = Math.max(2, Math.min(4, Math.floor(span / 160)));
+  const hw = Math.min(170, span / n * 0.8);
   houses = [];
   for (let i = 0; i < n; i++) {
-    const cx = 20 + (W - 40) * (i + 0.5) / n, bh = Math.min(hw * 1.05, (base - 150) / 1.5), x = cx - hw / 2, top = base - bh;
-    houses.push({ x, w: hw, bh, top, base, roofH: hw * 0.45, color: HOUSE_COLORS[i % 4],
+    const cx = leftLim + span * (i + 0.5) / n, bh = Math.min(hw * 1.05, Math.max(60, (base - 96) / 1.48)), x = cx - hw / 2, top = base - bh;
+    houses.push({ x, w: hw, bh, top, base, roofH: Math.min(hw * 0.45, bh * 0.48), color: HOUSE_COLORS[i % 4],
       wins: [[x + hw * 0.28, top + bh * 0.3], [x + hw * 0.72, top + bh * 0.3], [x + hw * 0.28, top + bh * 0.7]] });
   }
-  tk = { x: Math.max(70, W * 0.13), y: H - 52 };
+  tk = { x: Math.max(64, W * 0.13), y: H - 46 };
 }
 layout();
 addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); W = innerWidth; H = innerHeight; layout(); });

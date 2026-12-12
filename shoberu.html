@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>ショベルカー</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: linear-gradient(#8fd3ff, #d8f1ff 60%); }
   .big-btn { --c1: #ffb300; --c2: #b87d00; }
@@ -66,8 +66,8 @@ let last = performance.now();
 (function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const W = innerWidth, H = innerHeight, bottom = btn.getBoundingClientRect().top - 16;
-  // みる はんいは x=110〜1010（やまの ひだりはしは すこし きれても よい）
-  const S = Math.min(W / 900, bottom / SH), ox = (W - 900 * S) / 2 - 110 * S, oy = bottom - GY * S - 20 * S;
+  // みる はんいは x=90〜1090（トラックの さきまで せまい たてがめん でも ぜんぶ みえる）
+  const S = Math.min(W / 1000, bottom / SH), ox = (W - 1000 * S) / 2 - 90 * S, oy = bottom - GY * S - 20 * S;
   const t = now / 1000;
   stageXf = (x, y) => ({ x: ox + x * S, y: oy + y * S });
 

@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>はみがき</title>
-<link rel="stylesheet" href="common.css?v=24">
+<link rel="stylesheet" href="common.css?v=25">
 <style>
   body { background: linear-gradient(#dff6ff, #fff); }
   #cv { touch-action: none; }
@@ -27,8 +27,16 @@ let who, M, teeth = [], germs = [], foam = [], fleeing = [], brush = { x: 0, y: 
 
 function layout() {
   const croc = who === '🐊';
-  const rx = Math.min(W * (croc ? 0.42 : 0.4), croc ? 320 : 250), ry = rx * (croc ? 0.5 : 0.62);
-  M = { x: W / 2, y: Math.max(H * 0.5, 120 + rx * 0.9 + ry), rx, ry, croc };
+  const ratio = croc ? 0.5 : 0.62;
+  const headSz = Math.min(110, Math.max(54, H * 0.2));
+  const headGap = headSz * 0.62;
+  const availH = Math.max(140, H - 56 - headSz * 0.6 - headGap - 28);
+  const rx = Math.min(W * (croc ? 0.42 : 0.4), croc ? 320 : 250, (availH * 0.48) / ratio);
+  const ry = rx * ratio;
+  const minY = 26 + headSz * 0.55 + headGap + ry;
+  const maxY = H - ry - 28;
+  const my = minY <= maxY ? Math.min(maxY, Math.max(minY, H * 0.58)) : (minY + maxY) / 2;
+  M = { x: W / 2, y: my, rx, ry, croc, headSz, headGap };
   const n = croc ? 9 : 6, tw = rx * 1.6 / n;
   teeth = [];
   for (const row of [-1, 1]) for (let i = 0; i < n; i++) {
@@ -62,8 +70,8 @@ function scrub(x, y, amount) {
 
 btn.addEventListener('pointerdown', () => { if (!brush.on && brush.auto <= 0) { brush.x = M.x + M.rx; brush.y = M.y; } brush.auto = 0.6; Sfx.noise(0.5, 0.12, 2500, 0, 'bandpass'); });
 cv.addEventListener('pointerdown', (e) => {
-  const hx = M.x, hy = M.y - M.ry - 70;
-  if (Math.hypot(e.clientX - hx, e.clientY - hy) < 60) {
+  const hx = M.x, hy = M.y - M.ry - M.headGap;
+  if (Math.hypot(e.clientX - hx, e.clientY - hy) < M.headSz * 0.55) {
     if (M.croc) { snap = 1; Sfx.tone(200, 0.12, 'square', 0.1); popText('ぱくっ！', hx, hy - 50, '#2e7031', 40); }
     else { giggle = 1; Sfx.tone(700, 0.08, 'sine', 0.1); Sfx.tone(800, 0.08, 'sine', 0.1, 0.1); Sfx.tone(900, 0.08, 'sine', 0.1, 0.2); }
     return;
@@ -104,8 +112,8 @@ function loop(now) {
 function draw(t) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  const hx = M.x, hy = M.y - M.ry - 70 - Math.sin(hop * Math.PI) * 30;
-  ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.sin(giggle * 20) * giggle * 0.2); drawEmoji(ctx, who, 0, 0, 110); ctx.restore();
+  const hx = M.x, hy = M.y - M.ry - M.headGap - Math.sin(hop * Math.PI) * 26;
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.sin(giggle * 20) * giggle * 0.2); drawEmoji(ctx, who, 0, 0, M.headSz); ctx.restore();
   // くち
   const open = 1 - Math.sin(Math.min(1, snap * 1.5) * Math.PI) * 0.85;
   ctx.save(); ctx.translate(M.x, M.y); ctx.scale(1, open); ctx.translate(-M.x, -M.y);
