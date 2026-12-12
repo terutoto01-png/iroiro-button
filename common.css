@@ -44,11 +44,11 @@ canvas.full { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .big-btn {
   --c1: #ff6b9a; --c2: #d63d70;
   position: relative; z-index: 10;
-  width: min(42vw, 220px); height: min(42vw, 220px);
+  width: min(42vw, 220px, 32vh); height: min(42vw, 220px, 32vh);
   border: none; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff8 0 12%, transparent 13%), var(--c1);
   box-shadow: 0 12px 0 var(--c2), 0 18px 30px rgba(0,0,0,.35);
-  color: #fff; font-size: min(9vw, 44px); font-weight: bold; font-family: inherit;
+  color: #fff; font-size: min(9vw, 44px, 6.5vh); font-weight: bold; font-family: inherit;
   text-shadow: 0 3px 0 rgba(0,0,0,.25);
   cursor: pointer; transition: transform .06s, box-shadow .06s;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;

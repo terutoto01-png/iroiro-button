@@ -6,11 +6,11 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>だるまさんがころんだ</title>
-<link rel="stylesheet" href="common.css?v=23">
+<link rel="stylesheet" href="common.css?v=24">
 <style>
   body { background: linear-gradient(#9ee0ff, #d4f3ff 30%, #8fd36a 30%, #6fbf4d); }
   .big-btn { --c1: #ff7b54; --c2: #b84a26; }
-  .bottom-center .big-btn { width: min(30vw, 150px); height: min(30vw, 150px); }
+  .bottom-center .big-btn { width: min(30vw, 150px, 24vh); height: min(30vw, 150px, 24vh); }
 </style>
 </head>
 <body>
@@ -97,7 +97,7 @@ Multi.duo('daruma', {
 });
 
 const L = () => {
-  const W = innerWidth, H = innerHeight, bTop = btn.getBoundingClientRect().top, startY = bTop - 60;
+  const W = innerWidth, H = innerHeight, bTop = btn.getBoundingClientRect().top, startY = bTop - 40;
   const top0 = W < 560 ? 100 : 46; // ことばが 🏠 と 🔊 に かからない たかさ（よこに ひろい がめんなら かどの ボタンに かからない）
   // ひくい がめん（iPad よこ・Safari の バー）でも おにと スタートの あいだに みちが のこる おおきさに する
   const size = Math.max(36, Math.min(W * 0.2, 100, (startY - top0) / 4));

@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>あいうえお</title>
-<link rel="stylesheet" href="common.css?v=23">
+<link rel="stylesheet" href="common.css?v=24">
 <style>
   body { background: linear-gradient(#fff6d8, #ffe3ec); }
   .stage { position: fixed; left: 50%; top: 47%; transform: translate(-50%, -50%); z-index: 10; }
@@ -461,7 +461,9 @@ heroEl.addEventListener('pointerdown', (e) => {
 iroGrab(() => letters.filter(l => !l.dead && !l.grab && !l.celebrate), (l) => [l.x, l.y], () => R * 1.35);
 // マルチ: わくの いちは がめんごとに ちがうので、ゆびの うつしだけ では はまる・はずれるが ずれる。
 // わくの けっかは おした ひとの がめんで きめて、なかまへ おしえる（なかまの にせの ゆびでは わくを かえない）。
-const SAY_WORD = 0, SAY_SLOT = 1, SAY_UNSLOT = 2, SAY_CLEAR = 3, SAY_PIC = 4;
+const SAY_WORD = 0, SAY_SLOT = 1, SAY_UNSLOT = 2, SAY_CLEAR = 3, SAY_PIC = 4, SAY_HELLO = 5;
+const bornAt = performance.now();
+const picIdx = () => Math.max(0, cur === SPECIAL ? WORDS.length : WORDS.indexOf(cur));
 const chCode = (ch) => Math.max(0, ch.charCodeAt(0) - 0x3000);
 function peerLetter(k, ch, wantSlot, near) {
   const ok = (l) => !l.dead && !l.celebrate && l.ch === ch && (wantSlot ? l.slot !== null : true);
@@ -500,7 +502,9 @@ iroHear((n, k, s) => {
     slots[l.slot] = null; l.slot = null; l.vy = 160; l.vx = 0;
     scheduleSlotCheck(now);
   } else if (n === SAY_CLEAR) clearAllSlots();
-  else if (n === SAY_PIC) {
+  else if (n === SAY_HELLO) { // あとから きた ひとに いまの えを おしえる
+    if (now - bornAt > 1500 && !group) iroSay(SAY_PIC, picN, picIdx());
+  } else if (n === SAY_PIC) {
     const w = s === WORDS.length ? SPECIAL : WORDS[s];
     if (!w || k < 0 || k > 100000) return;
     picTok++; if (group) group.picDone = true; // この がめんの つぎの えは もう きめない
@@ -508,6 +512,7 @@ iroHear((n, k, s) => {
     pic.classList.remove('out');
   }
 });
+for (const ms of [700, 2200]) setTimeout(() => { if (picN === 0) iroSay(SAY_HELLO); }, ms); // はいった とき: さきに いる ひとの えに あわせる
 cv.addEventListener('pointerdown', (e) => {
   Sfx.ac();
   const x = e.clientX, y = e.clientY, now = performance.now();
