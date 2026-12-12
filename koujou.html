@@ -232,7 +232,8 @@ const ST = {
   bossWins: 0,      // たおした ボス の かず
 };
 const QUEUE_MAX = 10;
-const turboMiner = () => Math.max(ST.stage, ST.maxStage) >= 7;
+const unlockedStage = () => Math.max(ST.stage, ST.maxStage); // 強くてニューゲームでも 解放ずみの どうぐは つかえる！
+const turboMiner = () => unlockedStage() >= 7;
 const curStageDef = () => STAGES[Math.min(ST.stage, STAGES.length - 1)];
 
 // ================= 10たい の いたずら怪獣ボス ＆ おもちゃヒーロー ステータス =================
@@ -438,7 +439,7 @@ function placeAt(x, y, toolId, forcedDir = -1) {
   }
   const td = TOOLS.find(t => t.id === toolId);
   if (!td || td.m <= 0) return false;
-  if (td.unlockAt > ST.stage) return false;
+  if (td.unlockAt > unlockedStage()) return false;
 
   if (toolId === 'miner') {
     if (R[i] === R_NONE) { snd(() => Sfx.boing()); return false; }
@@ -1358,7 +1359,7 @@ function paintToolIcon(c, id) {
 
 function buildPal() {
   palEl.innerHTML = '';
-  const unlocked = Math.max(ST.stage, ST.maxStage);
+  const unlocked = unlockedStage();
   for (const td of TOOLS) {
     if (td.unlockAt > unlocked) continue;
     if (td.id === 'erase') { const sep = document.createElement('div'); sep.className = 'sep'; palEl.appendChild(sep); }
