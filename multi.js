@@ -260,6 +260,87 @@ const Multi = (() => {
 
   const isOpen = () => ws && ws.readyState === WebSocket.OPEN;
   const raw = (o) => { if (isOpen()) { try { ws.send(JSON.stringify(o)); } catch (e) {} } };
+
+  // ---- 端末の画面サイズ診断（家族部屋で相手端末の拡大・PWA/Safariバーをコンソール確認する用。画面UIには一切出さない） ----
+  const peerScreens = new Map();
+  let lastScreenSig = '', screenTm = 0, knownHerePeers = '';
+  function myScreenVec() {
+    const vv = window.visualViewport;
+    const standalone = (window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) ? 1 : 0;
+    return [
+      Math.round(window.innerWidth || 0),
+      Math.round(window.innerHeight || 0),
+      Math.round(screen.width || 0),
+      Math.round(screen.height || 0),
+      Math.round((window.devicePixelRatio || 1) * 100),
+      Math.round(vv ? vv.width : (window.innerWidth || 0)),
+      Math.round(vv ? vv.height : (window.innerHeight || 0)),
+      Math.round((vv ? vv.scale : 1) * 100),
+      standalone,
+      Math.min(20, navigator.maxTouchPoints || 0),
+      Math.round(window.outerWidth || 0),
+      Math.round(window.outerHeight || 0),
+    ];
+  }
+  function describeScreen(id, av, m) {
+    const [iw = 0, ih = 0, sw = 0, sh = 0, dpr100 = 100, vvw = iw, vvh = ih, vvScale100 = 100, standalone = 0, touch = 0, ow = 0, oh = 0] = m;
+    const dpr = dpr100 / 100, vvScale = vvScale100 / 100;
+    const sLong = Math.max(sw, sh), sShort = Math.min(sw, sh);
+    const land = iw >= ih;
+    const expW = land ? sLong : sShort, expH = land ? sShort : sLong;
+    const wZoom = iw > 0 && expW > 0 ? expW / iw : 1;
+    const hZoom = ih > 0 && expH > 0 ? expH / ih : 1;
+    let zoomNote = '100%（等倍）';
+    if (vvScale > 1.03 || vvScale < 0.97) {
+      zoomNote = `ピンチ/viewport ${Math.round(vvScale * 100)}%`;
+    } else if (touch > 0 && wZoom > 1.04) {
+      zoomNote = hZoom >= wZoom - 0.05
+        ? `拡大の可能性 約${Math.round(wZoom * 100)}%（またはSplit View）`
+        : `幅縮小/Split View（幅比 ${Math.round(wZoom * 100)}%）`;
+    } else if (touch > 0 && wZoom < 0.96) {
+      zoomNote = `縮小表示 約${Math.round(wZoom * 100)}%`;
+    }
+    const barPx = (!standalone && touch > 0 && expH > 0 && wZoom > 0)
+      ? Math.max(0, Math.round(expH / Math.max(1, wZoom) - ih)) : 0;
+    const mode = standalone ? 'PWA全画面' : (touch > 0 ? `ブラウザ(バー約${barPx}px)` : 'PCブラウザ');
+    return { id, av, view: `${iw}x${ih}`, screen: `${sw}x${sh}`, outer: `${ow}x${oh}`, dpr, vv: `${vvw}x${vvh}`, vvScale, mode, zoomNote, touch, at: new Date().toLocaleTimeString() };
+  }
+  function sendScreenInfo(force = false) {
+    if (!group || !enabled || !isOpen() || peersHere() < 2) return;
+    const m = myScreenVec();
+    const sig = m.join(',');
+    if (!force && sig === lastScreenSig) return;
+    lastScreenSig = sig;
+    send({ a: 'g', i: -9, m });
+  }
+  function scheduleScreenInfo(force = false, delay = 200) {
+    clearTimeout(screenTm);
+    screenTm = setTimeout(() => sendScreenInfo(force), delay);
+  }
+  function checkHerePeersChanged() {
+    if (!group || !isOpen()) { knownHerePeers = ''; return; }
+    const liveIds = new Set(members.map(m => m.id));
+    for (const id of peerScreens.keys()) if (!liveIds.has(id)) peerScreens.delete(id);
+    const ids = members.filter(m => m.id !== myId && m.p === here).map(m => m.id).sort().join(',');
+    if (ids && ids !== knownHerePeers) { knownHerePeers = ids; scheduleScreenInfo(true, 180); }
+    else if (!ids) knownHerePeers = '';
+  }
+  function logPeerScreen(msg) {
+    const info = describeScreen(msg.from || '?', safeAvatar(msg.av), msg.m);
+    const prev = peerScreens.get(info.id);
+    peerScreens.set(info.id, info);
+    if (!prev || prev.view !== info.view || prev.screen !== info.screen || prev.vvScale !== info.vvScale || prev.mode !== info.mode) {
+      console.info(`[iroiro-screen] ${info.av} (${info.id}) | ${info.view} (screen ${info.screen}, dpr ${info.dpr}) | ${info.zoomNote} | ${info.mode} | touch=${info.touch}`);
+    }
+  }
+  window.iroScreens = () => {
+    const rows = [describeScreen(myId || 'me', myAvatar, myScreenVec()), ...peerScreens.values()];
+    try { console.table(rows); } catch (e) { console.log(rows); }
+    if (group && enabled && isOpen() && peersHere() >= 2) send({ a: 'g', i: -8, m: [1] });
+    return rows;
+  };
+  window.addEventListener('resize', () => scheduleScreenInfo(false, 450));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => scheduleScreenInfo(false, 450));
   // じぶんと おなじ ところに いる 人（じぶんを ふくむ）
   const peersHere = () => {
     if (!isOpen()) return 0;
@@ -337,6 +418,8 @@ const Multi = (() => {
     clearInterval(pingIv); pingIv = 0;
     clearTimeout(pongTm); pongTm = 0;
     clearTimeout(connTm); connTm = 0;
+    clearTimeout(screenTm); screenTm = 0;
+    knownHerePeers = ''; lastScreenSig = ''; peerScreens.clear();
     if (ws) { try { ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null; ws.close(); } catch (e) {} ws = null; }
     peersN = 1;
   }
@@ -411,6 +494,7 @@ const Multi = (() => {
         }
         if (hooks.onMembers) hooks.onMembers(members.filter(m => m.id !== myId));
         renderPill();
+        checkHerePeersChanged();
       } else if (msg.t === 'peers') {
         if (typeof msg.n === 'number') peersN = msg.n;
         if (Array.isArray(msg.members)) {
@@ -418,6 +502,7 @@ const Multi = (() => {
           if (hooks.onMembers) hooks.onMembers(members.filter(m => m.id !== myId));
         }
         renderPill();
+        checkHerePeersChanged();
       } else if (msg.t === 'pong') {
         if (typeof msg.n === 'number') peersN = msg.n;
         renderPill();
@@ -436,6 +521,8 @@ const Multi = (() => {
       } else if (msg.t === 'start') {
         if (group && hooks.onStart) hooks.onStart(msg.n);
       } else if (msg.t === 'act') {
+        if (msg.a === 'g' && msg.i === -9 && Array.isArray(msg.m)) { logPeerScreen(msg); return; }
+        if (msg.a === 'g' && msg.i === -8) { sendScreenInfo(true); return; }
         if (here === '') { if (hooks.onMenuAct) hooks.onMenuAct(msg); }
         else if (msg.a === 'in') Mirror.receive(msg);
         else if (frame) { if (!frame.duo || playing(msg.from)) frame.port.act(ev.data); } // 2人せんようで はいれない 人の ぶんは わたさない
@@ -463,6 +550,8 @@ const Multi = (() => {
     if (group) {
       if (isOpen()) raw(announce ? { t: 'go', p, s: hereSeed } : { t: 'at', p });
       else if (announce && enabled) dirty = true;
+      knownHerePeers = '';
+      scheduleScreenInfo(true, 250);
     }
     sync();
   }
