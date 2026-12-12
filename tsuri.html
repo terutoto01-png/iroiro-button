@@ -25,7 +25,7 @@ let dpr = fitCanvas(cv, ctx), W = innerWidth, H = innerHeight;
 const FISH = ['🐟', '🐠', '🐡', '🦑', '🐙', '🦀', '🐟', '🐠'];
 let wy, floorY, boatX, boatTo, hook, fish = [], bed = [], bucket = [], bubbles = [], flyers = [], releaseT = -1;
 
-function layout() { wy = Math.max(106, Math.min(150, H * 0.3)); floorY = H - Math.min(70, Math.max(44, H * 0.14)); if (boatX === undefined) { boatX = boatTo = W * 0.42; } boatX = Math.min(boatX, W - 60); boatTo = Math.min(boatTo, W - 60); }
+function layout() { wy = Math.max(106, H * 0.28); floorY = H - Math.min(70, Math.max(44, H * 0.14)); if (boatX === undefined) { boatX = boatTo = W * 0.42; } boatX = Math.min(boatX, W - 60); boatTo = Math.min(boatTo, W - 60); }
 layout();
 addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); W = innerWidth; H = innerHeight; layout(); });
 const rodTip = () => ({ x: boatX + 62, y: wy - 92 });
@@ -136,7 +136,7 @@ function loop(now) {
 function draw(t) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  drawEmoji(ctx, '☀️', W - 70, 110, 60);
+  drawEmoji(ctx, '☀️', W - 70, Math.min(110, Math.max(42, wy * 0.5)), 60);
   // うみ
   const g = ctx.createLinearGradient(0, wy, 0, H);
   g.addColorStop(0, '#3fb4f0'); g.addColorStop(1, '#0d4f8a');

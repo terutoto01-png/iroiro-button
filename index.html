@@ -3,13 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
-<script>
-// タブレット（iPad など）は がめん ぜんたいを すこし ちいさく うつす（ボタンや えが おおきすぎないように）。中の ゲームも いっしょに ちいさくなる
-(() => { try {
-  const S = 0.8, m = Math.min(screen.width, screen.height);
-  if (navigator.maxTouchPoints > 0 && m >= 600) document.querySelector('meta[name=viewport]').setAttribute('content', `width=device-width, initial-scale=${S}, minimum-scale=${S}, maximum-scale=${S}, user-scalable=no, viewport-fit=cover`);
-} catch (e) {} })();
-</script>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>いろいろボタン</title>
