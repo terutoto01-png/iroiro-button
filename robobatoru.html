@@ -1,0 +1,1689 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff4d4d">
+<title>ロボバトル</title>
+<link rel="stylesheet" href="common.css?v=26">
+<style>
+  body { background: #efe9dd; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #go { position: fixed; right: max(14px, var(--sar)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
+  #go .big-btn { --c1: #ff5a4a; --c2: #a81c1c; width: 112px; height: 112px; font-size: 26px; }
+  /* 👊 の クールタイム: たまるまで とけいの ように くらく、たまったら ピカッ */
+  #go .big-btn::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(rgba(30,20,40,.55) calc(var(--cd, 0) * 360deg), transparent 0); }
+  #go .big-btn.ready { animation: goReady .45s ease-out; }
+  @keyframes goReady { 0% { filter: brightness(1.8); transform: scale(1.12); } 100% { filter: none; transform: none; } }
+  #mode { position: fixed; left: max(14px, var(--sal)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
+  #mode .big-btn { --c1: #ffb703; --c2: #b37a00; width: 84px; height: 84px; font-size: 20px; }
+  #mode .big-btn.battle { --c1: #5ccf6a; --c2: #2c8a39; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="go"><button id="btn" class="big-btn"><span class="emoji">👊</span></button></div>
+<div id="mode"><button id="mbtn" class="big-btn"><span class="emoji">🥊</span></button></div>
+<script src="common.js?v=22"></script>
+<script src="multi.js?v=16"></script>
+<script>
+// ---- ロボバトル ----
+// 🔨 つくる: なんでもふみきり と おなじ パーツで ロボを くみたてる（したの はこから ひっぱりだして くっつける）。
+//            👊 で ためしうち（うでが パンチ・ランプから ビーム・グローブが とんでいく）。
+// 🥊 たたかう: つくった ロボ（と ふみきりの おもちゃばこの ロボ）で たたかう。👊 で こうげき、ぶたいを さわると そこへ いく・うえを さわると ジャンプ。
+//   あたると パーツが とれて とんでいく。ぜんぶ とれたら ドカーン。しばらく すると パーツが もどってきて つぎの しょうぶ。
+//   パーツで たたかいかたが かわる: ぼう＝パンチ / ランプ＝ビーム / ばってん＝しゅりけん / グローブ＝ロケットパンチ / スピーカー＝おおごえ / たて＝ふせぐ
+//   あし＝あるく / タイヤ＝はやい / ばね＝たかく とぶ / ひこうき＝そらを とぶ
+//   ひとりの ときは CPU の ロボが あいて。家族部屋で ほかの ひとも たたかう ところに くると、みんなで たたかう。
+const cv = document.getElementById('cv');
+let ctx = cv.getContext('2d');
+const btn = document.getElementById('btn'), mbtn = document.getElementById('mbtn');
+let W = 0, H = 0, DPR = 1, U = 60, UM = 60, UB = 40, TH = 120, TRAY = { x: 0, y: 0, w: 0, h: 0 }, OX = 0, OY = 0, FLOOR = 0;
+let mode = 'make'; // make: つくる / battle: たたかう
+const isB = () => mode === 'battle';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TAU = Math.PI * 2;
+const lerp = (a, b, u) => a + (b - a) * clamp(u, 0, 1);
+const nrm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const rnd = (n) => Math.floor(Math.random() * n);
+let clockT = 0;
+
+// ---- いろ ----
+const LAMPC = [['#ff3030', '#ffb3b3', '#4a1010'], ['#3fa0ff', '#bfe0ff', '#0f2a55'], ['#3dff6a', '#c8ffd5', '#0f4a1c'],
+               ['#ffd23a', '#fff2b8', '#4a3d0a'], ['#c45cff', '#ecc9ff', '#30104a'], ['#ffffff', '#ffffff', '#4a4a4a']];
+const STRIPE = [['#ffcc00', '#222'], ['#3ddc84', '#1b1b1b'], ['#b05cff', '#1b1b1b'], ['#ff7ab8', '#222'], ['#ff9a1f', '#222'], ['rainbow', '#222']];
+const NEON = ['#39ff7a', '#4dc3ff', '#ff9a2e', '#ff4fd8', '#fff04d', '#a06bff'];
+const BOXC = [['#3a3a3a', '#111'], ['#c62828', '#5a0d0d'], ['#1e5bbf', '#0b2550'], ['#f2f2f2', '#9a9a9a'], ['#2e7d32', '#103d14'], ['#2a2a2a', '#0d0d0d']];
+const EMOJIS = ['🐮', '🐘', '🦆', '🐸', '🐔', '🐶', '🐷', '🦁', '🐙', '🦒', '🐳', '🦖', '🍙', '🎂', '🍩', '🍓', '🌳', '🌻', '⭐', '🚌', '🚀', '🏠', '👻', '🎃', '🧸', '👑', '🎀'];
+
+// ---- かたちの ヘルパー（ローカル たんい。1 = U px） ----
+function rr(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+const SH = '#000';
+function lin(x0, y0, x1, y1, stops) { const g = ctx.createLinearGradient(x0, y0, x1, y1); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g; }
+function rad(x, y, r0, r1, stops) { const g = ctx.createRadialGradient(x, y, r0, x, y, r1); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g; }
+function gloss(x, y, rx, ry, a = 0.35) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, -0.5, 0, TAU); ctx.fill(); }
+function stripeFill(col, i, n) { return col === 'rainbow' ? `hsl(${(i * 47) % 360},90%,58%)` : col; }
+// しましまの ぼう（x: 0〜L, はば w）
+function stripes(L, w, v, sh, step = 0.42) {
+  const [c1, c2] = STRIPE[v % STRIPE.length];
+  rr(0, -w / 2, L, w, w / 2);
+  if (sh) { ctx.fillStyle = SH; ctx.fill(); return; }
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = c2; ctx.fillRect(0, -w / 2, L, w);
+  let k = 0;
+  for (let x = 0; x < L; x += step * 2, k++) { ctx.fillStyle = stripeFill(c1, k); ctx.beginPath(); ctx.moveTo(x, -w / 2); ctx.lineTo(x + step, -w / 2); ctx.lineTo(x + step - w * 0.5, w / 2); ctx.lineTo(x - w * 0.5, w / 2); ctx.fill(); }
+  ctx.fillStyle = lin(0, -w / 2, 0, w / 2, ['rgba(255,255,255,.45)', 'rgba(255,255,255,0)', 'rgba(0,0,0,.35)']); ctx.fillRect(0, -w / 2, L, w);
+  ctx.restore();
+}
+// まるい ランプ（ひかり がわ）
+function lens(x, y, r, v, on, sh) {
+  const [c, hi, dk] = LAMPC[v % LAMPC.length];
+  // ひさし
+  ctx.fillStyle = sh ? SH : '#151515';
+  ctx.beginPath(); ctx.arc(x, y, r * 1.32, Math.PI * 1.05, Math.PI * 1.95); ctx.lineTo(x + r * 1.1, y - r * 0.2); ctx.lineTo(x - r * 1.1, y - r * 0.2); ctx.fill();
+  ctx.fillStyle = sh ? SH : rad(x - r * 0.3, y - r * 0.3, r * 0.1, r * 1.25, ['#5a5a5a', '#1a1a1a', '#000']);
+  ctx.beginPath(); ctx.arc(x, y, r * 1.12, 0, TAU); ctx.fill();
+  if (sh) return;
+  ctx.fillStyle = on ? rad(x, y, r * 0.05, r, ['#fff', hi, c, dk]) : rad(x - r * 0.2, y - r * 0.2, r * 0.05, r, [dk, dk, '#000']);
+  ctx.beginPath(); ctx.arc(x, y, r * 0.86, 0, TAU); ctx.fill();
+  gloss(x - r * 0.3, y - r * 0.35, r * 0.32, r * 0.18, on ? 0.6 : 0.3);
+}
+function halo(x, y, r, col, a) {
+  ctx.fillStyle = rad(x, y, 0, r, [col, 'rgba(0,0,0,0)']); ctx.globalAlpha = a;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+}
+// えもじの かげ（くろい シルエット）
+const shadowCache = new Map();
+function emojiShadow(e) {
+  let c = shadowCache.get(e);
+  if (!c) {
+    const s = EmojiSprite(e); c = document.createElement('canvas'); c.width = s.width; c.height = s.height;
+    const x = c.getContext('2d'); x.drawImage(s, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+    shadowCache.set(e, c);
+  }
+  return c;
+}
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => shadowCache.clear());
+
+// ---- パーツの しゅるい ----
+// hit: ['c', r] まる / ['r', x0, y0, x1, y1] しかく（ローカル）。back: おやの うしろに かく。
+// orient: 'up' まっすぐ たつ / 'out' おやの まんなかから そとむき
+const T = {
+  lamp2: { hit: ['r', -1.3, -0.75, 1.3, 0.7], orient: 'up', nv: LAMPC.length, lamps: 1,
+    draw(p, sh, A) {
+      ctx.fillStyle = sh ? SH : lin(0, -0.62, 0, 0.62, ['#4a4a4a', '#1c1c1c', '#050505']); rr(-1.28, -0.62, 2.56, 1.24, 0.62); ctx.fill();
+      const b = p.blink;
+      lens(-0.64, 0, 0.44, p.v, A > 0 && lit(p, 0), sh); lens(0.64, 0, 0.44, p.v, A > 0 && lit(p, 1), sh);
+      if (!sh) gloss(-0.5, -0.45, 0.5, 0.08, 0.25);
+    },
+    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; if (lit(p, 0)) halo(-0.64, 0, 1.3, c, 0.55); if (lit(p, 1)) halo(0.64, 0, 1.3, c, 0.55); } },
+  lamp: { hit: ['c', 0.62], orient: 'up', nv: LAMPC.length, lamps: 1,
+    draw(p, sh, A) { lens(0, 0, 0.5, p.v, A > 0 && lit(p, 0), sh); },
+    glow(p) { if (lit(p, 0)) halo(0, 0, 1.3, LAMPC[p.v % LAMPC.length][0], 0.55); } },
+  cross: { hit: ['c', 1.0], orient: 'up', nv: STRIPE.length,
+    draw(p, sh) {
+      for (const a of [Math.PI / 4, -Math.PI / 4]) { ctx.save(); ctx.rotate(a); ctx.translate(-1.08, 0); stripes(2.16, 0.4, p.v, sh, 0.3); ctx.restore(); }
+      ctx.fillStyle = sh ? SH : rad(-0.05, -0.05, 0.02, 0.18, ['#ddd', '#777']); ctx.beginPath(); ctx.arc(0, 0, 0.15, 0, TAU); ctx.fill();
+    } },
+  num: { hit: ['r', -0.7, -0.88, 0.7, 0.88], orient: 'up', nv: 11,
+    draw(p, sh) {
+      ctx.fillStyle = sh ? SH : lin(0, -0.85, 0, 0.85, ['#3a3a3a', '#141414', '#050505']); rr(-0.68, -0.86, 1.36, 1.72, 0.32); ctx.fill();
+      if (sh) return;
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 0.05; rr(-0.62, -0.8, 1.24, 1.6, 0.28); ctx.stroke();
+      const c = NEON[p.c % NEON.length], d = p.v % 11 === 10 ? '0' : String((p.v % 11) + 1); // v=10 が 0（0→1→…→10→0）
+      ctx.save(); if (mirrored()) ctx.scale(-1, 1); ctx.scale(d.length > 1 ? 0.0062 : 0.01, 0.01); ctx.font = 'bold 128px "Arial Rounded MT Bold", "Helvetica Neue", Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = c; ctx.globalAlpha = 0.35; ctx.lineWidth = 26; ctx.strokeText(d, 0, 6);
+      ctx.globalAlpha = 0.8; ctx.lineWidth = 12; ctx.strokeText(d, 0, 6);
+      ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.fillText(d, 0, 6);
+      ctx.restore();
+    },
+    glow(p) { halo(0, 0, 1.1, NEON[p.c % NEON.length], 0.35 + 0.15 * p.flick); } },
+  pole: { hit: ['r', -0.2, -0.32, 3.4, 0.32], orient: 'out', back: 1, nv: STRIPE.length, L: 3.3,
+    draw(p, sh) { stripes(this.L, 0.36, p.v, sh); hinge(sh); } },
+  stick: { hit: ['r', -0.2, -0.32, 1.8, 0.32], orient: 'out', back: 1, nv: STRIPE.length, L: 1.7,
+    draw(p, sh) { stripes(this.L, 0.32, p.v, sh); hinge(sh); } },
+  leg: { hit: ['r', -0.35, -0.2, 0.45, 2.25], orient: 'up', back: 1, nv: STRIPE.length,
+    draw(p, sh) {
+      ctx.save(); ctx.rotate(Math.PI / 2); stripes(1.95, 0.28, p.v + 4, sh, 0.32); ctx.restore();
+      ctx.fillStyle = sh ? SH : lin(0, 1.9, 0, 2.2, ['#444', '#0a0a0a']); rr(-0.24, 1.9, 0.66, 0.28, 0.14); ctx.fill();
+      hinge(sh);
+    } },
+  spring: { hit: ['r', -0.4, -0.2, 0.4, 1.6], orient: 'up', back: 1, nv: 1,
+    draw(p, sh) {
+      const L = 1.3 * p.sq;
+      ctx.strokeStyle = sh ? SH : lin(-0.35, 0, 0.35, 0, ['#888', '#eee', '#777']); ctx.lineWidth = 0.12; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); for (let i = 1; i <= 8; i++) ctx.lineTo(i % 2 ? 0.32 : -0.32, (L * i) / 9); ctx.lineTo(0, L); ctx.stroke();
+      ctx.fillStyle = sh ? SH : lin(0, L, 0, L + 0.22, ['#555', '#111']); rr(-0.4, L, 0.8, 0.22, 0.1); ctx.fill();
+      hinge(sh);
+    } },
+  wheel: { hit: ['c', 0.68], orient: 'up', back: 1, nv: 4,
+    draw(p, sh) {
+      ctx.fillStyle = sh ? SH : rad(-0.15, -0.15, 0.2, 0.7, ['#555', '#1a1a1a', '#000']); ctx.beginPath(); ctx.arc(0, 0, 0.66, 0, TAU); ctx.fill();
+      if (sh) return;
+      const hub = ['#d8d8d8', '#ff5252', '#ffcc00', '#4dc3ff'][p.v % 4];
+      ctx.fillStyle = rad(-0.08, -0.08, 0.02, 0.34, ['#fff', hub, '#555']); ctx.beginPath(); ctx.arc(0, 0, 0.34, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 0.06;
+      for (let i = 0; i < 4; i++) { const a = p.spin + (i * Math.PI) / 2; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 0.1, Math.sin(a) * 0.1); ctx.lineTo(Math.cos(a) * 0.32, Math.sin(a) * 0.32); ctx.stroke(); }
+      ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 0.08;
+      for (let i = 0; i < 10; i++) { const a = p.spin + (i * TAU) / 10; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 0.5, Math.sin(a) * 0.5); ctx.lineTo(Math.cos(a) * 0.64, Math.sin(a) * 0.64); ctx.stroke(); }
+    } },
+  eye: { hit: ['c', 0.5], orient: 'up', nv: 1,
+    draw(p, sh) {
+      ctx.fillStyle = sh ? SH : rad(-0.1, -0.12, 0.05, 0.45, ['#fff', '#f0f0f0', '#bbb']); ctx.beginPath(); ctx.arc(0, 0, 0.42, 0, TAU); ctx.fill();
+      if (sh) return;
+      ctx.strokeStyle = '#222'; ctx.lineWidth = 0.05; ctx.stroke();
+      if (p.wink > 0) { ctx.fillStyle = '#222'; ctx.fillRect(-0.32, -0.03, 0.64, 0.07); return; }
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(p.lx * 0.18, p.ly * 0.18, 0.19, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.lx * 0.18 - 0.06, p.ly * 0.18 - 0.07, 0.06, 0, TAU); ctx.fill();
+    } },
+  // はこ: タップで もようが かわる（しましまの ふち / スピーカーの あな / うごく メーター / でんしゃの え / すきま / ぜんぶ しましま）
+  box: { hit: ['r', -1.05, -0.75, 1.05, 0.75], orient: 'up', nv: BOXC.length,
+    draw(p, sh, A) {
+      const v = p.v % BOXC.length, [c1, c2] = BOXC[v];
+      ctx.fillStyle = sh ? SH : lin(0, -0.72, 0, 0.72, [c1, c2]); rr(-1.02, -0.72, 2.04, 1.44, 0.32); ctx.fill();
+      if (sh) return;
+      ctx.save(); rr(-1.02, -0.72, 2.04, 1.44, 0.32); ctx.clip();
+      if (v === 0 || v === 5) { // しましま（ふち / ぜんぶ）
+        ctx.fillStyle = '#ffcc00';
+        for (let x = -2.4; x < 2.4; x += 0.36) { ctx.beginPath(); ctx.moveTo(x, -0.8); ctx.lineTo(x + 0.18, -0.8); ctx.lineTo(x + 0.18 + 1.6, 0.8); ctx.lineTo(x + 1.6, 0.8); ctx.fill(); }
+        if (v === 0) { ctx.fillStyle = lin(0, -0.5, 0, 0.5, ['#333', '#111']); rr(-0.8, -0.5, 1.6, 1.0, 0.18); ctx.fill(); }
+      } else if (v === 1) { // スピーカーの あな
+        ctx.fillStyle = 'rgba(0,0,0,.55)';
+        for (let y = -0.42; y <= 0.43; y += 0.21) for (let x = -0.75; x <= 0.76; x += 0.21) { ctx.beginPath(); ctx.arc(x + (Math.round(y / 0.21) % 2 ? 0.1 : 0), y, 0.06, 0, TAU); ctx.fill(); }
+      } else if (v === 2) { // メーター（うごいている ときは おどる）
+        ctx.fillStyle = '#081428'; rr(-0.78, -0.48, 1.56, 0.96, 0.12); ctx.fill();
+        for (let i = 0; i < 7; i++) {
+          const h = A > 0 ? 0.15 + 0.75 * Math.abs(Math.sin(clockT * (3 + i * 0.7) + i * 1.7 + p.seed)) : 0.15 + 0.1 * (i % 3);
+          for (let k = 0; k < 6; k++) { const y = 0.38 - k * 0.15; if (k / 6 > h) break; ctx.fillStyle = k > 4 ? '#ff4040' : k > 2 ? '#ffd23a' : '#39ff7a'; ctx.fillRect(-0.68 + i * 0.2, y, 0.15, 0.11); }
+        }
+      } else if (v === 3) { // でんしゃの え
+        ctx.fillStyle = '#222'; rr(-0.62, -0.32, 1.24, 0.5, 0.12); ctx.fill();
+        ctx.fillStyle = '#fff'; for (let i = 0; i < 3; i++) ctx.fillRect(-0.5 + i * 0.36, -0.22, 0.26, 0.18);
+        ctx.fillStyle = '#222'; for (const x of [-0.38, 0.38]) { ctx.beginPath(); ctx.arc(x, 0.24, 0.1, 0, TAU); ctx.fill(); }
+        ctx.fillRect(-0.8, 0.36, 1.6, 0.06);
+      } else if (v === 4) { // すきま と ちいさい ランプ
+        ctx.fillStyle = 'rgba(0,0,0,.6)'; for (let i = 0; i < 5; i++) rr(-0.7, -0.45 + i * 0.2, 1.1, 0.08, 0.04), ctx.fill();
+        const on = A > 0 ? Math.sin(clockT * 8) > 0 : true;
+        ctx.fillStyle = on ? '#39ff7a' : '#0f4a1c'; ctx.beginPath(); ctx.arc(0.66, -0.4, 0.09, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 0.05; rr(-0.94, -0.64, 1.88, 1.28, 0.26); ctx.stroke();
+      ctx.fillStyle = '#9a9a9a'; for (const [x, y] of [[-0.86, -0.56], [0.86, -0.56], [-0.86, 0.56], [0.86, 0.56]]) { ctx.beginPath(); ctx.arc(x, y, 0.05, 0, TAU); ctx.fill(); }
+      gloss(-0.45, -0.5, 0.45, 0.08, 0.3);
+    } },
+  arrow: { hit: ['r', -1.15, -0.48, 1.15, 0.48], orient: 'up', nv: NEON.length,
+    draw(p, sh, A) {
+      ctx.fillStyle = sh ? SH : lin(0, -0.45, 0, 0.45, ['#3a3a3a', '#0a0a0a']); rr(-1.12, -0.45, 2.24, 0.9, 0.2); ctx.fill();
+      if (sh) return;
+      const c = NEON[p.v % NEON.length];
+      for (const s of [-1, 1]) {
+        const on = A > 0 && lit(p, s < 0 ? 0 : 1);
+        ctx.fillStyle = on ? c : 'rgba(255,255,255,.12)';
+        ctx.beginPath(); ctx.moveTo(s * 0.95, 0); ctx.lineTo(s * 0.35, -0.3); ctx.lineTo(s * 0.35, -0.12); ctx.lineTo(s * 0.1, -0.12); ctx.lineTo(s * 0.1, 0.12); ctx.lineTo(s * 0.35, 0.12); ctx.lineTo(s * 0.35, 0.3); ctx.closePath(); ctx.fill();
+      }
+    },
+    glow(p) { const c = NEON[p.v % NEON.length]; if (lit(p, 0)) halo(-0.5, 0, 0.9, c, 0.45); if (lit(p, 1)) halo(0.5, 0, 0.9, c, 0.45); } },
+  speaker: { hit: ['r', -0.75, -0.6, 0.75, 0.6], orient: 'up', nv: 1,
+    draw(p, sh) {
+      const k = 1 + p.pulse * 0.15;
+      ctx.save(); ctx.scale(k, k);
+      ctx.fillStyle = sh ? SH : lin(0, -0.55, 0, 0.55, ['#e0e0e0', '#8a8a8a', '#555']);
+      ctx.beginPath(); ctx.moveTo(-0.7, -0.22); ctx.lineTo(-0.2, -0.22); ctx.lineTo(0.62, -0.58); ctx.lineTo(0.62, 0.58); ctx.lineTo(-0.2, 0.22); ctx.lineTo(-0.7, 0.22); ctx.closePath(); ctx.fill();
+      if (!sh) { ctx.fillStyle = '#222'; ctx.beginPath(); ctx.ellipse(0.62, 0, 0.12, 0.56, 0, 0, TAU); ctx.fill(); gloss(0, -0.25, 0.4, 0.06, 0.35); }
+      ctx.restore();
+    } },
+  sign: { hit: ['c', 0.85], orient: 'up', nv: 4,
+    draw(p, sh) {
+      const v = p.v % 4;
+      ctx.beginPath();
+      if (v === 0) { ctx.moveTo(0, -0.85); ctx.lineTo(0.88, 0.68); ctx.lineTo(-0.88, 0.68); ctx.closePath(); }
+      else if (v === 1) { ctx.moveTo(0, -0.88); ctx.lineTo(0.88, 0); ctx.lineTo(0, 0.88); ctx.lineTo(-0.88, 0); ctx.closePath(); }
+      else if (v === 2) ctx.arc(0, 0, 0.8, 0, TAU);
+      else for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + (i * TAU) / 8; ctx.lineTo(Math.cos(a) * 0.85, Math.sin(a) * 0.85); }
+      if (sh) { ctx.fillStyle = SH; ctx.fill(); return; }
+      ctx.fillStyle = ['#e53935', '#ffcc00', '#1e6fd9', '#e53935'][v]; ctx.fill();
+      ctx.save(); ctx.clip();
+      ctx.fillStyle = ['#fff', '#ffcc00', '#1e6fd9', '#e53935'][v]; ctx.scale(0.78, 0.78); ctx.translate(0, v === 0 ? 0.1 : 0);
+      ctx.beginPath();
+      if (v === 0) { ctx.moveTo(0, -0.85); ctx.lineTo(0.88, 0.68); ctx.lineTo(-0.88, 0.68); ctx.closePath(); }
+      else if (v === 1) { ctx.moveTo(0, -0.88); ctx.lineTo(0.88, 0); ctx.lineTo(0, 0.88); ctx.lineTo(-0.88, 0); ctx.closePath(); }
+      else if (v === 2) ctx.arc(0, 0, 0.8, 0, TAU);
+      else for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + (i * TAU) / 8; ctx.lineTo(Math.cos(a) * 0.85, Math.sin(a) * 0.85); }
+      ctx.fill(); ctx.restore();
+      // なかの え（でんしゃ / ぎざぎざ / ひと / しろい ぼう）
+      ctx.fillStyle = v === 2 ? '#fff' : '#111';
+      if (v === 0) { rr(-0.36, -0.05, 0.72, 0.36, 0.08); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-0.26, 0.02, 0.18, 0.12); ctx.fillRect(0.06, 0.02, 0.18, 0.12); }
+      else if (v === 1) { ctx.beginPath(); ctx.moveTo(-0.4, 0.25); for (let i = 0; i < 5; i++) ctx.lineTo(-0.4 + (i + 0.5) * 0.16, i % 2 ? 0.25 : -0.25); ctx.lineTo(0.4, 0.25); ctx.closePath(); ctx.fill(); }
+      else if (v === 2) { ctx.beginPath(); ctx.arc(0, -0.38, 0.12, 0, TAU); ctx.fill(); rr(-0.12, -0.22, 0.24, 0.5, 0.1); ctx.fill(); }
+      else { ctx.fillStyle = '#fff'; rr(-0.5, -0.1, 1.0, 0.2, 0.06); ctx.fill(); }
+      gloss(-0.25, -0.35, 0.3, 0.08, 0.3);
+    } },
+  cord: { hit: ['r', -0.2, -0.45, 2.9, 0.45], orient: 'out', back: 1, nv: LAMPC.length, lamps: 1,
+    draw(p, sh, A) {
+      const w = p.wave;
+      const P = (s) => [s * 2.6, Math.sin(s * 5 + w) * 0.32 * s];
+      ctx.strokeStyle = sh ? SH : '#1a1a1a'; ctx.lineWidth = 0.12; ctx.lineCap = 'round';
+      ctx.beginPath(); for (let i = 0; i <= 16; i++) { const [x, y] = P(i / 16); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+      [0.4, 0.7, 1].forEach((s, i) => { const [x, y] = P(s); lens(x, y, 0.22, p.v, A > 0 && lit(p, i), sh); });
+      hinge(sh);
+    },
+    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; [0.4, 0.7, 1].forEach((s, i) => { if (!lit(p, i)) return; halo(s * 2.6, Math.sin(s * 5 + p.wave) * 0.32 * s, 0.7, c, 0.5); }); } },
+  emo: { hit: ['c', 0.75], orient: 'up', nv: EMOJIS.length,
+    draw(p, sh) {
+      const e = EMOJIS[p.v % EMOJIS.length], s = 1.7;
+      ctx.drawImage(sh ? emojiShadow(e) : EmojiSprite(e), -s / 2, -s / 2, s, s);
+    } },
+  // うごかない あし（コンクリートの だいざ に たてた はしら）。あるかない
+  stand: { hit: ['r', -0.8, -0.2, 0.8, 2.2], orient: 'up', back: 1, nv: STRIPE.length,
+    draw(p, sh) {
+      ctx.save(); ctx.rotate(Math.PI / 2); stripes(1.7, 0.3, p.v, sh, 0.32); ctx.restore();
+      ctx.fillStyle = sh ? SH : lin(0, 1.55, 0, 2.18, ['#c9c4bb', '#9c968c', '#6f6a62']); rr(-0.78, 1.58, 1.56, 0.6, 0.1); ctx.fill();
+      if (!sh) {
+        ctx.fillStyle = 'rgba(255,255,255,.35)'; rr(-0.72, 1.62, 1.44, 0.08, 0.04); ctx.fill();
+        ctx.fillStyle = lin(0, 1.46, 0, 1.62, ['#555', '#222']); rr(-0.36, 1.46, 0.72, 0.16, 0.05); ctx.fill();
+        ctx.fillStyle = '#d8d8d8'; for (const x of [-0.26, 0.26]) { ctx.beginPath(); ctx.arc(x, 1.54, 0.045, 0, TAU); ctx.fill(); }
+      }
+      hinge(sh);
+    } },
+  // ぐるぐる ライト: わっかに ランプが 8こ。ひかりが ぐるぐる おいかけっこ
+  ring: { hit: ['c', 1.2], orient: 'up', nv: LAMPC.length, lamps: 1,
+    draw(p, sh, A) {
+      const R = 0.88;
+      ctx.strokeStyle = sh ? SH : '#1a1a1a'; ctx.lineWidth = 0.2;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+      if (!sh) { ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.arc(0, 0, R + 0.05, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke(); }
+      for (let j = 0; j < 8; j++) { const a = p.wave * 0.15 + j * TAU / 8; lens(Math.cos(a) * R, Math.sin(a) * R, 0.2, p.v, A > 0 && lit(p, j), sh); }
+      ctx.fillStyle = sh ? SH : rad(-0.05, -0.05, 0.02, 0.22, ['#ddd', '#666', '#222']); ctx.beginPath(); ctx.arc(0, 0, 0.2, 0, TAU); ctx.fill();
+    },
+    glow(p) { const c = LAMPC[p.v % LAMPC.length][0]; for (let j = 0; j < 8; j++) if (lit(p, j)) { const a = p.wave * 0.15 + j * TAU / 8; halo(Math.cos(a) * 0.88, Math.sin(a) * 0.88, 0.65, c, 0.5); } } },
+  // ひこうき: つばさ と プロペラ。ついている ロボットは とぶ（こうえんでは そらを とんで ふみきりも とびこえる）
+  plane: { hit: ['r', -2.0, -1.2, 2.0, 0.55], orient: 'up', nv: 4,
+    draw(p, sh) {
+      const [c1, c2] = [['#ff5a4a', '#c0261d'], ['#4fb0ff', '#1b5fb8'], ['#ffd84a', '#d19a00'], ['#ffffff', '#a8b0b8']][p.v % 4];
+      // つばさ（さきが うしろへ ながれる）
+      ctx.fillStyle = sh ? SH : lin(0, -0.3, 0, 0.45, ['#fff', c1, c2]);
+      ctx.beginPath(); ctx.moveTo(-0.35, -0.28); ctx.lineTo(-1.75, -0.02); ctx.quadraticCurveTo(-2.0, 0.08, -1.8, 0.4); ctx.lineTo(-0.35, 0.36);
+      ctx.lineTo(0.35, 0.36); ctx.lineTo(1.8, 0.4); ctx.quadraticCurveTo(2.0, 0.08, 1.75, -0.02); ctx.lineTo(0.35, -0.28); ctx.closePath(); ctx.fill();
+      if (!sh) { ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 0.05; ctx.stroke(); ctx.fillStyle = '#fff'; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * 1.2, 0.12, 0.13, 0, TAU); ctx.fill(); ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(sx * 1.2, 0.12, 0.07, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; } }
+      // はな と プロペラ
+      ctx.fillStyle = sh ? SH : rad(-0.1, -0.2, 0.03, 0.45, ['#fff', c1, c2]); ctx.beginPath(); ctx.arc(0, 0, 0.42, 0, TAU); ctx.fill();
+      if (sh) return;
+      const fast = Math.min(1, Math.max(0, (p.pspd || 0) - 8) / 14);
+      if (fast > 0) { ctx.globalAlpha = 0.45 * fast; ctx.strokeStyle = '#9aa6b2'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.arc(0, 0, 1.05, 0, TAU); ctx.stroke(); ctx.fillStyle = 'rgba(210,220,230,.5)'; ctx.beginPath(); ctx.arc(0, 0, 1.05, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.globalAlpha = 1 - 0.55 * fast; ctx.fillStyle = '#2e2e2e';
+      for (let i = 0; i < 2; i++) { ctx.save(); ctx.rotate(p.spin + i * Math.PI); ctx.beginPath(); ctx.ellipse(0.55, 0, 0.52, 0.13, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = rad(-0.04, -0.04, 0.02, 0.16, ['#fff', '#aaa', '#555']); ctx.beginPath(); ctx.arc(0, 0, 0.15, 0, TAU); ctx.fill();
+      gloss(-0.15, -0.25, 0.18, 0.06, 0.5);
+    } },
+  // ロケットパンチ: じゃばらの うでの さきに グローブ。👊 で グローブが とんでいって もどってくる
+  fist: { hit: ['r', -0.2, -0.5, 2.3, 0.5], orient: 'out', back: 1, nv: 4, L: 2.2,
+    draw(p, sh) {
+      ctx.strokeStyle = sh ? SH : lin(0, -0.2, 0, 0.2, ['#eee', '#999', '#555']); ctx.lineWidth = 0.16; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); for (let i = 1; i <= 6; i++) ctx.lineTo(i * 0.16, i % 2 ? -0.17 : 0.17); ctx.lineTo(1.08, 0); ctx.stroke();
+      if (!p.fistOut) glove(1.6, p.v, sh);
+      else { ctx.fillStyle = sh ? SH : lin(0, -0.3, 0, 0.3, ['#777', '#333']); rr(1.0, -0.26, 0.24, 0.52, 0.08); ctx.fill(); }
+      hinge(sh);
+    } },
+  // たて: まえから くる こうげきを ときどき はじく
+  shield: { hit: ['r', -0.78, -0.95, 0.78, 0.98], orient: 'up', nv: 4,
+    draw(p, sh) {
+      const k = 1 + p.pulse * 0.15;
+      ctx.save(); ctx.scale(k, k);
+      shieldPath(1); ctx.fillStyle = sh ? SH : lin(0, -0.9, 0, 0.95, ['#f4f6f8', '#aab4be', '#6d7884']); ctx.fill();
+      if (sh) { ctx.restore(); return; }
+      const v = p.v % 4, [c1, c2] = SHIELDC[v];
+      shieldPath(0.8); ctx.fillStyle = lin(0, -0.75, 0, 0.8, [c1, c2]); ctx.fill();
+      ctx.fillStyle = '#fff';
+      if (v === 0) star(0, -0.02, 0.4, 0.17);
+      else if (v === 1) { ctx.beginPath(); ctx.moveTo(0.12, -0.5); ctx.lineTo(-0.22, 0.06); ctx.lineTo(0.02, 0.06); ctx.lineTo(-0.1, 0.52); ctx.lineTo(0.26, -0.08); ctx.lineTo(0.02, -0.08); ctx.closePath(); ctx.fill(); }
+      else if (v === 2) { ctx.beginPath(); ctx.arc(0, -0.02, 0.34, 0, TAU); ctx.fill(); ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(0, -0.02, 0.22, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -0.02, 0.1, 0, TAU); ctx.fill(); }
+      else { ctx.save(); shieldPath(0.8); ctx.clip(); for (const x of [-0.4, 0, 0.4]) ctx.fillRect(x - 0.09, -1, 0.18, 2); ctx.restore(); }
+      if (p.pulse > 0) { ctx.globalAlpha = p.pulse * 0.8; ctx.fillStyle = '#fff'; shieldPath(1); ctx.fill(); ctx.globalAlpha = 1; }
+      gloss(-0.32, -0.5, 0.24, 0.09, 0.5);
+      ctx.restore();
+    } },
+};
+const GLOVEC = [['#ff4040', '#a81c1c'], ['#3fa0ff', '#1b4f9a'], ['#ffd23a', '#b88a00'], ['#3ddc84', '#1b7a43']];
+const SHIELDC = [['#e53935', '#8e1b1b'], ['#1e6fd9', '#0d3a7a'], ['#43a047', '#1b5e20'], ['#8e24aa', '#4a148c']];
+function shieldPath(k) {
+  ctx.beginPath(); ctx.moveTo(0, -0.92 * k); ctx.quadraticCurveTo(0.45 * k, -0.7 * k, 0.75 * k, -0.78 * k); ctx.lineTo(0.75 * k, -0.05 * k);
+  ctx.quadraticCurveTo(0.68 * k, 0.6 * k, 0, 0.96 * k); ctx.quadraticCurveTo(-0.68 * k, 0.6 * k, -0.75 * k, -0.05 * k); ctx.lineTo(-0.75 * k, -0.78 * k);
+  ctx.quadraticCurveTo(-0.45 * k, -0.7 * k, 0, -0.92 * k); ctx.closePath();
+}
+function star(x, y, R, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } ctx.closePath(); ctx.fill(); }
+// グローブ（x: まんなか。まえが +x）
+function glove(x, v, sh) {
+  const [c1, c2] = GLOVEC[v % GLOVEC.length];
+  ctx.fillStyle = sh ? SH : lin(0, -0.36, 0, 0.36, ['#ffffff', '#dcdcdc', '#9a9a9a']); rr(x - 0.58, -0.34, 0.32, 0.68, 0.1); ctx.fill();
+  ctx.fillStyle = sh ? SH : rad(x + 0.05, -0.2, 0.04, 0.62, ['#fff', c1, c2]);
+  ctx.beginPath(); ctx.ellipse(x + 0.12, 0, 0.5, 0.46, 0, 0, TAU); ctx.fill();
+  if (sh) return;
+  ctx.fillStyle = c2; ctx.beginPath(); ctx.ellipse(x - 0.06, -0.36, 0.24, 0.13, -0.25, 0, TAU); ctx.fill();
+  ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(x - 0.05, -0.38, 0.2, 0.1, -0.25, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 0.04;
+  for (const y of [-0.16, 0.04, 0.24]) { ctx.beginPath(); ctx.arc(x + 0.4, y, 0.12, -1.2, 1.2); ctx.stroke(); }
+  gloss(x - 0.05, -0.2, 0.22, 0.08, 0.45);
+}
+// かがみ うつし（ひだりむき）の ときは すうじだけ もとに もどす
+const mirrored = () => { const m = ctx.getTransform(); return m.a * m.d - m.b * m.c < 0; };
+// ランプの たま。こうげきの とき（p.flash）だけ ひかる
+const LENS = { lamp: 1, lamp2: 2, arrow: 2, cord: 3, ring: 8 };
+const lit = (p, j) => p.t === 'ring' ? ((p.head | 0) - j + 8) % 8 < 3 : p.t === 'cord' ? (j + p.blink) % 2 === 0 : (j === 0 ? p.blink === 0 : p.blink === 1);
+const beamCol = (p) => p.t === 'arrow' ? NEON[p.v % NEON.length] : LAMPC[p.v % LAMPC.length][0];
+function hinge(sh) { ctx.fillStyle = sh ? SH : rad(-0.04, -0.04, 0.02, 0.2, ['#eee', '#777', '#333']); ctx.beginPath(); ctx.arc(0, 0, 0.17, 0, TAU); ctx.fill(); }
+
+// はこの なかみ（たたかいに つかう ものを さきに。えもじは ぜんぶ）
+const TRAYITEMS = [['box', 0], ['leg', 0], ['pole', 0], ['fist', 0], ['lamp2', 0], ['wheel', 0], ['spring', 0], ['shield', 0], ['cross', 0], ['lamp', 0],
+  ['speaker', 0], ['plane', 0], ['eye', 0], ['ring', 0], ['cord', 0], ['stick', 1], ['arrow', 0], ['num', 10], ['fist', 1], ['shield', 1], ['box', 1],
+  ['sign', 0], ['sign', 1], ['stand', 0], ['lamp', 1], ['cross', 1], ...EMOJIS.map((e, i) => ['emo', i])];
+const TRAYSIZE = { lamp2: 0.82, cross: 0.95, num: 1.1, lamp: 1.4, pole: 0.62, leg: 0.8, box: 0.92, wheel: 1.4, plane: 0.6, eye: 1.7, cord: 0.72, stick: 1.05, spring: 1.05, stand: 0.78, arrow: 0.85, ring: 0.85, speaker: 1.25, sign: 1.1, emo: 1.15, fist: 0.8, shield: 1.0 };
+const TRAYOFF = { pole: [-1.6, 0.9], stick: [-0.8, 0.4], leg: [0, -1.05], stand: [0, -1.0], cord: [-1.3, 0], spring: [0, -0.75], fist: [-1.05, 0] };
+const TRAYROT = { pole: -0.55, stick: -0.5 };
+const CENTER = { pole: [1.65, 0], stick: [0.85, 0], cord: [1.3, 0], leg: [0, 1.0], stand: [0, 1.0], spring: [0, 0.7], fist: [1.1, 0] }; // ねもとから みた まんなか
+
+// ---- パーツ ----
+let parts = [], nid = 0;
+function mk(t, v, extra = {}) {
+  return Object.assign({ id: ++nid, t, v, c: rnd(NEON.length), ox: 0, oy: 0, r: 0, s: 1, par: null, kids: [], man: false,
+    seed: Math.random() * 10, pop: 1, blink: 0, sq: 1, spin: 0, wave: 0, lx: 0, ly: 0, wink: 0, pulse: 0, flick: 0, jump: 0, ar: 0, M: null, ws: 1, wr: 0,
+    flash: 0, head: 0, lost: false, fistOut: false }, extra);
+}
+const roots = () => parts.filter(p => !p.par);
+function subtree(p, out = []) { out.push(p); for (const k of p.kids) subtree(k, out); return out; }
+function attach(p, par) { if (p.par) p.par.kids = p.par.kids.filter(k => k !== p); p.par = par; if (par) par.kids.push(p); }
+
+// ---- いち の けいさん（アフィン [a b c d e f]） ----
+const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+const loc = (x, y, r, s) => { const c = Math.cos(r) * s, n = Math.sin(r) * s; return [c, n, -n, c, x, y]; };
+function inv(m) { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; }
+const app = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const cx = () => W / 2, cy = () => (TRAY.y + TRAY.h + H) / 2;
+let LAYPOP = true; // false: ぴょこっと でる うごきを いれない（おおきさを はかる とき）
+function layout(p, M, wr, ws) {
+  const pp = LAYPOP && p.pop < 1 ? easeBack(p.pop) : 1, js = LAYPOP ? 1 + p.jump * 0.25 : 1;
+  const rot = p.r + p.ar;
+  p.M = mul(M, loc(p.ox, p.oy, rot, p.s * pp * js)); p.wr = wr + rot; p.ws = ws * p.s;
+  for (const k of p.kids) layout(k, p.M, p.wr, p.ws);
+}
+function easeBack(t) { const c = 2.2; t = clamp(t, 0, 1); return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
+function layoutAll() { const B = [U, 0, 0, U, cx(), cy()]; for (const r of roots()) layout(r, B, 0, 1); }
+function hitLocal(p, x, y, pad = 0.25) {
+  const h = T[p.t].hit, q = app(inv(p.M), x, y), [lx, ly] = q;
+  const pd = pad / Math.max(0.3, p.ws);
+  if (h[0] === 'c') return Math.hypot(lx, ly) <= h[1] + pd;
+  return lx >= h[1] - pd && lx <= h[3] + pd && ly >= h[2] - pd && ly <= h[4] + pd;
+}
+// かく じゅんばん（うしろの こども → じぶん → まえの こども）。とれた パーツは かかない
+function order(p, out) {
+  if (p.lost) return out;
+  for (const k of p.kids) if (T[k.t].back) order(k, out);
+  out.push(p);
+  for (const k of p.kids) if (!T[k.t].back) order(k, out);
+  return out;
+}
+let drawList = [];
+function partAt(x, y, skip) {
+  for (let i = drawList.length - 1; i >= 0; i--) { const p = drawList[i]; if (skip && skip.has(p)) continue; if (hitLocal(p, x, y, 0)) return p; }
+  for (let i = drawList.length - 1; i >= 0; i--) { const p = drawList[i]; if (skip && skip.has(p)) continue; if (hitLocal(p, x, y)) return p; }
+  return null;
+}
+const SNAP = 0.8;
+function shapeGap(p, x, y) {
+  const h = T[p.t].hit, [lx, ly] = app(inv(p.M), x, y);
+  const d = h[0] === 'c' ? Math.max(0, Math.hypot(lx, ly) - h[1]) : Math.hypot(Math.max(h[1] - lx, 0, lx - h[3]), Math.max(h[2] - ly, 0, ly - h[4]));
+  return d * p.ws;
+}
+function attachAt(x, y, skip) {
+  const hit = partAt(x, y, skip); if (hit) return hit;
+  let best = null, bd = SNAP;
+  for (let i = drawList.length - 1; i >= 0; i--) { const p = drawList[i]; if (skip && skip.has(p)) continue; const d = shapeGap(p, x, y); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function stick(p, target) {
+  const wx = p.M[4], wy = p.M[5], wr = p.wr, ws = p.ws;
+  if (!target) return;
+  const q = app(inv(target.M), wx, wy);
+  attach(p, target);
+  p.ox = q[0]; p.oy = q[1]; p.s = ws / target.ws;
+  const want = p.man ? wr : wantRot(p, target, wx, wy, wr);
+  p.r = want - target.wr;
+}
+function wantRot(p, target, wx, wy, cur) {
+  if (T[p.t].orient === 'up') return 0;
+  const tx = target.M[4], ty = target.M[5], d = Math.hypot(wx - tx, wy - ty);
+  return d > 4 ? Math.atan2(wy - ty, wx - tx) : cur;
+}
+function unstick(p) {
+  if (!p.par) return;
+  const wx = p.M[4], wy = p.M[5];
+  p.ox = (wx - cx()) / U; p.oy = (wy - cy()) / U; p.r = p.wr; p.s = p.ws;
+  attach(p, null);
+  parts.splice(parts.indexOf(p), 1); parts.push(p);
+}
+function bringTop(root) { const sub = subtree(root); parts = parts.filter(q => !sub.includes(q)).concat(sub); }
+function bboxOf(list, u = U) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const p of list) {
+    const h = T[p.t].hit;
+    if (h[0] === 'c') { const rd = u * p.ws * h[1]; a = Math.min(a, p.M[4] - rd); c = Math.max(c, p.M[4] + rd); b = Math.min(b, p.M[5] - rd); d = Math.max(d, p.M[5] + rd); }
+    else for (const [lx, ly] of [[h[1], h[2]], [h[3], h[2]], [h[1], h[4]], [h[3], h[4]]]) { const q = app(p.M, lx, ly); a = Math.min(a, q[0]); c = Math.max(c, q[0]); b = Math.min(b, q[1]); d = Math.max(d, q[1]); }
+  }
+  return [a, b, c, d];
+}
+
+// ---- おと ----
+function kan(f = 1, when = 0, vol = 1) {
+  Sfx.tone(740 * f, 0.35, 'square', 0.06 * vol, when); Sfx.tone(1110 * f, 0.25, 'triangle', 0.06 * vol, when); Sfx.tone(1480 * f, 0.15, 'sine', 0.04 * vol, when);
+}
+function voice(e) {
+  switch (e) {
+    case '🐮': Sfx.tone(210, 0.8, 'sawtooth', 0.09, 0, 150); Sfx.tone(105, 0.8, 'triangle', 0.12, 0, 80); break;
+    case '🐘': Sfx.tone(320, 0.6, 'square', 0.08, 0, 620); Sfx.noise(0.5, 0.15, 900); break;
+    case '🦆': [0, 0.16].forEach(w => Sfx.tone(620, 0.12, 'square', 0.07, w, 430)); break;
+    case '🐸': [0, 0.12].forEach(w => Sfx.tone(260, 0.08, 'square', 0.09, w, 200)); break;
+    case '🐔': [0, 0.12, 0.24].forEach((w, i) => Sfx.tone(i === 2 ? 900 : 700, 0.1, 'triangle', 0.12, w, i === 2 ? 1300 : 650)); break;
+    case '🐶': [0, 0.18].forEach(w => { Sfx.tone(520, 0.12, 'sawtooth', 0.07, w, 330); Sfx.noise(0.08, 0.15, 1500, w); }); break;
+    case '🐷': Sfx.tone(280, 0.35, 'sawtooth', 0.08, 0, 220); Sfx.noise(0.3, 0.2, 500); break;
+    case '🦁': Sfx.noise(0.9, 0.4, 350); Sfx.tone(110, 0.9, 'sawtooth', 0.1, 0, 80); break;
+    case '🐳': case '🐙': Sfx.tone(300, 0.6, 'sine', 0.2, 0, 140); break;
+    case '🦖': Sfx.noise(0.8, 0.4, 500); Sfx.tone(160, 0.8, 'sawtooth', 0.1, 0, 90); break;
+    case '🚀': Sfx.noise(0.9, 0.4, 2500); Sfx.tone(200, 0.9, 'sawtooth', 0.06, 0, 1200); break;
+    case '🚌': [0, 0.2].forEach(w => Sfx.tone(420, 0.16, 'square', 0.08, w)); break;
+    case '👻': Sfx.tone(500, 0.8, 'sine', 0.15, 0, 260); break;
+    default: if (Math.random() < 0.5) Sfx.boing(); else Sfx.pop();
+  }
+}
+function tapSound(p) {
+  const t = p.t;
+  if (t === 'emo') voice(EMOJIS[p.v % EMOJIS.length]);
+  else if (T[t].lamps || t === 'arrow') kan(1 + (p.v % 6) * 0.06);
+  else if (t === 'num') Sfx.tone(523 * Math.pow(2, (p.v % 11 === 10 ? -2 : p.v % 11) / 12), 0.25, 'square', 0.08);
+  else if (t === 'speaker') { kan(0.7, 0, 1.4); kan(0.7, 0.12, 0.8); }
+  else if (t === 'spring') Sfx.boing();
+  else if (t === 'wheel') Sfx.tone(300, 0.3, 'triangle', 0.15, 0, 700);
+  else if (t === 'fist') { Sfx.noise(0.15, 0.25, 1800, 0, 'bandpass'); Sfx.tone(260, 0.12, 'square', 0.08, 0, 520); }
+  else if (t === 'shield') clink();
+  else Sfx.pop();
+}
+const whoosh = () => { Sfx.noise(0.16, 0.22, 1600, 0, 'bandpass'); Sfx.tone(300, 0.14, 'sine', 0.06, 0, 900); };
+const pew = (k = 0) => Sfx.tone(1500 + k * 90, 0.16, 'square', 0.035, k * 0.03, 500);
+const clank = () => { Sfx.tone(190, 0.18, 'square', 0.1, 0, 120); Sfx.noise(0.18, 0.35, 3200, 0, 'bandpass'); Sfx.tone(1250, 0.2, 'triangle', 0.07, 0.02); };
+const clink = () => { Sfx.tone(2100, 0.14, 'triangle', 0.1); Sfx.tone(3150, 0.1, 'sine', 0.05, 0.03); };
+const boomS = () => { Sfx.noise(1.1, 0.6, 500); Sfx.tone(140, 0.9, 'sawtooth', 0.12, 0, 35); Sfx.noise(0.5, 0.4, 2500, 0.05, 'bandpass'); };
+
+// ---- うごき（パーツ ひとつずつ）----
+// st: { move: あるく つよさ 0〜1, punch: パンチ 0〜1, wheel: タイヤの まわる はやさ, lx/ly: めの むき, sq: ばねの ちぢみ }
+const punchK = (t) => t < 0 ? 0 : t < 0.09 ? t / 0.09 : t < 0.22 ? 1 : Math.max(0, 1 - (t - 0.22) / 0.16);
+function animParts(list, dt, st) {
+  const t = clockT;
+  let legs = 0;
+  for (const p of list) {
+    p.pop = Math.min(1, p.pop + dt / 0.35);
+    p.jump = Math.max(0, p.jump - dt * 3); p.pulse = Math.max(0, p.pulse - dt * 4); p.wink = Math.max(0, p.wink - dt);
+    p.flick = 0.5 + 0.5 * Math.sin(t * 9 + p.seed * 3);
+    if (p.flash > 0) { p.flash -= dt; p.blink = Math.floor(p.flash * 12) % 2; p.head = Math.floor(t * 16 + p.seed) % 8; } else p.blink = 0;
+    const k = p.t;
+    if (k === 'leg') { p.ar = st.move * 0.55 * Math.sin(t * 10 + (legs % 2) * Math.PI); legs++; }
+    else if (k === 'pole' || k === 'stick' || k === 'fist') {
+      const prev = p.ar;
+      p.ar = 0.12 * Math.sin(t * 1.7 + p.seed) * (1 - st.punch);
+      // パンチ: まえ（+x）へ ぐいっと
+      if (st.punch > 0 && p.M) { const base = nrm(p.wr - prev); p.ar += st.punch * nrm(-base); }
+    }
+    else if (k === 'cord') { p.wave += dt * (1 + st.move * 4 + (p.flash > 0 ? 6 : 0)); p.ar = 0.25 * Math.sin(t * 2.3 + p.seed) * (0.3 + st.move); }
+    else if (k === 'plane') { p.pspd = 10 + st.move * 18; p.spin += dt * p.pspd; p.ar = 0; }
+    else if (k === 'ring') { p.wave += dt * (0.4 + (p.flash > 0 ? 4 : 0)); p.ar = 0.1 * Math.sin(t * 2 + p.seed); }
+    else if (k === 'emo') p.ar = (0.06 + 0.12 * st.move) * Math.sin(t * 6 + p.seed);
+    else if (k === 'cross') p.ar = 0.08 * Math.sin(t * 3 + p.seed);
+    else if (k === 'wheel') p.spin += dt * st.wheel;
+    else if (k === 'spring') p.sq = 1 - st.sq;
+    else p.ar = 0;
+    if (k === 'eye') {
+      if (st.lx !== undefined) { p.lx += (st.lx - p.lx) * Math.min(1, dt * 8); p.ly += (st.ly - p.ly) * Math.min(1, dt * 8); }
+      else { const a = t * 1.3 + p.seed; p.lx = Math.cos(a) * 0.4; p.ly = Math.sin(a * 1.7) * 0.4; }
+    }
+  }
+}
+
+// ================= つくる =================
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
+  TH = clamp(Math.min(W, H) * 0.15, 104, 128);
+  const sl = Math.max(12, ins('--sal')), sr = Math.max(12, ins('--sar')), top = Math.max(8, ins('--sat') + 4);
+  const L = sl + 76, R = sr + 66;
+  if (W - L - R < 5 * 0.8 * TH) { TH = 76; TRAY = { x: sl, y: top + 50, w: W - sl - sr, h: TH }; }
+  else TRAY = { x: L, y: top, w: W - L - R, h: TH };
+  UM = Math.min(W, H - TRAY.y - TRAY.h + 8) / 9;
+  FLOOR = H - Math.max(118, ins('--sab') + 112);
+  const top0 = TRAY.y + TRAY.h + 14, uh = (FLOOR - top0) / 10.5;
+  UB = Math.min((W - 24) / AW, uh);
+  // たての がめん: ぶたいの いちぶだけ おおきく うつす（カメラが ロボを おいかける）
+  if (UB < uh * 0.75) UB = Math.min(uh * 0.75, (W - 24) / 16);
+  VW = (W - 24) / UB;
+  // たての がめん: そらが あまる ぶん ゆかを うえへ（ロボが まんなかに くる）
+  const room = FLOOR - top0, need = UB * 12;
+  if (room > need) FLOOR -= (room - need) * 0.6;
+  setMap();
+  trayScroll(0);
+}
+function ins(k) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(k)) || 0; }
+// せかい（たんい）→ がめん（px）: x * U + OX, y * U + OY
+let shk = [0, 0], camX = 0, VW = 28;
+function setMap() {
+  if (isB()) { U = UB; OX = W / 2 - camX * U + shk[0]; OY = FLOOR + shk[1]; }
+  else { U = UM; OX = cx(); OY = cy(); }
+}
+const toW = (px, py) => [(px - OX) / U, (py - OY) / U];
+function setM(m) { ctx.setTransform(DPR * m[0], DPR * m[1], DPR * m[2], DPR * m[3], DPR * m[4], DPR * m[5]); }
+let trayX = 0, trayV = 0;
+const slot = () => TRAY.h * 0.8;
+const items = () => isB() ? choices : TRAYITEMS;
+function trayScroll(d) { trayX = clamp(trayX + d, Math.min(0, TRAY.w - 16 - items().length * slot()), 0); }
+function trayItemPos(i) { return [TRAY.x + 8 + trayX + (i + 0.5) * slot(), TRAY.y + TRAY.h / 2]; }
+const fakes = new Map();
+function trayFake(t, v) { const k = t + v; let f = fakes.get(k); if (!f) { f = mk(t, v, { c: 0, id: -1 }); fakes.set(k, f); } return f; }
+
+function drawRobotList(list, sh, so) {
+  if (sh) {
+    ctx.globalAlpha = 0.16;
+    for (const p of list) { const m = p.M.slice(); m[4] += so[0] * (p === dragShadowOf ? 2.5 : 1); m[5] += so[1] * (p === dragShadowOf ? 2.5 : 1); setM(m); T[p.t].draw(p, true, 0); }
+    ctx.globalAlpha = 1; return;
+  }
+  for (const p of list) { setM(p.M); T[p.t].draw(p, false, p.flash > 0 ? 1 : 0); }
+  ctx.globalCompositeOperation = 'lighter';
+  for (const p of list) { const gl = T[p.t].glow; if (!gl || (p.t !== 'num' && !(p.flash > 0))) continue; setM(p.M); gl(p); }
+  ctx.globalCompositeOperation = 'source-over';
+}
+function drawMake() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = lin(0, 0, 0, H, ['#f6f1e7', '#e8e0d0']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(120,100,70,.12)';
+  const g = U * 0.75;
+  for (let y = TRAY.y + TRAY.h + (cy() - TRAY.y - TRAY.h) % g; y < H; y += g) for (let x = (cx() % g); x < W; x += g) { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.fill(); }
+  layoutAll();
+  drawList = [];
+  for (const r of roots()) drawList.push(...order(r, []));
+  drawRobotList(drawList, true, [U * 0.16, U * 0.24]);
+  drawRobotList(drawList, false);
+  drawShots();
+  drawTray();
+  if (dragging && dragging.part && dragging.tg && parts.includes(dragging.tg)) {
+    const tg = dragging.tg, h = T[tg.t].hit, k = 0.5 + 0.5 * Math.sin(clockT * 10);
+    setM(tg.M);
+    ctx.lineWidth = 0.14 / Math.max(0.3, tg.ws); ctx.strokeStyle = `rgba(0,200,255,${0.55 + 0.4 * k})`; ctx.setLineDash([0.25, 0.15]);
+    ctx.beginPath(); if (h[0] === 'c') ctx.arc(0, 0, h[1] + 0.08, 0, TAU); else rr(h[1] - 0.06, h[2] - 0.06, h[3] - h[1] + 0.12, h[4] - h[2] + 0.12, 0.2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (dragging && dragging.part) for (const p of order(dragging.part, [])) { setM(p.M); T[p.t].draw(p, false, 0); }
+  if (dragging && dragging.part && dragging.tg) {
+    const p = dragging.part, k = 0.5 + 0.5 * Math.sin(clockT * 10);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#00b4ff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(p.M[4], p.M[5], 8 + 4 * k, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+}
+function drawTray() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = 'rgba(255,255,255,.72)'; rr(TRAY.x, TRAY.y, TRAY.w, TRAY.h, 22); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,120,70,.35)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.save(); rr(TRAY.x + 4, TRAY.y, TRAY.w - 8, TRAY.h, 20); ctx.clip();
+  if (isB()) {
+    choices.forEach((b, j) => {
+      const [x, y] = trayItemPos(j);
+      if (x < TRAY.x - slot() || x > TRAY.x + TRAY.w + slot()) return;
+      const s = slot() * 0.92; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      if (j === chosen) { ctx.fillStyle = 'rgba(255,90,74,.22)'; ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 4; rr(x - slot() / 2 + 3, TRAY.y + 6, slot() - 6, TRAY.h - 12, 16); ctx.fill(); ctx.stroke(); }
+      ctx.drawImage(thumb(b), x - s / 2, y - s / 2, s, s);
+    });
+  } else {
+    TRAYITEMS.forEach(([t, v], i) => {
+      const [x, y] = trayItemPos(i);
+      if (x < TRAY.x - slot() || x > TRAY.x + TRAY.w + slot()) return;
+      const s = slot() * 0.34 * TRAYSIZE[t], off = TRAYOFF[t] || [0, 0];
+      const rt = TRAYROT[t] || 0, m = [Math.cos(rt) * s, Math.sin(rt) * s, -Math.sin(rt) * s, Math.cos(rt) * s, x + off[0] * s, y + off[1] * s];
+      setM(m); T[t].draw(trayFake(t, v), false, 0);
+    });
+  }
+  ctx.restore();
+}
+
+// ---- ゆび ----
+let dragging = null, dragShadowOf = null, trayG = null, pinch = null, bTouch = null;
+const pts = new Map();
+function inTray(x, y) { return y < TRAY.y + TRAY.h + 6 && x > TRAY.x - 6 && x < TRAY.x + TRAY.w + 6; }
+cv.addEventListener('pointerdown', (e) => {
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  const x = e.clientX, y = e.clientY;
+  if (isB()) {
+    if (inTray(x, y)) { if (!trayG) { trayG = { id: e.pointerId, x, y, x0: trayX, mode: null, item: trayHit(x) }; trayV = 0; } return; }
+    bTouch = { id: e.pointerId }; battleTouch(x, y, true); return;
+  }
+  if (dragging && dragging.part && !pinch && dragging.id !== e.pointerId) {
+    const a = pts.get(dragging.id);
+    pinch = { id: e.pointerId, d0: Math.hypot(x - a[0], y - a[1]), a0: Math.atan2(y - a[1], x - a[0]), s0: dragging.part.s, r0: dragging.part.r };
+    return;
+  }
+  if (dragging) return;
+  if (inTray(x, y)) { trayG = { id: e.pointerId, x, y, x0: trayX, mode: null, item: trayHit(x) }; trayV = 0; return; }
+  layoutAll();
+  const p = partAt(x, y);
+  if (p) { dragging = { id: e.pointerId, part: null, cand: p, sx: x, sy: y }; let r = p; while (r.par) r = r.par; lastRoot = r; }
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  const x = e.clientX, y = e.clientY;
+  if (trayG && trayG.id === e.pointerId) {
+    const dx = x - trayG.x, dy = y - trayG.y;
+    if (!trayG.mode) {
+      if (!isB() && dy > 14 && dy > Math.abs(dx) * 0.8 && trayG.item >= 0) trayG.mode = 'pull';
+      else if (Math.abs(dx) > 10) trayG.mode = 'scroll';
+    }
+    if (trayG.mode === 'scroll') { const px = trayX; trayScroll(x - trayG.x - (trayX - trayG.x0)); trayV = trayX - px; }
+    else if (trayG.mode === 'pull') {
+      const [t, v] = TRAYITEMS[trayG.item];
+      const p = mk(t, v); parts.push(p); p.pop = 0.4;
+      const c = CENTER[t] || [0, 0];
+      dragging = { id: e.pointerId, part: p, gx: -c[0], gy: -c[1], r0: 0 };
+      moveDrag(x, y); Sfx.pop(); trayG = null;
+    }
+    return;
+  }
+  if (isB()) { if (bTouch && bTouch.id === e.pointerId) battleTouch(x, y, false); return; }
+  if (!dragging || dragging.id !== e.pointerId && !(pinch && pinch.id === e.pointerId)) return;
+  if (pinch && dragging.part) {
+    const a = pts.get(dragging.id), b = pts.get(pinch.id);
+    if (a && b) {
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), an = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      dragging.part.s = clamp(pinch.s0 * d / Math.max(20, pinch.d0), 0.35, 4);
+      dragging.part.r = pinch.r0 + (an - pinch.a0); dragging.part.man = true;
+    }
+    if (e.pointerId === pinch.id) return;
+  }
+  if (!dragging.part) {
+    if (Math.hypot(x - dragging.sx, y - dragging.sy) < 9) return;
+    const p = dragging.cand; layoutAll(); unstick(p); bringTop(p);
+    layoutAll();
+    dragging.part = p; dragging.gx = (p.M[4] - x) / U; dragging.gy = (p.M[5] - y) / U; dragging.r0 = p.r;
+    Sfx.tone(500, 0.1, 'sine', 0.2, 0, 800);
+  }
+  moveDrag(x, y);
+});
+function moveDrag(x, y) {
+  const p = dragging.part; p.ox = (x - cx()) / U + dragging.gx; p.oy = (y - cy()) / U + dragging.gy; dragShadowOf = p;
+  layoutAll();
+  const tg = inTray(x, y) ? null : attachAt(p.M[4], p.M[5], new Set(subtree(p)));
+  if (tg !== dragging.tg) { dragging.tg = tg; if (tg) Sfx.tone(900, 0.05, 'sine', 0.05); }
+  if (!p.man) {
+    if (tg) p.r = wantRot(p, tg, p.M[4], p.M[5], p.r);
+    else if (dragging.r0 !== undefined) p.r = dragging.r0;
+  }
+}
+function endPointer(e) {
+  pts.delete(e.pointerId);
+  if (bTouch && bTouch.id === e.pointerId) bTouch = null;
+  if (pinch && (pinch.id === e.pointerId)) { pinch = null; return; }
+  if (trayG && trayG.id === e.pointerId) {
+    if (!trayG.mode && trayG.item >= 0) { if (isB()) choose(trayG.item); else spawnTap(trayG.item); }
+    trayG = null; return;
+  }
+  if (isB() || !dragging || dragging.id !== e.pointerId) return;
+  pinch = null;
+  const d = dragging; dragging = null; dragShadowOf = null;
+  if (!d.part) { tapPart(d.cand); return; }
+  const p = d.part;
+  layoutAll();
+  if (inTray(e.clientX, e.clientY) || e.clientY < 6) { removePart(p); return; }
+  const target = attachAt(p.M[4], p.M[5], new Set(subtree(p)));
+  if (target) { stick(p, target); stickSound(); p.jump = 0.6; }
+  else { Sfx.tone(300, 0.12, 'sine', 0.15); belowTray(p); }
+  lastRoot = p; while (lastRoot.par) lastRoot = lastRoot.par;
+  save();
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+function trayHit(x) { const i = Math.floor((x - TRAY.x - 8 - trayX) / slot()); return i >= 0 && i < items().length ? i : -1; }
+function rootBelowTray(r) { const lim = (TRAY.y + TRAY.h + 10 - cy()) / U; if (r.oy < lim) r.oy = lim; }
+function belowTray(r) {
+  layoutAll();
+  let top = Infinity;
+  for (const p of subtree(r)) { const h = T[p.t].hit; const ps = h[0] === 'c' ? [[0, -h[1]]] : [[h[1], h[2]], [h[3], h[2]], [h[1], h[4]], [h[3], h[4]]]; for (const [lx, ly] of ps) top = Math.min(top, app(p.M, lx, ly)[1]); }
+  const lim = TRAY.y + TRAY.h + 10;
+  if (top < lim) r.oy += (lim - top) / U;
+}
+function stickSound() { Sfx.tone(380, 0.08, 'square', 0.08); Sfx.tone(760, 0.12, 'sine', 0.15, 0.03); }
+function removePart(p) {
+  const sub = subtree(p); attach(p, null);
+  parts = parts.filter(q => !sub.includes(q));
+  Sfx.noise(0.25, 0.3, 1800); Sfx.tone(600, 0.2, 'sine', 0.15, 0, 200);
+  save();
+}
+function tapPart(p) {
+  if (p.t === 'num') { p.v = (p.v + 1) % 11; if (p.v === 10) p.c++; }
+  else if (p.t === 'eye') p.wink = 0.35;
+  else if (T[p.t].nv > 1) p.v = (p.v + 1) % T[p.t].nv;
+  p.jump = 1;
+  if (LENS[p.t]) p.flash = 0.5;
+  tapSound(p);
+  save();
+}
+// はこの パーツを タップ: さいごに さわった ロボの どこかに ペタッ（なにも なければ まんなかに）
+function spawnTap(i) {
+  const [t, v] = TRAYITEMS[i];
+  const p = mk(t, v); p.pop = 0;
+  layoutAll();
+  const rs = roots();
+  if (!rs.length || !drawList.length) { p.ox = 0; p.oy = 0; parts.push(p); }
+  else {
+    const home = lastRoot && parts.includes(lastRoot) && !lastRoot.par ? lastRoot : rs[rs.length - 1];
+    const all = subtree(home);
+    const cand = all.filter(q => !['leg', 'stand', 'spring', 'wheel'].includes(q.t) || Math.random() < 0.2);
+    const tg = pick(cand.length ? cand : all);
+    const h = T[tg.t].hit; let lx, ly;
+    if (h[0] === 'c') { const a = rand(0, TAU); lx = Math.cos(a) * h[1] * 0.85; ly = Math.sin(a) * h[1] * 0.85; }
+    else { const side = rnd(4), u = Math.random(); [lx, ly] = [[h[1] + (h[3] - h[1]) * u, h[2]], [h[3], h[2] + (h[4] - h[2]) * u], [h[1] + (h[3] - h[1]) * u, h[4]], [h[1], h[2] + (h[4] - h[2]) * u]][side]; lx *= 0.9; ly *= 0.9; }
+    if (t === 'leg' || t === 'stand' || t === 'spring' || t === 'wheel') { lx = rand(h[0] === 'c' ? -h[1] * 0.6 : h[1] * 0.7, h[0] === 'c' ? h[1] * 0.6 : h[3] * 0.7); ly = h[0] === 'c' ? h[1] * 0.8 : h[4] * 0.85; }
+    const [wx, wy] = app(tg.M, lx, ly);
+    p.ox = (wx - cx()) / U; p.oy = (wy - cy()) / U; parts.push(p);
+    layoutAll(); stick(p, tg);
+    lastRoot = home;
+  }
+  tapSound(p); Sfx.pop();
+  save();
+}
+let lastRoot = null;
+
+// つくる ところの 👊: ためしうち（あたる あいては いない）
+function makeAttack() {
+  layoutAll();
+  for (const r of roots()) {
+    const sub = subtree(r), own = { kind: 'make', root: r, parts: sub, dir: 1 };
+    r.pt = 0; let nb = 0, ns = 0, loud = false;
+    for (const p of sub) {
+      const [x, y] = toW(p.M[4], p.M[5]);
+      if (LENS[p.t]) { p.flash = 0.5; if (nb < 5) { addShot(own, 1, x, y, 15, 0, sub.indexOf(p), 0); pew(nb); nb++; } }
+      else if (p.t === 'cross' && ns < 2) { addShot(own, 2, x, y, 10, 0, sub.indexOf(p), 0); ns++; }
+      else if (p.t === 'fist' && !p.fistOut) { const g = toW(...app(p.M, 1.6, 0)); addShot(own, 3, g[0], g[1], 14 * Math.sign(p.M[0] || 1), 0, sub.indexOf(p), 0); fistS(); }
+      else if (p.t === 'speaker') { p.pulse = 1; if (!loud) { loud = true; addRing(x, y); kan(0.7, 0, 1.4); } }
+      else if (p.t === 'emo' && Math.random() < 0.5) { voice(EMOJIS[p.v % EMOJIS.length]); p.jump = 1; }
+      else if (p.t === 'shield') p.pulse = 1;
+    }
+    if (nb + ns === 0) whoosh();
+  }
+}
+const fistS = () => { Sfx.noise(0.3, 0.25, 900); Sfx.tone(220, 0.3, 'sawtooth', 0.06, 0, 700); };
+
+// ================= たま（ビーム・しゅりけん・ロケットパンチ）と けむり =================
+// x, y, vx, vy は せかいの たんい。kind 1: ビーム / 2: しゅりけん / 3: ロケットパンチ
+let shots = [], rings = [], sparks = [], debris = [], confetti = [];
+function addShot(own, kind, x, y, vx, vy, pi, id) {
+  const p = own.parts[pi];
+  const q = { id: id || 0, pow: (SHOTPOW[kind] || 1) * (own.pow || 1), own, kind, x, y, vx, vy, part: p, life: kind === 2 ? 1.9 : 1.6, spin: 0, dist: 0, back: false, col: p && LENS[p.t] ? beamCol(p) : '#fff', trail: [] };
+  if (kind === 3 && p) p.fistOut = true;
+  shots.push(q); return q;
+}
+const ownAlive = (o) => o.kind === 'make' ? !isB() && parts.includes(o.root) : fighters().includes(o) && !o.ko;
+function addRing(x, y) { rings.push({ x, y, t: 0 }); }
+function spark(x, y, col, n, sp = 8) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(sp * 0.3, sp); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, life: rand(0.25, 0.55), col, r: rand(0.06, 0.14) }); } }
+function shotsTick(dt) {
+  const lim = isB() ? AW / 2 + 3 : W / 2 / U + 3, vlim = isB() ? 0.3 : H / U;
+  for (const q of shots) {
+    if (q.kind === 3) {
+      const p = q.part;
+      if (!ownAlive(q.own) || !p || p.lost) { q.dead = true; if (p) p.fistOut = false; continue; }
+      if (!q.back) { q.x += q.vx * dt; q.dist += Math.abs(q.vx) * dt; if (q.dist > 9 || Math.abs(q.x) > lim - 2) q.back = true; }
+      else {
+        const [hx, hy] = toW(...app(p.M, 1.6, 0)), dx = hx - q.x, dy = hy - q.y, d = Math.hypot(dx, dy);
+        if (d < 0.45) { q.dead = true; p.fistOut = false; Sfx.tone(900, 0.06, 'square', 0.07); Sfx.tone(600, 0.06, 'square', 0.05, 0.05); continue; }
+        const sp = Math.min(d / Math.max(dt, 1e-3), 17); q.x += dx / d * sp * dt; q.y += dy / d * sp * dt;
+      }
+    } else {
+      q.trail.push([q.x, q.y]); if (q.trail.length > 6) q.trail.shift();
+      q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; q.spin += dt * 16;
+      if (q.life <= 0 || Math.abs(q.x) > lim || q.y > vlim) { q.dead = true; if (isB() && q.y > -0.2) spark(q.x, -0.1, q.col, 4, 4); continue; }
+    }
+    if (q.dead || q.back || !isB()) continue;
+    // じぶんの きかいが うごかす ロボ（じぶん・CPU）だけ あたりを しらべる。ほかの ひとの ロボは その ひとが きめる
+    for (const v of localFighters()) {
+      if (v === q.own || v.ko || !v.bb || !v.ready) continue;
+      const b = v.bb;
+      if (q.x > b[0] - 0.2 && q.x < b[2] + 0.2 && q.y > b[1] - 0.2 && q.y < b[3] + 0.2) {
+        hit(v, Math.sign(q.vx) || q.own.dir, q.own, q.id, q.pow);
+        if (q.kind === 3) q.back = true; else { q.dead = true; spark(q.x, q.y, q.col, 8); }
+        break;
+      }
+    }
+  }
+  shots = shots.filter(q => !q.dead);
+  for (const r of rings) r.t += dt;
+  rings = rings.filter(r => r.t < 0.45);
+  for (const s of sparks) { s.vy += 14 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
+  sparks = sparks.filter(s => s.life > 0);
+  if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
+}
+function drawShots() {
+  for (const q of shots) {
+    if (q.kind === 1) {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalCompositeOperation = 'lighter';
+      const sx = OX + q.x * U, sy = OY + q.y * U, sp = Math.hypot(q.vx, q.vy) || 1, ux = q.vx / sp, uy = q.vy / sp, L = U * 1.6;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = q.col; ctx.globalAlpha = 0.45; ctx.lineWidth = U * 0.5; ctx.beginPath(); ctx.moveTo(sx - ux * L, sy - uy * L); ctx.lineTo(sx, sy); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.lineWidth = U * 0.22; ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = U * 0.09; ctx.beginPath(); ctx.moveTo(sx - ux * L * 0.7, sy - uy * L * 0.7); ctx.lineTo(sx, sy); ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (q.kind === 2) {
+      const s = U * 0.5 * (q.own.bs || 1), c = Math.cos(q.spin) * s, n = Math.sin(q.spin) * s;
+      ctx.globalAlpha = 0.35; for (const [tx, ty] of q.trail) { setM([c, n, -n, c, OX + tx * U, OY + ty * U]); T.cross.draw(q.part || trayFake('cross', 0), true); }
+      ctx.globalAlpha = 1; setM([c, n, -n, c, OX + q.x * U, OY + q.y * U]); T.cross.draw(q.part || trayFake('cross', 0), false);
+    } else {
+      const p = q.part, s = U * (q.own.bs || 1) * (p ? p.ws : 1), d = q.back ? -Math.sign(q.vx) : Math.sign(q.vx) || 1;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 3;
+      if (!q.back) for (let i = 0; i < 3; i++) { const y = OY + q.y * U + (i - 1) * s * 0.3; ctx.beginPath(); ctx.moveTo(OX + q.x * U - d * s * (0.9 + i * 0.2), y); ctx.lineTo(OX + q.x * U - d * s * (1.6 + i * 0.3), y); ctx.stroke(); }
+      setM([s * (q.back ? Math.sign(q.vx) || 1 : d), 0, 0, s, OX + q.x * U, OY + q.y * U]); glove(0, p ? p.v : 0, false);
+    }
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const r of rings) {
+    const k = r.t / 0.45, R = U * (0.6 + 4.4 * k);
+    ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - k)})`; ctx.lineWidth = U * 0.35 * (1 - k) + 2;
+    ctx.beginPath(); ctx.arc(OX + r.x * U, OY + r.y * U, R, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,220,80,${0.7 * (1 - k)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(OX + r.x * U, OY + r.y * U, R * 0.8, 0, TAU); ctx.stroke();
+  }
+  for (const s of sparks) { ctx.globalAlpha = clamp(s.life * 3, 0, 1); ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(OX + s.x * U, OY + s.y * U, U * s.r + 1, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+
+// ================= たたかう =================
+const MANCD = 3; // 👊 の クールタイム（びょう）
+const AW = 28; // ぶたいの はば（たんい）。どの がめんでも おなじ ひろさ（ふたりでも いちが そろう）
+let me = null, cpu = null, cpuT = 1, roundEnd = 0, winner = null, shakeT = 0;
+let choices = [], chosen = 0, mySeq = 0, shotN = 0, sendT = 0;
+const localFighters = () => [me, cpu].filter(Boolean);
+const fighters = () => { const l = localFighters(); for (const P of peers.values()) if (P.f && P.inB) l.push(P.f); return l; };
+const fcx = (f) => f.bb ? (f.bb[0] + f.bb[2]) / 2 : f.x;
+const fcy = (f) => f.bb ? (f.bb[1] + f.bb[3]) / 2 : f.y - 2;
+function nearestFoe(f) {
+  let best = null, bd = Infinity;
+  for (const o of fighters()) { if (o === f || o.ko || !o.ready) continue; const d = Math.abs(fcx(o) - fcx(f)); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+// ロボを ぶたいの おおきさに（せが たかい ほど すこし おおきく。でも 6 くらいまで）
+function makeFighter(rows, kind, x, dir) {
+  const ps = build(rows); if (!ps.length) return null;
+  const root = ps[0]; root.ox = 0; root.oy = 0;
+  for (const p of ps) p.pop = 0.5;
+  LAYPOP = false; layout(root, [1, 0, 0, 1, 0, 0], 0, 1); const b = bboxOf(order(root, []), 1); LAYPOP = true;
+  const h = Math.max(0.5, b[3] - b[1]), w = Math.max(0.5, b[2] - b[0]);
+  const bs = clamp(Math.min(clamp(3.4 + 0.3 * h, 3.6, 6.2) / h, 7 / w), 0.25, 1.6);
+  const f = { kind, rows, parts: ps, root, bs, ax: (b[0] + b[2]) / 2, ay: b[3], w: w * bs, h: h * bs, x, y: 0, vx: 0, vy: 0, kvx: 0, dir: dir < 0 ? -1 : 1,
+    ko: false, n0: ps.length, atkW: 2.2, think: 1, off: 0, manT: 0, dmg: 0, pow: 1, inv: 0, hurt: 0, atkT: 0, pt: -1, tackle: 0, ep: 0, tx: null, idleT: 9, ground: false, ready: false, hy: -3, bob: 0, sq: 0, list: [], bb: null };
+  abil(f);
+  return f;
+}
+// のこって いる パーツで できる こと
+function abil(f) {
+  const c = {}; for (const p of f.parts) if (!p.lost) c[p.t] = (c[p.t] || 0) + 1;
+  f.c = c;
+  f.mob = c.plane ? 'fly' : c.wheel ? 'roll' : c.spring ? 'hop' : c.leg ? 'walk' : c.stand ? 'stand' : 'scoot';
+  f.spd = { fly: 4.2, roll: 6.5, hop: 4, walk: 3.4, stand: 0, scoot: 1.6 }[f.mob];
+  f.melee = !!(c.pole || c.stick);
+  f.ranged = !!(c.lamp || c.lamp2 || c.arrow || c.cord || c.ring || c.cross || c.fist || c.speaker);
+}
+// のこって いる パーツの あしもとを はかりなおす（あしが とれたら ストンと おちる）
+function reAnchor(f) {
+  if (!f.parts.some(p => !p.lost)) return;
+  LAYPOP = false; layout(f.root, [1, 0, 0, 1, 0, 0], 0, 1); const b = bboxOf(order(f.root, []), 1); LAYPOP = true;
+  f.y += (b[3] - f.ay) * f.bs; f.ay = b[3]; f.w = (b[2] - b[0]) * f.bs; f.h = (b[3] - b[1]) * f.bs;
+}
+function layF(f) {
+  const s = U * f.bs;
+  layout(f.root, mul([s * f.dir, 0, 0, s, OX + f.x * U, OY + (f.y + f.bob) * U], [1, 0, 0, 1, -f.ax, -f.ay]), 0, 1);
+  f.list = order(f.root, []);
+  if (f.list.length) { const b = bboxOf(f.list); f.bb = [(b[0] - OX) / U, (b[1] - OY) / U, (b[2] - OX) / U, (b[3] - OY) / U]; } else f.bb = null;
+}
+const leaves = (f) => f.parts.filter(p => !p.lost && p !== f.root && !p.kids.some(k => !k.lost));
+function toDebris(f, p, vx, vy) {
+  const M = p.M; if (!M) return;
+  if (p.fistOut) { p.fistOut = false; for (const q of shots) if (q.part === p) q.dead = true; }
+  debris.push({ f, p, m: [M[0] / U, M[1] / U, M[2] / U, M[3] / U, (M[4] - OX) / U, (M[5] - OY) / U], x: 0, y: 0, vx, vy, rot: 0, vr: rand(-9, 9), ret: -1 });
+}
+function loseParts(f, K, sdir) {
+  const out = [];
+  for (let i = 0; i < K; i++) {
+    const L = leaves(f); if (!L.length) break;
+    const p = pick(L); p.lost = true; out.push(f.parts.indexOf(p));
+    toDebris(f, p, sdir * rand(3, 7), -rand(5, 10));
+  }
+  if (out.length) { reAnchor(f); abil(f); Sfx.pop(); }
+  return out;
+}
+// あたった！（v は じぶんの きかいが うごかす ロボだけ）
+function hit(v, sdir, from, pid, power = 1) {
+  if (!v || v.ko || roundEnd > 0 || !v.ready) return;
+  if (v.inv > 0) { if (pid && v === me) netHit(0, pid, 2, []); return; }
+  sdir = sdir < 0 ? -1 : 1;
+  const hx = v.bb ? (sdir > 0 ? v.bb[0] : v.bb[2]) : v.x, hy = fcy(v);
+  // たて: まえから くると はんぶん くらい はじく
+  if (v.c.shield && sdir === -v.dir && Math.random() < 0.5) {
+    v.inv = 0.3; v.kvx = sdir * 3; for (const p of v.parts) if (p.t === 'shield' && !p.lost) p.pulse = 1;
+    spark(hx, hy, '#ffffff', 10, 9); clink();
+    if (v === me) netHit(v.kvx, pid, 1, []);
+    return;
+  }
+  v.dmg = (v.dmg || 0) + v.n0 * (from && from.kind === 'cpu' ? 0.12 : 0.13) * power;
+  const K = Math.floor(v.dmg); v.dmg -= K;
+  if (!K) { // かすった: すこし とばされる だけ
+    v.kvx = sdir * 3.5; v.inv = 0.3; v.hurt = 0.2;
+    spark(hx, hy, '#ffd23a', 7, 6); Sfx.tone(700, 0.08, 'square', 0.06); Sfx.noise(0.08, 0.2, 3000, 0, 'bandpass');
+    if (v === me) netHit(v.kvx, pid, 0, []);
+    return;
+  }
+  const lost = loseParts(v, K, sdir);
+  v.kvx = sdir * 7 * power; v.vy = Math.min(v.vy, v.mob === 'fly' ? -3 : -5); v.inv = 0.45; v.hurt = 0.35;
+  spark(hx, hy, '#ffd23a', 14); spark(hx, hy, '#ffffff', 6, 5); clank();
+  if (!lost.length) explode(v);
+  if (v === me) netHit(v.kvx, pid, 0, lost);
+}
+// ドカーン: のこりの パーツが ぜんぶ とびちる
+function explode(f) {
+  if (f.ko) return;
+  f.ko = true; f.pt = -1;
+  const c0 = fcx(f), c1 = fcy(f);
+  for (const p of f.parts) if (!p.lost && p.M) {
+    p.lost = true;
+    const [wx, wy] = toW(p.M[4], p.M[5]), a = Math.atan2(wy - c1, wx - c0 + rand(-0.2, 0.2)), sp = rand(5, 11);
+    toDebris(f, p, Math.cos(a) * sp + rand(-2, 2), Math.min(-4, Math.sin(a) * sp) - rand(2, 6));
+  }
+  for (const p of f.parts) { p.lost = true; p.fistOut = false; }
+  spark(c0, c1, '#ff9a1f', 30, 14); spark(c0, c1, '#ffd23a', 24, 10); spark(c0, c1, '#ffffff', 14, 6);
+  addRing(c0, c1); boomS(); shakeT = 0.5;
+}
+// パーツが とんで もどってくる
+function restore(f) {
+  f.ko = false; f.inv = 1.2; f.hurt = 0; f.kvx = 0; f.pt = -1; f.dmg = 0;
+  const lost = f.parts.filter(p => p.lost);
+  const deb = new Set(debris.filter(d => d.f === f).map(d => d.p));
+  for (const p of lost) if (!deb.has(p)) { p.lost = false; p.pop = 0.2; }
+  for (const d of debris) if (d.f === f && d.ret < 0) d.ret = 0;
+  // ぜんぶ もどった ときの あしもとで たつ
+  const still = f.parts.filter(p => p.lost); still.forEach(p => { p.lost = false; });
+  reAnchor(f); f.y = Math.min(f.y, 0);
+  still.forEach(p => { p.lost = true; });
+  if (f.kind !== 'peer') f.vy = -6;
+  if (still.length) Sfx.tone(300, 0.5, 'triangle', 0.08, 0, 1100);
+}
+function debrisTick(dt) {
+  const done = new Set();
+  for (const d of debris) {
+    if (d.ret >= 0) { d.ret += dt / 0.6; if (d.ret >= 1) { d.p.lost = false; d.p.jump = 0.6; done.add(d.f); } continue; }
+    d.vy += 30 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.rot += d.vr * dt;
+    const gy = d.m[5] + d.y;
+    if (gy > -0.3) { d.y = -0.3 - d.m[5]; if (d.vy > 3) { d.vy = -d.vy * 0.4; d.vx *= 0.7; d.vr *= 0.6; Sfx.tone(rand(500, 900), 0.05, 'square', 0.025); } else { d.vy = 0; d.vx *= Math.exp(-dt * 6); d.vr *= Math.exp(-dt * 6); } }
+    const gx = d.m[4] + d.x, lim = AW / 2 + 0.5; if (Math.abs(gx) > lim) { d.x = Math.sign(gx) * lim - d.m[4]; d.vx = -d.vx * 0.5; }
+  }
+  const all = fighters();
+  debris = debris.filter(d => d.ret < 1 && all.includes(d.f));
+  for (const f of done) if (!debris.some(d => d.f === f)) { abil(f); if (f.kind !== 'peer') Sfx.tone(880, 0.1, 'square', 0.05); }
+}
+function debM(d) {
+  const c = Math.cos(d.rot), s = Math.sin(d.rot), [a, b, cc, dd, e, ff] = d.m;
+  return [U * (c * a - s * b), U * (s * a + c * b), U * (c * cc - s * dd), U * (s * cc + c * dd), OX + (e + d.x) * U, OY + (ff + d.y) * U];
+}
+const ease = (u) => u * u * (3 - 2 * u);
+
+// こうげき！
+// こうげき。ふだんは じどうで ときどき。big: 👊（クールタイム つき。かずが ふえて すこし つよい）
+const SHOTPOW = { 1: 0.55, 2: 0.75, 3: 1 }; // ビーム・しゅりけんは よわめ（とおくから あたる ぶん）
+function attack(f, big = false) {
+  if (!f || f.ko || !f.ready || !f.list.length) return false;
+  if (!big && f.atkT > 0) return false;
+  f.atkT = 0.6; f.pow = big ? 1.5 : 1;
+  const foe = nearestFoe(f);
+  f.pt = 0; f.meleeDone = false;
+  const P = [], lamps = [], fists = []; let ns = 0, loud = null, mel = false;
+  for (const p of f.list) {
+    const pi = f.parts.indexOf(p), [x, y] = toW(p.M[4], p.M[5]);
+    if (LENS[p.t]) { p.flash = 0.5; lamps.push([p, pi, x, y]); }
+    else if (p.t === 'cross' && ns < (big ? 2 : 1)) { P.push([2, x, y, f.dir * 8, 0, pi]); ns++; }
+    else if (p.t === 'fist' && !p.fistOut) fists.push(pi);
+    else if (p.t === 'speaker') { p.pulse = 1; if (!loud) loud = [fcx(f), fcy(f)]; }
+    else if (p.t === 'pole' || p.t === 'stick') mel = true;
+    else if (p.t === 'emo' && Math.random() < 0.35) { voice(EMOJIS[p.v % EMOJIS.length]); p.jump = 1; }
+  }
+  // ビームは ふだん 1ぱつ、👊 で 3ぱつ（どの ランプから でるかは ばらばら）
+  for (let k = 0; k < (big ? 3 : 1) && lamps.length; k++) {
+    const [, pi, x, y] = lamps.splice(rnd(lamps.length), 1)[0];
+    let vx = f.dir * 11, vy = 0;
+    if (foe && foe.bb) { const a = clamp(Math.atan2(fcy(foe) - y, Math.abs(fcx(foe) - x)), -0.3, 0.3); vx = f.dir * 11 * Math.cos(a); vy = 11 * Math.sin(a); }
+    P.push([1, x, y, vx, vy, pi]);
+  }
+  for (const pi of big ? fists : fists.slice(0, 1)) { const g = toW(...app(f.parts[pi].M, 1.6, 0)); P.push([3, g[0], g[1], f.dir * 13, 0, pi]); }
+  // なにも なければ からだで ぶつかる
+  if (!P.length && !mel && !loud) { f.tackle = 0.32; f.kvx += f.dir * 12; mel = true; }
+  f.mel = mel;
+  const sent = [];
+  for (const [k, x, y, vx, vy, pi] of P) {
+    const id = f === me ? (myShort * 100 + (++shotN % 100)) : 0;
+    addShot(f, k, x, y, vx, vy, pi, id); sent.push(id, k, r2(x), r2(y), r2(vx), r2(vy), pi);
+  }
+  attackSound(P.filter(q => q[0] === 1).length, ns, P.some(q => q[0] === 3), mel, f.kind === 'me' ? 1 : 0.7);
+  if (big) powerUp(f);
+  if (loud) shout(f, loud[0], loud[1]);
+  if (f === me && duo()) Multi.send({ a: 'g', i: 3, m: [1, mySeq, f.dir, loud ? 1 : 0, loud ? r2(loud[0]) : 0, loud ? r2(loud[1]) : 0, big ? 1 : 0, sent.length / 7, ...sent.slice(0, 7 * 12)] }, 0);
+  return true;
+}
+// 👊 の ときの ピカッ
+function powerUp(f) {
+  const x = fcx(f), y = fcy(f);
+  addRing(x, y); spark(x, y, '#fff6a8', 16, 9); spark(x, y, '#ff9a1f', 10, 7);
+  Sfx.tone(330, 0.25, 'square', 0.06, 0, 990); Sfx.tone(660, 0.3, 'triangle', 0.08, 0.05, 1320);
+}
+function attackSound(nb, ns, fist, mel, vol) {
+  if (mel) whoosh();
+  for (let i = 0; i < Math.min(nb, 3); i++) pew(i);
+  if (ns) Sfx.tone(1200, 0.25, 'triangle', 0.05 * vol, 0, 2400);
+  if (fist) fistS();
+}
+// おおごえ（スピーカー）: まわりを ふきとばす
+function shout(f, x, y) {
+  addRing(x, y); kan(0.7, 0, 1.4); Sfx.tone(90, 0.4, 'sawtooth', 0.08, 0, 50);
+  for (const v of localFighters()) {
+    if (v === f || v.ko || !v.bb) continue;
+    const dx = clamp(x, v.bb[0], v.bb[2]) - x, dy = clamp(y, v.bb[1], v.bb[3]) - y;
+    if (Math.hypot(dx, dy) < 4.5) hit(v, fcx(v) > x ? 1 : -1, f, 0, f.pow || 1);
+  }
+}
+// パンチの いちばん のびた ところで あたりを しらべる
+function meleeBox(f) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of f.list) if (p.t === 'pole' || p.t === 'stick') {
+    const L = T[p.t].L + 0.2, [ax, ay] = toW(p.M[4], p.M[5]), [bx, by] = toW(...app(p.M, L, 0)), pad = 0.35 * f.bs * p.ws + 0.2;
+    x0 = Math.min(x0, ax, bx); x1 = Math.max(x1, ax, bx); y0 = Math.min(y0, ay - pad, by - pad); y1 = Math.max(y1, ay + pad, by + pad);
+  }
+  if ((f.tackle > 0 || x0 === Infinity) && f.bb) { const e = f.dir > 0 ? f.bb[2] : f.bb[0]; x0 = Math.min(x0, e - 0.3, e + f.dir * 1.2); x1 = Math.max(x1, e - 0.3, e + f.dir * 1.2); y0 = Math.min(y0, f.bb[1]); y1 = Math.max(y1, f.bb[3]); }
+  return x0 === Infinity ? null : [x0, y0, x1, y1];
+}
+const overlap = (a, b) => a && b && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+function doMelee(f) {
+  const box = meleeBox(f); if (!box) return;
+  const pw = 1.2 * (f.pow || 1); // ちかよらないと あたらない ぶん つよめ
+  for (const v of localFighters()) if (v !== f && overlap(box, v.bb)) hit(v, f.dir, f, 0, pw);
+  if (f === me && duo()) Multi.send({ a: 'g', i: 3, m: [2, mySeq, f.dir, ...box.map(r2), Math.round(pw * 10)] }, 0);
+}
+function jump(f, wy) {
+  if (!f || f.ko) return;
+  if (f.mob === 'fly') { f.hy = clamp(wy + f.h * 0.5, -7.5, -0.6); Sfx.tone(500, 0.2, 'sine', 0.06, 0, 800); return; }
+  if (!f.ground) return;
+  f.vy = f.c.spring ? -16 : -11.5; f.ground = false; f.sq = 0.4;
+  if (f.c.spring) Sfx.boing(); else Sfx.tone(260, 0.18, 'triangle', 0.12, 0, 620);
+}
+// ぶたいを さわる: そこへ いく。ロボの うえや ロボを さわると ジャンプ
+function battleTouch(x, y, first) {
+  if (!me || me.ko || !me.ready) return;
+  const [wx, wy] = toW(x, y);
+  me.tx = clamp(wx, -AW / 2 + me.w / 2, AW / 2 - me.w / 2); me.idleT = 0;
+  if (first && me.bb && (wy < me.bb[1] - 0.4 || (wx > me.bb[0] - 0.3 && wx < me.bb[2] + 0.3 && wy < me.bb[3]))) jump(me, wy);
+}
+function choose(i) {
+  if (i < 0 || i >= choices.length) return;
+  chosen = i; try { localStorage.setItem(PICKKEY, choices[i].key); } catch (e) {}
+  Sfx.pop(); Sfx.tone(520, 0.12, 'triangle', 0.12); Sfx.tone(780, 0.16, 'triangle', 0.12, 0.1);
+  spawnMe(me ? me.x : undefined);
+}
+function spawnMe(x) {
+  const c = choices[chosen]; if (!c) return;
+  if (me) poof(me);
+  const sx = x !== undefined ? x : (peerCount() ? (myRand() * 2 - 1) * 9 : -7);
+  me = makeFighter(c.rows, 'me', clamp(sx, -AW / 2 + 2, AW / 2 - 2), 1);
+  if (!me) return;
+  me.y = -14; me.av = myAv();
+  mySeq = 1 + Math.floor(myRand() * 89998);
+  sendDesign();
+}
+function poof(f) {
+  if (f.bb) for (let i = 0; i < 6; i++) spark(lerp(f.bb[0], f.bb[2], Math.random()), lerp(f.bb[1], f.bb[3], Math.random()), '#ffffff', 4, 5);
+  debris = debris.filter(d => d.f !== f);
+  for (const q of shots) if (q.own === f) q.dead = true;
+  Sfx.tone(900, 0.2, 'sine', 0.08, 0, 300);
+}
+
+// ---- CPU ----
+function cpuDesign() {
+  const R = [];
+  const add = (t, v, x, y, par, r = 0, s = 1) => { R.push([t, v, rnd(NEON.length), x, y, r, s, par, 0]); return R.length - 1; };
+  const body = add('box', rnd(BOXC.length), 0, 0, -1);
+  const legT = pick(['leg', 'leg', 'leg', 'wheel', 'spring', 'plane']);
+  if (legT === 'leg') { const n = Math.random() < 0.3 ? 3 : 2; for (let i = 0; i < n; i++) add('leg', rnd(6), n === 2 ? (i ? 0.55 : -0.55) : -0.7 + i * 0.7, 0.55, body); }
+  else if (legT === 'wheel') { add('wheel', rnd(4), -0.7, 0.75, body); add('wheel', rnd(4), 0.7, 0.75, body); }
+  else if (legT === 'spring') add('spring', 0, 0, 0.65, body);
+  const front = pick(['pole', 'stick', 'fist', 'fist', 'shield', 'none']);
+  if (front === 'fist') add('fist', rnd(4), 1.0, -0.1, body, 0);
+  else if (front === 'pole') add('pole', rnd(6), 0.95, -0.2, body, -0.35);
+  else if (front === 'stick') add('stick', rnd(6), 0.95, 0, body, -0.2);
+  else if (front === 'shield') add('shield', rnd(4), 1.05, 0.1, body, 0, 0.8);
+  const back = pick(['pole', 'stick', 'fist', 'none']);
+  if (back === 'pole') add('pole', rnd(6), -0.95, -0.2, body, Math.PI + 0.35);
+  else if (back === 'stick') add('stick', rnd(6), -0.95, 0, body, Math.PI + 0.2);
+  else if (back === 'fist') add('fist', rnd(4), -1.0, -0.1, body, Math.PI);
+  const headT = pick(['lamp2', 'lamp2', 'eyes', 'emo', 'ring', 'lamp']);
+  if (headT === 'lamp2') { const h = add('lamp2', rnd(6), 0, -1.25, body); if (Math.random() < 0.5) add('cross', rnd(6), 0, -1.25, h, 0, 0.9); }
+  else if (headT === 'eyes') { add('eye', 0, -0.45, -1.05, body); add('eye', 0, 0.45, -1.05, body); }
+  else if (headT === 'emo') add('emo', rnd(EMOJIS.length), 0, -1.4, body, 0, 0.9);
+  else if (headT === 'ring') { const h = add('ring', rnd(6), 0, -1.6, body, 0, 0.7); add('eye', 0, 0, 0, h, 0, 1.2); }
+  else add('lamp', rnd(6), 0, -1.15, body);
+  if (legT === 'plane') add('plane', rnd(4), 0, 0.9, body);
+  if (Math.random() < 0.3) add('speaker', 0, -0.55, 0.15, body, 0, 0.6);
+  if (Math.random() < 0.3) add('cord', rnd(6), 0.3, -0.7, body, -1.2, 0.8);
+  if (Math.random() < 0.3) add('num', rnd(10), 0, 0.02, body, 0, 0.62);
+  return R;
+}
+function spawnCpu() {
+  const sx = me && me.x > 0 ? -8 : 8;
+  cpu = makeFighter(cpuDesign(), 'cpu', sx, sx > 0 ? -1 : 1);
+  if (!cpu) return;
+  cpu.y = -14; cpu.atkW = 2.5;
+  Sfx.tone(200, 0.6, 'sawtooth', 0.05, 0, 600);
+}
+function cpuTick(dt) {
+  const want = peerCount() === 0;
+  if (!want && cpu) { poof(cpu); cpu = null; }
+  if (want && !cpu && !(roundEnd > 0)) { cpuT -= dt; if (cpuT <= 0) spawnCpu(); } else cpuT = 1.2;
+}
+// じどうそうじゅう（じぶんの ロボも CPU も おなじ）: ちかづいたり はなれたり、ときどき ジャンプ・こうげき
+function think(f, foe, dt) {
+  f.think -= dt;
+  if (f.think <= 0) { f.think = rand(0.6, 1.4); f.off = rand(-1.2, 1.5); if (Math.random() < (f.kind === 'cpu' ? 0.18 : 0.12)) jump(f, rand(-6, -3)); }
+  f.atkW -= dt;
+  if (!foe || roundEnd > 0) return;
+  const gap = Math.abs(fcx(foe) - fcx(f)) - (f.w + foe.w) / 2;
+  if (f.atkW <= 0 && (f.ranged || gap < 1.6)) { attack(f); f.atkW = f.kind === 'cpu' ? rand(1.7, 3.0) : rand(1.6, 2.8); }
+}
+
+// ---- まいフレーム（たたかう）----
+function stepFighter(f, dt) {
+  f.inv -= dt; f.hurt -= dt; f.atkT -= dt; f.sq = Math.max(0, f.sq - dt * 3);
+  if (f.pt >= 0) { f.pt += dt; if (f.pt > 0.42) f.pt = -1; }
+  if (f.kind === 'peer') {
+    const k = Math.min(1, dt * 10), px = f.x;
+    f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k;
+    f.vx = (f.x - px) / Math.max(dt, 1e-3); f.ground = f.ty > -0.05; f.ready = true;
+    return;
+  }
+  if (f.ko) return;
+  if (f.pt >= 0.12 && !f.meleeDone) { f.meleeDone = true; if (f.mel) doMelee(f); }
+  if (f.tackle > 0) f.tackle -= dt;
+  const foe = nearestFoe(f);
+  if (foe && f.pt < 0 && !(f.tackle > 0)) { const d = fcx(foe) - fcx(f); if (Math.abs(d) > 0.4) f.dir = d > 0 ? 1 : -1; }
+  // どこへ いくか
+  let want = null;
+  if (f.kind === 'me' && f.tx !== null) { want = f.tx; if (Math.abs(f.x - f.tx) < 0.25) f.tx = null; }
+  else if (foe && (f.kind === 'cpu' || f.idleT > 1.2) && !(roundEnd > 0)) {
+    const gap = (f.w + foe.w) / 2, side = fcx(f) < fcx(foe) ? -1 : 1;
+    const pref = (f.melee ? gap + 0.5 : f.ranged ? Math.max(gap + 1.5, 7) : gap + 0.2) + f.off;
+    want = f.x + (fcx(foe) + side * pref - fcx(f));
+    if (Math.abs(want - f.x) < 0.5) want = null;
+  }
+  const mv = want === null ? 0 : Math.sign(want - f.x) * Math.min(1, Math.abs(want - f.x) / 0.8);
+  f.vx += (mv * f.spd - f.vx) * Math.min(1, dt * 8);
+  f.x += (f.vx + f.kvx) * dt; f.kvx *= Math.exp(-dt * 5);
+  const lim = Math.max(0.5, AW / 2 - f.w / 2);
+  if (f.x < -lim) { f.x = -lim; f.kvx = Math.abs(f.kvx) * 0.3; } else if (f.x > lim) { f.x = lim; f.kvx = -Math.abs(f.kvx) * 0.3; }
+  // うえ・した
+  if (f.mob === 'fly') {
+    f.vy += ((f.hy - f.y) * 9 - f.vy * 3.5) * dt; f.y += f.vy * dt; f.ground = false;
+    if (f.y > 0) { f.y = 0; f.vy = 0; }
+    if (!f.ready && f.y > f.hy - 1.5) f.ready = true;
+  } else {
+    f.vy += 32 * dt; f.y += f.vy * dt;
+    if (f.y >= 0) {
+      if (f.vy > 9) { Sfx.tone(120, 0.15, 'sine', 0.15); f.sq = 0.35; if (!f.ready) spark(fcx(f), 0, '#d9d2c3', 10, 5); }
+      f.y = 0; f.vy = 0; f.ground = true; f.ready = true;
+      if (f.mob === 'hop' && Math.abs(f.vx) > 0.6) { f.vy = -7; f.ground = false; f.sq = 0.3; }
+    } else f.ground = false;
+  }
+  // おしあう（かさならない）
+  for (const o of fighters()) {
+    if (o === f || o.ko || !o.bb || !f.bb || !o.ready) continue;
+    const d = fcx(f) - fcx(o), need = (f.w + o.w) / 2 * 0.75;
+    if (Math.abs(d) < need && f.bb[1] < o.bb[3] && f.bb[3] > o.bb[1]) f.x += Math.sign(d || 1) * Math.min(need - Math.abs(d), dt * 5);
+  }
+  think(f, foe, dt);
+  if (f.kind === 'me') { f.idleT += dt; f.manT = Math.max(0, (f.manT || 0) - dt); }
+  // かったら ぴょんぴょん
+  if (winner === f && f.ground && roundEnd > 0.4) { f.vy = -9; f.ground = false; }
+}
+function animFighter(f, dt) {
+  const foe = nearestFoe(f), mv = clamp(Math.abs(f.vx) / 2, 0, 1) * (f.ground || f.mob === 'fly' ? 1 : 0.3);
+  const st = { move: mv, punch: punchK(f.pt), wheel: (f.vx + (f.kvx || 0)) * f.dir * 2.2, sq: f.sq };
+  if (foe) { const dx = (fcx(foe) - fcx(f)) * f.dir, dy = fcy(foe) - fcy(f), d = Math.hypot(dx, dy) || 1; st.lx = dx / d; st.ly = dy / d; }
+  f.bob = f.mob === 'walk' && f.ground ? -0.14 * Math.abs(Math.sin(clockT * 10)) * mv : f.mob === 'fly' ? 0.15 * Math.sin(clockT * 2.4 + f.x) : 0;
+  animParts(f.parts, dt, st);
+}
+function roundTick(dt) {
+  const fs = fighters().filter(f => f.ready || f.ko);
+  if (!(roundEnd > 0)) {
+    const alive = fs.filter(f => !f.ko), dead = fs.filter(f => f.ko);
+    if (dead.length && (alive.length <= 1)) {
+      roundEnd = alive.length ? 3.8 : 2.6; winner = alive[0] || null;
+      if (winner && winner === me) { Sfx.yay(); Sfx.chime(); }
+      else if (winner) Sfx.chime();
+      else Sfx.tone(500, 0.6, 'triangle', 0.08, 0, 250);
+      if (winner) for (let i = 0; i < 90; i++) confetti.push({ x: rand(-AW / 2, AW / 2), y: rand(-16, -9), vx: rand(-1, 1), vy: rand(1, 3), r: rand(0, TAU), vr: rand(-6, 6), c: `hsl(${rnd(360)},90%,60%)`, life: rand(2.5, 4) });
+    }
+    return;
+  }
+  roundEnd -= dt;
+  if (roundEnd <= 0) {
+    roundEnd = 0; winner = null;
+    if (me && (me.ko || me.parts.some(p => p.lost))) { restore(me); me.ep++; }
+    if (cpu) { if (cpu.ko) { poof(cpu); cpu = null; cpuT = 0.6; } else restore(cpu); }
+  }
+}
+function battleTick(dt) {
+  cpuTick(dt);
+  const fs = fighters();
+  for (const f of fs) stepFighter(f, dt);
+  for (const f of fs) animFighter(f, dt);
+  shotsTick(dt); debrisTick(dt); roundTick(dt);
+  for (const c of confetti) { c.vy = Math.min(c.vy + 6 * dt, 3.5); c.x += (c.vx + Math.sin(clockT * 3 + c.r) * 0.8) * dt; c.y += c.vy * dt; c.r += c.vr * dt; c.life -= dt; }
+  confetti = confetti.filter(c => c.life > 0 && c.y < 1);
+  // カメラ（ぶたいが ぜんぶ はいらない ときだけ）: じぶんと あいての まんなか
+  let tx = 0;
+  if (VW < AW + 1) {
+    const foe = me && nearestFoe(me), a = me ? fcx(me) : 0;
+    tx = foe ? (a + fcx(foe)) / 2 : a;
+    if (me) tx = clamp(tx, a - VW / 2 + 3, a + VW / 2 - 3);
+    const lim = Math.max(0, AW / 2 + 1 - VW / 2); tx = clamp(tx, -lim, lim);
+  }
+  camX += (tx - camX) * Math.min(1, dt * 3);
+  shakeT = Math.max(0, shakeT - dt);
+  shk = shakeT > 0 ? [rand(-1, 1) * 10 * shakeT, rand(-1, 1) * 10 * shakeT] : [0, 0];
+}
+
+// ---- かく（たたかう）----
+function drawArena() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const fy = FLOOR + shk[1];
+  ctx.fillStyle = lin(0, 0, 0, fy, ['#1b1f4a', '#3b2a6b', '#7a3f7d']); ctx.fillRect(0, 0, W, fy);
+  // ほし
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  for (let i = 0; i < 40; i++) { const x = (i * 197.3) % W, y = (i * 83.7) % Math.max(40, fy * 0.55); ctx.globalAlpha = 0.3 + 0.5 * Math.abs(Math.sin(clockT * 0.8 + i)); ctx.fillRect(x, y, 2, 2); }
+  ctx.globalAlpha = 1;
+  // スポットライト
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 3; i++) {
+    const bx = W * (0.2 + i * 0.3), a = Math.sin(clockT * 0.5 + i * 2) * 0.35, tx = bx + Math.tan(a) * fy;
+    ctx.fillStyle = lin(bx, 0, tx, fy, ['rgba(255,240,180,.18)', 'rgba(255,240,180,0)']);
+    ctx.beginPath(); ctx.moveTo(bx - 8, 0); ctx.lineTo(bx + 8, 0); ctx.lineTo(tx + U * 3, fy); ctx.lineTo(tx - U * 3, fy); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // とおくの まち
+  ctx.fillStyle = '#251c48';
+  for (let i = 0; i < 18; i++) { const w = W / 14, x = i * w * 0.85 - 20, h = 40 + ((i * 37) % 7) * 14; ctx.fillRect(x, fy - h - U * 0.8, w * 0.75, h + U); }
+  ctx.fillStyle = 'rgba(255,220,120,.5)';
+  for (let i = 0; i < 18; i++) { const w = W / 14, x = i * w * 0.85 - 20, h = 40 + ((i * 37) % 7) * 14; for (let k = 0; k < 4; k++) if ((i * 7 + k * 3) % 5 < 2) ctx.fillRect(x + 6 + (k % 2) * w * 0.35, fy - h - U * 0.8 + 10 + Math.floor(k / 2) * 18, 5, 7); }
+  // ゆか
+  ctx.fillStyle = lin(0, fy, 0, H, ['#8d96a3', '#5b6470', '#3c434c']); ctx.fillRect(0, fy, W, H - fy);
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; for (let x = (OX % (U * 2)) - U * 2; x < W; x += U * 2) ctx.fillRect(x, fy + 14, 2, H - fy);
+  // ふちの しましま
+  ctx.save(); ctx.beginPath(); ctx.rect(0, fy, W, 12); ctx.clip();
+  ctx.fillStyle = '#ffcc00'; ctx.fillRect(0, fy, W, 12); ctx.fillStyle = '#222';
+  for (let x = -24; x < W + 24; x += 24) { ctx.beginPath(); ctx.moveTo(x, fy); ctx.lineTo(x + 12, fy); ctx.lineTo(x + 24, fy + 12); ctx.lineTo(x + 12, fy + 12); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+  // かべ（はしら）
+  for (const s of [-1, 1]) {
+    const x = OX + s * (AW / 2 + 0.35) * U, w = U * 0.6;
+    if (x < -w || x > W + w) continue;
+    ctx.fillStyle = lin(x - w / 2, 0, x + w / 2, 0, ['#5d6673', '#aeb7c2', '#5d6673']); ctx.fillRect(x - w / 2, fy - U * 9, w, U * 9);
+    ctx.fillStyle = '#ff4d4d'; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(x, fy - U * (2 + k * 3), U * 0.16, 0, TAU); ctx.fill(); }
+  }
+}
+function drawBattle() {
+  setMap();
+  drawArena();
+  const fs = fighters();
+  for (const f of fs) layF(f);
+  // かげ と しるし
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const f of fs) {
+    if (!f.bb) continue;
+    const k = 1 / (1 + Math.max(0, -f.y) * 0.15);
+    ctx.fillStyle = `rgba(0,0,0,${0.25 * k})`; ctx.beginPath(); ctx.ellipse(OX + fcx(f) * U, OY + 2, f.w * 0.45 * U * k + 4, U * 0.22 * k + 2, 0, 0, TAU); ctx.fill();
+    const col = f.kind === 'cpu' ? '#ff5a4a' : f.kind === 'me' ? (myHue() !== null ? `hsl(${myHue()},90%,60%)` : '#4dc3ff') : `hsl(${f.hu || 0},90%,60%)`;
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.8 * k; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(OX + fcx(f) * U, OY + 2, f.w * 0.45 * U * k + 8, U * 0.26 * k + 4, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // とれた パーツ
+  for (const d of debris) {
+    if (!d.p.M) continue;
+    let m = debM(d);
+    if (d.ret >= 0) { const u = ease(clamp(d.ret, 0, 1)); m = m.map((v, j) => v + (d.p.M[j] - v) * u); }
+    setM(m); T[d.p.t].draw(d.p, false, 0);
+  }
+  // ロボ（おくの もの から）
+  for (const f of fs) {
+    if (f.hurt > 0 && Math.floor(f.hurt * 20) % 2) continue; // あたった ときは ちかちか
+    drawRobotList(f.list, true, [U * 0.12, U * 0.18]);
+    drawRobotList(f.list, false);
+  }
+  drawShots();
+  // かった ロボの おうかん / みんなの どうぶつ
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const f of fs) {
+    if (!f.bb || f.ko) continue;
+    const x = OX + fcx(f) * U, y = OY + f.bb[1] * U;
+    if (f === winner) drawEmoji(ctx, '👑', x, y - U * 0.9 + Math.sin(clockT * 6) * 4, U * 1.6);
+    else if (f.av && duo()) drawEmoji(ctx, f.av, x, y - U * 0.7 + Math.sin(clockT * 3 + f.x) * 3, U * 1.1);
+  }
+  for (const c of confetti) { ctx.setTransform(DPR * Math.cos(c.r), DPR * Math.sin(c.r), -DPR * Math.sin(c.r) * 0.5, DPR * Math.cos(c.r) * 0.5, DPR * (OX + c.x * U), DPR * (OY + c.y * U)); ctx.fillStyle = c.c; ctx.fillRect(-5, -8, 10, 16); }
+  drawTray();
+}
+
+// ---- おぼえる ----
+const KEY = 'robobatoru-v1', PICKKEY = 'robobatoru-pick', KANKANBOX = 'kankan-box-v1';
+const rowsOf = (list) => { const idx = new Map(list.map((p, j) => [p, j])); return list.map(p => [p.t, p.v, p.c, +p.ox.toFixed(3), +p.oy.toFixed(3), +p.r.toFixed(3), +p.s.toFixed(3), p.par && idx.has(p.par) ? idx.get(p.par) : -1, p.man ? 1 : 0]); };
+const treeRows = (r) => { const rows = rowsOf(subtree(r)); rows[0][3] = 0; rows[0][4] = 0; return rows; };
+const treeKey = (r) => JSON.stringify(treeRows(r));
+function save() { try { localStorage.setItem(KEY, JSON.stringify(rowsOf(allParts()))); } catch (e) {} }
+const allParts = () => { const l = []; for (const r of roots()) l.push(...subtree(r)); return l; };
+// rows から パーツを つくる（parts には いれない）
+function build(data) {
+  const made = [];
+  for (const d of data) {
+    if (!T[d[0]]) { made.push(null); continue; }
+    const p = mk(d[0], d[1], { c: d[2], ox: d[3], oy: d[4], r: d[5], s: d[6], man: !!d[8] });
+    made.push(p);
+    const par = d[7] >= 0 ? made[d[7]] : null; if (par) attach(p, par);
+  }
+  return made.filter(Boolean);
+}
+function load() {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!Array.isArray(data) || !data.length) return false;
+  parts.push(...build(data));
+  return parts.length > 0;
+}
+// ふみきりの おもちゃばこの ロボ（しかけ や チップは のぞく）
+function cleanRows(rows) {
+  const map = new Map(), out = [];
+  rows.forEach((d, j) => {
+    if (!Array.isArray(d) || !T[d[0]]) return;
+    const par = d[7];
+    if (par >= 0 && !map.has(par)) return;
+    if (par < 0 && out.length) return;
+    const nd = d.slice(0, 9); nd[7] = par >= 0 ? map.get(par) : -1;
+    map.set(j, out.length); out.push(nd);
+  });
+  if (out.length) { out[0][3] = 0; out[0][4] = 0; }
+  return out;
+}
+function kankanBox() {
+  try { const d = JSON.parse(localStorage.getItem(KANKANBOX)); if (Array.isArray(d)) return d.filter(Array.isArray).map(cleanRows).filter(r => r.length); } catch (e) {}
+  return [];
+}
+// はじめての ときの おてほん: パンチと ロケットパンチの ロボ
+const STARTER = [['box', 2, 0, 0, 0, 0, 1, -1, 0], ['leg', 0, 0, -0.55, 0.55, 0, 1, 0, 0], ['leg', 0, 0, 0.55, 0.55, 0, 1, 0, 0],
+  ['pole', 0, 0, -0.95, -0.2, Math.PI + 0.35, 1, 0, 0], ['fist', 0, 0, 1.0, -0.1, 0, 1, 0, 0], ['lamp2', 0, 0, 0, -1.25, 0, 1, 0, 0], ['cross', 0, 0, 0, -1.25, 0, 0.9, 5, 0]];
+function starter() { const made = build(STARTER); made[0].oy = 0.4; parts.push(...made); }
+function workspaceRobots() {
+  const rs = roots(), big = rs.filter(r => subtree(r).length >= 2);
+  return (big.length ? big : rs).map(treeRows);
+}
+function buildChoices() {
+  const seen = new Set(); choices = [];
+  for (const rows of [...workspaceRobots(), ...kankanBox()]) { const key = JSON.stringify(rows); if (!rows.length || seen.has(key)) continue; seen.add(key); choices.push({ rows, key }); }
+  if (!choices.length) choices.push({ rows: STARTER, key: JSON.stringify(STARTER) });
+  // いま つくった ロボ → まえに えらんだ ロボ → さいしょ
+  let k = -1;
+  if (lastRoot && parts.includes(lastRoot) && !lastRoot.par && subtree(lastRoot).length >= 2) k = choices.findIndex(c => c.key === treeKey(lastRoot));
+  if (k < 0) { let pk = null; try { pk = localStorage.getItem(PICKKEY); } catch (e) {} k = choices.findIndex(c => c.key === pk); }
+  chosen = Math.max(0, k);
+}
+// はこの え（ちいさい キャンバスに かいて とっておく）
+function thumb(b) {
+  if (b.th) return b.th;
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const c0 = ctx, d0 = DPR; ctx = c.getContext('2d'); DPR = 1;
+  try {
+    const made = build(b.rows), r = made[0];
+    if (r) {
+      r.ox = 0; r.oy = 0;
+      layout(r, [1, 0, 0, 1, 0, 0], 0, 1);
+      const list = order(r, []), bb = bboxOf(list, 1);
+      const k = 136 / Math.max(bb[2] - bb[0], bb[3] - bb[1], 0.5);
+      layout(r, [k, 0, 0, k, 80 - k * (bb[0] + bb[2]) / 2, 80 - k * (bb[1] + bb[3]) / 2], 0, 1);
+      for (const p of list) { setM(p.M); T[p.t].draw(p, false, 0); }
+    }
+  } finally { ctx = c0; DPR = d0; }
+  b.th = c; return c;
+}
+if (document.fonts) document.fonts.ready.then(() => choices.forEach(b => { b.th = null; }));
+
+function setMode(m) {
+  if (m === mode) return;
+  save();
+  dragging = null; dragShadowOf = null; pinch = null; trayG = null; bTouch = null;
+  shots = []; rings = []; sparks = []; debris = []; confetti = [];
+  for (const p of parts) p.fistOut = false;
+  mode = m; trayX = 0; trayV = 0; roundEnd = 0; winner = null; shakeT = 0; shk = [0, 0]; camX = 0;
+  mbtn.querySelector('.emoji').textContent = isB() ? '🔨' : '🥊'; mbtn.classList.toggle('battle', isB());
+  Sfx.tone(isB() ? 520 : 660, 0.12, 'triangle', 0.15); Sfx.tone(isB() ? 780 : 440, 0.16, 'triangle', 0.15, 0.1);
+  setMap();
+  if (isB()) { buildChoices(); cpu = null; cpuT = 1.4; spawnMe(); }
+  else { if (duo() && me) Multi.send({ a: 'g', i: 7, m: [mySeq] }, 0); me = null; cpu = null; }
+}
+btn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation(); flashPress(btn);
+  if (!isB()) { makeAttack(); return; }
+  if (!me || me.ko || !me.ready) return;
+  if (me.manT > 0) { Sfx.tone(180, 0.08, 'square', 0.04); return; } // まだ たまって いない
+  if (attack(me, true)) { me.manT = MANCD; me.atkW = Math.max(me.atkW, 1.0); }
+});
+mbtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); flashPress(mbtn); setMode(isB() ? 'make' : 'battle'); });
+
+// ================= 家族部屋 =================
+// それぞれの きかいが じぶんの ロボだけ うごかす。あたったか どうかは あてられた ほうが きめて しらせる。
+// i: 1 ロボの かたち（わけて おくる）/ 2 いま（いち・むき・ドカーン・とれた パーツ）/ 3 こうげき（1 ばくはつ ぜんぶ・2 パンチの はんい）
+//    4 あたった（とれた パーツ）/ 7 つくるへ もどった / 8 かたちを おくって
+let role = 'solo';
+const duo = () => role !== 'solo';
+const myRand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; // へやでは Math.random が そろうので つかわない
+const myShort = 100 + Math.floor(myRand() * 899);
+const r2 = (v) => Math.round(v * 100);
+const TYPES = Object.keys(T);
+const peers = new Map(); // from → { seq, f, inbox, last, st, reqT, inB }
+const peerCount = () => { const now = performance.now(); let n = 0; for (const P of peers.values()) if (P.inB && now - P.last < 3000) n++; return n; };
+const mateOf = (id) => ((Multi.roleInfo && Multi.roleInfo.mates) || []).find(p => p.id === id) || null;
+const myAv = () => duo() && Multi.roleInfo && Multi.roleInfo.me ? Multi.roleInfo.me.av : null;
+const myHue = () => duo() && Multi.roleInfo && Multi.roleInfo.me ? Multi.roleInfo.me.hu : null;
+let dq = [], dqT = 0;
+function sendDesign() {
+  if (!duo() || !me) return;
+  const rows = me.rows.map(d => [TYPES.indexOf(d[0]), d[1] | 0, (d[2] | 0) % NEON.length, r2(d[3]), r2(d[4]), r2(nrm(d[5])), r2(d[6]), d[7], d[8] ? 1 : 0]);
+  const n = Math.max(1, Math.ceil(rows.length / 10));
+  dq = dq.filter(o => o.m[0] !== mySeq);
+  for (let k = 0; k < n; k++) dq.push({ a: 'g', i: 1, m: [mySeq, k, n, ...rows.slice(k * 10, k * 10 + 10).flat()] });
+}
+function maskWords(f) { const w = []; for (let k = 0; k < f.parts.length; k += 15) { let v = 0; for (let j = 0; j < 15 && k + j < f.parts.length; j++) if (f.parts[k + j].lost) v |= 1 << j; w.push(v); } return w; }
+const bit = (w, i) => !!((w[Math.floor(i / 15)] || 0) & (1 << (i % 15)));
+function netHit(kvx, pid, blocked, lost) {
+  if (!duo() || !me) return;
+  Multi.send({ a: 'g', i: 4, m: [mySeq, me.ep, r2(kvx), pid || 0, blocked, me.ko ? 1 : 0, ...lost.slice(0, 80)] }, 0);
+}
+function netTick(dt) {
+  if (dq.length) { dqT -= dt; if (dqT <= 0) { dqT = 0.06; Multi.send(dq.shift(), 0); } }
+  const now = performance.now();
+  for (const [id, P] of peers) if (now - P.last > 4000) { if (P.f) poof(P.f); peers.delete(id); }
+  if (!duo() || !isB() || !me) return;
+  sendT -= dt; if (sendT > 0) return; sendT = 0.1;
+  Multi.send({ a: 'g', i: 2, m: [mySeq, me.ep, r2(me.x), r2(me.y), me.dir, me.ko ? 1 : 0, ...maskWords(me)] }, 0);
+}
+function peerOf(from) {
+  let P = peers.get(from);
+  if (!P) { P = { seq: 0, f: null, inbox: null, last: performance.now(), st: null, reqT: 0, inB: false }; peers.set(from, P); }
+  return P;
+}
+function gotState(P, m) {
+  const [seq, ep, x, y, dir, ko, ...words] = m;
+  P.inB = true;
+  if (P.seq !== seq) { if (P.f) poof(P.f); P.seq = seq; P.f = null; P.inbox = null; }
+  P.st = { ep, x: x / 100, y: y / 100, dir: dir < 0 ? -1 : 1, ko: !!ko, words };
+  if (!P.f) { const now = performance.now(); if (now - P.reqT > 1500) { P.reqT = now; Multi.send({ a: 'g', i: 8, m: [seq] }, 0); } return; }
+  const f = P.f; f.tx = P.st.x; f.ty = P.st.y; f.dir = P.st.dir;
+  if (ep !== f.ep) { f.ep = ep; restore(f); return; }
+  if (P.st.ko && !f.ko) { explode(f); return; }
+  if (f.ko) return;
+  // とれた パーツを そろえる
+  let ch = false;
+  f.parts.forEach((p, i) => {
+    const l = bit(words, i);
+    if (l && !p.lost) { if (p.M) toDebris(f, p, rand(-5, 5), -rand(5, 9)); p.lost = true; ch = true; }
+    else if (!l && p.lost && !debris.some(d => d.p === p && d.ret >= 0)) { const d = debris.find(d => d.p === p); if (d) d.ret = 0; else { p.lost = false; p.pop = 0.3; } ch = true; }
+  });
+  if (ch) { reAnchor(f); abil(f); }
+}
+function gotDesign(P, from, m) {
+  const [seq, k, n] = m;
+  if (seq !== P.seq && P.seq) return;
+  P.seq = seq;
+  if (!P.inbox || P.inbox.seq !== seq) P.inbox = { seq, n, got: new Map() };
+  P.inbox.got.set(k, m.slice(3));
+  if (P.inbox.got.size < n || P.f) return;
+  const rows = [];
+  for (let j = 0; j < n; j++) { const d = P.inbox.got.get(j) || []; for (let q = 0; q + 9 <= d.length; q += 9) { const t = TYPES[d[q]]; if (!t) return; rows.push([t, d[q + 1], d[q + 2], d[q + 3] / 100, d[q + 4] / 100, d[q + 5] / 100, d[q + 6] / 100, d[q + 7], d[q + 8]]); } }
+  P.inbox = null;
+  const st = P.st || { ep: 0, x: 0, y: -14, dir: -1, ko: false, words: [] };
+  const f = makeFighter(rows, 'peer', st.x, st.dir); if (!f) return;
+  f.y = st.y; f.tx = st.x; f.ty = st.y; f.ep = st.ep; f.ready = true;
+  const mt = mateOf(from); if (mt) { f.av = mt.av; f.hu = mt.hu; }
+  f.parts.forEach((p, i) => { if (bit(st.words, i)) p.lost = true; });
+  if (st.ko) { f.ko = true; for (const p of f.parts) p.lost = true; }
+  else { reAnchor(f); abil(f); }
+  P.f = f; P.inB = true;
+  Sfx.tone(200, 0.5, 'sawtooth', 0.05, 0, 600);
+}
+function gotAttack(P, m) {
+  const f = P.f; if (!f || f.ko || m[1] !== P.seq) return;
+  if (m[0] === 1) {
+    const [, , dir, loud, lx, ly, big, n] = m;
+    f.dir = dir < 0 ? -1 : 1; f.pt = 0; f.pow = big ? 1.5 : 1;
+    if (big) powerUp(f);
+    for (const p of f.parts) if (!p.lost) { if (LENS[p.t]) p.flash = 0.5; if (p.t === 'speaker') p.pulse = 1; }
+    let nb = 0, ns = 0, fist = false;
+    for (let j = 0; j < n; j++) {
+      const o = 8 + j * 7; if (o + 7 > m.length) break;
+      const [id, k, x, y, vx, vy, pi] = m.slice(o, o + 7);
+      if (!f.parts[pi]) continue;
+      if (k === 3 && f.parts[pi].fistOut) continue;
+      addShot(f, k, x / 100, y / 100, vx / 100, vy / 100, pi, id);
+      if (k === 1) nb++; else if (k === 2) ns++; else fist = true;
+    }
+    attackSound(nb, ns, fist, f.melee && !n, 0.7);
+    if (loud) shout(f, lx / 100, ly / 100);
+  } else if (m[0] === 2 && me) {
+    const box = m.slice(3, 7).map(v => v / 100);
+    whoosh();
+    if (overlap(box, me.bb)) hit(me, m[2], f, 0, (m[7] || 12) / 10);
+  }
+}
+function gotHit(P, m) {
+  const [seq, ep, kvx, pid, blocked, ko, ...lost] = m;
+  if (pid) for (const q of shots) if (q.id === pid) { if (q.kind === 3) q.back = true; else { q.dead = true; spark(q.x, q.y, q.col, 8); } }
+  const f = P.f; if (!f || seq !== P.seq || ep !== f.ep || blocked === 2) return;
+  const sd = kvx < 0 ? -1 : 1;
+  if (blocked) { for (const p of f.parts) if (p.t === 'shield' && !p.lost) p.pulse = 1; spark(fcx(f), fcy(f), '#fff', 10, 9); clink(); return; }
+  for (const i of lost) { const p = f.parts[i]; if (p && !p.lost) { p.lost = true; toDebris(f, p, sd * rand(3, 7), -rand(5, 10)); } }
+  if (lost.length) { reAnchor(f); abil(f); Sfx.pop(); }
+  f.hurt = 0.35; spark(fcx(f), fcy(f), '#ffd23a', 14); clank();
+  if (ko) explode(f);
+}
+Multi.duo('robobatoru', {
+  swap: false,
+  onRole(r, info) {
+    role = r;
+    const ids = new Set(r === 'solo' ? [] : ((info && info.mates) || []).map(p => p.id));
+    for (const [id, P] of peers) if (!ids.has(id)) { if (P.f) poof(P.f); peers.delete(id); }
+    for (const [id, P] of peers) { const mt = mateOf(id); if (mt && P.f) { P.f.av = mt.av; P.f.hu = mt.hu; } }
+    if (me) me.av = myAv();
+    if (duo() && isB() && me) { sendDesign(); sendT = 0; }
+  },
+  onMsg(msg) {
+    if (msg.a !== 'g' || !Array.isArray(msg.m) || msg.from === undefined) return;
+    const P = peerOf(msg.from), m = msg.m;
+    P.last = performance.now();
+    if (msg.i === 7) { if (P.f) poof(P.f); P.f = null; P.inB = false; P.seq = 0; return; }
+    if (msg.i === 8) { if (isB() && me && m[0] === mySeq) sendDesign(); return; }
+    if (!isB()) return;
+    if (msg.i === 2) gotState(P, m);
+    else if (msg.i === 1) gotDesign(P, msg.from, m);
+    else if (msg.i === 3) gotAttack(P, m);
+    else if (msg.i === 4) gotHit(P, m);
+  },
+});
+
+// ================= はじめる =================
+const AWAKE = 1;
+window.addEventListener('resize', resize);
+resize();
+if (!load()) starter();
+for (const r of roots()) rootBelowTray(r);
+lastRoot = roots()[roots().length - 1] || null;
+
+// 👊 ボタンの クールタイムの みため
+let cdShown = -1;
+function cdTick() {
+  const cd = isB() && me ? clamp(me.manT / MANCD, 0, 1) : 0, q = Math.ceil(cd * 60) / 60;
+  if (q === cdShown) return;
+  if (cdShown > 0 && q === 0 && isB() && me) { btn.classList.remove('ready'); void btn.offsetWidth; btn.classList.add('ready'); Sfx.tone(880, 0.08, 'triangle', 0.08); Sfx.tone(1320, 0.12, 'triangle', 0.07, 0.07); }
+  cdShown = q; btn.style.setProperty('--cd', q);
+}
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  clockT += dt;
+  if (Math.abs(trayV) > 0.2 && !trayG) { trayScroll(trayV); trayV *= 0.92; }
+  if (isB()) battleTick(dt);
+  else {
+    for (const r of roots()) { if (r.pt >= 0) { r.pt += dt; if (r.pt > 0.42) r.pt = -1; } animParts(subtree(r), dt, { move: 0, punch: punchK(r.pt === undefined ? -1 : r.pt), wheel: 0, sq: 0 }); }
+    setMap(); shotsTick(dt);
+  }
+  netTick(dt);
+  cdTick();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (isB()) drawBattle(); else drawMake();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// テスト よう
+window.__robo = {
+  get mode() { return mode; }, setMode: (m) => setMode(m),
+  get n() { return parts.length; }, get roots() { return roots().length; },
+  tray: (i) => trayItemPos(i), trayRect: () => TRAY, items: TRAYITEMS,
+  at: (i) => { layoutAll(); const p = parts[i]; return p ? [p.M[4], p.M[5]] : null; },
+  find: (t) => parts.findIndex(p => p.t === t),
+  info: (i) => { const p = parts[i]; return p && { t: p.t, v: p.v, par: p.par ? parts.indexOf(p.par) : -1 }; },
+  attack: () => attack(me), makeAttack: () => makeAttack(),
+  fighter: (f) => f && { x: f.x, y: f.y, dir: f.dir, ko: f.ko, ready: f.ready, lost: f.parts.filter(p => p.lost).length, n: f.parts.length, mob: f.mob, bb: f.bb, ep: f.ep },
+  get me() { return this.fighter(me); }, get cpu() { return this.fighter(cpu); },
+  get roundEnd() { return roundEnd; }, get winner() { return !winner ? null : winner === me ? 'me' : winner === cpu ? 'cpu' : 'peer'; },
+  get shots() { return shots.length; }, get debris() { return debris.length; },
+  get choices() { return choices.length; }, get chosen() { return chosen; }, choose: (i) => choose(i),
+  peers: () => [...peers.values()].map(P => P.f ? { ...__robo.fighter(P.f), av: P.f.av } : null),
+  get role() { return role; },
+  toScreen: (x, y) => [OX + x * U, OY + y * U],
+  touch: (x, y) => battleTouch(x, y, true),
+  cpuDesign, setCpuWait: (s) => { if (cpu) cpu.atkW = s; },
+};
+</script>
+</body>
+</html>
