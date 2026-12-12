@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff4d4d">
 <title>ロボバトル</title>
-<link rel="stylesheet" href="common.css?v=26">
+<link rel="stylesheet" href="common.css?v=27">
 <style>
   body { background: #efe9dd; }
   #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -20,12 +20,24 @@
   #mode { position: fixed; left: max(14px, var(--sal)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
   #mode .big-btn { --c1: #ffb703; --c2: #b37a00; width: 84px; height: 84px; font-size: 20px; }
   #mode .big-btn.battle { --c1: #5ccf6a; --c2: #2c8a39; }
+  /* 家族部屋: ❤️ いっしょに つくる / 🆚 たいせん（オンラインの しるしの した） */
+  #room { position: fixed; right: max(12px, var(--sar)); top: calc(max(12px, var(--sat)) + 104px); z-index: 25; display: flex; flex-direction: column; gap: 12px; }
+  #room[hidden] { display: none; }
+  #room button { position: relative; width: 60px; height: 60px; padding: 0; border: none; border-radius: 50%; cursor: pointer; font-size: 30px; line-height: 1;
+    background: rgba(255,255,255,.92); box-shadow: 0 4px 0 rgba(0,0,0,.18); opacity: .5; transform: scale(.86);
+    touch-action: none; -webkit-tap-highlight-color: transparent; transition: opacity .2s, transform .12s, box-shadow .2s; }
+  #room button::after { content: ''; position: absolute; inset: -6px; }
+  #room button:active { transform: scale(.8) translateY(3px); }
+  #room button.on { opacity: 1; transform: none; }
+  #room button.love.on { box-shadow: 0 4px 0 rgba(0,0,0,.18), 0 0 0 4px #ff6fa0; }
+  #room button.vs.on { box-shadow: 0 4px 0 rgba(0,0,0,.18), 0 0 0 4px #4dc3ff; }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="go"><button id="btn" class="big-btn"><span class="emoji">👊</span></button></div>
 <div id="mode"><button id="mbtn" class="big-btn"><span class="emoji">🥊</span></button></div>
+<div id="room" hidden><button class="love" data-r="love"><span class="emoji">❤️</span></button><button class="vs" data-r="vs"><span class="emoji">🆚</span></button></div>
 <script src="common.js?v=22"></script>
 <script src="multi.js?v=16"></script>
 <script>
@@ -36,7 +48,9 @@
 //   あたると パーツが とれて とんでいく。ぜんぶ とれたら ドカーン。しばらく すると パーツが もどってきて つぎの しょうぶ。
 //   パーツで たたかいかたが かわる: ぼう＝パンチ / ランプ＝ビーム / ばってん＝しゅりけん / グローブ＝ロケットパンチ / スピーカー＝おおごえ / たて＝ふせぐ
 //   あし＝あるく / タイヤ＝はやい / ばね＝たかく とぶ / ひこうき＝そらを とぶ
-//   ひとりの ときは CPU の ロボが あいて。家族部屋で ほかの ひとも たたかう ところに くると、みんなで たたかう。
+//   ひとりの ときは CPU の ロボが あいて。
+//   家族部屋: 🆚 たいせん = それぞれ じぶんの ロボを つくって みんなで たたかう。
+//             ❤️ いっしょに = みんなで おなじ ところで ロボを つくり、たたかう ときは みんなで CPU と かちぬき（たおすと つよい CPU が つぎつぎ）。
 const cv = document.getElementById('cv');
 let ctx = cv.getContext('2d');
 const btn = document.getElementById('btn'), mbtn = document.getElementById('mbtn');
@@ -389,9 +403,10 @@ const TRAYROT = { pole: -0.55, stick: -0.5 };
 const CENTER = { pole: [1.65, 0], stick: [0.85, 0], cord: [1.3, 0], leg: [0, 1.0], stand: [0, 1.0], spring: [0, 0.7], fist: [1.1, 0] }; // ねもとから みた まんなか
 
 // ---- パーツ ----
-let parts = [], nid = 0;
+let parts = [], nid = 0, idBase = 0;
+function newId() { do nid++; while (parts.some(p => p.id === idBase + nid)); return idBase + nid; }
 function mk(t, v, extra = {}) {
-  return Object.assign({ id: ++nid, t, v, c: rnd(NEON.length), ox: 0, oy: 0, r: 0, s: 1, par: null, kids: [], man: false,
+  return Object.assign({ id: extra.id !== undefined ? extra.id : newId(), t, v, c: rnd(NEON.length), ox: 0, oy: 0, r: 0, s: 1, par: null, kids: [], man: false,
     seed: Math.random() * 10, pop: 1, blink: 0, sq: 1, spin: 0, wave: 0, lx: 0, ly: 0, wink: 0, pulse: 0, flick: 0, jump: 0, ar: 0, M: null, ws: 1, wr: 0,
     flash: 0, head: 0, lost: false, fistOut: false }, extra);
 }
@@ -571,6 +586,8 @@ function resize() {
   // たての がめん: そらが あまる ぶん ゆかを うえへ（ロボが まんなかに くる）
   const room = FLOOR - top0, need = UB * 12;
   if (room > need) FLOOR -= (room - need) * 0.6;
+  // ❤️ / 🆚: はこが よこいっぱいの ときは はこの したへ
+  const re = document.getElementById('room'); if (re) re.style.top = TRAY.x <= sl + 1 ? (TRAY.y + TRAY.h + 10) + 'px' : '';
   setMap();
   trayScroll(0);
 }
@@ -706,6 +723,7 @@ cv.addEventListener('pointermove', (e) => {
       const d = Math.hypot(b[0] - a[0], b[1] - a[1]), an = Math.atan2(b[1] - a[1], b[0] - a[0]);
       dragging.part.s = clamp(pinch.s0 * d / Math.max(20, pinch.d0), 0.35, 4);
       dragging.part.r = pinch.r0 + (an - pinch.a0); dragging.part.man = true;
+      netPart(dragging.part, 0, true);
     }
     if (e.pointerId === pinch.id) return;
   }
@@ -727,6 +745,7 @@ function moveDrag(x, y) {
     if (tg) p.r = wantRot(p, tg, p.M[4], p.M[5], p.r);
     else if (dragging.r0 !== undefined) p.r = dragging.r0;
   }
+  netPart(p, 0, true);
 }
 function endPointer(e) {
   pts.delete(e.pointerId);
@@ -744,8 +763,8 @@ function endPointer(e) {
   layoutAll();
   if (inTray(e.clientX, e.clientY) || e.clientY < 6) { removePart(p); return; }
   const target = attachAt(p.M[4], p.M[5], new Set(subtree(p)));
-  if (target) { stick(p, target); stickSound(); p.jump = 0.6; }
-  else { Sfx.tone(300, 0.12, 'sine', 0.15); belowTray(p); }
+  if (target) { stick(p, target); stickSound(); p.jump = 0.6; netPart(p, 2); }
+  else { Sfx.tone(300, 0.12, 'sine', 0.15); intoShared(p); belowTray(p); netPart(p, 0); }
   lastRoot = p; while (lastRoot.par) lastRoot = lastRoot.par;
   save();
 }
@@ -761,7 +780,8 @@ function belowTray(r) {
   if (top < lim) r.oy += (lim - top) / U;
 }
 function stickSound() { Sfx.tone(380, 0.08, 'square', 0.08); Sfx.tone(760, 0.12, 'sine', 0.15, 0.03); }
-function removePart(p) {
+function removePart(p, fromNet) {
+  if (!fromNet) net(33, [p.id]);
   const sub = subtree(p); attach(p, null);
   parts = parts.filter(q => !sub.includes(q));
   Sfx.noise(0.25, 0.3, 1800); Sfx.tone(600, 0.2, 'sine', 0.15, 0, 200);
@@ -774,6 +794,7 @@ function tapPart(p) {
   p.jump = 1;
   if (LENS[p.t]) p.flash = 0.5;
   tapSound(p);
+  netPart(p, 1);
   save();
 }
 // はこの パーツを タップ: さいごに さわった ロボの どこかに ペタッ（なにも なければ まんなかに）
@@ -782,7 +803,7 @@ function spawnTap(i) {
   const p = mk(t, v); p.pop = 0;
   layoutAll();
   const rs = roots();
-  if (!rs.length || !drawList.length) { p.ox = 0; p.oy = 0; parts.push(p); }
+  if (!rs.length || !drawList.length) { p.ox = 0; p.oy = 0; parts.push(p); belowTray(p); }
   else {
     const home = lastRoot && parts.includes(lastRoot) && !lastRoot.par ? lastRoot : rs[rs.length - 1];
     const all = subtree(home);
@@ -798,6 +819,7 @@ function spawnTap(i) {
     lastRoot = home;
   }
   tapSound(p); Sfx.pop();
+  netPart(p, 3);
   save();
 }
 let lastRoot = null;
@@ -848,13 +870,21 @@ function shotsTick(dt) {
       }
     } else {
       q.trail.push([q.x, q.y]); if (q.trail.length > 6) q.trail.shift();
+      // しゅりけんは あいての たかさに すこし ついていく（まえに いる あいてだけ）
+      if (q.kind === 2 && isB()) {
+        const t = nearestFoe(q.own);
+        if (t && t.bb && Math.sign(fcx(t) - q.x) === Math.sign(q.vx)) {
+          const want = clamp((fcy(t) - q.y) * 3, -5, 5);
+          q.vy += (want - q.vy) * Math.min(1, dt * 5);
+        } else q.vy *= Math.max(0, 1 - dt * 3);
+      }
       q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; q.spin += dt * 16;
       if (q.life <= 0 || Math.abs(q.x) > lim || q.y > vlim) { q.dead = true; if (isB() && q.y > -0.2) spark(q.x, -0.1, q.col, 4, 4); continue; }
     }
     if (q.dead || q.back || !isB()) continue;
     // じぶんの きかいが うごかす ロボ（じぶん・CPU）だけ あたりを しらべる。ほかの ひとの ロボは その ひとが きめる
     for (const v of localFighters()) {
-      if (v === q.own || v.ko || !v.bb || !v.ready) continue;
+      if (!isFoe(q.own, v) || v.ko || !v.bb || !v.ready) continue;
       const b = v.bb;
       if (q.x > b[0] - 0.2 && q.x < b[2] + 0.2 && q.y > b[1] - 0.2 && q.y < b[3] + 0.2) {
         hit(v, Math.sign(q.vx) || q.own.dir, q.own, q.id, q.pow);
@@ -905,25 +935,30 @@ function drawShots() {
 // ================= たたかう =================
 const MANCD = 3; // 👊 の クールタイム（びょう）
 const AW = 28; // ぶたいの はば（たんい）。どの がめんでも おなじ ひろさ（ふたりでも いちが そろう）
-let me = null, cpu = null, cpuT = 1, roundEnd = 0, winner = null, shakeT = 0;
+let me = null, cpu = null, cpuT = 1, roundEnd = 0, winner = null, shakeT = 0, stage = 1, cpuSeq = 0;
 let choices = [], chosen = 0, mySeq = 0, shotN = 0, sendT = 0;
 const localFighters = () => [me, cpu].filter(Boolean);
 const fighters = () => { const l = localFighters(); for (const P of peers.values()) if (P.f && P.inB) l.push(P.f); return l; };
 const fcx = (f) => f.bb ? (f.bb[0] + f.bb[2]) / 2 : f.x;
 const fcy = (f) => f.bb ? (f.bb[1] + f.bb[3]) / 2 : f.y - 2;
+// なかま: ❤️ の ときは ひと どうし なかま・CPU が あいて。それ いがいは みんな あいて
+const isCpuF = (f) => f.kind === 'cpu' || !!f.cpuP;
+const isFoe = (a, b) => a !== b && !(love() && isCpuF(a) === isCpuF(b));
+// かった？（❤️ で CPU を たおしたら のこって いる ひと みんな）
+const won = (f) => winner === f || (winner === 'team' && !isCpuF(f) && !f.ko);
 function nearestFoe(f) {
   let best = null, bd = Infinity;
-  for (const o of fighters()) { if (o === f || o.ko || !o.ready) continue; const d = Math.abs(fcx(o) - fcx(f)); if (d < bd) { bd = d; best = o; } }
+  for (const o of fighters()) { if (!isFoe(f, o) || o.ko || !o.ready) continue; const d = Math.abs(fcx(o) - fcx(f)); if (d < bd) { bd = d; best = o; } }
   return best;
 }
 // ロボを ぶたいの おおきさに（せが たかい ほど すこし おおきく。でも 6 くらいまで）
-function makeFighter(rows, kind, x, dir) {
+function makeFighter(rows, kind, x, dir, big = 1) {
   const ps = build(rows); if (!ps.length) return null;
   const root = ps[0]; root.ox = 0; root.oy = 0;
   for (const p of ps) p.pop = 0.5;
   LAYPOP = false; layout(root, [1, 0, 0, 1, 0, 0], 0, 1); const b = bboxOf(order(root, []), 1); LAYPOP = true;
   const h = Math.max(0.5, b[3] - b[1]), w = Math.max(0.5, b[2] - b[0]);
-  const bs = clamp(Math.min(clamp(3.4 + 0.3 * h, 3.6, 6.2) / h, 7 / w), 0.25, 1.6);
+  const bs = clamp(Math.min(clamp(3.4 + 0.3 * h, 3.6, 6.2) / h, 7 / w), 0.25, 1.6) * big;
   const f = { kind, rows, parts: ps, root, bs, ax: (b[0] + b[2]) / 2, ay: b[3], w: w * bs, h: h * bs, x, y: 0, vx: 0, vy: 0, kvx: 0, dir: dir < 0 ? -1 : 1,
     ko: false, n0: ps.length, atkW: 2.2, think: 1, off: 0, manT: 0, dmg: 0, pow: 1, inv: 0, hurt: 0, atkT: 0, pt: -1, tackle: 0, ep: 0, tx: null, idleT: 9, ground: false, ready: false, hy: -3, bob: 0, sq: 0, list: [], bb: null };
   abil(f);
@@ -969,29 +1004,29 @@ function loseParts(f, K, sdir) {
 // あたった！（v は じぶんの きかいが うごかす ロボだけ）
 function hit(v, sdir, from, pid, power = 1) {
   if (!v || v.ko || roundEnd > 0 || !v.ready) return;
-  if (v.inv > 0) { if (pid && v === me) netHit(0, pid, 2, []); return; }
+  if (v.inv > 0) { if (pid) netHitOf(v, 0, pid, 2, []); return; }
   sdir = sdir < 0 ? -1 : 1;
   const hx = v.bb ? (sdir > 0 ? v.bb[0] : v.bb[2]) : v.x, hy = fcy(v);
   // たて: まえから くると はんぶん くらい はじく
   if (v.c.shield && sdir === -v.dir && Math.random() < 0.5) {
     v.inv = 0.3; v.kvx = sdir * 3; for (const p of v.parts) if (p.t === 'shield' && !p.lost) p.pulse = 1;
     spark(hx, hy, '#ffffff', 10, 9); clink();
-    if (v === me) netHit(v.kvx, pid, 1, []);
+    netHitOf(v, v.kvx, pid, 1, []);
     return;
   }
-  v.dmg = (v.dmg || 0) + v.n0 * (from && from.kind === 'cpu' ? 0.12 : 0.13) * power;
+  v.dmg = (v.dmg || 0) + v.n0 * (from && from.kind === 'cpu' ? 0.12 : 0.13) * power * (v === cpu ? cpuSoft() : 1);
   const K = Math.floor(v.dmg); v.dmg -= K;
   if (!K) { // かすった: すこし とばされる だけ
     v.kvx = sdir * 3.5; v.inv = 0.3; v.hurt = 0.2;
     spark(hx, hy, '#ffd23a', 7, 6); Sfx.tone(700, 0.08, 'square', 0.06); Sfx.noise(0.08, 0.2, 3000, 0, 'bandpass');
-    if (v === me) netHit(v.kvx, pid, 0, []);
+    netHitOf(v, v.kvx, pid, 0, []);
     return;
   }
   const lost = loseParts(v, K, sdir);
   v.kvx = sdir * 7 * power; v.vy = Math.min(v.vy, v.mob === 'fly' ? -3 : -5); v.inv = 0.45; v.hurt = 0.35;
   spark(hx, hy, '#ffd23a', 14); spark(hx, hy, '#ffffff', 6, 5); clank();
   if (!lost.length) explode(v);
-  if (v === me) netHit(v.kvx, pid, 0, lost);
+  netHitOf(v, v.kvx, pid, 0, lost);
 }
 // ドカーン: のこりの パーツが ぜんぶ とびちる
 function explode(f) {
@@ -1072,13 +1107,13 @@ function attack(f, big = false) {
   f.mel = mel;
   const sent = [];
   for (const [k, x, y, vx, vy, pi] of P) {
-    const id = f === me ? (myShort * 100 + (++shotN % 100)) : 0;
+    const id = netSeq(f) ? (myShort * 100 + (++shotN % 100)) : 0;
     addShot(f, k, x, y, vx, vy, pi, id); sent.push(id, k, r2(x), r2(y), r2(vx), r2(vy), pi);
   }
   attackSound(P.filter(q => q[0] === 1).length, ns, P.some(q => q[0] === 3), mel, f.kind === 'me' ? 1 : 0.7);
   if (big) powerUp(f);
   if (loud) shout(f, loud[0], loud[1]);
-  if (f === me && duo()) Multi.send({ a: 'g', i: 3, m: [1, mySeq, f.dir, loud ? 1 : 0, loud ? r2(loud[0]) : 0, loud ? r2(loud[1]) : 0, big ? 1 : 0, sent.length / 7, ...sent.slice(0, 7 * 12)] }, 0);
+  if (netSeq(f)) Multi.send({ a: 'g', i: f === me ? 3 : 13, m: [1, netSeq(f), f.dir, loud ? 1 : 0, loud ? r2(loud[0]) : 0, loud ? r2(loud[1]) : 0, big ? 1 : 0, sent.length / 7, ...sent.slice(0, 7 * 12)] }, 0);
   return true;
 }
 // 👊 の ときの ピカッ
@@ -1097,7 +1132,7 @@ function attackSound(nb, ns, fist, mel, vol) {
 function shout(f, x, y) {
   addRing(x, y); kan(0.7, 0, 1.4); Sfx.tone(90, 0.4, 'sawtooth', 0.08, 0, 50);
   for (const v of localFighters()) {
-    if (v === f || v.ko || !v.bb) continue;
+    if (!isFoe(f, v) || v.ko || !v.bb) continue;
     const dx = clamp(x, v.bb[0], v.bb[2]) - x, dy = clamp(y, v.bb[1], v.bb[3]) - y;
     if (Math.hypot(dx, dy) < 4.5) hit(v, fcx(v) > x ? 1 : -1, f, 0, f.pow || 1);
   }
@@ -1116,8 +1151,8 @@ const overlap = (a, b) => a && b && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] &&
 function doMelee(f) {
   const box = meleeBox(f); if (!box) return;
   const pw = 1.2 * (f.pow || 1); // ちかよらないと あたらない ぶん つよめ
-  for (const v of localFighters()) if (v !== f && overlap(box, v.bb)) hit(v, f.dir, f, 0, pw);
-  if (f === me && duo()) Multi.send({ a: 'g', i: 3, m: [2, mySeq, f.dir, ...box.map(r2), Math.round(pw * 10)] }, 0);
+  for (const v of localFighters()) if (isFoe(f, v) && overlap(box, v.bb)) hit(v, f.dir, f, 0, pw);
+  if (netSeq(f)) Multi.send({ a: 'g', i: f === me ? 3 : 13, m: [2, netSeq(f), f.dir, ...box.map(r2), Math.round(pw * 10)] }, 0);
 }
 function jump(f, wy) {
   if (!f || f.ko) return;
@@ -1142,7 +1177,7 @@ function choose(i) {
 function spawnMe(x) {
   const c = choices[chosen]; if (!c) return;
   if (me) poof(me);
-  const sx = x !== undefined ? x : (peerCount() ? (myRand() * 2 - 1) * 9 : -7);
+  const sx = x !== undefined ? x : love() ? -9 + myRand() * 6 : (peerCount() ? (myRand() * 2 - 1) * 9 : -7);
   me = makeFighter(c.rows, 'me', clamp(sx, -AW / 2 + 2, AW / 2 - 2), 1);
   if (!me) return;
   me.y = -14; me.av = myAv();
@@ -1157,8 +1192,9 @@ function poof(f) {
 }
 
 // ---- CPU ----
-function cpuDesign() {
-  const R = [];
+// lv: かちぬきの なんばんめか（おおきいほど ぶきが ふえる）
+function cpuDesign(lv = 1) {
+  const R = [], more = Math.min(0.85, (lv - 1) * 0.12);
   const add = (t, v, x, y, par, r = 0, s = 1) => { R.push([t, v, rnd(NEON.length), x, y, r, s, par, 0]); return R.length - 1; };
   const body = add('box', rnd(BOXC.length), 0, 0, -1);
   const legT = pick(['leg', 'leg', 'leg', 'wheel', 'spring', 'plane']);
@@ -1170,7 +1206,7 @@ function cpuDesign() {
   else if (front === 'pole') add('pole', rnd(6), 0.95, -0.2, body, -0.35);
   else if (front === 'stick') add('stick', rnd(6), 0.95, 0, body, -0.2);
   else if (front === 'shield') add('shield', rnd(4), 1.05, 0.1, body, 0, 0.8);
-  const back = pick(['pole', 'stick', 'fist', 'none']);
+  const back = pick(lv > 2 ? ['pole', 'stick', 'fist'] : ['pole', 'stick', 'fist', 'none']);
   if (back === 'pole') add('pole', rnd(6), -0.95, -0.2, body, Math.PI + 0.35);
   else if (back === 'stick') add('stick', rnd(6), -0.95, 0, body, Math.PI + 0.2);
   else if (back === 'fist') add('fist', rnd(4), -1.0, -0.1, body, Math.PI);
@@ -1181,21 +1217,44 @@ function cpuDesign() {
   else if (headT === 'ring') { const h = add('ring', rnd(6), 0, -1.6, body, 0, 0.7); add('eye', 0, 0, 0, h, 0, 1.2); }
   else add('lamp', rnd(6), 0, -1.15, body);
   if (legT === 'plane') add('plane', rnd(4), 0, 0.9, body);
-  if (Math.random() < 0.3) add('speaker', 0, -0.55, 0.15, body, 0, 0.6);
-  if (Math.random() < 0.3) add('cord', rnd(6), 0.3, -0.7, body, -1.2, 0.8);
+  if (Math.random() < 0.3 + more * 0.5) add('speaker', 0, -0.55, 0.15, body, 0, 0.6);
+  if (Math.random() < 0.3 + more * 0.5) add('cord', rnd(6), 0.3, -0.7, body, -1.2, 0.8);
+  if (Math.random() < more) add('lamp2', rnd(6), 0.75, -0.75, body, 0, 0.7);
+  if (Math.random() < more - 0.2) add('shield', rnd(4), -1.05, 0.15, body, Math.PI, 0.7);
+  if (Math.random() < more - 0.3) add('cross', rnd(6), -0.6, -0.85, body, 0, 0.7);
   if (Math.random() < 0.3) add('num', rnd(10), 0, 0.02, body, 0, 0.62);
   return R;
 }
 function spawnCpu() {
-  const sx = me && me.x > 0 ? -8 : 8;
-  cpu = makeFighter(cpuDesign(), 'cpu', sx, sx > 0 ? -1 : 1);
+  const lv = love() ? stage : 1;
+  const sx = love() ? 8 : me && me.x > 0 ? -8 : 8;
+  cpu = makeFighter(cpuDesign(lv), 'cpu', sx, sx > 0 ? -1 : 1, 1 + Math.min(0.35, (lv - 1) * 0.05));
   if (!cpu) return;
-  cpu.y = -14; cpu.atkW = 2.5;
+  cpu.y = -14; cpu.atkW = 2.5; cpu.lv = lv;
+  cpu.spd *= 1 + Math.min(0.3, (lv - 1) * 0.04);
   Sfx.tone(200, 0.6, 'sawtooth', 0.05, 0, 600);
+  if (love()) { cpuSeq = 1 + Math.floor(myRand() * 89998); sendDesign(cpu, cpuSeq, 11); }
+}
+// ❤️ の CPU は たたかう ところに いる ひとの なかで いちばん ちいさい ばんごうの きかいが うごかす
+const myMid = () => Multi.roleInfo && Multi.roleInfo.me ? String(Multi.roleInfo.me.id) : '';
+function cpuOwner() {
+  const now = performance.now(), mid = myMid();
+  for (const [from, P] of peers) if (!P.cpuP && P.inB && now - P.last < 3000 && String(from) < mid) return false;
+  return true;
+}
+// ❤️ の CPU は みんなで たたく ぶん かたい（つよい CPU ほど もっと）
+function cpuSoft() {
+  if (!love()) return 1;
+  return 1 / Math.pow(1 + peerCount(), 0.6) / (1 + 0.12 * ((cpu && cpu.lv || 1) - 1));
+}
+function dropCpu() {
+  if (!cpu) return;
+  if (love() && duo()) Multi.send({ a: 'g', i: 17, m: [cpuSeq] }, 0);
+  poof(cpu); cpu = null;
 }
 function cpuTick(dt) {
-  const want = peerCount() === 0;
-  if (!want && cpu) { poof(cpu); cpu = null; }
+  const want = love() ? cpuOwner() : peerCount() === 0;
+  if (!want && cpu) dropCpu();
   if (want && !cpu && !(roundEnd > 0)) { cpuT -= dt; if (cpuT <= 0) spawnCpu(); } else cpuT = 1.2;
 }
 // じどうそうじゅう（じぶんの ロボも CPU も おなじ）: ちかづいたり はなれたり、ときどき ジャンプ・こうげき
@@ -1205,7 +1264,7 @@ function think(f, foe, dt) {
   f.atkW -= dt;
   if (!foe || roundEnd > 0) return;
   const gap = Math.abs(fcx(foe) - fcx(f)) - (f.w + foe.w) / 2;
-  if (f.atkW <= 0 && (f.ranged || gap < 1.6)) { attack(f); f.atkW = f.kind === 'cpu' ? rand(1.7, 3.0) : rand(1.6, 2.8); }
+  if (f.atkW <= 0 && (f.ranged || gap < 1.6)) { attack(f); f.atkW = f.kind === 'cpu' ? rand(1.7, 3.0) / (1 + Math.min(0.6, ((f.lv || 1) - 1) * 0.08)) : rand(1.6, 2.8); }
 }
 
 // ---- まいフレーム（たたかう）----
@@ -1259,7 +1318,7 @@ function stepFighter(f, dt) {
   think(f, foe, dt);
   if (f.kind === 'me') { f.idleT += dt; f.manT = Math.max(0, (f.manT || 0) - dt); }
   // かったら ぴょんぴょん
-  if (winner === f && f.ground && roundEnd > 0.4) { f.vy = -9; f.ground = false; }
+  if (won(f) && f.ground && roundEnd > 0.4) { f.vy = -9; f.ground = false; }
 }
 function animFighter(f, dt) {
   const foe = nearestFoe(f), mv = clamp(Math.abs(f.vx) / 2, 0, 1) * (f.ground || f.mob === 'fly' ? 1 : 0.3);
@@ -1272,9 +1331,15 @@ function roundTick(dt) {
   const fs = fighters().filter(f => f.ready || f.ko);
   if (!(roundEnd > 0)) {
     const alive = fs.filter(f => !f.ko), dead = fs.filter(f => f.ko);
-    if (dead.length && (alive.length <= 1)) {
-      roundEnd = alive.length ? 3.8 : 2.6; winner = alive[0] || null;
-      if (winner && winner === me) { Sfx.yay(); Sfx.chime(); }
+    let end = false;
+    if (love()) {
+      // ❤️ かちぬき: CPU を たおせば みんなの かち・みんな ドカーンしたら CPU の かち
+      const ps = fs.filter(f => !isCpuF(f)), cs = fs.filter(f => isCpuF(f) && !f.spent); // spent: もう たおした CPU（つぎが くるまで のこって いる）
+      if (cs.length && cs.every(f => f.ko) && ps.some(f => !f.ko)) { end = true; roundEnd = 3.2; winner = 'team'; cs.forEach(f => { f.spent = true; }); }
+      else if (ps.length && ps.every(f => f.ko) && cs.some(f => !f.ko)) { end = true; roundEnd = 3.8; winner = cs.find(f => !f.ko); }
+    } else if (dead.length && (alive.length <= 1)) { end = true; roundEnd = alive.length ? 3.8 : 2.6; winner = alive[0] || null; }
+    if (end) {
+      if (winner && me && won(me)) { Sfx.yay(); Sfx.chime(); }
       else if (winner) Sfx.chime();
       else Sfx.tone(500, 0.6, 'triangle', 0.08, 0, 250);
       if (winner) for (let i = 0; i < 90; i++) confetti.push({ x: rand(-AW / 2, AW / 2), y: rand(-16, -9), vx: rand(-1, 1), vy: rand(1, 3), r: rand(0, TAU), vr: rand(-6, 6), c: `hsl(${rnd(360)},90%,60%)`, life: rand(2.5, 4) });
@@ -1283,9 +1348,12 @@ function roundTick(dt) {
   }
   roundEnd -= dt;
   if (roundEnd <= 0) {
-    roundEnd = 0; winner = null;
+    roundEnd = 0;
     if (me && (me.ko || me.parts.some(p => p.lost))) { restore(me); me.ep++; }
-    if (cpu) { if (cpu.ko) { poof(cpu); cpu = null; cpuT = 0.6; } else restore(cpu); }
+    const teamWon = love() && winner === 'team';
+    if (love()) stage = teamWon ? stage + 1 : 1; // まけたら さいしょから
+    if (cpu) { if (cpu.ko || love()) { poof(cpu); cpu = null; cpuT = 0.6; } else restore(cpu); }
+    winner = null;
   }
 }
 function battleTick(dt) {
@@ -1358,7 +1426,7 @@ function drawBattle() {
     if (!f.bb) continue;
     const k = 1 / (1 + Math.max(0, -f.y) * 0.15);
     ctx.fillStyle = `rgba(0,0,0,${0.25 * k})`; ctx.beginPath(); ctx.ellipse(OX + fcx(f) * U, OY + 2, f.w * 0.45 * U * k + 4, U * 0.22 * k + 2, 0, 0, TAU); ctx.fill();
-    const col = f.kind === 'cpu' ? '#ff5a4a' : f.kind === 'me' ? (myHue() !== null ? `hsl(${myHue()},90%,60%)` : '#4dc3ff') : `hsl(${f.hu || 0},90%,60%)`;
+    const col = isCpuF(f) ? '#ff5a4a' : f.kind === 'me' ? (myHue() !== null ? `hsl(${myHue()},90%,60%)` : '#4dc3ff') : `hsl(${f.hu || 0},90%,60%)`;
     ctx.strokeStyle = col; ctx.globalAlpha = 0.8 * k; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(OX + fcx(f) * U, OY + 2, f.w * 0.45 * U * k + 8, U * 0.26 * k + 4, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
   }
   // とれた パーツ
@@ -1380,8 +1448,17 @@ function drawBattle() {
   for (const f of fs) {
     if (!f.bb || f.ko) continue;
     const x = OX + fcx(f) * U, y = OY + f.bb[1] * U;
-    if (f === winner) drawEmoji(ctx, '👑', x, y - U * 0.9 + Math.sin(clockT * 6) * 4, U * 1.6);
+    if (won(f)) drawEmoji(ctx, '👑', x, y - U * 0.9 + Math.sin(clockT * 6) * 4, U * 1.6);
     else if (f.av && duo()) drawEmoji(ctx, f.av, x, y - U * 0.7 + Math.sin(clockT * 3 + f.x) * 3, U * 1.1);
+  }
+  // ❤️ かちぬき: たおした CPU の かずだけ ほし
+  if (love() && stage > 1) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const n = Math.min(stage - 1, 30), per = 10, sz = clamp(U * 0.9, 22, 34);
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / per), k = i % per, inRow = Math.min(per, n - row * per);
+      drawEmoji(ctx, '⭐', W / 2 + (k - (inRow - 1) / 2) * sz * 1.05, TRAY.y + TRAY.h + 16 + sz / 2 + row * sz * 1.05, sz);
+    }
   }
   for (const c of confetti) { ctx.setTransform(DPR * Math.cos(c.r), DPR * Math.sin(c.r), -DPR * Math.sin(c.r) * 0.5, DPR * Math.cos(c.r) * 0.5, DPR * (OX + c.x * U), DPR * (OY + c.y * U)); ctx.fillStyle = c.c; ctx.fillRect(-5, -8, 10, 16); }
   drawTray();
@@ -1392,7 +1469,8 @@ const KEY = 'robobatoru-v1', PICKKEY = 'robobatoru-pick', KANKANBOX = 'kankan-bo
 const rowsOf = (list) => { const idx = new Map(list.map((p, j) => [p, j])); return list.map(p => [p.t, p.v, p.c, +p.ox.toFixed(3), +p.oy.toFixed(3), +p.r.toFixed(3), +p.s.toFixed(3), p.par && idx.has(p.par) ? idx.get(p.par) : -1, p.man ? 1 : 0]); };
 const treeRows = (r) => { const rows = rowsOf(subtree(r)); rows[0][3] = 0; rows[0][4] = 0; return rows; };
 const treeKey = (r) => JSON.stringify(treeRows(r));
-function save() { try { localStorage.setItem(KEY, JSON.stringify(rowsOf(allParts()))); } catch (e) {} }
+// ❤️ の あいだ: みんなの ところ ＝ 親（ひらいた ひと）の ロボ。親だけが じぶんの ところとして おぼえる
+function save() { if (wsLove && !wsOwner) return; try { localStorage.setItem(KEY, JSON.stringify(rowsOf(allParts()))); } catch (e) {} }
 const allParts = () => { const l = []; for (const r of roots()) l.push(...subtree(r)); return l; };
 // rows から パーツを つくる（parts には いれない）
 function build(data) {
@@ -1405,9 +1483,9 @@ function build(data) {
   }
   return made.filter(Boolean);
 }
-function load() {
+function load(key = KEY) {
   let data = null;
-  try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  try { data = JSON.parse(localStorage.getItem(key)); } catch (e) {}
   if (!Array.isArray(data) || !data.length) return false;
   parts.push(...build(data));
   return parts.length > 0;
@@ -1479,7 +1557,7 @@ function setMode(m) {
   Sfx.tone(isB() ? 520 : 660, 0.12, 'triangle', 0.15); Sfx.tone(isB() ? 780 : 440, 0.16, 'triangle', 0.15, 0.1);
   setMap();
   if (isB()) { buildChoices(); cpu = null; cpuT = 1.4; spawnMe(); }
-  else { if (duo() && me) Multi.send({ a: 'g', i: 7, m: [mySeq] }, 0); me = null; cpu = null; }
+  else { if (duo() && me) Multi.send({ a: 'g', i: 7, m: [mySeq] }, 0); me = null; dropCpu(); }
 }
 btn.addEventListener('pointerdown', (e) => {
   e.stopPropagation(); flashPress(btn);
@@ -1491,45 +1569,55 @@ btn.addEventListener('pointerdown', (e) => {
 mbtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); flashPress(mbtn); setMode(isB() ? 'make' : 'battle'); });
 
 // ================= 家族部屋 =================
-// それぞれの きかいが じぶんの ロボだけ うごかす。あたったか どうかは あてられた ほうが きめて しらせる。
+// ❤️ / 🆚 は へや みんなで おなじ（だれかが おすと みんな かわる。i: 20）。
+// たたかう: それぞれの きかいが じぶんの ロボだけ うごかす。あたったか どうかは あてられた ほうが きめて しらせる。
 // i: 1 ロボの かたち（わけて おくる）/ 2 いま（いち・むき・ドカーン・とれた パーツ）/ 3 こうげき（1 ばくはつ ぜんぶ・2 パンチの はんい）
 //    4 あたった（とれた パーツ）/ 7 つくるへ もどった / 8 かたちを おくって
-let role = 'solo';
+//    11〜18: ❤️ の CPU（うごかして いる きかいが おくる。中身は 1〜8 と おなじ。12 は さいしょに かちぬきの なんばんめか）
+// ❤️ つくる: パーツ そのものを おくりあう（なんでもふみきりと おなじ）。いちは U たんい（まんなかから）。
+//    31 ぜんぶ（子→親）/ 32 ひっぱり ちゅう / 36 おいた・かえた / 33 けした / 38 ぜんぶ ちょうだい / 35 あっているか
+let role = 'solo', room = 'vs';
 const duo = () => role !== 'solo';
+const love = () => duo() && room === 'love';
 const myRand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; // へやでは Math.random が そろうので つかわない
 const myShort = 100 + Math.floor(myRand() * 899);
+const myTok = 1 + Math.floor(myRand() * 89998);
 const r2 = (v) => Math.round(v * 100);
 const TYPES = Object.keys(T);
-const peers = new Map(); // from → { seq, f, inbox, last, st, reqT, inB }
-const peerCount = () => { const now = performance.now(); let n = 0; for (const P of peers.values()) if (P.inB && now - P.last < 3000) n++; return n; };
+const peers = new Map(); // from（CPU は from + '#c'）→ { seq, f, inbox, last, st, reqT, inB, cpuP }
+const peerCount = () => { const now = performance.now(); let n = 0; for (const P of peers.values()) if (!P.cpuP && P.inB && now - P.last < 3000) n++; return n; };
 const mateOf = (id) => ((Multi.roleInfo && Multi.roleInfo.mates) || []).find(p => p.id === id) || null;
 const myAv = () => duo() && Multi.roleInfo && Multi.roleInfo.me ? Multi.roleInfo.me.av : null;
 const myHue = () => duo() && Multi.roleInfo && Multi.roleInfo.me ? Multi.roleInfo.me.hu : null;
+// この ロボの ことを おくるなら その ばんごう（おくらない なら 0）
+const netSeq = (f) => !duo() ? 0 : f === me ? mySeq : f === cpu && love() ? cpuSeq : 0;
 let dq = [], dqT = 0;
-function sendDesign() {
-  if (!duo() || !me) return;
-  const rows = me.rows.map(d => [TYPES.indexOf(d[0]), d[1] | 0, (d[2] | 0) % NEON.length, r2(d[3]), r2(d[4]), r2(nrm(d[5])), r2(d[6]), d[7], d[8] ? 1 : 0]);
+function sendDesign(f = me, seq = mySeq, i = 1) {
+  if (!duo() || !f) return;
+  const rows = f.rows.map(d => [TYPES.indexOf(d[0]), d[1] | 0, (d[2] | 0) % NEON.length, r2(d[3]), r2(d[4]), r2(nrm(d[5])), r2(d[6]), d[7], d[8] ? 1 : 0]);
   const n = Math.max(1, Math.ceil(rows.length / 10));
-  dq = dq.filter(o => o.m[0] !== mySeq);
-  for (let k = 0; k < n; k++) dq.push({ a: 'g', i: 1, m: [mySeq, k, n, ...rows.slice(k * 10, k * 10 + 10).flat()] });
+  dq = dq.filter(o => o.i !== i);
+  for (let k = 0; k < n; k++) dq.push({ a: 'g', i, m: [seq, k, n, ...rows.slice(k * 10, k * 10 + 10).flat()] });
 }
 function maskWords(f) { const w = []; for (let k = 0; k < f.parts.length; k += 15) { let v = 0; for (let j = 0; j < 15 && k + j < f.parts.length; j++) if (f.parts[k + j].lost) v |= 1 << j; w.push(v); } return w; }
 const bit = (w, i) => !!((w[Math.floor(i / 15)] || 0) & (1 << (i % 15)));
-function netHit(kvx, pid, blocked, lost) {
-  if (!duo() || !me) return;
-  Multi.send({ a: 'g', i: 4, m: [mySeq, me.ep, r2(kvx), pid || 0, blocked, me.ko ? 1 : 0, ...lost.slice(0, 80)] }, 0);
+function netHitOf(v, kvx, pid, blocked, lost) {
+  const seq = netSeq(v); if (!seq) return;
+  Multi.send({ a: 'g', i: v === me ? 4 : 14, m: [seq, v.ep, r2(kvx), pid || 0, blocked, v.ko ? 1 : 0, ...lost.slice(0, 80)] }, 0);
 }
 function netTick(dt) {
   if (dq.length) { dqT -= dt; if (dqT <= 0) { dqT = 0.06; Multi.send(dq.shift(), 0); } }
   const now = performance.now();
   for (const [id, P] of peers) if (now - P.last > 4000) { if (P.f) poof(P.f); peers.delete(id); }
+  if (love() && role === 'ko') { syncT += dt; if (syncT >= 2) { syncT = 0; if (!dragging && !trayG && !pinch && !dq.some(o => o.i === 31)) net(35, sig()); } }
   if (!duo() || !isB() || !me) return;
   sendT -= dt; if (sendT > 0) return; sendT = 0.1;
   Multi.send({ a: 'g', i: 2, m: [mySeq, me.ep, r2(me.x), r2(me.y), me.dir, me.ko ? 1 : 0, ...maskWords(me)] }, 0);
+  if (cpu && love()) Multi.send({ a: 'g', i: 12, m: [stage, cpuSeq, cpu.ep, r2(cpu.x), r2(cpu.y), cpu.dir, cpu.ko ? 1 : 0, ...maskWords(cpu)] }, 0);
 }
 function peerOf(from) {
   let P = peers.get(from);
-  if (!P) { P = { seq: 0, f: null, inbox: null, last: performance.now(), st: null, reqT: 0, inB: false }; peers.set(from, P); }
+  if (!P) { P = { seq: 0, f: null, inbox: null, last: performance.now(), st: null, reqT: 0, inB: false, cpuP: false }; peers.set(from, P); }
   return P;
 }
 function gotState(P, m) {
@@ -1537,7 +1625,7 @@ function gotState(P, m) {
   P.inB = true;
   if (P.seq !== seq) { if (P.f) poof(P.f); P.seq = seq; P.f = null; P.inbox = null; }
   P.st = { ep, x: x / 100, y: y / 100, dir: dir < 0 ? -1 : 1, ko: !!ko, words };
-  if (!P.f) { const now = performance.now(); if (now - P.reqT > 1500) { P.reqT = now; Multi.send({ a: 'g', i: 8, m: [seq] }, 0); } return; }
+  if (!P.f) { const now = performance.now(); if (now - P.reqT > 1500) { P.reqT = now; Multi.send({ a: 'g', i: P.cpuP ? 18 : 8, m: [seq] }, 0); } return; }
   const f = P.f; f.tx = P.st.x; f.ty = P.st.y; f.dir = P.st.dir;
   if (ep !== f.ep) { f.ep = ep; restore(f); return; }
   if (P.st.ko && !f.ko) { explode(f); return; }
@@ -1562,9 +1650,11 @@ function gotDesign(P, from, m) {
   for (let j = 0; j < n; j++) { const d = P.inbox.got.get(j) || []; for (let q = 0; q + 9 <= d.length; q += 9) { const t = TYPES[d[q]]; if (!t) return; rows.push([t, d[q + 1], d[q + 2], d[q + 3] / 100, d[q + 4] / 100, d[q + 5] / 100, d[q + 6] / 100, d[q + 7], d[q + 8]]); } }
   P.inbox = null;
   const st = P.st || { ep: 0, x: 0, y: -14, dir: -1, ko: false, words: [] };
-  const f = makeFighter(rows, 'peer', st.x, st.dir); if (!f) return;
+  const lv = P.cpuP ? P.lv || 1 : 1;
+  const f = makeFighter(rows, 'peer', st.x, st.dir, P.cpuP ? 1 + Math.min(0.35, (lv - 1) * 0.05) : 1); if (!f) return;
   f.y = st.y; f.tx = st.x; f.ty = st.y; f.ep = st.ep; f.ready = true;
-  const mt = mateOf(from); if (mt) { f.av = mt.av; f.hu = mt.hu; }
+  if (P.cpuP) { f.cpuP = true; f.lv = lv; }
+  else { const mt = mateOf(from); if (mt) { f.av = mt.av; f.hu = mt.hu; } }
   f.parts.forEach((p, i) => { if (bit(st.words, i)) p.lost = true; });
   if (st.ko) { f.ko = true; for (const p of f.parts) p.lost = true; }
   else { reAnchor(f); abil(f); }
@@ -1589,10 +1679,10 @@ function gotAttack(P, m) {
     }
     attackSound(nb, ns, fist, f.melee && !n, 0.7);
     if (loud) shout(f, lx / 100, ly / 100);
-  } else if (m[0] === 2 && me) {
+  } else if (m[0] === 2) {
     const box = m.slice(3, 7).map(v => v / 100);
     whoosh();
-    if (overlap(box, me.bb)) hit(me, m[2], f, 0, (m[7] || 12) / 10);
+    for (const v of localFighters()) if (isFoe(f, v) && overlap(box, v.bb)) hit(v, m[2], f, 0, (m[7] || 12) / 10);
   }
 }
 function gotHit(P, m) {
@@ -1606,27 +1696,171 @@ function gotHit(P, m) {
   f.hurt = 0.35; spark(fcx(f), fcy(f), '#ffd23a', 14); clank();
   if (ko) explode(f);
 }
+function dropCpuPeers() { for (const [id, P] of peers) if (P.cpuP) { if (P.f) poof(P.f); peers.delete(id); } }
+
+// ---- ❤️ みんなで つくる ところ ----
+let wsLove = false, wsOwner = false; // いま parts が みんなの ところか / それが じぶんの ロボか（親）
+const byId = (id) => parts.find(p => p.id === id);
+const pack = (p) => [p.id, TYPES.indexOf(p.t), p.v, p.c % NEON.length, r2(p.ox), r2(p.oy), r2(nrm(p.r)), r2(p.s), p.par ? p.par.id : 0];
+const netLast = new Map();
+function net(i, m, gap = 0) {
+  if (!love() || !wsLove) return;
+  const now = performance.now();
+  if (gap && now - (netLast.get(i) || -1e9) < gap) return;
+  netLast.set(i, now);
+  Multi.send({ a: 'g', i, m }, 0);
+}
+function netPart(p, fx = 0, live = false) { net(live ? 32 : 36, [...pack(p), fx, p.man ? 1 : 0], live ? 70 : 0); }
+// どの がめんでも みえる ところ（つくる ところは どの がめんでも 9 たんい いじょう）
+function intoShared(r) { if (!love() || r.par) return; r.ox = clamp(r.ox, -4.1, 4.1); r.oy = clamp(r.oy, -4.1, 4.1); }
+// to: たのんだ ひとの しるし（ほかの 親は うけとらない）
+function sendAll(to) {
+  if (!love() || !wsLove) return;
+  dq = dq.filter(o => o.i !== 31);
+  const list = allParts(), seq = 1 + Math.floor(myRand() * 89998), n = Math.max(1, Math.ceil(list.length / 10));
+  for (let k = 0; k < n; k++) dq.push({ a: 'g', i: 31, m: [seq, k, n, to || 0, ...list.slice(k * 10, k * 10 + 10).flatMap(pack)] });
+  syncMiss = 0;
+}
+const sig = () => { let s = 0; for (const p of parts) s = (s + p.id) % 9999991; return [parts.length, s]; };
+let syncT = 0, syncMiss = 0, wsInbox = null;
+function gotSig(m) {
+  if (dragging || trayG || pinch || (wsInbox && performance.now() - wsInbox.t < 6000)) { syncMiss = 0; return; }
+  const [n, s] = sig();
+  if (n === m[0] && s === m[1]) { syncMiss = 0; return; }
+  if (++syncMiss >= 2) { syncMiss = 0; net(38, [myTok]); }
+}
+function gotAll(m) {
+  const [seq, k, n, to] = m;
+  if (to && to !== myTok) return;
+  if (!wsInbox || wsInbox.seq !== seq) wsInbox = { seq, n, got: new Map(), t: performance.now() };
+  wsInbox.got.set(k, m.slice(4));
+  if (wsInbox.got.size < n) return;
+  const rows = []; for (let j = 0; j < n; j++) { const d = wsInbox.got.get(j) || []; for (let q = 0; q + 9 <= d.length; q += 9) rows.push(d.slice(q, q + 9)); }
+  wsInbox = null;
+  dragging = null; dragShadowOf = null; pinch = null; parts = [];
+  for (const d of rows) { const t = TYPES[d[1]]; if (!t || byId(d[0])) continue; parts.push(mk(t, d[2], { id: d[0], c: d[3], ox: d[4] / 100, oy: d[5] / 100, r: d[6] / 100, s: d[7] / 100 })); }
+  rows.forEach((d) => { const p = byId(d[0]), par = d[8] ? byId(d[8]) : null; if (p && par && par !== p) attach(p, par); });
+  lastRoot = roots()[roots().length - 1] || null;
+  save();
+  // たたかって いる ときに とどいたら えらべる ロボを いれかえる
+  if (isB()) { const old = choices[chosen] && choices[chosen].key; buildChoices(); if (!me || old !== choices[chosen].key) spawnMe(me ? me.x : undefined); }
+}
+function gotPart(m) {
+  const [id, ti, v, c, ox, oy, r, s, par, fx, man] = m, t = TYPES[ti];
+  if (!t) return;
+  let p = byId(id);
+  if (p && dragging && dragging.part && subtree(dragging.part).includes(p)) return; // じぶんが いま もっている もの
+  if (!p) { p = mk(t, v, { id }); p.pop = 0.3; parts.push(p); }
+  p.t = t; p.v = v; p.c = c; p.ox = ox / 100; p.oy = oy / 100; p.r = r / 100; p.s = s / 100; p.man = !!man;
+  const pp = par ? byId(par) || null : null;
+  if (pp !== p.par && !(pp && subtree(p).includes(pp))) { attach(p, pp); if (!pp) bringTop(p); }
+  if (!isB()) {
+    if (fx === 1) { p.jump = 1; tapSound(p); }
+    else if (fx === 2) { p.jump = 0.6; stickSound(); }
+    else if (fx === 3) { tapSound(p); Sfx.pop(); }
+  }
+  save();
+}
+// じぶんの ところ ↔ みんなの ところ を いれかえる
+function syncWorkspace() {
+  const want = love();
+  if (want === wsLove) return;
+  save();
+  dragging = null; dragShadowOf = null; pinch = null; wsInbox = null;
+  dq = dq.filter(o => o.i !== 31);
+  const own = role === 'ko';
+  wsLove = want; wsOwner = false;
+  if (!want) { parts = []; if (!load()) starter(); for (const r of roots()) rootBelowTray(r); }
+  else if (own) { wsOwner = true; startShared(); } // 親: いまの じぶんの ロボを みんなへ
+  else { parts = []; net(38, [myTok]); }
+  lastRoot = roots()[roots().length - 1] || null;
+  if (isB()) buildChoices();
+}
+// 親（multi の 'ko'＝ひらいた ひと）: いま もって いる ところを みんなへ おくる
+function startShared() {
+  if (!parts.length) starter();
+  for (const r of roots()) { intoShared(r); rootBelowTray(r); }
+  idBase = 0; allParts().forEach((p, j) => { p.id = j + 1; }); nid = parts.length;
+  save(); sendAll();
+}
+const roomEl = document.getElementById('room');
+function renderRoom() {
+  roomEl.hidden = !duo();
+  for (const b of roomEl.children) b.classList.toggle('on', b.dataset.r === room);
+}
+function setRoom(r, fromNet) {
+  if (r !== 'love' && r !== 'vs') return;
+  if (!fromNet && duo()) Multi.send({ a: 'g', i: 20, m: [r === 'love' ? 1 : 0] }, 0);
+  if (r === room) { renderRoom(); return; }
+  room = r; renderRoom();
+  if (r === 'love') { Sfx.tone(660, 0.12, 'sine', 0.12); Sfx.tone(990, 0.18, 'sine', 0.12, 0.1); }
+  else { Sfx.tone(330, 0.1, 'square', 0.07); Sfx.tone(440, 0.14, 'square', 0.07, 0.08); }
+  dropCpuPeers();
+  syncWorkspace();
+  if (isB()) { // たたかいかたが かわるので やりなおし
+    shots = []; debris = []; confetti = []; roundEnd = 0; winner = null; stage = 1;
+    if (cpu) { poof(cpu); cpu = null; } cpuT = 1.2;
+    buildChoices(); spawnMe();
+  }
+}
+for (const b of roomEl.children) b.addEventListener('pointerdown', (e) => {
+  e.stopPropagation(); Sfx.pop();
+  if (b.dataset.r === room) { b.animate([{ transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 250 }); return; }
+  setRoom(b.dataset.r);
+});
 Multi.duo('robobatoru', {
   swap: false,
   onRole(r, info) {
-    role = r;
-    const ids = new Set(r === 'solo' ? [] : ((info && info.mates) || []).map(p => p.id));
-    for (const [id, P] of peers) if (!ids.has(id)) { if (P.f) poof(P.f); peers.delete(id); }
+    const prev = role; role = r;
+    const ids = new Set(r === 'solo' ? [] : ((info && info.mates) || []).map(p => String(p.id)));
+    for (const [id, P] of peers) if (!ids.has(String(id).replace(/#c$/, ''))) { if (P.f) poof(P.f); peers.delete(id); }
     for (const [id, P] of peers) { const mt = mateOf(id); if (mt && P.f) { P.f.av = mt.av; P.f.hu = mt.hu; } }
     if (me) me.av = myAv();
+    // ❤️ の ばんごうの はんいを ひとりずつ わける（子 0〜、親は ならびじゅんに 12000 ずつ）
+    const ri = info || {}, all = [ri.me, ...(ri.mates || [])].filter(Boolean), kom = all.find(p => ri.ko && p.id === ri.ko.id);
+    const order = kom ? [kom, ...all.filter(p => p !== kom).sort((a, b) => a.id < b.id ? -1 : 1)] : all;
+    idBase = r === 'oya' ? Math.min(7, Math.max(1, order.findIndex(p => ri.me && p.id === ri.me.id))) * 12000 : 0;
+    if (r === 'ko') Multi.send({ a: 'g', i: 20, m: [room === 'love' ? 1 : 0] }, 0); // あたらしく きた ひとにも ❤️ / 🆚 を
+    renderRoom();
+    if (wsLove && love()) { if (r === 'ko' && prev !== 'ko') startShared(); else if (r === 'oya' && prev !== 'oya') { wsOwner = false; net(38, [myTok]); } }
+    syncWorkspace();
     if (duo() && isB() && me) { sendDesign(); sendT = 0; }
   },
   onMsg(msg) {
     if (msg.a !== 'g' || !Array.isArray(msg.m) || msg.from === undefined) return;
-    const P = peerOf(msg.from), m = msg.m;
+    const m = msg.m, i = msg.i;
+    if (i === 20) { setRoom(m[0] ? 'love' : 'vs', true); return; }
+    if (i >= 31 && i <= 38) {
+      if (!love() || !wsLove) return;
+      if (i === 31 && role === 'oya') gotAll(m);
+      else if (i === 32 || i === 36) gotPart(m);
+      else if (i === 33) { const p = byId(m[0]); if (p) removePart(p, true); }
+      else if (i === 38 && role === 'ko') sendAll(m[0]);
+      else if (i === 35 && role === 'oya') gotSig(m);
+      return;
+    }
+    if (i >= 11 && i <= 18) { // ❤️ の CPU
+      if (!love()) return;
+      const P = peerOf(msg.from + '#c'); P.cpuP = true; P.last = performance.now();
+      if (i === 17) { if (P.f) poof(P.f); peers.delete(msg.from + '#c'); return; }
+      if (!isB()) return;
+      if (i === 12) { P.lv = m[0]; if (!cpu) stage = m[0]; gotState(P, m.slice(1)); }
+      else if (i === 11) gotDesign(P, msg.from, m);
+      else if (i === 13) gotAttack(P, m);
+      else if (i === 14) gotHit(P, m);
+      else if (i === 18 && cpu && m[0] === cpuSeq) sendDesign(cpu, cpuSeq, 11);
+      return;
+    }
+    const P = peerOf(msg.from);
     P.last = performance.now();
-    if (msg.i === 7) { if (P.f) poof(P.f); P.f = null; P.inB = false; P.seq = 0; return; }
-    if (msg.i === 8) { if (isB() && me && m[0] === mySeq) sendDesign(); return; }
+    if (i === 7) { if (P.f) poof(P.f); P.f = null; P.inB = false; P.seq = 0; return; }
+    if (i === 8) { if (isB() && me && m[0] === mySeq) sendDesign(); return; }
     if (!isB()) return;
-    if (msg.i === 2) gotState(P, m);
-    else if (msg.i === 1) gotDesign(P, msg.from, m);
-    else if (msg.i === 3) gotAttack(P, m);
-    else if (msg.i === 4) gotHit(P, m);
+    if (i === 2) gotState(P, m);
+    else if (i === 1) gotDesign(P, msg.from, m);
+    else if (i === 3) gotAttack(P, m);
+    else if (i === 4) gotHit(P, m);
+    // CPU を うごかして いる きかいより ちいさい ばんごうの ひとが きたら CPU を わたす（cpuTick が けす）
   },
 });
 
@@ -1675,14 +1909,16 @@ window.__robo = {
   attack: () => attack(me), makeAttack: () => makeAttack(),
   fighter: (f) => f && { x: f.x, y: f.y, dir: f.dir, ko: f.ko, ready: f.ready, lost: f.parts.filter(p => p.lost).length, n: f.parts.length, mob: f.mob, bb: f.bb, ep: f.ep },
   get me() { return this.fighter(me); }, get cpu() { return this.fighter(cpu); },
-  get roundEnd() { return roundEnd; }, get winner() { return !winner ? null : winner === me ? 'me' : winner === cpu ? 'cpu' : 'peer'; },
+  get roundEnd() { return roundEnd; }, get winner() { return !winner ? null : winner === 'team' ? 'team' : winner === me ? 'me' : winner === cpu ? 'cpu' : winner.cpuP ? 'cpupeer' : 'peer'; },
+  get room() { return room; }, setRoom: (r) => setRoom(r), get stage() { return stage; }, get love() { return love(); }, get wsLove() { return wsLove; },
+  ids: () => allParts().map(p => p.id).sort((a, b) => a - b).join(','), killCpu: () => { if (cpu) { cpu.inv = 0; explode(cpu); netHitOf(cpu, 0, 0, 0, []); } }, killMe: () => { if (me) { explode(me); netHitOf(me, 0, 0, 0, []); } },
   get shots() { return shots.length; }, get debris() { return debris.length; },
   get choices() { return choices.length; }, get chosen() { return chosen; }, choose: (i) => choose(i),
-  peers: () => [...peers.values()].map(P => P.f ? { ...__robo.fighter(P.f), av: P.f.av } : null),
+  peers: () => [...peers.values()].map(P => P.f ? { ...__robo.fighter(P.f), av: P.f.av, cpu: !!P.cpuP } : null),
   get role() { return role; },
   toScreen: (x, y) => [OX + x * U, OY + y * U],
   touch: (x, y) => battleTouch(x, y, true),
-  cpuDesign, setCpuWait: (s) => { if (cpu) cpu.atkW = s; },
+  spawn: (i) => spawnTap(i), cpuDesign, setCpuWait: (s) => { if (cpu) cpu.atkW = s; },
 };
 </script>
 </body>
