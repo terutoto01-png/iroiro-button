@@ -97,9 +97,12 @@ Multi.duo('daruma', {
 });
 
 const L = () => {
-  const W = innerWidth, H = innerHeight, bTop = btn.getBoundingClientRect().top;
-  const size = Math.min(W * 0.2, 100);
-  return { W, H, oniY: Math.max(H * 0.22, 100 + size * 1.1), startY: bTop - 60, size }; // ことばが 🏠 と 🔊 に かからない たかさ
+  const W = innerWidth, H = innerHeight, bTop = btn.getBoundingClientRect().top, startY = bTop - 60;
+  const top0 = W < 560 ? 100 : 46; // ことばが 🏠 と 🔊 に かからない たかさ（よこに ひろい がめんなら かどの ボタンに かからない）
+  // ひくい がめん（iPad よこ・Safari の バー）でも おにと スタートの あいだに みちが のこる おおきさに する
+  const size = Math.max(36, Math.min(W * 0.2, 100, (startY - top0) / 4));
+  const oniY = Math.max(top0 + size * 1.1, Math.min(Math.max(H * 0.22, top0 + size * 1.1), startY - size * 2.9));
+  return { W, H, oniY, startY, size };
 };
 function caught() {
   const { W, oniY, size } = L();
