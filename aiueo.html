@@ -46,7 +46,7 @@
 <div class="stage"><button id="btn" class="big-btn"><span class="emoji" id="pic">🍎</span></button></div>
 <canvas id="ov" class="full"></canvas>
 <button id="hero" type="button" aria-label="うまれたことば"><span class="orb"><span class="em" id="heroEm"></span></span><span class="lbl" id="heroLbl"></span></button>
-<script src="common.js?v=20"></script>
+<script src="common.js?v=22"></script>
 <script>
 // あいうえお: えの ボタンを おすと その ことばの ひらがなが ぽん ぽん と とびだして よみあげる。
 // とびだした もじは したに つもる。さわると その もじを よんで はねる。ゆびで はじいて なげられる。
@@ -104,15 +104,25 @@ for (const w of DICT.keys()) {
 }
 
 let deck = [], cur = null, sinceSp = 0;
-function nextWord() {
-  if (!deck.length) { deck = WORDS.slice(); for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } if (cur && deck[deck.length - 1] === cur) deck.unshift(deck.pop()); }
-  // ときどき とくべつな ことば（3こ いじょう あいだを あける）
-  sinceSp++;
-  if (sinceSp > 3 && Math.random() < 0.16) { cur = SPECIAL; sinceSp = 0; }
-  else cur = deck.pop();
-  pic.textContent = cur[0];
+// ことばの じゅんばんは べつの らんすうで きめる（グループ部屋で、はねかたや えフレームの ちがいで みんなの えが ずれない ように）
+const wordRng = (() => { let a = (Math.random() * 4294967296) >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
+// えの ならびは さきに きまっている（seq[picN] が いまの え）。なかまが おした ときは その ばんごうに あわせる
+const seq = [];
+function seqAt(i) {
+  while (seq.length <= i) {
+    const last = seq[seq.length - 1];
+    if (!deck.length) { deck = WORDS.slice(); for (let j = deck.length - 1; j > 0; j--) { const r = Math.floor(wordRng() * (j + 1)); [deck[j], deck[r]] = [deck[r], deck[j]]; } if (last && deck[deck.length - 1] === last) deck.unshift(deck.pop()); }
+    // ときどき とくべつな ことば（3こ いじょう あいだを あける）
+    sinceSp++;
+    if (sinceSp > 3 && wordRng() < 0.16) { seq.push(SPECIAL); sinceSp = 0; }
+    else seq.push(deck.pop());
+  }
+  return seq[i];
 }
-nextWord();
+let picN = 0, picTok = 0;
+function setPic(n) { picN = n; cur = seqAt(n); pic.textContent = cur[0]; }
+function nextWord() { setPic(picN + 1); }
+setPic(0);
 
 // ---- もじの つぶ & うえの わく（スロット） ----
 const HUES = [0, 30, 50, 130, 190, 220, 270, 320];
@@ -374,17 +384,42 @@ function dropGroup(g, now, stagger) {
 }
 function newPicture() {
   pic.classList.add('out');
-  setTimeout(() => { nextWord(); pic.classList.remove('out'); Sfx.tone(880, 0.1, 'sine', 0.12, 0, 1400); }, 150);
+  const tok = picTok; // あいだに だれかが おしたら、この えの いれかえは しない
+  setTimeout(() => {
+    if (tok !== picTok) return;
+    nextWord(); pic.classList.remove('out'); Sfx.tone(880, 0.1, 'sine', 0.12, 0, 1400);
+    if (iPressed) iroSay(SAY_PIC, picN, Math.max(0, cur === SPECIAL ? WORDS.length : WORDS.indexOf(cur))); // おした ひとの つぎの えに みんな あわせる
+  }, 150);
 }
-btn.addEventListener('pointerdown', () => {
+let iPressed = false; // さいごに ボタンを おしたのが この がめん
+// force: なかまが おした ときの [えの ばんごう（picN）, ことば]。その ことばを だす
+function pressBtn(force) {
+  picTok++;
   flashPress(btn); Sfx.ac();
   const now = performance.now();
-  if (group && group.letters.length < group.n) return; // とびだしている とちゅうは まつ
+  if (group && group.letters.length < group.n) {
+    if (force === undefined) return; // とびだしている とちゅうは まつ
+    group.n = group.letters.length; group.chars.length = group.n; // なかまが おした: この がめんの とちゅうの ことばは ここまで
+    if (!group.n) group = null;
+  }
   if (group) { // ならんでいる ときに おしたら: いまの もじを おとして、すぐ つぎの ことば
     if (!group.dropped) dropGroup(group, now, 35);
-    group.picDone = true; nextWord(); pic.classList.remove('out');
+    group.picDone = true; if (force === undefined) nextWord(); pic.classList.remove('out');
+  }
+  if (force !== undefined) {
+    setPic(force[0]);
+    if (force[1] && cur[1] !== force[1][1]) { cur = force[1]; pic.textContent = cur[0]; } // あとから きた がめん（たねが ちがう）でも ことばは そろえる
+    pic.classList.remove('out');
   }
   startWord();
+}
+btn.addEventListener('pointerdown', (e) => {
+  if (!e.isTrusted) return; // なかまの ゆびは「どの ことばを だしたか」（iroSay）で うける
+  if (group && group.letters.length < group.n) { flashPress(btn); Sfx.ac(); return; }
+  iPressed = true;
+  pressBtn();
+  const wi = cur === SPECIAL ? WORDS.length : WORDS.indexOf(cur); // とびだした ことば ＝ cur ＝ seq[picN]
+  iroSay(SAY_WORD, picN, Math.max(0, wi));
 });
 // ならんでいる もじの いち
 const easeBack = (u) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
@@ -424,19 +459,68 @@ heroEl.addEventListener('pointerdown', (e) => {
 
 // マルチ: なかまが つかんだ もじを、この がめんでも おなじ もじとして つかむ
 iroGrab(() => letters.filter(l => !l.dead && !l.grab && !l.celebrate), (l) => [l.x, l.y], () => R * 1.35);
+// マルチ: わくの いちは がめんごとに ちがうので、ゆびの うつしだけ では はまる・はずれるが ずれる。
+// わくの けっかは おした ひとの がめんで きめて、なかまへ おしえる（なかまの にせの ゆびでは わくを かえない）。
+const SAY_WORD = 0, SAY_SLOT = 1, SAY_UNSLOT = 2, SAY_CLEAR = 3, SAY_PIC = 4;
+const chCode = (ch) => Math.max(0, ch.charCodeAt(0) - 0x3000);
+function peerLetter(k, ch, wantSlot, near) {
+  const ok = (l) => !l.dead && !l.celebrate && l.ch === ch && (wantSlot ? l.slot !== null : true);
+  let l = letters.find(o => o.__gid === k && ok(o));
+  if (!l) { // ばんごうが ずれた ときは おなじ もじの なかで ちかい もの
+    let bd = Infinity;
+    for (const o of letters) {
+      if (!ok(o) || (!wantSlot && o.slot !== null)) continue;
+      const d = near ? (o.x - near.x) ** 2 + (o.y - near.y) ** 2 : 0;
+      if (d < bd) { bd = d; l = o; }
+    }
+  }
+  return l || null;
+}
+iroHear((n, k, s) => {
+  const now = performance.now();
+  if (n === SAY_WORD) {
+    if (k < 0 || k > 100000) return;
+    iPressed = false;
+    pressBtn([k, s === WORDS.length ? SPECIAL : WORDS[s]]);
+  } else if (n === SAY_SLOT) {
+    const idx = s & 7, ch = String.fromCharCode(0x3000 + (s >> 3));
+    if (idx >= SLOT_COUNT || (slots[idx] && slots[idx].celebrate)) return;
+    const p = tray.pts[idx];
+    let l = peerLetter(k, ch, false, p);
+    if (!l) l = addLetter(ch, HUES[(s >> 3) % HUES.length], p.x, p.y + tray.r * 2, 0, 0); // この がめんでは もう きえていた もじ
+    if (slots[idx] === l) return;
+    if (l.slot !== null && slots[l.slot] === l) slots[l.slot] = null;
+    l.show = null;
+    if (slots[idx] && slots[idx] !== l) ejectSlot(idx, l.x < p.x ? 1 : -1);
+    slots[idx] = l; l.slot = idx; l.vx = 0; l.vy = 0; l.va = 0; l.sq = 0.65; l.glow = 1;
+    lastSlotIdx = idx; snapSound(idx); spark(p.x, p.y, l.hue, 10); scheduleSlotCheck(now);
+  } else if (n === SAY_UNSLOT) {
+    const l = peerLetter(k, String.fromCharCode(0x3000 + s), true, null);
+    if (!l || l.slot === null || slots[l.slot] !== l) return;
+    slots[l.slot] = null; l.slot = null; l.vy = 160; l.vx = 0;
+    scheduleSlotCheck(now);
+  } else if (n === SAY_CLEAR) clearAllSlots();
+  else if (n === SAY_PIC) {
+    const w = s === WORDS.length ? SPECIAL : WORDS[s];
+    if (!w || k < 0 || k > 100000) return;
+    picTok++; if (group) group.picDone = true; // この がめんの つぎの えは もう きめない
+    setPic(k); if (cur !== w) { cur = w; pic.textContent = cur[0]; }
+    pic.classList.remove('out');
+  }
+});
 cv.addEventListener('pointerdown', (e) => {
   Sfx.ac();
   const x = e.clientX, y = e.clientY, now = performance.now();
   // 1. わくの もじを ぜんぶ おとす ボタン
-  if (hasClearableSlot() && tray.clear) {
+  if (e.isTrusted && hasClearableSlot() && tray.clear) {
     const cb = tray.clear;
-    if (Math.hypot(x - cb.x, y - cb.y) <= cb.r + 14) { clearAllSlots(); return; }
+    if (Math.hypot(x - cb.x, y - cb.y) <= cb.r + 14) { clearAllSlots(); iroSay(SAY_CLEAR); return; }
   }
   // 2. もじを つかむ
   let best = null, bd = (R * 1.35) ** 2;
   for (const l of letters) { if (l.dead || l.grab || l.celebrate) continue; const d = (l.x - x) ** 2 + (l.y - y) ** 2; if (d < bd) { bd = d; best = l; } }
   if (!best) { spark(x, y, HUES[Math.floor(Math.random() * HUES.length)], 5); Sfx.tone(700 + Math.random() * 300, 0.06, 'sine', 0.08); return; }
-  const g = { l: best, fromSlot: best.slot, ox: best.x - x, oy: best.y - y, sx: x, sy: y, t0: now, hist: [[x, y, now]], moved: false };
+  const g = { l: best, fromSlot: best.slot, ox: best.x - x, oy: best.y - y, sx: x, sy: y, t0: now, hist: [[x, y, now]], moved: false, mine: e.isTrusted };
   best.show = null; best.grab = g; grabs.set(e.pointerId, g);
   best.glow = 1; best.sq = 0.6;
   speak(best.ch, 0.9, 1.3); Sfx.tone(PENTA[Math.floor(Math.random() * 5)], 0.12, 'sine', 0.22, 0, 1200);
@@ -450,9 +534,10 @@ cv.addEventListener('pointermove', (e) => {
   if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 12) {
     g.moved = true;
     // わくから ひきぬいた ときに わくを あける
-    if (g.fromSlot !== null && slots[g.fromSlot] === g.l) {
+    if (g.mine && g.fromSlot !== null && slots[g.fromSlot] === g.l) {
       slots[g.fromSlot] = null; g.l.slot = null;
       scheduleSlotCheck(now);
+      iroSay(SAY_UNSLOT, g.l.__gid, chCode(g.l.ch));
     }
   }
   g.tx = e.clientX + g.ox; g.ty = e.clientY + g.oy;
@@ -465,9 +550,10 @@ function release(e) {
   if (!g.moved && g.fromSlot !== null && l.slot === g.fromSlot) {
     l.sq = 0.7; l.glow = 1; return;
   }
+  if (l.slot !== null) return; // なかまの ゆび: もう わくに はまった（iroSay が さきに とどいた）
   if (!g.moved) { l.vy = -900 - Math.random() * 200; l.vx += (Math.random() - 0.5) * 200; l.va = (Math.random() - 0.5) * 14; return; } // ぴょん
-  // うえの わくの ちかくで はなしたら、ぱちんと はまる！
-  const idx = findTargetSlot(l.x, l.y, true);
+  // うえの わくの ちかくで はなしたら、ぱちんと はまる！（なかまの ゆびは はめない。はめたかは iroSay で とどく）
+  const idx = g.mine ? findTargetSlot(l.x, l.y, true) : -1;
   if (idx >= 0) {
     if (slots[idx] && slots[idx] !== l) ejectSlot(idx, l.x < tray.pts[idx].x ? 1 : -1);
     slots[idx] = l; l.slot = idx; l.vx = 0; l.vy = 0; l.va = 0; l.sq = 0.65; l.glow = 1;
@@ -475,6 +561,7 @@ function release(e) {
     snapSound(idx);
     spark(tray.pts[idx].x, tray.pts[idx].y, l.hue, 10);
     scheduleSlotCheck(now);
+    iroSay(SAY_SLOT, l.__gid, idx + 8 * chCode(l.ch));
     return;
   }
   const h = g.hist, a = h[0], b = h[h.length - 1], dt = Math.max(0.016, (b[2] - a[2]) / 1000);
@@ -718,6 +805,8 @@ window.__dbg = {
   get slots() { return slots; },
   get hero() { return hero; },
   get tray() { return tray; },
+  get seqHead() { return [0, 1, 2, 3, 4].map(i => seqAt(i)[1]).join(','); },
+  get picN() { return picN; },
   sp() { cur = SPECIAL; pic.textContent = cur[0]; },
 };
 </script>

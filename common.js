@@ -265,6 +265,13 @@ function iroGrab(list, pos, radius = 60) {
   };
 }
 
+// ゆびの うつしだけ だと、がめんの おおきさが ちがうと「けっか」（わくに はまった・けした など）が ずれる。
+// だいじな けっかは ページが じぶんで なかまへ おしえる（グループ部屋で ゆびを うつしている ときだけ とどく）。
+//   iroSay(n, k, s) … n: 0〜15 の しゅるい、k と s: 0 いじょうの せいすう
+//   iroHear((n, k, s) => { ... }) … なかまの けっかを うけとる
+function iroSay(n, k = 0, s = 0) { try { if (SHELL && SHELL.say) SHELL.say(window, n, k, s); } catch (e) {} }
+function iroHear(fn) { window.IroHear = fn; }
+
 // ---- WebGPU の準備（使えないときは null を返す） ----
 async function initWebGPU(canvas) {
   try {

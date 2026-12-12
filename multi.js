@@ -614,9 +614,18 @@ const Multi = (() => {
       };
       ln.busy = true; step();
     }
+    // ページの けっか（iroSay）: i は 64〜79。ゆびと おなじ みちで おくるので、じゅんばんが いれかわらない
+    function say(w, n, k, s) {
+      if (!active() || w !== win) return;
+      send({ a: 'in', i: 64 + (n & 15), k: Math.max(0, k | 0), s: Math.max(0, s | 0) });
+    }
     function receive(msg) {
       if (!win || frame || !doc || !doc.body) return;
       if (typeof msg.i !== 'number') return;
+      if (msg.i >= 64) {
+        if (msg.i < 80 && typeof win.IroHear === 'function') { try { win.IroHear(msg.i - 64, msg.k ?? 0, msg.s ?? 0); } catch (err) { console.error(err); } }
+        return;
+      }
       const type = msg.i & 3, slot = msg.i >> 2, key = msg.from + ':' + slot;
       const W = win.innerWidth, H = win.innerHeight;
       if (type === 0) {
@@ -670,7 +679,7 @@ const Multi = (() => {
         push(key, st, type === 2 ? 'pointerup' : 'pointercancel', ...at(msg.x, msg.y));
       }
     }
-    return { attach, reset, receive };
+    return { attach, reset, receive, say };
   })();
 
   function wakeReconnect() {
@@ -696,6 +705,7 @@ const Multi = (() => {
     // シェル（index.html）むけ
     init, setHere, attach,
     mirror(win) { if (win && win.parent === window) Mirror.attach(win); }, // ボタンの ページの common.js から
+    say(win, n, k, s) { Mirror.say(win, n, k, s); },                     // ボタンの ページの けっか（iroSay）
     relay(win, data) { if (frame && frame.win === win) send(data); }, // ページから（まびきは ページ側で すんでいる）
     swapRole(win) { if (frame && frame.win === win && frame.duo && group) raw({ t: 'role' }); }, // ゲームの ページの いれかえボタン
     send(data, minGapMs = 60) { if (data && ok(data.a || '_', minGapMs)) send(data); },

@@ -142,14 +142,15 @@ window.IroShell = {
   unlocked() {},
   seed: () => Shell.seed,                       // この ページの らんすうの たね（グループ部屋のみ）
   frameStart: (w) => Shell.frameStart(w),
+  say: (w, n, k, s) => Multi.say(w, n, k, s), // ページの けっかを なかまへ（ゆびの うつしと いっしょに つかう）
   insets() {
     const cs = getComputedStyle(document.getElementById('insets-probe'));
     return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
   },
 };
 </script>
-<script src="common.js?v=21"></script>
-<script src="multi.js?v=17"></script>
+<script src="common.js?v=22"></script>
+<script src="multi.js?v=18"></script>
 <script src="park-coaster.js?v=1"></script>
 <script src="park-toys.js?v=3"></script>
 <script src="park.js?v=9"></script>
