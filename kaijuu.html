@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffb36b">
+<title>かいじゅうドシーン</title>
+<link rel="stylesheet" href="common.css?v=28">
+<style>
+  body { background: #ffd8a8; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #acts { position: fixed; right: max(12px, var(--sar)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; display: flex; gap: 12px; }
+  #acts .big-btn { width: 92px; height: 92px; font-size: 22px; }
+  #acts .fire { --c1: #ff7a2e; --c2: #b33d0a; }
+  #acts .tail { --c1: #3fbf5a; --c2: #1f7a33; }
+  #acts .stomp { --c1: #8e6cff; --c2: #4f2fc2; }
+  #acts .big-btn.wait { opacity: .45; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="acts">
+  <button class="big-btn fire" data-a="1"><span class="emoji">🔥</span></button>
+  <button class="big-btn tail" data-a="2"><span class="emoji">🌀</span></button>
+  <button class="big-btn stomp" data-a="3"><span class="emoji">🦶</span></button>
+</div>
+<script src="common.js?v=23"></script>
+<script src="multi.js?v=20"></script>
+<script>
+// かいじゅうドシーン: つみきの まちを かいじゅうで こわす。ほとんど こわれたら こびとが あたらしい まちを たてる。
+// ・じめんを さわっている あいだ → そっちへ あるく / ビルを タップ → パンチ
+// ・🔥 ひを ふく（もえた ところが くずれる）・🌀 しっぽ（うしろを なぎはらう）・🦶 ジャンプして じひびき
+// 家族部屋: みんなの かいじゅうが おなじ まちに いる。こわす うごきは できごととして くばり、どの がめんでも おなじ ように こわれる。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const VH = 700, W = 2400, GY = 620, CS = 24, NCOL = W / CS;
+let dpr = fitCanvas(cv, ctx), SW = innerWidth, SH = innerHeight, SK = 1, VW = 1000, camX = 0;
+function layout() { SW = innerWidth; SH = innerHeight; SK = SH / VH; VW = SW / SK; if (VW > W) { SK = SW / W; VW = W; } }
+layout();
+addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); });
+const toWorld = (e) => [e.clientX / SK + camX, e.clientY / SK - (SH / SK - VH)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const OY = () => SH / SK - VH; // たてが ながい ときは うえに そらを ふやす
+
+// ---- まち（たての れつ ごとに つみきが つみあがる） ----
+const BCOL = ['#e86f5c', '#f2a65a', '#5ca7e8', '#7bc47f', '#b38be0', '#f0c75e', '#8fa3b8', '#e88fb6'];
+let cols = [], total = 1, gen = 0, rebuildT = 0, builders = [];
+function makeCity(seed) {
+  const r = Multi.rng(seed);
+  cols = Array.from({ length: NCOL }, () => []);
+  let c = 6;
+  while (c < NCOL - 6) {
+    const w = 3 + Math.floor(r() * 4), h = 5 + Math.floor(r() * (8 + Math.min(6, gen))), col = BCOL[Math.floor(r() * BCOL.length)], roof = r();
+    for (let i = 0; i < w && c + i < NCOL - 6; i++) {
+      for (let j = 0; j < h; j++) cols[c + i].push({ c: col, win: i > 0 && i < w - 1 && j > 0 && j % 2 === 1 ? 1 : (j > 0 && (i + j) % 2 === 0 ? 1 : 0), burn: 0, fy: (j + 1) * CS + 200 + (c + i) * 6, vy: 0, roof: j === h - 1 && roof < 0.4 ? 1 : 0 });
+    }
+    c += w + 1 + Math.floor(r() * 3);
+  }
+  total = cols.reduce((s, a) => s + a.length, 0); rebuildT = 0;
+  builders = []; for (let i = 0; i < 6; i++) builders.push({ x: rand(0, W), t: 3 + rand(0, 1.5), dir: Math.random() < 0.5 ? -1 : 1 });
+}
+const remain = () => cols.reduce((s, a) => s + a.length, 0);
+const cellY = (j) => GY - (j + 1) * CS;
+
+// ---- こわれる ----
+let debris = [], people = [], smoke = [], shake = 0, flames = [];
+function breakCell(ci, j, fx = 0, fy = -200) {
+  const col = cols[ci], cell = col[j]; if (!cell) return;
+  col.splice(j, 1);
+  for (let k = j; k < col.length; k++) col[k].fy += CS; // うえの つみきは おちる
+  const x = ci * CS + CS / 2, y = cellY(j) + CS / 2;
+  for (let i = 0; i < 3; i++) debris.push({ x: x + rand(-8, 8), y: y + rand(-8, 8), vx: fx + rand(-150, 150), vy: fy + rand(-200, 50), r: rand(0, 6), vr: rand(-8, 8), s: rand(7, 12), c: cell.c, life: rand(1.2, 2) });
+  if (Math.random() < 0.25) people.push({ x, y: GY, dir: x < nearestKaiju(x) ? -1 : 1, sp: rand(120, 200), e: pick(['🏃', '🧒', '🐕', '🐈']) });
+  if (Math.random() < 0.3) smoke.push({ x, y, r: rand(14, 26), life: 1.2 });
+  if (counts) counts.cells++;
+}
+function nearestKaiju(x) { let b = W / 2, bd = 1e9; for (const k of kaijus()) { const d = Math.abs(k.x - x); if (d < bd) { bd = d; b = k.x; } } return b; }
+function hitCircle(cx, cy, r, fx, fy) {
+  let n = 0;
+  for (let ci = Math.max(0, Math.floor((cx - r) / CS)); ci <= Math.min(NCOL - 1, Math.floor((cx + r) / CS)); ci++) {
+    const col = cols[ci];
+    for (let j = col.length - 1; j >= 0; j--) { const x = ci * CS + CS / 2, y = cellY(j) + CS / 2; if (Math.hypot(x - cx, y - cy) < r) { breakCell(ci, j, fx, fy); n++; } }
+  }
+  return n;
+}
+const sndCrash = (k = 1) => { Sfx.noise(0.35, 0.18 + 0.15 * k, 600); Sfx.tone(90, 0.25, 'sine', 0.2, 0, 50); };
+const sndStep = () => Sfx.tone(70, 0.12, 'sine', 0.22, 0, 45);
+const sndRoar = () => { Sfx.tone(180, 0.7, 'sawtooth', 0.09, 0, 90); Sfx.noise(0.6, 0.12, 400); };
+const sndFire = () => { Sfx.noise(0.9, 0.25, 1400, 0, 'bandpass'); Sfx.tone(240, 0.8, 'sawtooth', 0.05, 0, 120); };
+const sndTail = () => { Sfx.noise(0.3, 0.25, 2000, 0, 'bandpass'); Sfx.tone(300, 0.25, 'triangle', 0.12, 0, 120); };
+
+// ---- かいじゅう ----
+const KCOL = [['#5cc46a', '#2f8a3e'], ['#5aa0f0', '#2b62b3'], ['#f08a5a', '#b3501f'], ['#b07ae8', '#6f3fb3']];
+let role = 'solo', me = makeKaiju(500, 0), peers = new Map(), citySeed = 1;
+function makeKaiju(x, ci) { return { x, tx: x, dir: 1, walk: 0, jump: 0, jy: 0, act: 0, actT: 0, cd: [0, 0, 0, 0], ci, av: '' }; }
+const kaijus = () => [me, ...[...peers.values()].map(p => p.k)];
+const KH = 300; // せの たかさ
+// くち の いち
+const mouth = (k) => [k.x + k.dir * 92, GY - KH * 0.86 - k.jy];
+
+function doAct(k, a, x, y, dir, mine) {
+  // a: 1 ひ / 2 しっぽ / 3 ジャンプ / 4 パンチ(x,y)
+  k.act = a; k.actT = a === 3 ? 0.9 : 0.6; k.dir = dir;
+  if (a === 1) {
+    sndFire(); const [mx, my] = [x, y];
+    for (let ci = 0; ci < NCOL; ci++) {
+      const cxp = ci * CS + CS / 2, dx = (cxp - mx) * dir; if (dx < 0 || dx > 520) continue;
+      cols[ci].forEach((cell, j) => { const dy = cellY(j) + CS / 2 - my; if (Math.abs(dy) < 40 + dx * 0.55 && !cell.burn) cell.burn = 0.5 + dx / 600; });
+    }
+    for (let i = 0; i < 40; i++) flames.push({ x: mx, y: my, vx: dir * rand(350, 650), vy: rand(-140, 140), life: rand(0.4, 0.8), r: rand(10, 22) });
+  } else if (a === 2) {
+    sndTail(); setTimeout(() => { const n = hitCircle(x - dir * 150, GY - 70, 150, -dir * 420, -320); if (n) sndCrash(1); shake = Math.max(shake, 0.2); }, 180);
+  } else if (a === 3) {
+    sndRoar(); k.jump = 0.0001;
+  } else if (a === 4) {
+    const n = hitCircle(x, y, 62, dir * 260, -220); if (n) sndCrash(0.7); else Sfx.tone(200, 0.1, 'triangle', 0.1);
+  }
+  if (mine) Multi.send({ a: 'g', i: 2, m: [a, Math.round(x), Math.round(y), dir] }, 0);
+}
+function landStomp(k) {
+  shake = Math.max(shake, 0.5); sndCrash(1.5); Sfx.tone(55, 0.5, 'sine', 0.3, 0, 30);
+  hitCircle(k.x, GY, 200, 0, -380);
+  for (let ci = 0; ci < NCOL; ci++) { const d = Math.abs(ci * CS + CS / 2 - k.x); if (d < 560 && d >= 200 && cols[ci].length) breakCell(ci, cols[ci].length - 1, 0, -300); }
+  for (let i = 0; i < 24; i++) smoke.push({ x: k.x + rand(-200, 200), y: GY - rand(0, 20), r: rand(18, 34), life: 1.4 });
+}
+function stepKaiju(k, dt, local) {
+  if (local) {
+    const d = k.tx - k.x;
+    if (Math.abs(d) > 6 && !k.jump) { const sp = 170; k.x += Math.sign(d) * Math.min(Math.abs(d), sp * dt); k.dir = Math.sign(d); const w0 = k.walk; k.walk += dt * 6; if (Math.floor(w0 / Math.PI) !== Math.floor(k.walk / Math.PI)) { sndStep(); shake = Math.max(shake, 0.06); } }
+    k.x = clamp(k.x, 90, W - 90);
+  }
+  if (k.jump) {
+    k.jump += dt; const T = 0.8; k.jy = Math.sin(Math.min(1, k.jump / T) * Math.PI) * 230;
+    if (k.jump >= T) { k.jump = 0; k.jy = 0; landStomp(k); }
+  }
+  if (k.actT > 0) k.actT -= dt;
+  for (let i = 0; i < 4; i++) if (k.cd[i] > 0) k.cd[i] -= dt;
+}
+
+// ---- さわる ----
+let hold = null;
+cv.addEventListener('pointerdown', (e) => {
+  const [x, y] = toWorld(e);
+  // ビルを タップ → ちかければ パンチ、とおければ そっちへ あるく
+  const ci = Math.floor(x / CS), col = cols[ci];
+  const onBld = col && y < GY && y > cellY(col.length - 1);
+  if (onBld && Math.abs(x - me.x) < 260 && y > GY - KH - 60 && me.cd[3] <= 0) { me.cd[3] = 0.25; doAct(me, 4, x, y, x > me.x ? 1 : -1, true); return; }
+  hold = { id: e.pointerId }; me.tx = x;
+});
+cv.addEventListener('pointermove', (e) => { if (hold && e.pointerId === hold.id) { me.tx = toWorld(e)[0]; } });
+const up = (e) => { if (hold && e.pointerId === hold.id) { hold = null; } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+const CDS = [0, 2.2, 1.4, 2.6];
+const acts = [...document.querySelectorAll('#acts .big-btn')];
+function press(a) {
+  if (me.cd[a] > 0 || me.jump) return;
+  me.cd[a] = CDS[a];
+  if (a === 1) { const [mx, my] = mouth(me); doAct(me, 1, mx, my, me.dir, true); }
+  else doAct(me, a, me.x, GY, me.dir, true);
+}
+for (const b of acts) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); flashPress(b); press(+b.dataset.a); });
+
+// ---- 家族部屋 ----
+let sendT = 0;
+const num = (m, n) => Array.isArray(m) && m.length >= n && m.every(v => typeof v === 'number' && isFinite(v));
+function slotOf(id) { const info = Multi.roleInfo || {}; const ids = [info.me ? String(info.me.id) : '', ...(info.mates || []).map(p => String(p.id))].sort(); return Math.max(0, ids.indexOf(id)); }
+function peer(from) {
+  const id = String(from); let P = peers.get(id);
+  if (!P) { const mt = ((Multi.roleInfo && Multi.roleInfo.mates) || []).find(p => String(p.id) === id); P = { k: makeKaiju(W / 2, slotOf(id) % 4), last: 0 }; P.k.av = mt ? mt.av : '🧒'; peers.set(id, P); }
+  P.last = performance.now(); return P;
+}
+Multi.duo('kaijuu', {
+  swap: false,
+  onRole(r, info) {
+    const was = role; role = r;
+    const keep = new Set(r === 'solo' ? [] : ((info && info.mates) || []).map(p => String(p.id)));
+    for (const id of [...peers.keys()]) if (!keep.has(id)) peers.delete(id);
+    me.ci = r === 'solo' ? 0 : slotOf(info && info.me ? String(info.me.id) : '') % 4;
+    for (const [id, P] of peers) P.k.ci = slotOf(id) % 4;
+    if (r !== 'oya' && (was === 'solo') !== (r === 'solo')) newCity(); else if (r !== 'oya') sendCity();
+  },
+  onMsg(msg) {
+    if (msg.a !== 'g' || msg.from === undefined) return;
+    const m = msg.m;
+    if (msg.i === 1 && num(m, 3)) { const P = peer(msg.from); P.tx = m[0]; P.k.dir = m[1] < 0 ? -1 : 1; }
+    else if (msg.i === 2 && num(m, 4)) { const P = peer(msg.from); doAct(P.k, m[0] | 0, m[1], m[2], m[3] < 0 ? -1 : 1, false); }
+    else if (msg.i === 5 && num(m, 2) && role === 'oya') { if ((m[1] | 0) !== gen) { gen = m[1] | 0; makeCity(m[0] | 0); } }
+  },
+});
+function sendCity() { if (role !== 'solo') Multi.send({ a: 'g', i: 5, m: [citySeed, gen] }, 0); }
+function newCity() { citySeed = Multi.seed() % 90000 + 1; gen++; makeCity(citySeed); sendCity(); }
+setInterval(() => { if (role !== 'oya') sendCity(); }, 3000);
+
+// ---- まいフレーム ----
+function step(dt) {
+  stepKaiju(me, dt, true);
+  for (const P of peers.values()) {
+    const k = P.k;
+    if (P.tx !== undefined) { const d = P.tx - k.x; if (Math.abs(d) > 2) { const w0 = k.walk; k.x += d * Math.min(1, dt * 8); k.walk += dt * 6; if (Math.floor(w0 / Math.PI) !== Math.floor(k.walk / Math.PI)) sndStep(); } }
+    stepKaiju(k, dt, false);
+  }
+  for (const [id, P] of peers) if (performance.now() - P.last > 5000) peers.delete(id);
+  // もえる つみき
+  for (let ci = 0; ci < NCOL; ci++) {
+    const col = cols[ci];
+    for (let j = col.length - 1; j >= 0; j--) { const c = col[j]; if (c.burn > 0) { c.burn -= dt; if (c.burn <= 0) { breakCell(ci, j, rand(-60, 60), -150); if (Math.random() < 0.15) sndCrash(0.4); } } }
+    // おちる / たつ（あたらしい まちは したから にょきにょき）
+    for (const c of col) if (c.fy > 0) { c.vy += 1800 * dt; c.fy = Math.max(0, c.fy - c.vy * dt); if (!c.fy) c.vy = 0; }
+  }
+  for (const d of debris) { d.vy += 1200 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.r += d.vr * dt; d.life -= dt; if (d.y > GY + 10) { d.y = GY + 10; d.vy *= -0.3; d.vx *= 0.6; } }
+  debris = debris.filter(d => d.life > 0);
+  for (const p of people) p.x += p.dir * p.sp * dt;
+  people = people.filter(p => p.x > -50 && p.x < W + 50);
+  for (const s of smoke) { s.y -= 30 * dt; s.r += 20 * dt; s.life -= dt; }
+  smoke = smoke.filter(s => s.life > 0);
+  for (const f of flames) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; f.r += 30 * dt; }
+  flames = flames.filter(f => f.life > 0);
+  if (shake > 0) shake -= dt;
+  // ほとんど こわれたら こびとが たてなおす
+  if (role !== 'oya') {
+    if (remain() < total * 0.22) { rebuildT += dt; if (rebuildT > 2.5) { newCity(); Sfx.chime(); if (counts) counts.rebuilt++; } }
+  }
+  for (const b of builders) { b.t -= dt; if (b.t > 0) b.x += b.dir * 90 * dt; }
+  builders = builders.filter(b => b.t > 0);
+  // じぶんの いちを くばる
+  sendT -= dt;
+  if (sendT <= 0 && role !== 'solo') { sendT = 0.1; Multi.send({ a: 'g', i: 1, m: [Math.round(me.x), me.dir, 0] }, 0); }
+  camX += (clamp(me.x - VW / 2, 0, W - VW) - camX) * Math.min(1, dt * 4);
+}
+
+// ---- かく ----
+function drawKaiju(k, now) {
+  const [c1, c2] = KCOL[k.ci % 4], x = k.x, y = GY - k.jy, d = k.dir, sw = Math.sin(k.walk) * (k.jump ? 0 : 1);
+  ctx.save(); ctx.translate(x, y); ctx.scale(d, 1);
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0, k.jy + 4, 120 * (1 - k.jy / 600), 16, 0, 0, Math.PI * 2); ctx.fill();
+  // しっぽ（🌀 の ときは ふりまわす）
+  const tw = k.act === 2 && k.actT > 0 ? Math.sin((0.6 - k.actT) / 0.6 * Math.PI) * 1.4 : Math.sin(now / 400) * 0.08;
+  ctx.save(); ctx.translate(-60, -70); ctx.rotate(-tw);
+  ctx.fillStyle = c2; ctx.beginPath(); ctx.moveTo(0, -40); ctx.quadraticCurveTo(-120, -20, -190, 30); ctx.quadraticCurveTo(-110, 20, 0, 30); ctx.fill();
+  ctx.restore();
+  // あし
+  ctx.fillStyle = c2;
+  ctx.beginPath(); ctx.roundRect(-55 + sw * 14, -80, 46, 80, 18); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(15 - sw * 14, -80, 46, 80, 18); ctx.fill();
+  // からだ
+  ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(0, -140, 85, 105, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,230,.75)'; ctx.beginPath(); ctx.ellipse(22, -128, 46, 76, 0, 0, Math.PI * 2); ctx.fill();
+  // せなかの とげ
+  ctx.fillStyle = '#ffe27a';
+  for (let i = 0; i < 5; i++) { const a = Math.PI * (0.62 + i * 0.12), px = Math.cos(a) * 85, py = -140 + Math.sin(a) * -105; ctx.beginPath(); ctx.moveTo(px - 14, py + 6); ctx.lineTo(px - 10 + Math.cos(a) * 30, py - 26); ctx.lineTo(px + 12, py - 4); ctx.fill(); }
+  // うで（パンチ）
+  const punch = k.act === 4 && k.actT > 0 ? Math.sin((0.6 - k.actT) / 0.6 * Math.PI) : 0;
+  ctx.strokeStyle = c2; ctx.lineWidth = 22; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(40, -160); ctx.lineTo(80 + punch * 70, -140 - punch * 30); ctx.stroke();
+  // あたま
+  ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(48, -248, 62, 50, 0.1, 0, Math.PI * 2); ctx.fill();
+  const open = k.act === 1 && k.actT > 0 ? 1 : k.jump ? 0.7 : 0;
+  ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(86, -228 + open * 10, 42, 22 + open * 6, 0.15, 0, Math.PI * 2); ctx.fill();
+  if (open) { ctx.fillStyle = '#8a1f2e'; ctx.beginPath(); ctx.ellipse(104, -226, 22, 10 * open, 0.15, 0, Math.PI * 2); ctx.fill(); }
+  // め
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(60, -266, 17, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(66, -266, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(69, -270, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,120,140,.5)'; ctx.beginPath(); ctx.ellipse(76, -238, 12, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  if (k.av) drawEmoji(ctx, k.av, x, GY - KH - 70 - k.jy, 40);
+}
+function drawCity(now) {
+  for (let ci = Math.max(0, Math.floor(camX / CS) - 1); ci <= Math.min(NCOL - 1, Math.floor((camX + VW) / CS) + 1); ci++) {
+    const col = cols[ci], x = ci * CS;
+    col.forEach((c, j) => {
+      const y = cellY(j) - c.fy;
+      ctx.fillStyle = c.burn > 0 ? (Math.sin(now / 50 + ci + j) > 0 ? '#ff8a2a' : '#ffcf3a') : c.c;
+      if (c.roof) { ctx.beginPath(); ctx.moveTo(x - 1, y + CS); ctx.lineTo(x + CS / 2, y + 2); ctx.lineTo(x + CS + 1, y + CS); ctx.fill(); }
+      else ctx.fillRect(x, y, CS, CS);
+      if (c.win && !c.roof) { ctx.fillStyle = c.burn > 0 ? '#fff3a0' : 'rgba(255,250,210,.9)'; ctx.fillRect(x + 6, y + 6, CS - 12, CS - 12); }
+      if (!c.roof) { ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, CS - 1, CS - 1); }
+    });
+  }
+}
+function draw(now) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, '#ffb36b'); g.addColorStop(0.7, '#ffe2b8'); g.addColorStop(1, '#ffe2b8');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, SW, SH);
+  const sx = shake > 0 ? rand(-1, 1) * shake * 18 : 0, sy = shake > 0 ? rand(-1, 1) * shake * 18 : 0;
+  ctx.setTransform(dpr * SK, 0, 0, dpr * SK, dpr * (-camX * SK + sx), dpr * (OY() * SK + sy));
+  // とおくの やま と まち
+  ctx.fillStyle = 'rgba(200,120,90,.25)';
+  ctx.beginPath(); ctx.moveTo(camX * 0.6 - 200, GY);
+  for (let x = -200; x <= W + 400; x += 120) ctx.lineTo(camX * 0.6 + x - camX * 0.6 + camX * 0.4, GY - 180 - 60 * Math.abs(Math.sin(x * 0.01)));
+  ctx.lineTo(W + 400, GY); ctx.fill();
+  ctx.fillStyle = '#c8e6a0'; ctx.fillRect(-400, GY, W + 800, 300);
+  ctx.fillStyle = '#8a8f99'; ctx.fillRect(-400, GY + 10, W + 800, 34);
+  ctx.fillStyle = '#fff'; for (let x = 0; x < W; x += 80) ctx.fillRect(x, GY + 25, 40, 4);
+  drawCity(now);
+  for (const s of smoke) { ctx.globalAlpha = Math.min(0.6, s.life * 0.5); ctx.fillStyle = '#b9b2ad'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const b of builders) { const k = Math.min(1, b.t); ctx.globalAlpha = k; ctx.save(); ctx.translate(b.x, GY - 16); if (b.dir > 0) ctx.scale(-1, 1); drawEmoji(ctx, '👷', 0, 0, 34); ctx.restore(); }
+  ctx.globalAlpha = 1;
+  for (const p of people) { ctx.save(); ctx.translate(p.x, GY - 14 - Math.abs(Math.sin(p.x / 14)) * 4); if (p.dir > 0) ctx.scale(-1, 1); drawEmoji(ctx, p.e, 0, 0, 26); ctx.restore(); }
+  for (const P of peers.values()) drawKaiju(P.k, now);
+  drawKaiju(me, now);
+  for (const f of flames) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.life > 0.4 ? '#ffd23f' : '#ff7a2e'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const d of debris) { ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.r); ctx.fillStyle = d.c; ctx.fillRect(-d.s / 2, -d.s / 2, d.s, d.s); ctx.restore(); }
+  // ボタンの まち じかん
+  acts.forEach((b, i) => b.classList.toggle('wait', me.cd[i + 1] > 0 || !!me.jump));
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt);
+  if (window.__kaijuu.auto) autoPlay(dt);
+  draw(now);
+  requestAnimationFrame(loop);
+}
+let counts = null, autoT = 0;
+function autoPlay(dt) {
+  autoT -= dt; if (autoT > 0) return; autoT = 0.4;
+  // いちばん ちかい ビルへ あるいて こわす
+  let best = -1, bd = 1e9;
+  for (let ci = 0; ci < NCOL; ci++) if (cols[ci].length) { const d = Math.abs(ci * CS - me.x); if (d < bd) { bd = d; best = ci; } }
+  if (best < 0) return;
+  const bx = best * CS + CS / 2;
+  me.tx = bx + (bx > me.x ? -120 : 120);
+  if (bd < 300) { const r = Math.random(); if (r < 0.3) press(1); else if (r < 0.5) press(2); else if (r < 0.65) press(3); else { const j = cols[best].length - 1; if (j >= 0) doAct(me, 4, bx, cellY(Math.min(j, 8)) + CS / 2, bx > me.x ? 1 : -1, true); } }
+}
+window.__kaijuu = {
+  auto: false, get me() { return me; }, get role() { return role; }, remain, get total() { return total; }, get gen() { return gen; }, get peers() { return peers; },
+  count() { counts = { cells: 0, rebuilt: 0 }; return counts; }, press,
+};
+if (!cols.length) newCity();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
