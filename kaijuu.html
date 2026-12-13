@@ -223,7 +223,12 @@ function stepHero(dt) {
   for (const f of heroFx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 300 * dt; f.life -= dt; }
   heroFx = heroFx.filter(f => f.life > 0);
   if (hero.hitT > 0) hero.hitT -= dt;
-  if (role === 'oya') { if (hero.tx !== undefined) { hero.x += (hero.tx - hero.x) * Math.min(1, dt * 8); hero.y += (hero.ty - hero.y) * Math.min(1, dt * 8); } return; }
+  if (role === 'oya') {
+    // やられた あとは じぶんでも そらへ とばして、みえなく なったら けす（さいごの しらせが とどかなくても のこらない）
+    if (hero.st === 3) { hero.y -= 600 * dt; hero.x += hero.dir * -160 * dt; if (hero.y < -900) hero.st = 0; }
+    else if (hero.tx !== undefined) { hero.x += (hero.tx - hero.x) * Math.min(1, dt * 8); hero.y += (hero.ty - hero.y) * Math.min(1, dt * 8); }
+    return;
+  }
   if (!hero.st) return;
   hero.t += dt;
   const k = nearestTo(hero.x);
@@ -238,7 +243,7 @@ function stepHero(dt) {
     if (hero.atk <= 0) { hero.atk = Math.max(1.6, 3.0 - hero.lv * 0.2); hero.pose = 4; hero.t = 0; const bx = hero.x + hero.dir * 70, by = GY - HERO_H * 0.62; fireBeam(bx, by, hero.dir); if (role !== 'solo') Multi.send({ a: 'g', i: 7, m: [Math.round(bx), Math.round(by), hero.dir] }, 0); }
   } else if (hero.st === 3) { // くるくる まわって そらへ
     hero.y -= 600 * dt; hero.x += hero.dir * -160 * dt;
-    if (hero.y < -900) hero.st = 0;
+    if (hero.y < -900) { hero.st = 0; sendHero(true); } // いなく なった ことも くばる
   }
   sendHero(false);
 }
@@ -254,6 +259,8 @@ function gotHero(m) {
   if (st === 3 && hero.st === 2) { Sfx.yay(); for (let i = 0; i < 30; i++) heroFx.push({ x: hero.x + rand(-60, 60), y: GY - rand(40, 280), vx: rand(-200, 200), vy: rand(-300, -60), life: 1.4, e: '✨' }); }
   if (st === 1 && hero.st === 0) { hero.x = m[1]; hero.y = m[2]; Sfx.tone(784, 0.4, 'triangle', 0.15); }
   if ((m[3] | 0) < hero.hp && st === 2) { hero.hitT = 0.35; for (let i = 0; i < 6; i++) heroFx.push({ x: hero.x + rand(-40, 40), y: GY - rand(120, 260), vx: rand(-80, 80), vy: rand(-160, -60), life: 0.7, e: '💥' }); }
+  if (st === 3 && hero.st === 3) return; // とんでいく ところは じぶんで うごかす
+  if (st === 3 && hero.st === 0) return; // もう みえなく なった あとの ふるい しらせ
   hero.st = st; hero.tx = m[1]; hero.ty = m[2]; hero.hp = m[3] | 0; hero.max = Math.max(1, m[4] | 0); hero.dir = m[5] < 0 ? -1 : 1; hero.pose = m[6] | 0;
 }
 function drawHero(now) {
