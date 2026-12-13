@@ -31,19 +31,19 @@ addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); });
 const toWorld = (e) => [(e.clientX - SX) / SK, (e.clientY - SY) / SK];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// ---- マップ（10の なみを まもりきると つぎの マップ） ----
+// ---- マップ（5つの ながい なみを まもりきると つぎの マップ） ----
 // paths: おばけの とおる みち（ふたつ あれば かわりばんこ）/ spd・hp: みちの ながさに あわせた つよさ
 const MAPS = [
   { paths: [[[-50, 150], [250, 150], [250, 540], [560, 540], [560, 230], [860, 230], [860, 470], [1060, 470]]], castle: [1110, 430], cs: 150, spd: 1, hp: 1, grass: '#7cc46a',
     spots: [[140, 250], [140, 60], [360, 250], [360, 440], [150, 450], [450, 640], [660, 400], [460, 330], [660, 130], [460, 130], [760, 330], [960, 340], [960, 590], [760, 590], [1010, 150]] },
-  { paths: [[[-50, 130], [420, 130], [420, 350], [1050, 350]], [[-50, 580], [420, 580], [420, 350], [1050, 350]]], castle: [1110, 330], cs: 150, spd: 1.05, hp: 1.35, grass: '#86c25a',
+  { paths: [[[-50, 130], [420, 130], [420, 350], [1050, 350]], [[-50, 580], [420, 580], [420, 350], [1050, 350]]], castle: [1110, 330], cs: 150, spd: 1.05, hp: 1.2, grass: '#86c25a',
     spots: [[180, 240], [330, 240], [180, 470], [330, 470], [520, 240], [520, 460], [680, 250], [680, 450], [840, 250], [840, 450], [980, 230], [980, 470], [560, 60], [560, 640], [180, 40]] },
   { paths: [[[-50, 100], [1130, 100], [1130, 600], [70, 600], [70, 260], [960, 260], [960, 440], [260, 440], [260, 340], [520, 340]]], castle: [600, 340], cs: 110, spd: 1.5, hp: 1.3, grass: '#79bf78',
-    spots: [[200, 180], [400, 180], [600, 180], [800, 180], [1000, 180], [250, 520], [500, 520], [750, 520], [1000, 520], [165, 420], [1045, 340], [760, 340]] },
-  { paths: [[[-50, 140], [330, 140], [330, 360], [520, 360]], [[1250, 580], [870, 580], [870, 360], [680, 360]]], castle: [600, 360], cs: 130, spd: 0.75, hp: 1.45, grass: '#9cc25e',
+    spots: [[200, 180], [400, 180], [600, 180], [800, 180], [1000, 180], [250, 520], [500, 520], [750, 520], [1000, 520], [165, 420], [1045, 340], [760, 340], [250, 40], [950, 40], [700, 665]] },
+  { paths: [[[-50, 140], [330, 140], [330, 360], [520, 360]], [[1250, 580], [870, 580], [870, 360], [680, 360]]], castle: [600, 360], cs: 130, spd: 0.75, hp: 1.15, grass: '#9cc25e',
     spots: [[180, 250], [180, 40], [440, 250], [440, 470], [230, 470], [600, 200], [600, 530], [760, 250], [760, 470], [980, 470], [1020, 250], [450, 150], [1090, 460]] },
 ];
-const WAVES = 10, MAXSPOTS = 15;
+const WAVES = 5, MAXSPOTS = 15;
 let mapI = 0, MAP = MAPS[0], PATHS = [], CASTLE = MAP.castle, SPOTS = MAP.spots;
 // みちを くぎりに わける。とぶ おばけ よう に「いりぐち → おしろ」の まっすぐな そらの みちも つくる
 function buildPath(pts) { const seg = []; let L = 0; for (let i = 0; i + 1 < pts.length; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0); seg.push({ x0, y0, x1, y1, l, s: L }); L += l; } return { pts, seg, len: L }; }
@@ -54,23 +54,28 @@ function loadMap(i) {
   towers = SPOTS.map(() => null);
 }
 const nGround = () => MAP.paths.length;
+const startCandy = () => 10 + 5 * nGround(); // みちが 2ほん なら はじめに 4ひき おける
 function posAt(p, s) { const P = PATHS[p] || PATHS[0]; s = clamp(s, 0, P.len); for (const g of P.seg) if (s <= g.s + g.l) { const k = (s - g.s) / g.l; return [g.x0 + (g.x1 - g.x0) * k, g.y0 + (g.y1 - g.y0) * k]; } return P.pts[P.pts.length - 1]; }
 const plen = (g) => (PATHS[g.p] || PATHS[0]).len;
 
 // ---- どうぶつ ----
 // 🐶 は とんでいる おばけに とどかない（🐸 の した と 🐧 の ゆきだま は とどく）
 const KINDS = [
-  { e: '🐶', cost: 3, range: 115, dmg: 2.2, rate: 0.6 },
-  { e: '🐸', cost: 4, range: 175, dmg: 1.4, rate: 0.95, pull: 26 },
-  { e: '🐧', cost: 4, range: 235, dmg: 1.0, rate: 1.2, slow: 2.2 },
+  { e: '🐶', cost: 4, range: 115, dmg: 2.2, rate: 0.6 },
+  { e: '🐸', cost: 5, range: 155, dmg: 1.2, rate: 0.95, pull: 15 }, // おなじ おばけは 1.6びょうに 1かい しか ひきもどせない
+  { e: '🐧', cost: 5, range: 235, dmg: 1.0, rate: 1.2, slow: 2.2 },
 ];
-const UPCOST = 5, GAIN = [2, 2, 4, 10, 3, 3, 1];
+const UPCOST = 6, upCost = (t) => [6, 8][t.lv] || 99, GAIN = [1, 1, 2, 6, 1, 1, 1]; // 🍬 は あまらない くらい（つかいみちより すこし すくない）
+// なみの あいだは おしろから 6びょうに 1こ（まけが つづいても また おける）。○ が すくない マップは ゆっくり（はやく うまって あまる から）
+const drip = () => 6 * (15 / SPOTS.length) ** 2;
+let dripT = 6;
 let towers = [];
 let role = 'solo', candy = 10, wave = 0, ghosts = [], gid = 0, spawnQ = [], breakT = 3, fx = [], shots = [], tongue = [], castleShake = 0, menu = null, stars = [], clearT = 0, fw = [];
 let save = { map: 0, best: 0 };
 try { const v = JSON.parse(localStorage.getItem('oshiro-v1') || 'null'); if (v && v.best >= 0) save = { map: clamp(v.map | 0, 0, MAPS.length - 1), best: clamp(v.best | 0, 0, MAPS.length - 1) }; } catch (e) {}
 const keep = () => { try { localStorage.setItem('oshiro-v1', JSON.stringify(save)); } catch (e) {} };
 loadMap(save.map);
+candy = startCandy();
 const host = () => role !== 'oya';
 const lvMul = (lv) => [1, 1.7, 2.6][lv];
 
@@ -80,21 +85,23 @@ function ghostStats(kind, w) {
   const st = [{ hp: 3 + w * 0.9, sp: 100 }, { hp: 2 + w * 0.5, sp: 160 }, { hp: 9 + w * 2.2, sp: 66 }, { hp: 40 + w * 6, sp: 50 }, { hp: 2.5 + w * 0.6, sp: 62 }, { hp: 5 + w * 1.2, sp: 80 }, { hp: 1.5 + w * 0.35, sp: 130 }][kind];
   return { hp: st.hp * MAP.hp, sp: st.sp * (kind === 4 ? 1 : MAP.spd) };
 }
-// なみの なかみ: すすむ ほど あたらしい おばけが まざる（あとの マップほど はやく でてくる）
+// なみの なかみ: 1つの なみは ながく、なかで だんだん つよく なる（lv 1→10 を 5つの なみで）。
+// 8ひきごとに ひといき。3つめ と 5つめ の なみの さいごに ボス。すすむ ほど あたらしい おばけが まざる（あとの マップほど はやく）
 function startWave() {
   wave++; spawnQ = []; if (wave > 1) candy = Math.min(40, candy + 2); // なみ ごとの おこづかい
-  const L = wave + mapI * 2, n = 5 + wave * 2;
+  const n = 16 + wave * 5; let t = 0;
   for (let i = 0; i < n; i++) {
-    const r = Math.random();
+    const lv = (wave - 1) * 2 + 1 + 2 * i / n, L = lv + mapI * 2, r = Math.random();
     const kind = L >= 7 && r < 0.14 ? 5 : L >= 5 && r < 0.3 ? 4 : L >= 2 && r < 0.5 ? 1 : L >= 3 && r < 0.62 ? 2 : 0;
-    spawnQ.push({ t: i * Math.max(0.45, 1.0 - wave * 0.04), kind, p: i % nGround() });
+    spawnQ.push({ t, kind, p: i % nGround(), lv });
+    t += Math.max(0.5, 1.05 - lv * 0.045) + (i % 8 === 7 ? 2.5 : 0);
   }
-  if (wave % 5 === 0) spawnQ.push({ t: n * 1.0 + 1, kind: 3, p: 0 });
+  if (wave === 3 || wave === 5) spawnQ.push({ t: t + 1.5, kind: 3, p: 0, lv: wave * 2 });
   waveT = 0;
 }
 let waveT = 0, lastSpawn = 0;
-function spawnGhost(kind, p, s = 0) {
-  const st = ghostStats(kind, wave), g = { id: ++gid % 1500, kind, p: kind === 4 ? nGround() + p : p, s, hp: st.hp, max: st.hp, sp: st.sp, slow: 0, wob: rand(0, 6), hitT: 0 };
+function spawnGhost(kind, p, s = 0, lv = wave * 2) {
+  const st = ghostStats(kind, lv), g = { id: ++gid % 1500, kind, p: kind === 4 ? nGround() + p : p, s, hp: st.hp, max: st.hp, sp: st.sp, slow: 0, wob: rand(0, 6), hitT: 0 };
   ghosts.push(g); return g;
 }
 const ghostR = (g) => [20, 15, 30, 40, 18, 25, 13][g.kind];
@@ -110,7 +117,7 @@ const sndCandy = () => Sfx.tone(rand(1300, 1600), 0.07, 'triangle', 0.08);
 
 // ---- うごき（host だけが きめる。ほかの ひとは みためだけ） ----
 function hostStep(dt) {
-  // 10の なみを まもりきったら はなび → つぎの マップ
+  // 5つの なみを まもりきったら はなび → つぎの マップ
   if (clearT > 0) { clearT -= dt; if (clearT <= 0) { const nx = (mapI + 1) % MAPS.length; newMap(nx); } return; }
   // つぎの なみは、まえの おばけが いなく なるか、さいごが でてから 9びょう で くる（さいごの なみは ぜんぶ いなく なるまで）
   if (!spawnQ.length && (!ghosts.length || (wave < WAVES && waveT - lastSpawn > 9))) {
@@ -122,9 +129,10 @@ function hostStep(dt) {
     }
   }
   waveT += dt;
-  while (spawnQ.length && spawnQ[0].t <= waveT) { const q = spawnQ.shift(); spawnGhost(q.kind, q.p); lastSpawn = waveT; }
+  if (wave > 0 && (spawnQ.length || ghosts.length)) { dripT -= dt; if (dripT <= 0) { dripT = drip(); candy = Math.min(40, candy + 1); fx.push({ x: CASTLE[0], y: CASTLE[1] - 60, vx: rand(-30, 30), vy: -160, life: 0.8, e: '🍬', fly: 1 }); setTimeout(sndCandy, 200); } }
+  while (spawnQ.length && spawnQ[0].t <= waveT) { const q = spawnQ.shift(); spawnGhost(q.kind, q.p, 0, q.lv); lastSpawn = waveT; }
   for (const g of ghosts) {
-    g.s += g.sp * (g.slow > 0 ? 0.45 : 1) * dt; if (g.slow > 0) g.slow -= dt; if (g.hitT > 0) g.hitT -= dt;
+    g.s += g.sp * (g.slow > 0 ? 0.45 : 1) * dt; if (g.slow > 0) g.slow -= dt; if (g.hitT > 0) g.hitT -= dt; if (g.pullT > 0) g.pullT -= dt;
     // おしろに ついた おばけは 🍬 を 1こ もっていく。でも 4こ（どうぶつ 1ぴき ぶん）より へらない
     if (g.s >= plen(g)) { g.gone = 'boo'; if (candy > 4) candy--; castleShake = 0.5; sndBoo(); fxBoo(...gpos(g)); if (counts) { counts.boo++; counts.wb[wave] = (counts.wb[wave] || 0) + 1; } }
   }
@@ -135,7 +143,7 @@ function hostStep(dt) {
     if (g.kind === 5) for (const d of [0, -34]) born.push([g.p, Math.max(0, g.s + d)]);
   }
   ghosts = ghosts.filter(g => !g.gone);
-  for (const [p, s0] of born) { const c = spawnGhost(6, p, s0); c.hitT = 0.2; }
+  for (const [p, s0] of born) { const c = spawnGhost(6, p, s0, wave * 2); c.hitT = 0.2; }
 }
 function mapClear() {
   clearT = 7; save.best = Math.max(save.best, Math.min(MAPS.length - 1, mapI + 1)); keep();
@@ -145,7 +153,7 @@ function mapClear() {
 function fireworks() { for (let i = 0; i < 7; i++) setTimeout(() => { const x = rand(150, W - 150), y = rand(90, 330), c = pick(['#ff5a5a', '#ffd23f', '#5ad1ff', '#b47bff', '#7dff8a', '#ff8ad8']); for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, v = rand(120, 260); fw.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c, life: rand(0.9, 1.4) }); } Sfx.noise(0.3, 0.12, 900); Sfx.tone(rand(600, 1200), 0.25, 'triangle', 0.08); }, i * 650); }
 function newMap(i) {
   loadMap(i); save.map = i; keep();
-  candy = 10; wave = 0; ghosts = []; spawnQ = []; breakT = 3; clearT = 0; stars = []; menu = null; remote.clear();
+  candy = startCandy(); wave = 0; ghosts = []; spawnQ = []; breakT = 3; clearT = 0; stars = []; menu = null; remote.clear();
   sendTowers();
 }
 function target(i, t) {
@@ -159,7 +167,7 @@ function attack(i, t, g, real) {
   t.cd = K.rate; t.anim = 0.25; t.tx = gx; t.ty = gy;
   if (real) {
     g.hp -= K.dmg * lvMul(t.lv); g.hitT = 0.15;
-    if (K.pull && g.kind !== 3) g.s = Math.max(0, g.s - K.pull * (1 + t.lv * 0.4));
+    if (K.pull && g.kind !== 3 && !(g.pullT > 0)) { g.s = Math.max(0, g.s - K.pull * (1 + t.lv * 0.4)); g.pullT = 1.6; }
     if (K.slow) g.slow = K.slow;
   }
   if (t.k === 0) sndBite();
@@ -186,7 +194,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (save.best > 0 && host()) for (let j = 0; j <= save.best; j++) { const [bx, by] = thumbPos(j); if (x > bx - 6 && x < bx + TW + 6 && y > by - 6 && y < by + TH + 6) { if (j !== mapI) { newMap(j); Sfx.chime(); } return; } }
   const i = SPOTS.findIndex(([sx, sy]) => Math.hypot(sx - x, sy - y) < 48);
   if (i < 0) return;
-  if (towers[i]) { if (towers[i].lv < 2 && candy >= UPCOST) request(i, 9); else Sfx.tone(240, 0.1, 'triangle', 0.1); return; }
+  if (towers[i]) { if (towers[i].lv < 2 && candy >= upCost(towers[i])) request(i, 9); else Sfx.tone(240, 0.1, 'triangle', 0.1); return; }
   menu = { i }; Sfx.tone(880, 0.08, 'sine', 0.12);
 });
 function menuOpts() {
@@ -199,7 +207,7 @@ function request(i, k) {
 }
 function applyReq(i, k) {
   if (i < 0 || i >= SPOTS.length) return;
-  if (k === 9) { const t = towers[i]; if (!t || t.lv >= 2 || candy < UPCOST) return; candy -= UPCOST; t.lv++; t.anim = 0.5; sndPlace(); fx.push({ x: SPOTS[i][0], y: SPOTS[i][1], vx: 0, vy: -60, life: 0.8, e: '⬆️' }); }
+  if (k === 9) { const t = towers[i]; if (!t || t.lv >= 2 || candy < upCost(t)) return; candy -= upCost(t); t.lv++; t.anim = 0.5; sndPlace(); fx.push({ x: SPOTS[i][0], y: SPOTS[i][1], vx: 0, vy: -60, life: 0.8, e: '⬆️' }); }
   else { if (towers[i] || !KINDS[k] || candy < KINDS[k].cost) return; candy -= KINDS[k].cost; towers[i] = { k, lv: 0, cd: 0.3, anim: 0.5 }; sndPlace(); }
   if (counts) counts.placed++;
   sendTowers();
@@ -320,7 +328,7 @@ function draw(now) {
     ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y + sz * 0.42, sz * 0.45, sz * 0.14, 0, 0, Math.PI * 2); ctx.fill();
     if (t.lv) { ctx.fillStyle = ['', '#ffd23f', '#ff7ab8'][t.lv]; ctx.beginPath(); ctx.arc(x, y, sz * 0.58, 0, Math.PI * 2); ctx.fill(); }
     drawEmoji(ctx, K.e, x + dx, y + dy - (t.anim > 0.3 ? (t.anim - 0.3) * 40 : 0), sz);
-    if (t.lv < 2 && candy >= UPCOST) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 250); drawEmoji(ctx, '⬆️', x + sz * 0.45, y - sz * 0.45, 22); ctx.globalAlpha = 1; }
+    if (t.lv < 2 && candy >= upCost(t)) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 250); drawEmoji(ctx, '⬆️', x + sz * 0.45, y - sz * 0.45, 22); ctx.globalAlpha = 1; }
   });
   for (const tg of tongue) { ctx.strokeStyle = '#ff6f91'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(tg.x0, tg.y0 + 6); ctx.lineTo(tg.x1, tg.y1 - 10); ctx.stroke(); }
   for (const g of [...viewGhosts()].sort((a, b) => gpos(a)[1] - gpos(b)[1])) drawGhost(g, now);
@@ -340,7 +348,7 @@ function draw(now) {
   // 🍬 の びん（かず は ならべて みせる）
   const n = Math.min(candy, 40), per = 20;
   for (let i = 0; i < n; i++) drawEmoji(ctx, '🍬', W / 2 - (Math.min(n, per) - 1) * 13 + (i % per) * 26, 28 + Math.floor(i / per) * 22, 22);
-  // まもった なみ（10こ そろうと はなび）
+  // まもった なみ（5こ そろうと はなび）
   for (let i = 0; i < WAVES; i++) { if (i < stars.length) drawEmoji(ctx, '⭐', W - 40 - (WAVES - 1 - i) * 24, H - 26, 20); else { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(W - 40 - (WAVES - 1 - i) * 24, H - 26, 6, 0, Math.PI * 2); ctx.fill(); } }
   // いける マップ（ちいさな みちの え）
   if (save.best > 0) for (let i = 0; i <= save.best; i++) { const [bx, by] = thumbPos(i); drawThumb(i, bx, by, i === mapI); }
@@ -371,9 +379,9 @@ let counts = null, autoT = 0;
 // ひとに ちかい じどう: 2.5〜4びょうに いちど だけ さわる。おく ばしょは はんぶん でたらめ・はんぶん みちに ちかい ところ
 function humanBot(dt) {
   autoT -= dt; if (autoT > 0) return; autoT = rand(2.5, 4);
-  const empty = SPOTS.map((_, i) => i).filter(i => !towers[i]), up = towers.map((t, i) => t && t.lv < 2 ? i : -1).filter(i => i >= 0);
+  const empty = SPOTS.map((_, i) => i).filter(i => !towers[i]), up = towers.map((t, i) => t && t.lv < 2 && candy >= upCost(t) ? i : -1).filter(i => i >= 0);
   const near = (i) => { const [sx, sy] = SPOTS[i]; let n = 0; for (let p = 0; p < nGround(); p++) for (let s = 0; s < PATHS[p].len; s += 20) { const [x, y] = posAt(p, s); if (Math.hypot(x - sx, y - sy) < 170) n++; } return n; };
-  if (empty.length && candy >= 4 && (Math.random() < 0.65 || !up.length)) {
+  if (empty.length && candy >= 5 && (Math.random() < 0.65 || !up.length)) {
     const i = Math.random() < 0.5 ? pick(empty) : empty.sort((a, b) => near(b) - near(a))[0];
     request(i, Math.floor(Math.random() * 3));
   } else if (up.length && candy >= UPCOST) request(pick(up), 9);
@@ -381,8 +389,8 @@ function humanBot(dt) {
 function sim(sec, bot = humanBot) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { bot(1 / 60); step(1 / 60); } return counts; }
 function autoPlay(dt) {
   autoT -= dt; if (autoT > 0) return; autoT = 0.6;
-  const empty = SPOTS.map((_, i) => i).filter(i => !towers[i]), up = towers.map((t, i) => t && t.lv < 2 ? i : -1).filter(i => i >= 0);
-  if (empty.length && candy >= 4 && Math.random() < 0.7) request(pick(empty), Math.floor(Math.random() * 3));
+  const empty = SPOTS.map((_, i) => i).filter(i => !towers[i]), up = towers.map((t, i) => t && t.lv < 2 && candy >= upCost(t) ? i : -1).filter(i => i >= 0);
+  if (empty.length && candy >= 5 && Math.random() < 0.7) request(pick(empty), Math.floor(Math.random() * 3));
   else if (up.length && candy >= UPCOST) request(pick(up), 9);
 }
 window.__oshiro = {
