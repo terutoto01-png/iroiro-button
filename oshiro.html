@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#7cc46a">
+<title>おしろまもり</title>
+<link rel="stylesheet" href="common.css?v=28">
+<style>
+  body { background: #6fb85e; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script src="common.js?v=23"></script>
+<script src="multi.js?v=20"></script>
+<script>
+// おしろまもり: くねくねの みちを おばけが おしろへ むかって くる。みちばたの ○ に どうぶつを おいて まもる。
+// ・○ を タップ → どうぶつを えらぶ（🐶 かみつく / 🐸 したで ひきもどす / 🐧 ゆきだまで おそく する）
+// ・おいた どうぶつを タップ → おおきく つよく なる（3だんかい）
+// ・おばけを やっつけると 🍬。🍬 で どうぶつを おく。おしろに ついた おばけは 🍬 を 1こ もっていく だけ（まけは ない）
+// 家族部屋: みちと おばけは 子（ゲームを ひらいた ひと）が うごかして くばる。ほかの ひとは おきたい ばしょを おくる。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = 1200, H = 700;
+let dpr = fitCanvas(cv, ctx), SW = innerWidth, SH = innerHeight, SK = 1, SX = 0, SY = 0;
+function layout() { SW = innerWidth; SH = innerHeight; SK = Math.min(SW / W, SH / H); SX = (SW - W * SK) / 2; SY = (SH - H * SK) / 2; }
+layout();
+addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); });
+const toWorld = (e) => [(e.clientX - SX) / SK, (e.clientY - SY) / SK];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---- みち ----
+const PATH = [[-50, 150], [250, 150], [250, 540], [560, 540], [560, 230], [860, 230], [860, 470], [1060, 470]];
+const SEG = []; let PLEN = 0;
+for (let i = 0; i + 1 < PATH.length; i++) { const [x0, y0] = PATH[i], [x1, y1] = PATH[i + 1], l = Math.hypot(x1 - x0, y1 - y0); SEG.push({ x0, y0, x1, y1, l, s: PLEN }); PLEN += l; }
+function posAt(s) { s = clamp(s, 0, PLEN); for (const g of SEG) if (s <= g.s + g.l) { const k = (s - g.s) / g.l; return [g.x0 + (g.x1 - g.x0) * k, g.y0 + (g.y1 - g.y0) * k]; } return PATH[PATH.length - 1]; }
+const CASTLE = [1110, 430];
+const SPOTS = [[140, 250], [140, 60], [360, 250], [360, 440], [150, 450], [410, 640], [660, 400], [460, 330], [660, 130], [460, 130], [760, 330], [960, 340], [960, 590], [760, 590], [1010, 150]];
+
+// ---- どうぶつ ----
+const KINDS = [
+  { e: '🐶', cost: 3, range: 115, dmg: 2.2, rate: 0.6 },
+  { e: '🐸', cost: 4, range: 175, dmg: 1.4, rate: 0.95, pull: 26 },
+  { e: '🐧', cost: 4, range: 235, dmg: 1.0, rate: 1.2, slow: 2.2 },
+];
+const UPCOST = 5, GAIN = [2, 2, 4, 10];
+let towers = SPOTS.map(() => null); // { k, lv, cd, anim, tx, ty }
+let role = 'solo', candy = 10, wave = 0, ghosts = [], gid = 0, spawnQ = [], breakT = 3, fx = [], shots = [], tongue = [], castleShake = 0, menu = null, stars = [];
+const host = () => role !== 'oya';
+const lvMul = (lv) => [1, 1.7, 2.6][lv];
+
+// ---- おばけ ----
+// kind: 0 ふつう / 1 ちいさくて はやい / 2 おおきい / 3 ボス（🎃）
+function ghostStats(kind, w) {
+  return [{ hp: 3 + w * 0.9, sp: 100 }, { hp: 2 + w * 0.5, sp: 160 }, { hp: 9 + w * 2.2, sp: 66 }, { hp: 40 + w * 6, sp: 50 }][kind];
+}
+function startWave() {
+  wave++; spawnQ = [];
+  const n = 5 + wave * 2;
+  for (let i = 0; i < n; i++) { const r = Math.random(); spawnQ.push({ t: i * Math.max(0.45, 1.0 - wave * 0.04), kind: wave >= 2 && r < 0.25 ? 1 : wave >= 3 && r < 0.4 ? 2 : 0 }); }
+  if (wave % 5 === 0) spawnQ.push({ t: n * 1.0 + 1, kind: 3 });
+  waveT = 0;
+}
+let waveT = 0, lastSpawn = 0;
+function spawnGhost(kind) { const st = ghostStats(kind, wave); ghosts.push({ id: ++gid % 25000, kind, s: 0, hp: st.hp, max: st.hp, sp: st.sp, slow: 0, wob: rand(0, 6), hitT: 0 }); }
+const ghostR = (g) => [20, 15, 30, 40][g.kind];
+const gpos = (g) => posAt(g.s);
+
+const sndPlace = () => { Sfx.pop(); Sfx.tone(660, 0.15, 'triangle', 0.15, 0.05, 990); };
+const sndBite = () => Sfx.tone(rand(380, 460), 0.06, 'square', 0.06);
+const sndTongue = () => Sfx.tone(800, 0.12, 'sine', 0.1, 0, 300);
+const sndSnow = () => Sfx.noise(0.12, 0.12, 2200, 0, 'bandpass');
+const sndPoof = () => { Sfx.tone(520, 0.25, 'sine', 0.14, 0, 1200); Sfx.tone(1560, 0.2, 'triangle', 0.06, 0.08); };
+const sndBoo = () => { Sfx.tone(300, 0.5, 'sine', 0.15, 0, 150); };
+const sndCandy = () => Sfx.tone(rand(1300, 1600), 0.07, 'triangle', 0.08);
+
+// ---- うごき（host だけが きめる。ほかの ひとは みためだけ） ----
+function hostStep(dt) {
+  // つぎの なみは、まえの おばけが いなく なるか、さいごが でてから 9びょう で くる
+  if (!spawnQ.length && (!ghosts.length || waveT - lastSpawn > 9)) { breakT -= dt; if (breakT <= 0) { if (wave > 0) { stars.push(wave); Sfx.chime(); if (counts) counts.waves++; } startWave(); breakT = 4; } }
+  waveT += dt;
+  while (spawnQ.length && spawnQ[0].t <= waveT) { spawnGhost(spawnQ.shift().kind); lastSpawn = waveT; }
+  for (const g of ghosts) {
+    g.s += g.sp * (g.slow > 0 ? 0.45 : 1) * dt; if (g.slow > 0) g.slow -= dt; if (g.hitT > 0) g.hitT -= dt;
+    if (g.s >= PLEN) { g.gone = 'boo'; candy = Math.max(0, candy - 1); castleShake = 0.5; sndBoo(); fxBoo(...gpos(g)); if (counts) counts.boo++; }
+  }
+  towers.forEach((t, i) => { if (!t) return; t.cd -= dt; if (t.cd > 0) return; const g = target(i, t); if (!g) return; attack(i, t, g, true); });
+  for (const g of ghosts) if (!g.gone && g.hp <= 0) { g.gone = 'pop'; const gain = GAIN[g.kind]; candy = Math.min(40, candy + gain); popFx(...gpos(g), gain); if (counts) counts.pop++; }
+  ghosts = ghosts.filter(g => !g.gone);
+}
+function target(i, t) {
+  const K = KINDS[t.k], [sx, sy] = SPOTS[i], r = K.range * (1 + t.lv * 0.12);
+  let best = null;
+  for (const g of ghosts) { if (g.gone) continue; const [x, y] = gpos(g); if (Math.hypot(x - sx, y - sy) < r && (!best || g.s > best.s)) best = g; }
+  return best;
+}
+function attack(i, t, g, real) {
+  const K = KINDS[t.k], [sx, sy] = SPOTS[i], [gx, gy] = gpos(g);
+  t.cd = K.rate; t.anim = 0.25; t.tx = gx; t.ty = gy;
+  if (real) {
+    g.hp -= K.dmg * lvMul(t.lv); g.hitT = 0.15;
+    if (K.pull) g.s = Math.max(0, g.s - K.pull * (1 + t.lv * 0.4));
+    if (K.slow) g.slow = K.slow;
+  }
+  if (t.k === 0) sndBite();
+  else if (t.k === 1) { tongue.push({ x0: sx, y0: sy, x1: gx, y1: gy, life: 0.18 }); sndTongue(); }
+  else { shots.push({ x: sx, y: sy - 10, tx: gx, ty: gy, t: 0 }); sndSnow(); }
+}
+function popFx(x, y, gain) {
+  sndPoof();
+  for (let i = 0; i < 10; i++) fx.push({ x, y, vx: rand(-90, 90), vy: rand(-140, -20), life: 0.7, e: '✨' });
+  for (let i = 0; i < gain; i++) fx.push({ x, y, vx: rand(-40, 40), vy: rand(-200, -120), life: 0.9, e: '🍬', fly: 1 });
+  setTimeout(sndCandy, 300);
+}
+function fxBoo(x, y) { for (let i = 0; i < 8; i++) fx.push({ x, y, vx: rand(-60, 60), vy: rand(-80, 0), life: 0.6, e: '💨' }); }
+
+// ---- さわる ----
+cv.addEventListener('pointerdown', (e) => {
+  const [x, y] = toWorld(e);
+  if (menu) {
+    const opts = menuOpts();
+    const o = opts.find(o => Math.hypot(o.x - x, o.y - y) < 42);
+    if (o) { if (candy >= KINDS[o.k].cost) request(menu.i, o.k); else Sfx.tone(200, 0.12, 'triangle', 0.1); }
+    menu = null; return;
+  }
+  const i = SPOTS.findIndex(([sx, sy]) => Math.hypot(sx - x, sy - y) < 48);
+  if (i < 0) return;
+  if (towers[i]) { if (towers[i].lv < 2 && candy >= UPCOST) request(i, 9); else Sfx.tone(240, 0.1, 'triangle', 0.1); return; }
+  menu = { i }; Sfx.tone(880, 0.08, 'sine', 0.12);
+});
+function menuOpts() {
+  const [sx, sy] = SPOTS[menu.i], up = sy > 140 ? -1 : 1;
+  return KINDS.map((K, k) => ({ k, x: clamp(sx + (k - 1) * 88, 50, W - 50), y: sy + up * 86 }));
+}
+function request(i, k) {
+  if (host()) applyReq(i, k);
+  else Multi.send({ a: 'g', i: 2, m: [i, k] }, 0);
+}
+function applyReq(i, k) {
+  if (i < 0 || i >= SPOTS.length) return;
+  if (k === 9) { const t = towers[i]; if (!t || t.lv >= 2 || candy < UPCOST) return; candy -= UPCOST; t.lv++; t.anim = 0.5; sndPlace(); fx.push({ x: SPOTS[i][0], y: SPOTS[i][1], vx: 0, vy: -60, life: 0.8, e: '⬆️' }); }
+  else { if (towers[i] || !KINDS[k] || candy < KINDS[k].cost) return; candy -= KINDS[k].cost; towers[i] = { k, lv: 0, cd: 0.3, anim: 0.5 }; sndPlace(); }
+  if (counts) counts.placed++;
+  sendTowers();
+}
+
+// ---- 家族部屋 ----
+const num = (m, n) => Array.isArray(m) && m.length >= n && m.every(v => typeof v === 'number' && isFinite(v));
+function sendTowers() { if (role === 'solo' || !host()) return; Multi.send({ a: 'g', i: 3, m: [candy, wave, ...towers.map(t => t ? 1 + t.k * 3 + t.lv : 0)] }, 0); }
+let gSendT = 0, tSendT = 0;
+function sendGhosts() { Multi.send({ a: 'g', i: 4, m: [ghosts.length, ...ghosts.slice(0, 30).flatMap(g => [g.id * 4 + g.kind, Math.round(g.s), Math.round(g.hp / g.max * 100) + (g.slow > 0 ? 1000 : 0)])] }, 0); }
+let remote = new Map(); // id → ghost（みため）
+function gotGhosts(m) {
+  const n = m[0] | 0, seen = new Set();
+  for (let j = 0; j < Math.min(n, 30); j++) {
+    const a = m[1 + j * 3] | 0, id = a >> 2, kind = a & 3, s = m[2 + j * 3], v = m[3 + j * 3] | 0;
+    let g = remote.get(id);
+    if (!g) { const st = ghostStats(kind, wave); g = { id, kind, s, hp: 1, max: 1, sp: st.sp, slow: 0, wob: rand(0, 6), hitT: 0 }; remote.set(id, g); }
+    if (g.hp > (v % 1000) / 100 + 0.001) g.hitT = 0.15;
+    g.ts = s; g.hp = (v % 1000) / 100; g.slow = v >= 1000 ? 0.3 : 0; seen.add(id);
+  }
+  for (const [id, g] of remote) if (!seen.has(id)) { const [x, y] = gpos(g); if (g.s > PLEN - 60) { fxBoo(x, y); sndBoo(); castleShake = 0.5; } else popFx(x, y, GAIN[g.kind]); remote.delete(id); }
+}
+Multi.duo('oshiro', {
+  swap: false,
+  onRole(r) { role = r; if (host()) sendTowers(); else ghosts = []; },
+  onMsg(msg) {
+    if (msg.a !== 'g') return;
+    const m = msg.m;
+    if (msg.i === 2 && num(m, 2) && host()) applyReq(m[0] | 0, m[1] | 0);
+    else if (msg.i === 3 && num(m, 2 + SPOTS.length) && !host()) {
+      candy = m[0] | 0; const w = m[1] | 0; if (w > wave && wave > 0) { stars.push(wave); Sfx.chime(); } wave = w;
+      towers = towers.map((t, i) => { const v = m[2 + i] | 0; if (!v) return null; const k = Math.floor((v - 1) / 3), lv = (v - 1) % 3; if (t && t.k === k) { if (t.lv !== lv) { t.lv = lv; t.anim = 0.5; } return t; } return { k, lv, cd: 0.3, anim: 0.5 }; });
+    }
+    else if (msg.i === 4 && num(m, 1) && !host()) gotGhosts(m);
+  },
+});
+const viewGhosts = () => host() ? ghosts : [...remote.values()];
+
+// ---- まいフレーム ----
+function step(dt) {
+  if (host()) {
+    hostStep(dt);
+    if (role !== 'solo') { gSendT -= dt; tSendT -= dt; if (gSendT <= 0) { gSendT = 0.1; sendGhosts(); } if (tSendT <= 0) { tSendT = 1; sendTowers(); } }
+  } else {
+    // みためだけ: とどいた いちへ なめらかに、どうぶつも それっぽく こうげき
+    for (const g of remote.values()) { g.s += g.sp * (g.slow > 0 ? 0.45 : 1) * dt; if (g.ts !== undefined) g.s += (g.ts - g.s) * Math.min(1, dt * 6); if (g.hitT > 0) g.hitT -= dt; }
+    towers.forEach((t, i) => { if (!t) return; t.cd -= dt; if (t.cd > 0) return; let best = null; const [sx, sy] = SPOTS[i], r = KINDS[t.k].range * (1 + t.lv * 0.12); for (const g of remote.values()) { const [x, y] = gpos(g); if (Math.hypot(x - sx, y - sy) < r && (!best || g.s > best.s)) best = g; } if (best) attack(i, t, best, false); });
+  }
+  for (const t of towers) if (t && t.anim > 0) t.anim -= dt;
+  for (const s of shots) s.t += dt * 3;
+  shots = shots.filter(s => s.t < 1);
+  for (const tg of tongue) tg.life -= dt;
+  tongue = tongue.filter(t => t.life > 0);
+  for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; if (f.fly) { f.vx += (W / 2 - f.x) * dt * 2; f.vy += (40 - f.y) * dt * 3; } f.life -= dt; }
+  fx = fx.filter(f => f.life > 0);
+  if (castleShake > 0) castleShake -= dt;
+}
+
+// ---- かく ----
+function drawGhost(g, now) {
+  const [x, y] = gpos(g), r = ghostR(g), bob = Math.sin(now / 300 + g.wob) * 5;
+  ctx.save(); ctx.translate(x, y - r * 0.6 + bob);
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(0, r * 1.25 - bob, r * 0.8, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+  if (g.kind === 3) { drawEmoji(ctx, '🎃', 0, 0, r * 2); drawEmoji(ctx, '👑', 0, -r * 1.2, r); }
+  else {
+    ctx.globalAlpha = 0.55 + 0.45 * clamp(g.hp / g.max, 0, 1);
+    ctx.fillStyle = g.hitT > 0 ? '#ffe9a8' : g.slow > 0 ? '#d6f0ff' : '#fff';
+    ctx.beginPath(); ctx.arc(0, 0, r, Math.PI, 0);
+    for (let i = 0; i <= 4; i++) { const px = r - i * r / 2; ctx.lineTo(px, r * (i % 2 ? 0.75 : 1.05) + Math.sin(now / 150 + i) * 2); }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(80,80,140,.35)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#333'; ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 0.15, r * 0.14, r * 0.2, 0, 0, Math.PI * 2); ctx.ellipse(r * 0.35, -r * 0.15, r * 0.14, r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff8aa8'; ctx.beginPath(); ctx.ellipse(0, r * 0.25, r * 0.2, r * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function draw(now) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#6fb85e'; ctx.fillRect(0, 0, SW, SH);
+  ctx.setTransform(dpr * SK, 0, 0, dpr * SK, dpr * SX, dpr * SY);
+  // くさの もよう
+  ctx.fillStyle = '#7cc46a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.08)';
+  for (let i = 0; i < 40; i++) { const x = (i * 197) % W, y = (i * 131) % H; ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill(); }
+  // みち
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#c9a26b'; ctx.lineWidth = 78; ctx.beginPath(); PATH.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+  ctx.strokeStyle = '#e8c98f'; ctx.lineWidth = 62; ctx.stroke();
+  ctx.strokeStyle = 'rgba(160,120,70,.35)'; ctx.lineWidth = 3; ctx.setLineDash([14, 18]); ctx.stroke(); ctx.setLineDash([]);
+  // おしろ
+  const cs = castleShake > 0 ? Math.sin(now / 30) * 6 : 0;
+  drawEmoji(ctx, '🏰', CASTLE[0] + cs, CASTLE[1], 150);
+  // ばしょ と どうぶつ
+  SPOTS.forEach(([x, y], i) => {
+    const t = towers[i];
+    if (!t) {
+      ctx.fillStyle = menu && menu.i === i ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.35)'; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 3; ctx.setLineDash([8, 7]);
+      ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+      return;
+    }
+    const K = KINDS[t.k], sz = 54 + t.lv * 14, a = t.anim > 0 ? t.anim / 0.25 : 0;
+    let dx = 0, dy = 0;
+    if (t.k === 0 && t.anim > 0 && t.tx !== undefined) { const d = Math.hypot(t.tx - x, t.ty - y) || 1; dx = (t.tx - x) / d * 16 * Math.min(1, a); dy = (t.ty - y) / d * 16 * Math.min(1, a); }
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y + sz * 0.42, sz * 0.45, sz * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+    if (t.lv) { ctx.fillStyle = ['', '#ffd23f', '#ff7ab8'][t.lv]; ctx.beginPath(); ctx.arc(x, y, sz * 0.58, 0, Math.PI * 2); ctx.fill(); }
+    drawEmoji(ctx, K.e, x + dx, y + dy - (t.anim > 0.3 ? (t.anim - 0.3) * 40 : 0), sz);
+    if (t.lv < 2 && candy >= UPCOST) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 250); drawEmoji(ctx, '⬆️', x + sz * 0.45, y - sz * 0.45, 22); ctx.globalAlpha = 1; }
+  });
+  for (const tg of tongue) { ctx.strokeStyle = '#ff6f91'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(tg.x0, tg.y0 + 6); ctx.lineTo(tg.x1, tg.y1 - 10); ctx.stroke(); }
+  for (const g of [...viewGhosts()].sort((a, b) => gpos(a)[1] - gpos(b)[1])) drawGhost(g, now);
+  for (const s of shots) { const x = s.x + (s.tx - s.x) * s.t, y = s.y + (s.ty - s.y) * s.t - Math.sin(s.t * Math.PI) * 50; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#9cc8ee'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life * 2); drawEmoji(ctx, f.e, f.x, f.y, f.e === '🍬' ? 30 : 24); }
+  ctx.globalAlpha = 1;
+  // どうぶつを えらぶ
+  if (menu) {
+    for (const o of menuOpts()) {
+      const ok = candy >= KINDS[o.k].cost;
+      ctx.fillStyle = ok ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.4)'; ctx.beginPath(); ctx.arc(o.x, o.y, 40, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = ok ? 1 : 0.4; drawEmoji(ctx, KINDS[o.k].e, o.x, o.y - 6, 46);
+      for (let c = 0; c < KINDS[o.k].cost; c++) drawEmoji(ctx, '🍬', o.x - (KINDS[o.k].cost - 1) * 7 + c * 14, o.y + 28, 13);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // 🍬 の びん（かず は ならべて みせる）
+  const n = Math.min(candy, 40), per = 20;
+  for (let i = 0; i < n; i++) drawEmoji(ctx, '🍬', W / 2 - (Math.min(n, per) - 1) * 13 + (i % per) * 26, 28 + Math.floor(i / per) * 22, 22);
+  // まもった かず
+  const ns = Math.min(stars.length, 15);
+  for (let i = 0; i < ns; i++) drawEmoji(ctx, '⭐', W - 60 - i * 24, H - 26, 20);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt);
+  if (window.__oshiro.auto) autoPlay(dt);
+  draw(now);
+  requestAnimationFrame(loop);
+}
+let counts = null, autoT = 0;
+function autoPlay(dt) {
+  autoT -= dt; if (autoT > 0) return; autoT = 0.6;
+  const empty = SPOTS.map((_, i) => i).filter(i => !towers[i]), up = towers.map((t, i) => t && t.lv < 2 ? i : -1).filter(i => i >= 0);
+  if (empty.length && candy >= 4 && Math.random() < 0.7) request(pick(empty), Math.floor(Math.random() * 3));
+  else if (up.length && candy >= UPCOST) request(pick(up), 9);
+}
+window.__oshiro = {
+  auto: false, get candy() { return candy; }, set candy(v) { candy = v; }, get wave() { return wave; }, get ghosts() { return viewGhosts(); }, get towers() { return towers; }, get role() { return role; },
+  count() { counts = { pop: 0, boo: 0, placed: 0, waves: 0 }; return counts; }, request,
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
