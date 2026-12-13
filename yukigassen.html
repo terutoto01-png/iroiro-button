@@ -35,23 +35,42 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // ---- ゆき（じめんの たかさ） ----
 const snow = new Float32Array(NC);
 const colOf = (x) => clamp(Math.floor(x / COLW), 0, NC - 1);
-const groundAt = (x) => GY - snow[colOf(x)];
+// ゆきやま: あいての がわが おかに なっている（640〜800 で なだらかに あがる）
+const hillAt = (x) => { if (stage() !== 2) return 0; const u = clamp((x - 640) / 160, 0, 1); return 70 * u * u * (3 - 2 * u); };
+const groundAt = (x) => GY - snow[colOf(x)] - hillAt(x);
+// もりの き（えだに あたった たまは とまる）
+const TREES = [{ x: 600, y: GY - 330, r: 56 }];
 function resetSnow() {
   snow.fill(0);
   const bump = (cx, w, h) => { for (let c = 0; c < NC; c++) { const d = (c * COLW + COLW / 2 - cx) / w; if (Math.abs(d) < 1) snow[c] = Math.max(snow[c], h * Math.cos(d * Math.PI / 2)); } };
   bump(500, 60, 70);
-  bump(730, 70, 80 + Math.min(40, round * 6));
-  if (round >= 3) bump(900, 50, 60);
+  bump(730, 70, 60 + skill() * 50);
+  if (RD().c.length >= 3) bump(900, 50, 50);
 }
 
 // ---- こどもたち ----
 const COATS = ['#ff5a5a', '#3f8cff', '#2fbf6a', '#ffb703', '#9b5cff'];
 const CPU_FACES = ['🐻', '🐧', '🦊', '🐼', '🐰'];
 let role = 'solo', round = 1, mySlot = 0, team = [], cpus = [];
+// かいの ならび（10かいで ひとまわり。まわるたびに すこし つよく なる）
+// st: ばしょ 0 はらっぱ / 1 もり / 2 ゆきやま / 3 こおりの しろ
+// c: あいて n ふつう / b かべを つくる こ / g おおだまの こ / K ゆきだるまキング（6かい あてる）
+const ROUNDS = [
+  { st: 0, c: 'n' }, { st: 0, c: 'nn' }, { st: 0, c: 'nnn' },
+  { st: 1, c: 'nb' }, { st: 1, c: 'nbn' }, { st: 1, c: 'bnbn' },
+  { st: 2, c: 'ng' }, { st: 2, c: 'gnb' }, { st: 2, c: 'gnbn' },
+  { st: 3, c: 'nKn' },
+];
+const RD = () => ROUNDS[(round - 1) % ROUNDS.length];
+const lap = () => Math.floor((round - 1) / ROUNDS.length);
+const skill = () => Math.min(1, 0.05 + ((round - 1) % ROUNDS.length) * 0.07 + lap() * 0.2);
+const stage = () => RD().st;
+const KING_HP = 6;
 const host = () => role !== 'oya';
-function makeKid(x, av, coat, cpu) { return { x, av, coat, cpu, frz: 0, melt: 0, anim: 0, duck: cpu ? 1 : 0, cd: 0, think: rand(1.2, 2.4), shake: 0 }; }
-const kidY = (k) => GY - 0; // こは かべの うしろの ひららな ところに たつ
-const kidHit = (k) => [k.x, kidY(k) - (k.duck ? 34 : 58)];
+function makeKid(x, av, coat, cpu) { return { x, av, coat, cpu, frz: 0, melt: 0, anim: 0, duck: cpu ? 1 : 0, duckT: 0, cd: 0, think: rand(2.5, 4), shake: 0, type: 'n', hp: 0, buildT: 1 }; }
+const kidY = (k) => GY - (k.cpu ? hillAt(k.x) : 0); // こは かべの うしろに たつ（ゆきやまでは あいては たかい ところ）
+const kidHit = (k) => k.type === 'K' ? [k.x, kidY(k) - 80] : [k.x, kidY(k) - (k.duck ? 34 : 58)];
+const kidR = (k) => k.type === 'K' ? 70 : 34;
 function makeTeam() {
   const info = Multi.roleInfo || {}, myId = info.me ? String(info.me.id) : 'me';
   const ids = role === 'solo' ? ['me'] : [myId, ...(info.mates || []).map(p => String(p.id))].sort();
@@ -65,16 +84,21 @@ function makeTeam() {
   mySlot = Math.max(0, ids.indexOf(role === 'solo' ? 'me' : myId));
 }
 const me = () => team[mySlot];
-function makeCpus(n) {
+function makeCpus() {
   cpus = [];
-  for (let i = 0; i < n; i++) cpus.push(makeKid(n === 1 ? 960 : 800 + i * (340 / (n - 1)), CPU_FACES[i % CPU_FACES.length], COATS[(i + 2) % COATS.length], true));
+  const c = RD().c, n = c.length;
+  for (let i = 0; i < n; i++) {
+    const k = makeKid(n === 1 ? 960 : 800 + i * (340 / (n - 1)), CPU_FACES[i % CPU_FACES.length], COATS[(i + 2) % COATS.length], true);
+    k.type = c[i]; if (k.type === 'K') { k.hp = KING_HP; k.av = '⛄'; k.duck = 0; }
+    k.think = rand(2.5, 4) + i * 0.8; // さいしょは すこし まって から
+    cpus.push(k);
+  }
 }
-const cpuCount = () => Math.min(5, 1 + round);
 
 // ---- ゆきだま ----
 let balls = [], bits = [], flakes = [], conf = [], seq = 0, winT = 0;
 // owner: 0..3 = チームの なんばんめ、9 = CPU（host が なげる）
-function spawnBall(id, owner, x, y, vx, vy) { if (balls.some(b => b.id === id)) return; balls.push({ id, owner, x, y, vx, vy, t: 0 }); }
+function spawnBall(id, owner, x, y, vx, vy, big) { if (balls.some(b => b.id === id)) return; balls.push({ id, owner, x, y, vx, vy, t: 0, r: big ? BR * 1.9 : BR }); }
 function splat(x, y, n = 10, c = '#fff') { for (let i = 0; i < n; i++) bits.push({ x, y, vx: rand(-160, 160), vy: rand(-260, -40), life: rand(0.4, 0.8), r: rand(2, 5), c }); }
 
 const sndThrow = () => { Sfx.noise(0.18, 0.18, 1800, 0, 'bandpass'); };
@@ -83,15 +107,22 @@ const sndFreeze = () => { [0, 5, 9, 14].forEach((k, i) => Sfx.tone(1200 * Math.p
 const sndMelt = () => { Sfx.pop(); Sfx.tone(500, 0.2, 'sine', 0.15, 0, 900); };
 const sndBuild = () => Sfx.noise(0.08, 0.08, 1100);
 
-function throwFrom(k, owner, vx, vy) {
-  const x = k.x + (k.cpu ? -22 : 22), y = kidY(k) - 92, id = owner * 10000 + (++seq % 10000);
-  spawnBall(id, owner, x, y, vx, vy); k.anim = 0.35; k.cd = 0.45; sndThrow();
-  Multi.send({ a: 'g', i: 2, m: [seq % 10000, Math.round(x), Math.round(y), Math.round(vx), Math.round(vy), owner === 9 ? 9 : 0] }, 0);
+const throwPos = (k) => [k.x + (k.cpu ? -22 : 22), kidY(k) - (k.type === 'K' ? 150 : 92)];
+function throwFrom(k, owner, vx, vy, big = 0) {
+  const [x, y] = throwPos(k), id = owner * 10000 + (++seq % 10000);
+  spawnBall(id, owner, x, y, vx, vy, big); k.anim = 0.35; k.cd = 0.45; sndThrow();
+  Multi.send({ a: 'g', i: 2, m: [seq % 10000, Math.round(x), Math.round(y), Math.round(vx), Math.round(vy), owner === 9 ? 9 : 0, big ? 1 : 0] }, 0);
 }
 // (x0,y0) から (tx,ty) に とどく はやさ（とぶ じかん T）
 function aimVel(x0, y0, tx, ty, T) { return [(tx - x0) / T, (ty - y0 - 0.5 * G * T * T) / T]; }
 
-function freeze(k) { if (k.frz > 0) return; k.frz = k.cpu ? 6 : 7; k.melt = 0; sndFreeze(); splat(...kidHit(k), 16); if (counts) counts[k.cpu ? 'cpuHit' : 'meHit']++; }
+// ゆきだるまに なる じかん: あいては はじめ ながめ（かちやすい）/ じぶんは みじかめ（タップ 3かい でも もどる）
+function freeze(k) {
+  if (k.frz > 0) return;
+  if (k.type === 'K') { k.hp--; k.shake = 0.4; splat(...kidHit(k), 20); Sfx.tone(260, 0.2, 'square', 0.1, 0, 180); if (counts) counts.kingHit++; if (k.hp > 0) return; k.frz = 999; sndFreeze(); return; }
+  k.frz = k.cpu ? 7 + 1.5 * cpus.length - 3 * skill() : 4.5; // あいてが おおい ほど ながく ゆきだるまの まま k.melt = 0; sndFreeze(); splat(...kidHit(k), 16);
+  if (counts) { counts[k.cpu ? 'cpuHit' : 'meHit']++; if (!k.cpu && counts.cur) counts.cur.hit++; }
+}
 function unfreeze(k) { if (!k.frz) return; k.frz = 0; k.melt = 0; sndMelt(); splat(kidHit(k)[0], kidHit(k)[1] - 20, 18, '#dff3ff'); }
 
 // ---- うごき ----
@@ -100,16 +131,17 @@ function stepBalls(dt) {
     b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt;
     if (b.x < -50 || b.x > W + 50 || b.y > H + 50) { b.dead = true; continue; }
     // かべ・じめん
-    if (b.y > groundAt(b.x) - BR * 0.5) {
-      const c = colOf(b.x);
-      if (snow[c] > 4) for (let d = -1; d <= 1; d++) { const cc = c + d; if (cc >= 0 && cc < NC) snow[cc] = Math.max(0, snow[cc] - (d ? 4 : 9)); }
+    if (b.y > groundAt(b.x) - b.r * 0.5) {
+      const c = colOf(b.x), k = b.r > BR ? 2.2 : 1;
+      if (snow[c] > 4) for (let d = -2; d <= 2; d++) { const cc = c + d; if (cc >= 0 && cc < NC) snow[cc] = Math.max(0, snow[cc] - (d ? (Math.abs(d) > 1 ? 2 : 4) : 9) * k); }
       splat(b.x, b.y, 10); sndSplat(); b.dead = true; continue;
     }
+    if (stage() === 1 && TREES.some(t => Math.hypot(b.x - t.x, b.y - t.y) < t.r + b.r)) { splat(b.x, b.y, 12); sndSplat(); b.dead = true; continue; }
     // こども（なかまの たまは とおりぬける）
     const targets = b.owner === 9 ? team : cpus;
     for (const k of targets) {
       const [hx, hy] = kidHit(k);
-      if (Math.hypot(b.x - hx, b.y - hy) < 34 + BR) {
+      if (Math.hypot(b.x - hx, b.y - hy) < kidR(k) + b.r) {
         b.dead = true; splat(b.x, b.y, 12); sndSplat();
         if (k.frz) break;
         // あたりを きめるのは: じぶんの こ → じぶん / CPU → host
@@ -121,23 +153,27 @@ function stepBalls(dt) {
   }
   balls = balls.filter(b => !b.dead);
 }
+// CPU: はじめの かいは ゆっくり・ふわっと（たまが ながく とぶ ので タップで わりやすい）・ねらいも おおざっぱ
 function thinkCpu(k, dt) {
   if (k.frz) return;
+  if (k.duckT > 0) { k.duckT -= dt; if (k.duckT <= 0 && k.type !== 'K') k.duck = 1; }
+  // かべを つくる こ: じぶんの まえの かべを なおす
+  if (k.type === 'b') { k.buildT -= dt; if (k.buildT <= 0) { k.buildT = 1.7 - 0.5 * skill(); const c = colOf(k.x - 110); for (let d = -2; d <= 2; d++) if (snow[c + d] !== undefined) snow[c + d] = Math.min(95, snow[c + d] + 7 * (1 - Math.abs(d) * 0.3)); if (Math.random() < 0.4) splat(k.x - 110, groundAt(k.x - 110), 4); } }
   k.think -= dt;
   if (k.think < 0.45 && k.duck) k.duck = 0; // なげる まえに たちあがる
-  if (k.think <= 0) {
-    const live = team.filter(t => !t.frz);
-    if (live.length) {
-      const t = pick(live), [tx, ty] = kidHit(t), x0 = k.x - 22, y0 = kidY(k) - 92;
-      const err = Math.max(18, 70 - round * 8), T = rand(0.95, 1.35);
-      const [vx, vy] = aimVel(x0, y0, tx + rand(-err, err), ty + rand(-err, err) * 0.6, T);
-      throwFrom(k, 9, vx, vy);
-    }
-    k.think = rand(2.4, 4.0) / (1 + round * 0.1);
-    setTimeout(() => { if (!k.frz) k.duck = 1; }, 500);
+  if (k.think > 0) return;
+  const s = skill(), live = team.filter(t => !t.frz);
+  if (live.length) {
+    const t = pick(live), [tx, ty] = kidHit(t), [x0, y0] = throwPos(k);
+    const err = 150 - 105 * s, T = rand(1.45, 1.75) - 0.45 * s;
+    const shots = k.type === 'K' ? [-80, 0, 80] : [0];
+    for (const o of shots) { const [vx, vy] = aimVel(x0, y0, tx + o + rand(-err, err), ty + rand(-err, err) * 0.5, T); throwFrom(k, 9, vx, vy, k.type === 'g' || k.type === 'K' ? 1 : 0); }
   }
+  k.think = (rand(4.2, 6.2) - 2.4 * s) * (k.type === 'g' ? 1.3 : k.type === 'K' ? 1.15 : 1);
+  k.duckT = 0.5;
 }
-let counts = null;
+let counts = null, lastWinRound = 0;
+const MELT_TAPS = 3;
 
 // ---- さわる ----
 let aim = null, rub = null, rubAcc = new Map(), rubT = 0;
@@ -193,7 +229,7 @@ function popBall(b, mine) {
 }
 function rescue(k, mine) {
   k.melt++; k.shake = 0.25; Sfx.tone(rand(700, 900), 0.06, 'triangle', 0.12);
-  if (k === me()) { if (k.melt >= 5) { unfreeze(k); } sendMe(true); }
+  if (k === me()) { if (k.melt >= MELT_TAPS) { unfreeze(k); } sendMe(true); }
   else if (mine) Multi.send({ a: 'g', i: 6, m: [team.indexOf(k)] }, 0);
 }
 
@@ -207,7 +243,7 @@ function sendMe(now) {
 function sendCpus(now) {
   if (role === 'solo' || !host()) return;
   if (!now && cpuT > 0) return; cpuT = 0.3;
-  Multi.send({ a: 'g', i: 3, m: [round, cpus.length, ...cpus.map(k => Math.round(k.frz * 10) * 2 + k.duck)] }, 0);
+  Multi.send({ a: 'g', i: 3, m: [round, cpus.length, ...cpus.map(k => Math.round(Math.min(k.frz, 99) * 10) * 2 + k.duck), ...cpus.map(k => k.hp)] }, 0);
 }
 function sendMap() { if (role === 'solo' || !host()) return; mapT = 2; Multi.send({ a: 'g', i: 5, m: [round, ...Array.from(snow, v => Math.round(v))] }, 0); }
 const num = (m, n) => Array.isArray(m) && m.length >= n && m.every(v => typeof v === 'number' && isFinite(v));
@@ -215,12 +251,16 @@ function onMsg(msg) {
   if (msg.a !== 'g' || msg.from === undefined) return;
   const from = String(msg.from), slot = team.findIndex(k => k.id === from), m = msg.m;
   if (msg.i === 1 && num(m, 3) && slot >= 0) { const k = team[slot]; if (m[0] && !k.frz) freeze(k); else if (!m[0] && k.frz) unfreeze(k); k.melt = m[1] | 0; }
-  else if (msg.i === 2 && num(m, 6)) { const owner = m[5] === 9 ? 9 : slot; if (owner < 0) return; spawnBall(owner * 10000 + (m[0] | 0), owner, m[1], m[2], m[3], m[4]); if (owner !== 9 && team[owner]) team[owner].anim = 0.35; else sndThrow(); }
+  else if (msg.i === 2 && num(m, 6)) { const owner = m[5] === 9 ? 9 : slot; if (owner < 0) return; spawnBall(owner * 10000 + (m[0] | 0), owner, m[1], m[2], m[3], m[4], m[6] === 1); if (owner !== 9 && team[owner]) team[owner].anim = 0.35; else sndThrow(); }
   else if (msg.i === 3 && num(m, 2) && !host()) {
     const r = m[0] | 0, n = clamp(m[1] | 0, 1, 5);
     if (r !== round) newRound(r);
-    if (cpus.length !== n) makeCpus(n);
-    cpus.forEach((k, i) => { const v = m[2 + i] | 0, f = Math.floor(v / 2) / 10; if (f > 0 && !k.frz) freeze(k); else if (f <= 0 && k.frz) unfreeze(k); k.frz = f; k.duck = v & 1; });
+    if (cpus.length !== n) makeCpus();
+    cpus.forEach((k, i) => {
+      const v = m[2 + i] | 0, f = Math.floor(v / 2) / 10;
+      if (k.type === 'K') { const hp = clamp(m[2 + n + i] | 0, 0, KING_HP); if (hp < k.hp) { k.shake = 0.4; splat(...kidHit(k), 20); } if (f > 0 && !k.frz) sndFreeze(); k.hp = hp; k.frz = f; return; }
+      if (f > 0 && !k.frz) freeze(k); else if (f <= 0 && k.frz) unfreeze(k); k.frz = f; k.duck = v & 1;
+    });
   }
   else if (msg.i === 4 && num(m, 2)) { for (let j = 0; j + 1 < m.length; j += 2) buildAt((m[j] | 0) * COLW + COLW / 2, m[j + 1] / 10, false); }
   else if (msg.i === 5 && num(m, 1 + NC) && !host()) { if ((m[0] | 0) !== round) newRound(m[0] | 0); for (let c = 0; c < NC; c++) snow[c] += (clamp(m[1 + c], 0, 200) - snow[c]) * 0.7; }
@@ -235,7 +275,8 @@ Multi.duo('yukigassen', {
 
 // ---- しょうぶ ----
 function newRound(r) {
-  round = r; balls = []; winT = 0; resetSnow(); makeCpus(cpuCount());
+  round = r; balls = []; winT = 0; lastWinRound = 0; resetSnow(); makeCpus();
+  if (counts) counts.rounds.push(counts.cur = { r, t0: simT, hit: 0 });
   for (const k of team) { k.frz = 0; k.melt = 0; }
   if (host()) { sendCpus(true); sendMap(); }
 }
@@ -243,12 +284,11 @@ function judge(dt) {
   if (winT > 0) { winT -= dt; if (winT <= 0 && host()) newRound(round + 1); return; }
   if (cpus.length && cpus.every(k => k.frz > 0)) win();
 }
-let lastWinRound = 0;
 function win() {
   if (lastWinRound === round) return; lastWinRound = round;
   winT = 3.2; Sfx.yay(); setTimeout(() => Sfx.chime(), 300);
   for (let i = 0; i < 80; i++) conf.push({ x: rand(0, W), y: rand(-300, 0), vx: rand(-40, 40), vy: rand(120, 240), r: rand(0, 6), vr: rand(-6, 6), c: pick(COLORS_CONF), life: 4 });
-  if (counts) counts.wins++;
+  if (counts) { counts.wins++; if (counts.cur) counts.cur.t = +(simT - counts.cur.t0).toFixed(1); }
   if (host()) { for (const k of cpus) k.frz = Math.max(k.frz, 3.4); sendCpus(true); }
 }
 const COLORS_CONF = ['#ff5a5a', '#ffb703', '#3fbf5a', '#2e86ff', '#9b5cff', '#ff7ab8'];
@@ -259,7 +299,7 @@ function step(dt) {
     if (k.cd > 0) k.cd -= dt; if (k.anim > 0) k.anim -= dt; if (k.shake > 0) k.shake -= dt;
     if (k.frz > 0) {
       const mine = k.cpu ? host() : k === me();
-      if (mine) { k.frz -= dt; if (k.frz <= 0) { k.frz = 0.001; unfreeze(k); if (k.cpu) sendCpus(true); else sendMe(true); } }
+      if (mine && k.type !== 'K') { k.frz -= dt; if (k.frz <= 0) { k.frz = 0.001; unfreeze(k); if (k.cpu) sendCpus(true); else sendMe(true); } }
     }
   }
   if (host() && winT <= 0) for (const k of cpus) thinkCpu(k, dt);
@@ -282,8 +322,10 @@ function drawBg(now) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, SW, SH);
 }
 function drawWorld(now) {
-  // とおくの やま
-  ctx.fillStyle = '#cfe6fa';
+  const st = stage();
+  // とおくの やま（ゆきやまでは たかく）
+  ctx.fillStyle = st === 2 ? '#bcd8f2' : '#cfe6fa';
+  if (st === 2) { ctx.beginPath(); ctx.moveTo(300, GY); ctx.lineTo(760, GY - 420); ctx.lineTo(1300, GY); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(680, GY - 340); ctx.lineTo(760, GY - 420); ctx.lineTo(840, GY - 340); ctx.lineTo(800, GY - 320); ctx.lineTo(760, GY - 345); ctx.lineTo(720, GY - 320); ctx.fill(); ctx.fillStyle = '#cfe6fa'; }
   ctx.beginPath(); ctx.moveTo(-400, GY - 40);
   for (let x = -400; x <= W + 400; x += 100) ctx.lineTo(x, GY - 150 - 80 * Math.abs(Math.sin(x * 0.006 + 1)));
   ctx.lineTo(W + 400, GY); ctx.lineTo(-400, GY); ctx.fill();
@@ -291,19 +333,58 @@ function drawWorld(now) {
   ctx.beginPath(); ctx.moveTo(-400, GY - 20);
   for (let x = -400; x <= W + 400; x += 80) ctx.lineTo(x, GY - 70 - 40 * Math.abs(Math.sin(x * 0.009 + 3)));
   ctx.lineTo(W + 400, GY); ctx.lineTo(-400, GY); ctx.fill();
+  if (st === 1) for (let i = 0; i < 9; i++) drawEmoji(ctx, '🌲', -60 + i * 160 + (i % 2) * 40, GY - 60 - (i % 3) * 14, 90 + (i % 3) * 20);
+  if (st === 3) drawCastle();
   // ゆきの じめん と かべ
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.moveTo(-400, GY);
   ctx.lineTo(0, GY);
-  for (let c = 0; c < NC; c++) { const h = (snow[Math.max(0, c - 1)] + snow[c] * 2 + snow[Math.min(NC - 1, c + 1)]) / 4; ctx.lineTo(c * COLW + COLW / 2, GY - h); }
-  ctx.lineTo(W, GY); ctx.lineTo(W + 400, GY); ctx.lineTo(W + 400, H + 400); ctx.lineTo(-400, H + 400); ctx.closePath(); ctx.fill();
+  for (let c = 0; c < NC; c++) { const h = (snow[Math.max(0, c - 1)] + snow[c] * 2 + snow[Math.min(NC - 1, c + 1)]) / 4, x = c * COLW + COLW / 2; ctx.lineTo(x, GY - h - hillAt(x)); }
+  ctx.lineTo(W, GY - hillAt(W)); ctx.lineTo(W + 400, GY - hillAt(W)); ctx.lineTo(W + 400, H + 400); ctx.lineTo(-400, H + 400); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(120,170,220,.55)'; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = 'rgba(150,190,230,.18)'; ctx.fillRect(-400, GY + 30, W + 800, 400);
+  if (st === 1) for (const t of TREES) {
+    ctx.fillStyle = '#7a4a24'; ctx.fillRect(t.x - 12, t.y, 24, GY - t.y - snow[colOf(t.x)] + 4);
+    ctx.fillStyle = '#2f8f4e'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.arc(t.x - t.r * 0.8, t.y + 18, t.r * 0.6, 0, Math.PI * 2); ctx.arc(t.x + t.r * 0.8, t.y + 18, t.r * 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(t.x, t.y - t.r * 0.7, t.r * 0.7, 16, 0, 0, Math.PI * 2); ctx.fill();
+  }
   // まんなかの せん
   ctx.strokeStyle = 'rgba(120,170,220,.35)'; ctx.setLineDash([10, 12]); ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(600, GY + 8); ctx.lineTo(600, H); ctx.stroke(); ctx.setLineDash([]);
 }
+// こおりの おしろ（キングの ばしょ）
+function drawCastle() {
+  ctx.fillStyle = '#d6ecff'; ctx.strokeStyle = '#9cc6ec'; ctx.lineWidth = 4;
+  const x0 = 760, w = 420, top = GY - 300;
+  ctx.beginPath(); ctx.rect(x0, top + 80, w, 230); ctx.fill(); ctx.stroke();
+  for (const tx of [x0 - 20, x0 + w / 2 - 40, x0 + w - 60]) {
+    ctx.beginPath(); ctx.rect(tx, top + (tx === x0 + w / 2 - 40 ? -40 : 20), 80, 300); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b5dcff'; ctx.beginPath(); const ty = top + (tx === x0 + w / 2 - 40 ? -40 : 20); ctx.moveTo(tx - 10, ty); ctx.lineTo(tx + 40, ty - 70); ctx.lineTo(tx + 90, ty); ctx.fill(); ctx.fillStyle = '#d6ecff';
+  }
+  ctx.fillStyle = '#9cc6ec'; ctx.beginPath(); ctx.roundRect(x0 + w / 2 - 40, GY - 120, 80, 120, [40, 40, 0, 0]); ctx.fill();
+}
+// ゆきだるまキング: おおきな ゆきだるまに おうかん。あてた かずだけ ちいさく なる
+function drawKing(k, now) {
+  const fy = kidY(k), sh = k.shake > 0 ? Math.sin(now / 25) * 7 : 0, s = 0.65 + 0.35 * (k.hp / KING_HP);
+  ctx.save(); ctx.translate(k.x + sh, fy); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(80,120,170,.25)'; ctx.beginPath(); ctx.ellipse(0, 2, 70, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = k.frz ? '#c8d8e8' : '#a9c9ea'; ctx.lineWidth = 4;
+  if (k.frz) { ctx.beginPath(); ctx.ellipse(0, -30, 90, 32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); drawEmoji(ctx, '👑', 40, -70, 50); ctx.restore(); return; }
+  ctx.beginPath(); ctx.arc(0, -56, 60, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -150, 44, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2b3a55'; for (const ex of [-15, 15]) { ctx.beginPath(); ctx.arc(ex, -160, 6, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#ff8a3d'; ctx.beginPath(); ctx.moveTo(-4, -148); ctx.lineTo(-30, -142); ctx.lineTo(-4, -140); ctx.fill();
+  ctx.fillStyle = '#2b3a55'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, -86 + i * 26, 6, 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = '#7a4a24'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  const up = k.anim > 0;
+  ctx.beginPath(); ctx.moveTo(-50, -90); ctx.lineTo(up ? -70 : -100, up ? -190 : -130); ctx.moveTo(50, -90); ctx.lineTo(100, -130); ctx.stroke();
+  drawEmoji(ctx, '👑', 0, -205, 64);
+  ctx.restore();
+  // のこりの つよさ（こおりの つぶ）
+  for (let i = 0; i < KING_HP; i++) { ctx.fillStyle = i < k.hp ? '#7fd0ff' : 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.arc(k.x + (i - (KING_HP - 1) / 2) * 20, fy - 250 * s, 7, 0, Math.PI * 2); ctx.fill(); }
+}
 function drawKid(k, now) {
+  if (k.type === 'K') { drawKing(k, now); return; }
   const fy = kidY(k), dir = k.cpu ? -1 : 1, sh = k.shake > 0 ? Math.sin(now / 25) * 5 : 0;
   ctx.save(); ctx.translate(k.x + sh, fy);
   ctx.fillStyle = 'rgba(80,120,170,.25)'; ctx.beginPath(); ctx.ellipse(0, 2, 34, 8, 0, 0, Math.PI * 2); ctx.fill();
@@ -317,7 +398,7 @@ function drawKid(k, now) {
     ctx.beginPath(); ctx.moveTo(-30, -44); ctx.lineTo(-58, -64); ctx.moveTo(30, -44); ctx.lineTo(58, -64); ctx.stroke();
     ctx.fillStyle = k.coat; ctx.fillRect(-26, -64, 52, 9);
     // とけかけ（タップの かず）
-    for (let i = 0; i < 5; i++) { ctx.fillStyle = i < k.melt ? '#ffd23f' : 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(-24 + i * 12, -128, 5, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < MELT_TAPS; i++) { ctx.fillStyle = i < k.melt ? '#ffd23f' : 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(-24 + i * 12, -128, 5, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore(); return;
   }
   const dy = k.duck ? 26 : 0;
@@ -329,7 +410,8 @@ function drawKid(k, now) {
   const up = k.anim > 0 ? 1 : 0;
   ctx.strokeStyle = k.coat; ctx.lineWidth = 10; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(14 * dir, -50 + dy); ctx.lineTo((up ? 30 : 26) * dir, up ? -92 + dy : -26 + dy); ctx.stroke();
-  if (!up && k.cd <= 0) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(28 * dir, -22 + dy, 9, 0, Math.PI * 2); ctx.fill(); }
+  if (!up && k.cd <= 0) { const br = k.type === 'g' ? 18 : 9; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#a9c9ea'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc((28 + (br - 9)) * dir, -22 + dy - (br - 9) * 0.5, br, 0, Math.PI * 2); ctx.fill(); if (br > 9) ctx.stroke(); }
+  if (k.type === 'b') { const sw = Math.sin(now / 160) * 0.5; ctx.save(); ctx.translate(-16 * dir, -40 + dy); ctx.rotate(dir * (0.9 + sw)); ctx.fillStyle = '#7a4a24'; ctx.fillRect(-3, 0, 6, 46); ctx.fillStyle = '#9aa7b8'; ctx.beginPath(); ctx.roundRect(-11, 42, 22, 22, 5); ctx.fill(); ctx.restore(); }
   // かお
   drawEmoji(ctx, k.av, 0, -84 + dy, 46);
   // ぼうし
@@ -356,7 +438,7 @@ function draw(now) {
   for (const b of balls) {
     ctx.fillStyle = 'rgba(80,120,170,.25)'; ctx.beginPath(); ctx.ellipse(b.x, groundAt(b.x), 9, 3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.strokeStyle = b.owner === 9 ? '#8fb3d9' : '#ffd23f'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(b.x, b.y, BR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   for (const b of bits) { ctx.globalAlpha = Math.min(1, b.life * 2); ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
@@ -376,6 +458,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   step(dt);
   for (const f of flakes) { f.y += f.v * dt; if (f.y > 1) { f.y = -0.02; f.x = Math.random(); } }
+  simT += dt;
   for (const c of conf) { c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt; c.life -= dt; }
   conf = conf.filter(c => c.life > 0 && c.y < H + 20);
   if (window.__yuki.auto) autoPlay(dt);
@@ -384,6 +467,18 @@ function loop(now) {
 }
 
 // ---- テスト よう ----
+let simT = 0;
+// ひとに ちかい じどう: 1.2〜2びょうごとに ねらって なげる（ずれ ±40）/ とんでくる たまは 3わりちょっとだけ わる / ゆきだるまに なったら 0.35びょうごとに タップ
+let hb = { t: 1.5, tap: 0, seen: new Set() };
+function humanBot(dt) {
+  const m = me(); if (!m) return;
+  if (m.frz) { hb.tap -= dt; if (hb.tap <= 0) { hb.tap = 0.35; rescue(m, true); } return; }
+  for (const b of balls) if (b.owner === 9 && b.x < 560 && b.vy > 0 && !hb.seen.has(b.id)) { hb.seen.add(b.id); if (Math.random() < 0.35) popBall(b, true); }
+  hb.t -= dt; if (hb.t > 0) return; hb.t = rand(1.2, 2.0);
+  const t = cpus.filter(k => !k.frz); if (!t.length) return;
+  const k = pick(t), [hx, hy] = kidHit(k); tapThrow(hx + rand(-40, 40), hy + rand(-40, 40));
+}
+function sim(sec, bot = humanBot) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { simT += 1 / 60; bot(1 / 60); step(1 / 60); } return counts; }
 let autoT = 0;
 function autoPlay(dt) {
   autoT -= dt; if (autoT > 0) return; autoT = 0.5;
@@ -396,7 +491,8 @@ function autoPlay(dt) {
 }
 window.__yuki = {
   auto: false, get round() { return round; }, get team() { return team; }, get cpus() { return cpus; }, get balls() { return balls; }, get role() { return role; },
-  snow, count() { counts = { cpuHit: 0, meHit: 0, pop: 0, wins: 0 }; return counts; },
+  snow, count() { counts = { cpuHit: 0, meHit: 0, pop: 0, wins: 0, kingHit: 0, rounds: [] }; return counts; },
+  sim, newRound: (r) => { newRound(r); if (counts) counts.cur.t0 = simT; }, get stage() { return stage(); },
   tapThrow, buildAt: (x, a) => buildAt(x, a, true),
 };
 makeTeam(); newRound(1);
