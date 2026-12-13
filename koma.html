@@ -36,11 +36,12 @@ let dpr = fitCanvas(cv, ctx), W = innerWidth, H = innerHeight;
 
 // ---- こまの パーツ（みための ちがいが そのまま つよさの ちがい） ----
 const SHAPES = [
-  { atk: 0.8, mass: 1.0, life: 26, prec: 1.0, spd: 1.0 },  // まる: ながもち
-  { atk: 1.45, mass: 0.95, life: 17, prec: 1.0, spd: 1.0 }, // ほし: あたりが つよい
-  { atk: 1.15, mass: 1.05, life: 21, prec: 1.0, spd: 1.0 }, // はぐるま: ふつう
-  { atk: 1.0, mass: 1.55, life: 21, prec: 0.8, spd: 0.9 },  // しかく: おもい
-  { atk: 1.0, mass: 0.9, life: 22, prec: 1.5, spd: 1.35 },  // かざぐるま: はやい
+  // drv = じぶんで はしる はやさ（じっさいの こまも せめる かたちは ゆかを けって はしりまわる / まもる かたちは まんなかで ねばる）
+  { atk: 0.8, mass: 1.0, life: 26, prec: 1.0, spd: 1.0, drv: 0.2 },  // まる: ながもち
+  { atk: 1.45, mass: 0.95, life: 17, prec: 1.0, spd: 1.0, drv: 1.6 }, // ほし: あたりが つよい
+  { atk: 1.15, mass: 1.05, life: 21, prec: 1.0, spd: 1.0, drv: 1.1 }, // はぐるま: ふつう
+  { atk: 1.0, mass: 1.55, life: 21, prec: 0.8, spd: 0.9, drv: 0.15 }, // しかく: おもい
+  { atk: 1.0, mass: 0.9, life: 22, prec: 1.5, spd: 1.35, drv: 1.9 },  // かざぐるま: はやい
 ];
 const COLORS = ['#ff4d4d', '#ffb703', '#3fbf5a', '#2e86ff', '#9b5cff', '#ff7ab8'];
 const SIZES = [{ r: 0.095, m: 0.7, s: 1.15 }, { r: 0.12, m: 1, s: 1 }, { r: 0.145, m: 1.45, s: 0.88 }];
@@ -61,7 +62,7 @@ function applyDesign(t, d) {
   t.d = { ...d }; t.r = Z.r; t.m = S.mass * Z.m; t.atk = S.atk; t.life = S.life; t.prec = S.prec; t.spd = S.spd * Z.s;
 }
 function makeTop(d, ang) {
-  const t = { x: 0, y: 0, vx: 0, vy: 0, spin: 1, st: 0, a: Math.random() * 6, hitT: 9, cd: 0, how: 0, outT: 0, ang, sx: 0, sy: 0, wob: 0, flash: 0 };
+  const t = { x: 0, y: 0, vx: 0, vy: 0, spin: 1, hp: 1, st: 0, a: Math.random() * 6, hitT: 9, cd: 0, how: 0, outT: 0, ang, sx: 0, sy: 0, wob: 0, flash: 0 };
   applyDesign(t, d); return t;
 }
 
@@ -117,7 +118,7 @@ function launch(t) {
   const nx = Math.cos(t.ang), ny = Math.sin(t.ang), sp = 1.1 + rand(-0.1, 0.1);
   t.x = nx * 0.78; t.y = ny * 0.78;
   t.vx = (-nx - ny) * sp * 0.72; t.vy = (-ny + nx) * sp * 0.72;
-  t.spin = 1; t.st = 1; t.hitT = 9; t.cd = 1.2; t.outT = 0; t.wob = 0; t.flash = 0.3;
+  t.spin = 1; t.hp = 1; t.st = 1; t.hitT = 9; t.cd = 1.2; t.outT = 0; t.wob = 0; t.flash = 0.3;
   sndLaunch();
 }
 function nearestFoe(t) {
@@ -178,11 +179,44 @@ const allTops = () => {
 };
 
 // ---- うごき ----
-const SLOPE = 2.0, PREC = 0.9, FRIC = 0.3, KICK = 0.7, ESC = 1.25;
+let SLOPE = 3.0, PREC = 0.5, FRIC = 0.45, KICK = 0.7, ESC = 2.2, REST = 1.5;
+// スタジアムの しかけ（どちらも まわりに ぐるっと / まんなか なので、だれの むきから みても おなじ）
+// ・ダッシュの ふち（レール）: ふちに そって はしると ぐんぐん はやく なる
+// ・アタックゾーン: まんなかの あかい わ。ここで ぶつかると つよい
+//   レールの とちゅうに 1かしょ「でぐち」（ぎざぎざ）。のって きた こまは そこで まんなかへ とびだす
+let HIT_DMG = 0.12, DRV = 1;
+let LANE_V = 1.75;
+const ZONE = 0.32, ZONE_K = 1.8;
+// でぐちは にんずう（CPU も いれて）と おなじ かず。スタートの いちと いちの ちょうど あいだ → だれから みても おなじ かたち
+const exits = () => Array.from({ length: Math.max(2, nAng) }, (_, i) => Math.PI / 2 + (i + 0.5) * Math.PI * 2 / Math.max(2, nAng));
+const notchAt = (a) => { let m = 0; for (const e of exits()) m = Math.max(m, notch(wrapA(a - e))); return m; };
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+let laneA = 0, shake = 0, zoneFx = [];
 function physTop(t, dt, mul) {
   t.vx += -t.x * SLOPE * dt; t.vy += -t.y * SLOPE * dt;
   const p = PREC * t.spin * t.prec;
   t.vx += -t.y * p * dt; t.vy += t.x * p * dt;
+  // じぶんで はしる（いまの すすむ むきへ、きまった はやさまで）
+  const sp = Math.hypot(t.vx, t.vy), dv = SHAPES[t.d.sh].drv * SIZES[t.d.sz].s * DRV * Math.min(1, t.spin / 0.4);
+  if (sp > 1e-3 && sp < dv) { const a = Math.min(dv - sp, 1.6 * dt); t.vx += t.vx / sp * a; t.vy += t.vy / sp * a; }
+  const dl = Math.hypot(t.x, t.y);
+  const prevA = t.pa; t.pa = Math.atan2(t.y, t.x);
+  if (counts) { counts.tm[t.d.sh] += dt; if (dl > 0.7) counts.rim[t.d.sh] += dt; }
+  if (dl < 1 - t.r - 0.15) t.laneT = 0;
+  else if (dl > 1 - t.r - 0.06) {
+    const tx = -t.y / dl, ty = t.x / dl, vt = t.vx * tx + t.vy * ty;
+    if (counts) counts.dir[vt > 0 ? 0 : 1]++;
+    if (prevA !== undefined && vt > 0.8) for (const e of exits()) {
+      const pa = wrapA(prevA - e), ca = wrapA(t.pa - e);
+      if (pa < 0 && ca >= 0 && ca - pa < 0.6) { exitFling(t, vt); return; }
+    }
+  }
+  if (dl > 1 - t.r - 0.05 && (t.laneT || 0) < 1.2) {
+    t.laneT = (t.laneT || 0) + dt;
+    const tx = -t.y / dl, ty = t.x / dl, vt = t.vx * tx + t.vy * ty;
+    if (vt < LANE_V) { const a = Math.min(LANE_V - vt, 3 * dt); t.vx += tx * a; t.vy += ty * a; }
+    if (Math.random() < dt * 30) sparks.push({ x: t.x - tx * t.r, y: t.y - ty * t.r, vx: -tx * 0.4 + rand(-0.15, 0.15), vy: -ty * 0.4 + rand(-0.15, 0.15), life: 0.3, c: '#9fe8ff' });
+  }
   if (t.spin < 0.3) { const w = (0.3 - t.spin) * 3; t.vx += rand(-1, 1) * w * dt * 4; t.vy += rand(-1, 1) * w * dt * 4; }
   const f = Math.exp(-FRIC * dt); t.vx *= f; t.vy *= f;
   t.x += t.vx * dt; t.y += t.vy * dt;
@@ -192,15 +226,29 @@ function physTop(t, dt, mul) {
   const d = Math.hypot(t.x, t.y), Re = 1 - t.r;
   if (d > Re) {
     const nx = t.x / d, ny = t.y / d, vr = t.vx * nx + t.vy * ny;
-    if ((vr > ESC && t.hitT < 0.6) || vr > 2.4) { goOut(t, 0); return; }
+    if ((vr > ESC && t.hitT < 0.6) || vr > 3.2) { goOut(t, 0); return; }
     if (vr > 0) { t.vx -= 1.5 * vr * nx; t.vy -= 1.5 * vr * ny; if (vr > 0.25) sndRim(); }
     t.x = nx * Re; t.y = ny * Re;
   }
   if (t.spin <= 0) { t.spin = 0; goOut(t, 1); }
 }
+function exitFling(t, vt) {
+  // まんなか（アタックゾーン）めがけて とびだす
+  const a = Math.atan2(-t.y, -t.x) + rand(-0.18, 0.18), sp = Math.max(1.7, Math.hypot(t.vx, t.vy)) * 1.15;
+  t.vx = Math.cos(a) * sp; t.vy = Math.sin(a) * sp; t.laneT = 1; t.flash = 0.3;
+  for (let i = 0; i < 14; i++) sparks.push({ x: t.x, y: t.y, vx: -Math.cos(a) * rand(0.4, 1.2) + rand(-0.4, 0.4), vy: -Math.sin(a) * rand(0.4, 1.2) + rand(-0.4, 0.4), life: 0.45, c: pick(['#9fe8ff', '#fff', '#5fd0ff']) });
+  Sfx.noise(0.3, 0.22, 2200, 0, 'bandpass'); Sfx.tone(380, 0.25, 'triangle', 0.1, 0, 1300);
+  if (counts) { counts.fling++; counts.fl[t.d.sh]++; }
+}
+// HP 0: ぶつかった むきへ いきおいよく じょうがいへ（さいごに キラーン）
+function blast(t, dx, dy) {
+  t.hp = 0; t.vx = dx * 3.6; t.vy = dy * 3.6; goOut(t, 3);
+}
 function goOut(t, how) {
+  if (counts) counts.how[how]++;
   t.st = 2; t.how = how; t.outT = 0;
   if (how === 0) { const s = Math.hypot(t.vx, t.vy) || 1; t.vx = t.vx / s * Math.max(s, 1.6); t.vy = t.vy / s * Math.max(s, 1.6); sndOut(); }
+  else if (how === 3) { Sfx.noise(0.5, 0.3, 1500, 0, 'bandpass'); Sfx.tone(700, 0.5, 'sawtooth', 0.08, 0, 1800); [0, 7, 12].forEach((k, i) => Sfx.tone(1568 * Math.pow(2, k / 12), 0.4, 'triangle', 0.1, 0.65 + i * 0.07)); if (counts) counts.ko++; }
   else sndFall();
 }
 // a と b が ぶつかる。onlyA なら a の ぶんだけ（あいては べつの たんまつ）
@@ -212,21 +260,34 @@ function collide(a, b, onlyA) {
   if (!onlyA) { b.x += nx * ov * a.m / tm; b.y += ny * ov * a.m / tm; }
   const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
   if (rv >= 0) return;
-  const j = -(1.9) * rv / (1 / a.m + 1 / b.m), imp = Math.min(1, -rv / 2.5);
-  const kAB = KICK * a.atk * (0.4 + 0.6 * a.spin), kBA = KICK * b.atk * (0.4 + 0.6 * b.spin);
-  a.vx -= (j / a.m + kBA / a.m) * nx; a.vy -= (j / a.m + kBA / a.m) * ny;
-  a.spin -= 0.05 * b.atk * (0.6 + imp) / Math.sqrt(a.m); a.hitT = 0;
+  const j = -REST * rv / (1 / a.m + 1 / b.m), imp = Math.min(1, -rv / 2.5);
+  const cx = a.x + nx * a.r, cy = a.y + ny * a.r, z = Math.hypot(cx, cy) < ZONE ? ZONE_K : 1;
+  if (counts) counts.rs.push(+Math.hypot(cx, cy).toFixed(2));
+  const kAB = KICK * a.atk * (0.4 + 0.6 * a.spin) * z, kBA = KICK * b.atk * (0.4 + 0.6 * b.spin) * z;
+  // HP が へって いるほど よく とぶ（0 に なったら じょうがいへ ふっとぶ）
+  const ka = 1 + (1 - a.hp) * 1.3, kb = 1 + (1 - b.hp) * 1.3;
+  a.vx -= (j / a.m + kBA * ka / a.m) * nx; a.vy -= (j / a.m + kBA * ka / a.m) * ny;
+  a.spin -= 0.02 * b.atk * (0.6 + imp) * z / Math.sqrt(a.m); a.hitT = 0;
+  a.hp -= HIT_DMG * b.atk * (0.5 + imp) * z / Math.sqrt(a.m);
   if (!onlyA) {
-    b.vx += (j / b.m + kAB / b.m) * nx; b.vy += (j / b.m + kAB / b.m) * ny;
-    b.spin -= 0.05 * a.atk * (0.6 + imp) / Math.sqrt(b.m); b.hitT = 0;
+    b.vx += (j / b.m + kAB * kb / b.m) * nx; b.vy += (j / b.m + kAB * kb / b.m) * ny;
+    b.spin -= 0.02 * a.atk * (0.6 + imp) * z / Math.sqrt(b.m); b.hitT = 0;
+    b.hp -= HIT_DMG * a.atk * (0.5 + imp) * z / Math.sqrt(b.m);
   }
-  const cx = a.x + nx * a.r, cy = a.y + ny * a.r;
+  if (a.hp <= 0) blast(a, -nx, -ny);
+  if (!onlyA && b.hp <= 0) blast(b, nx, ny);
+  if (z > 1) {
+    zoneFx.push({ x: cx, y: cy, t: 0 }); shake = Math.max(shake, 0.3);
+    for (let i = 0; i < 18; i++) sparks.push({ x: cx, y: cy, vx: rand(-2.2, 2.2), vy: rand(-2.2, 2.2), life: rand(0.3, 0.6), c: pick(['#ff5a3d', '#ffb03d', '#fff']) });
+    Sfx.tone(140, 0.35, 'sawtooth', 0.12, 0, 60); Sfx.noise(0.3, 0.3, 700);
+    if (counts) counts.zone++;
+  }
   for (let i = 0; i < 6 + imp * 10; i++) sparks.push({ x: cx, y: cy, vx: rand(-1.2, 1.2), vy: rand(-1.2, 1.2), life: rand(0.2, 0.45), c: pick(['#fff6a0', '#ffd23f', '#fff']) });
   sndClash(imp);
 }
 function outAnim(t, dt) {
   t.outT += dt;
-  if (t.how === 0) { t.x += t.vx * dt; t.y += t.vy * dt; }
+  if (t.how === 0 || t.how === 3) { t.x += t.vx * dt; t.y += t.vy * dt; }
   else { t.x += t.vx * dt; t.y += t.vy * dt; const f = Math.exp(-3 * dt); t.vx *= f; t.vy *= f; }
 }
 
@@ -251,14 +312,17 @@ function step(dt) {
 }
 
 // ---- しょうぶ ----
+let roundT = 0;
 function judge(dt) {
   if (phase === 'play') {
+    if (me.st === 1) roundT += dt;
     const tops = allTops(), alive = tops.filter(t => t.st === 1), outs = tops.filter(t => t.st === 2);
     const pending = cpus.some(c => c.st === 0 && c.launchIn > 0);
     // ほぼ どうじに とまった ときに たんまつで ちがわないよう、すこし まってから きめる
     judgeT = outs.length && alive.length <= 1 && !pending ? judgeT + dt : 0;
     if (judgeT > (solo() ? 0.15 : 0.5)) {
       judgeT = 0; phase = 'win'; winT = 0; winner = alive[0] || null;
+      if (counts) { counts.rounds.push(+roundT.toFixed(1)); } roundT = 0;
       if (winner === me) {
         wins++; Sfx.yay(); setTimeout(() => Sfx.chime(), 280);
         for (let i = 0; i < 90; i++) conf.push({ x: rand(0, W), y: rand(-H * 0.4, 0), vx: rand(-40, 40), vy: rand(120, 260), r: rand(0, 6), vr: rand(-6, 6), c: pick(COLORS), life: 4 });
@@ -292,7 +356,7 @@ function netSend(dt) {
   if (solo()) return;
   sendT -= dt; if (sendT > 0) return; sendT = 0.08;
   const r = (v) => Math.round(v * 1000);
-  Multi.send({ a: 'g', i: 1, m: [me.st, r(me.x), r(me.y), r(me.vx), r(me.vy), r(me.spin), me.d.sh, me.d.co, me.d.sz, me.d.fa, me.how, wins] }, 0);
+  Multi.send({ a: 'g', i: 1, m: [me.st, r(me.x), r(me.y), r(me.vx), r(me.vy), r(me.spin), me.d.sh, me.d.co, me.d.sz, me.d.fa, me.how, wins, r(me.hp)] }, 0);
 }
 function gotState(from, m) {
   if (!Array.isArray(m) || m.length < 12 || !m.every(v => typeof v === 'number' && isFinite(v))) return;
@@ -309,8 +373,8 @@ function gotState(from, m) {
   P.last = performance.now(); P.tx = m[1] / 1000; P.tvx = m[3] / 1000; P.ty = m[2] / 1000; P.tvy = m[4] / 1000;
   if (P.stale && st !== 2) P.stale = false;
   if (st === 1 && t.st !== 1) { t.x = P.tx; t.y = P.ty; t.outT = 0; if (!P.stale) sndLaunch(); }
-  if (st === 2 && t.st !== 2) { t.x = P.tx; t.y = P.ty; t.vx = P.tvx; t.vy = P.tvy; if (!P.stale) goOut(t, m[10] ? 1 : 0); else { t.st = 2; t.outT = 9; } }
-  t.st = st; t.spin = clamp(m[5] / 1000, 0, 1);
+  if (st === 2 && t.st !== 2) { t.x = P.tx; t.y = P.ty; t.vx = P.tvx; t.vy = P.tvy; if (!P.stale) goOut(t, clamp(m[10] | 0, 0, 3)); else { t.st = 2; t.outT = 9; } }
+  t.st = st; t.spin = clamp(m[5] / 1000, 0, 1); if (m.length > 12) t.hp = clamp(m[12] / 1000, 0, 1);
 }
 function dropPeers(keep) {
   for (const id of [...peers.keys()]) if (!keep.has(id)) peers.delete(id);
@@ -371,17 +435,56 @@ function drawTop(d, x, y, r, a, tilt = 0, alpha = 1, glow = 0) {
 
 const W2S = (x, y) => { const c = Math.cos(viewRot), s = Math.sin(viewRot); return [view.cx + (x * c - y * s) * view.R, view.cy + (x * s + y * c) * view.R]; };
 
+// でぐちの ぎざぎざ: レールが うちがわへ へこむ りょう（かくど da は でぐちからの ずれ）
+const notch = (da) => { const x = Math.abs(da); return x < 0.05 ? 0.075 : x < 0.12 ? 0.075 * (0.12 - x) / 0.07 : 0; };
 function drawBowl() {
-  const { cx, cy, R } = view;
-  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(cx + 6, cy + 14, R * 1.08, 0, Math.PI * 2); ctx.fill();
-  let g = ctx.createRadialGradient(cx, cy - R * 0.2, R * 0.9, cx, cy, R * 1.1);
-  g.addColorStop(0, '#d9a066'); g.addColorStop(1, '#8a5a2e');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2); ctx.fill();
+  const { cx, cy, R } = view, now = performance.now();
+  // だい（はっかくの わく）
+  const oct = (rr) => { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4 + viewRot; ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } ctx.closePath(); };
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.save(); ctx.translate(6, 14); oct(R * 1.26); ctx.fill(); ctx.restore();
+  let g = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+  g.addColorStop(0, '#5a6fd8'); g.addColorStop(1, '#2a3483');
+  ctx.fillStyle = g; oct(R * 1.26); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; oct(R * 1.2); ctx.stroke();
+  // おわんの ゆか
   g = ctx.createRadialGradient(cx - R * 0.15, cy - R * 0.2, R * 0.05, cx, cy, R);
-  g.addColorStop(0, '#fff3dc'); g.addColorStop(0.6, '#f0d2a8'); g.addColorStop(1, '#c99764');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(120,70,30,.18)'; ctx.lineWidth = 2;
-  for (const k of [0.3, 0.55, 0.8]) { ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke(); }
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.65, '#e3e9f5'); g.addColorStop(1, '#a9b6d3');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.04, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,80,140,.14)'; ctx.lineWidth = 2;
+  for (const k of [0.55, 0.8]) { ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke(); }
+  // アタックゾーン（まんなか）
+  const pu = 0.5 + 0.5 * Math.sin(now / 260);
+  g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * ZONE);
+  g.addColorStop(0, `rgba(255,90,50,${0.14 + 0.1 * pu})`); g.addColorStop(1, `rgba(255,60,40,${0.3 + 0.14 * pu})`);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * ZONE, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = `rgba(220,50,30,${0.6 + 0.3 * pu})`; ctx.lineWidth = Math.max(3, R * 0.014); ctx.setLineDash([R * 0.05, R * 0.035]);
+  ctx.beginPath(); ctx.arc(cx, cy, R * ZONE, -laneA * 0.3, Math.PI * 2 - laneA * 0.3); ctx.stroke(); ctx.setLineDash([]);
+  for (const f of zoneFx) {
+    const [x, y] = W2S(f.x, f.y); ctx.strokeStyle = `rgba(255,120,40,${Math.max(0, 1 - f.t / 0.5)})`; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(x, y, R * (0.05 + f.t * 0.7), 0, Math.PI * 2); ctx.stroke();
+  }
+  // ダッシュの ふち（レール）: ふちを ぐるっと。でぐちで うちがわへ ぎざぎざ
+  const railPath = (rr) => { ctx.beginPath(); for (let k = 0; k <= 360; k++) { const a = k / 360 * Math.PI * 2, r = rr - notchAt(a); const p = W2S(Math.cos(a) * r, Math.sin(a) * r); k ? ctx.lineTo(...p) : ctx.moveTo(...p); } };
+  const lw = R * 0.07;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  railPath(1.02); ctx.strokeStyle = '#b8620a'; ctx.lineWidth = lw + 4; ctx.stroke();
+  railPath(1.02); ctx.strokeStyle = '#ffb21f'; ctx.lineWidth = lw; ctx.stroke();
+  // ながれる やじるし（こまが はしる むき）
+  const NCH = 20, fw = 0.045, bk = 0.03, hw = 0.022;
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  for (let i = 0; i < NCH; i++) {
+    const a = laneA + i * Math.PI * 2 / NCH, rr = 1.02 - notchAt(a), c = Math.cos(a), s2 = Math.sin(a), tx = -s2, ty = c;
+    const p0 = W2S(c * rr + tx * fw, s2 * rr + ty * fw), p1 = W2S(c * (rr + hw) - tx * bk, s2 * (rr + hw) - ty * bk), p2 = W2S(c * (rr - hw) - tx * bk, s2 * (rr - hw) - ty * bk), pm = W2S(c * rr - tx * bk * 0.3, s2 * rr - ty * bk * 0.3);
+    ctx.beginPath(); ctx.moveTo(...p0); ctx.lineTo(...p1); ctx.lineTo(...pm); ctx.lineTo(...p2); ctx.closePath(); ctx.fill();
+  }
+  // でぐちの やじるし（まんなかへ）
+  const blink = 0.5 + 0.5 * Math.sin(now / 150), r0 = 0.86, r1 = 0.7, wd = 0.07;
+  ctx.fillStyle = `rgba(255,178,31,${0.45 + 0.5 * blink})`;
+  for (const e of exits()) {
+    const c = Math.cos(e), s2 = Math.sin(e), tx = -s2, ty = c;
+    const q = [[c * r1, s2 * r1], [c * r0 + tx * wd, s2 * r0 + ty * wd], [c * (r0 - 0.04), s2 * (r0 - 0.04)], [c * r0 - tx * wd, s2 * r0 - ty * wd]].map(([x, y]) => W2S(x, y));
+    ctx.beginPath(); q.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.closePath(); ctx.fill();
+  }
 }
 
 function drawPanel(now) {
@@ -404,11 +507,20 @@ function drawPanel(now) {
 function drawAny(t, isMe, av, now) {
   if (t.st === 2 && t.outT > 2.2) return;
   let [x, y] = t.st === 0 ? W2S(Math.cos(t.ang) * 0.82, Math.sin(t.ang) * 0.82) : W2S(t.x, t.y);
+  if (t.st === 2 && t.how === 3 && t.outT > 0.6) {
+    // とおくへ とんで いって キラーン
+    if (t.outT > 1.5) return;
+    const k = (t.outT - 0.6) / 0.9, sx = clamp(x, 40, W - 40), sy = clamp(y, 70, H - 40);
+    drawEmoji(ctx, '✨', sx, sy, 30 + 60 * Math.sin(k * Math.PI));
+    return;
+  }
   let r = t.r * view.R, alpha = 1, tilt = 0;
   if (t.st === 0) { r *= isMe ? 1.35 : 1; y += Math.sin(now / 300) * 3; alpha = isMe ? 1 : 0.55; }
-  if (t.st === 2) { if (t.how === 0) { r *= 1 + t.outT * 0.8; alpha = Math.max(0, 1 - t.outT / 0.9); } else { tilt = Math.min(1, t.outT * 2); alpha = Math.max(0, 1 - Math.max(0, t.outT - 1.4) / 0.8); } }
+  if (t.st === 2) { if (t.how === 3) { /* そのまま とんでいく */ } else if (t.how === 0) { r *= 1 + t.outT * 0.8; alpha = Math.max(0, 1 - t.outT / 0.9); } else { tilt = Math.min(1, t.outT * 2); alpha = Math.max(0, 1 - Math.max(0, t.outT - 1.4) / 0.8); } }
   // ふらふら（まわりが よわく なると くるくる ゆれる）
   if (t.st === 1 && t.spin < 0.3) { const w = (0.3 - t.spin) / 0.3 * r * 0.3; x += Math.cos(now / 90) * w; y += Math.sin(now / 90) * w; tilt = (0.3 - t.spin) / 0.3 * 0.5; }
+  // HP が すくない: あかく ちかちか
+  if (t.st === 1 && t.hp < 0.35) { ctx.fillStyle = `rgba(255,40,40,${(0.35 - t.hp) * (0.6 + 0.4 * Math.sin(now / 70))})`; ctx.beginPath(); ctx.arc(x, y, r * 1.25, 0, Math.PI * 2); ctx.fill(); }
   if (isMe && t.st !== 2 && !solo()) { ctx.strokeStyle = `rgba(255,255,255,${0.5 + 0.3 * Math.sin(now / 200)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, Math.PI * 2); ctx.stroke(); }
   drawTop(t.d, x, y, r, t.a, tilt, alpha, Math.max(t.flash * 3, winner === t ? 0.8 + 0.2 * Math.sin(now / 120) : 0));
   if (av && t.st !== 2) drawEmoji(ctx, av, x + r * 0.9, y - r * 1.05, Math.max(18, r * 0.6));
@@ -418,6 +530,7 @@ function drawAny(t, isMe, av, now) {
 function draw(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
+  if (shake > 0) { const k = shake * 22; ctx.setTransform(dpr, 0, 0, dpr, dpr * rand(-k, k), dpr * rand(-k, k)); }
   drawBowl();
   const tops = allTops();
   // うごいて いない もの → まわる もの（たおれた ものは した）
@@ -456,6 +569,9 @@ function loop(now) {
   while (acc >= 1 / 120 && n < 8) { step(1 / 120); acc -= 1 / 120; n++; }
   if (n >= 8) acc = 0;
   for (const t of allTops()) { if (t.st === 1) t.a += (6 + t.spin * 22) * dt; else if (t.st === 0) t.a += 2 * dt; if (t.flash > 0) t.flash -= dt; }
+  laneA += dt * 1.6; shake = Math.max(0, shake - dt);
+  for (const f of zoneFx) f.t += dt;
+  zoneFx = zoneFx.filter(f => f.t < 0.5);
   for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
   sparks = sparks.filter(s => s.life > 0);
   for (const c of conf) { c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt; c.life -= dt; }
@@ -477,12 +593,16 @@ function autoPlay() {
   if (me.st === 0) btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
   else if (me.st === 1 && me.cd <= 0 && Math.random() < 0.05) dash(me);
 }
+let counts = null;
 window.__koma = {
-  auto: false, get me() { return me; }, get cpus() { return cpus; }, get phase() { return phase; }, get wins() { return wins; },
+  auto: false, count() { counts = { zone: 0, fling: 0, ko: 0, rs: [], how: [0, 0, 0, 0], dir: [0, 0], rounds: [], tm: [0, 0, 0, 0, 0], rim: [0, 0, 0, 0, 0], fl: [0, 0, 0, 0, 0] }; return counts; }, get me() { return me; }, get cpus() { return cpus; }, get phase() { return phase; }, get wins() { return wins; },
   get winner() { return winner === me ? 'me' : winner ? (winner.cpu ? 'cpu' : 'peer') : null; },
   get role() { return role; }, peers: () => [...peers.values()].map(P => ({ st: P.t.st, stale: P.stale, x: P.t.x, y: P.t.y })),
   launch: () => btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), dash: () => dash(me),
   set wins(v) { wins = v; makeCpus(); },
+  // しらべる よう: ていすうを かえる / えを かかずに すすめる
+  tune(o) { for (const k in o) eval(k + ' = ' + Number(o[k])); return { SLOPE, PREC, FRIC, KICK, ESC, REST, HIT_DMG, LANE_V, DRV }; },
+  sim(sec) { for (let i = 0; i < sec * 120; i++) { step(1 / 120); judge(1 / 120); if (phase === 'play') { if (me.st === 0) btn.dispatchEvent(new PointerEvent('pointerdown')); else if (me.st === 1 && me.cd <= 0 && Math.random() < 0.025) dash(me); } if (sparks.length > 500) sparks.length = 0; } sparks.length = 0; conf.length = 0; },
 };
 requestAnimationFrame(loop);
 </script>
