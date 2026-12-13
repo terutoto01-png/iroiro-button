@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a2350">
+<title>サンタのそり</title>
+<link rel="stylesheet" href="common.css?v=28">
+<style>
+  body { background: #0b1033; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #go { position: fixed; right: max(14px, var(--sar)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
+  #go .big-btn { --c1: #e8394a; --c2: #9e1d2a; width: 112px; height: 112px; font-size: 26px; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="go"><button id="btn" class="big-btn"><span class="emoji">🎁</span></button></div>
+<script src="common.js?v=22"></script>
+<script src="multi.js?v=19"></script>
+<script>
+// サンタのそり: よるの まちの うえを そりで とんで、🎁 を おとす。えんとつに はいると その いえの まどが ぱっと ひかる。
+// やねに おちても こどもが とりに きて ひかる。いえの ない ところに おちると ゆきの なかから どうぶつが でてきて もっていく。
+// まちじゅうの いえが ひかったら あさに なって、みんなが プレゼントを あける。つぎの よるは いえが ふえる。
+// ・ゆびで うえ・したに なぞると そりが あがったり さがったり。タップ か 🎁 ボタンで おとす。
+// ・家族部屋: みんなの そりが ならんで おなじ まちを とぶ（まちと すすみは 子が きめる）。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), btn = document.getElementById('btn');
+let dpr = fitCanvas(cv, ctx), W = innerWidth, H = innerHeight;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mod = (a, n) => ((a % n) + n) % n;
+
+// ---- せかいの おおきさ（ワールド たんい。じめん y=0、うえが マイナス） ----
+const V0 = 95, GRAV = 620, SP = 210, YMIN = -540, YMAX = -215;
+let sc = 1, gy = 0, sx0 = 0;
+function layout() {
+  W = innerWidth; H = innerHeight;
+  sc = Math.min((H - 40) / 620, W / 640);
+  gy = H - 30 * sc - 6; sx0 = W * (W > H ? 0.64 : 0.7);
+}
+layout();
+addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); });
+
+// ---- まち ----
+const WALLS = ['#c0392b', '#2e86de', '#27ae60', '#a0643c', '#d68910', '#8e44ad', '#16a085'];
+let night = 1, seed = 1, town = null;
+function makeTown(sd, nt) {
+  const r = Multi.rng(sd), n = Math.min(10, 4 + nt);
+  const houses = [], trees = [];
+  let p = 0;
+  for (let i = 0; i < n; i++) {
+    const w = 120 + r() * 60, hh = 70 + r() * 70, gap = 70 + r() * 90;
+    const side = r() < 0.5 ? -1 : 1;
+    let ci = Math.floor(r() * WALLS.length); if (houses.length && WALLS[ci] === houses[houses.length - 1].col) ci = (ci + 1) % WALLS.length; // となりと おなじ いろに しない
+    houses.push({ i, p: p + w / 2, w, hh, rh: w * (0.32 + r() * 0.12), col: WALLS[ci], cx: side * w * (0.18 + r() * 0.1), win: 2 + Math.floor(r() * 2), lit: false, litT: 0, kidT: 0, glow: 0, kid: pick(['🧒', '🧒', '🐶', '🐱']) });
+    if (r() < 0.8) trees.push({ p: p + w + gap / 2, s: 0.8 + r() * 0.5 });
+    p += w + gap;
+  }
+  const L = Math.max(p, 1900);
+  return { houses, trees, L, n };
+}
+function newNight(sd, nt) {
+  seed = sd; night = nt; town = makeTown(sd, nt);
+  phase = 'fly'; mornT = 0; speed = V0; cam = null; fadeIn = 0.7; presents = presents.filter(q => q.st === 'gone'); critters = [];
+}
+
+// ---- じょうたい ----
+let role = 'solo', myK = 0, nSl = 1;
+let cam = null; // あさは まちが よく みえる ところへ カメラを うごかす { from, to }
+let fadeIn = 0, phase = 'fly', mornT = 0, speed = V0, d = 0;
+let myY = -400, wantY = -400;
+let presents = [], fx = [], critters = [], flakes = [];
+const peers = new Map(); // id → { y, ty, k, av, last }
+const myP = () => d - myK * SP;
+newNight(Math.floor(Math.random() * 1e9) + 1, 1);
+for (let i = 0; i < 90; i++) flakes.push({ x: Math.random(), y: Math.random(), s: rand(1, 3.2), v: rand(0.03, 0.08), w: rand(0, 6) });
+const stars = Array.from({ length: 120 }, () => ({ x: Math.random(), y: Math.random() * 0.6, r: rand(0.6, 1.8), p: rand(0, 6) }));
+
+// ---- ざひょう ----
+const X = (p) => {
+  if (!cam) return sx0 - (p - myP()) * sc;
+  const k = clamp(mornT / 2.5, 0, 1), e = k * k * (3 - 2 * k), c = cam.from + (cam.to - cam.from) * e;
+  return W / 2 - (p - c) * sc;
+};
+const Y = (y) => gy + y * sc;
+const nearCopy = (hp, p) => hp + town.L * Math.round((p - hp) / town.L);
+const roofY = (h, ox) => -(h.hh + h.rh * clamp(1 - Math.abs(ox) / (h.w / 2 + 12), 0, 1));
+
+// ---- そうさ ----
+let drag = null;
+cv.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, y0: e.clientY, sy: wantY, moved: 0 }; try { cv.setPointerCapture(e.pointerId); } catch (err) {} });
+cv.addEventListener('pointermove', (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  drag.moved = Math.max(drag.moved, Math.abs(e.clientY - drag.y0));
+  wantY = clamp(drag.sy + (e.clientY - drag.y0) / sc * 1.2, YMIN, YMAX);
+});
+const up = (e) => { if (!drag || drag.id !== e.pointerId) return; if (drag.moved < 14) drop(); drag = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', () => { drag = null; });
+btn.addEventListener('pointerdown', () => drop());
+
+const BOXC = ['#ff4d6d', '#2e86ff', '#3fbf5a', '#ffb703', '#9b5cff', '#ff7ab8'];
+let dropCd = 0;
+function drop() {
+  if (phase !== 'fly' || dropCd > 0) return;
+  dropCd = 0.22;
+  const q = { p: myP() - 6, y: myY + 18, vy: 0, pv: speed * 0.78, st: 'fall', col: pick(BOXC), rot: 0, vr: rand(-3, 3), mine: true, t: 0 };
+  presents.push(q);
+  Sfx.tone(700, 0.25, 'sine', 0.12, 0, 300);
+  if (role !== 'solo') Multi.send({ a: 'g', i: 3, m: [night, Math.round(q.p), Math.round(q.y), BOXC.indexOf(q.col)] }, 0);
+}
+
+// ---- いえが ひかる ----
+function lightHouse(h, how, mine) {
+  if (!h.lit) { h.lit = true; h.litT = 0; Sfx.chime(); }
+  h.kidT = 0; h.glow = 1;
+  if (mine && role !== 'solo') Multi.send({ a: 'g', i: 2, m: [night, h.i, how] }, 0);
+}
+function burst(p, y, n, cols, sp = 160) {
+  for (let i = 0; i < n; i++) { const a = rand(0, Math.PI * 2), v = rand(sp * 0.3, sp); fx.push({ p, y, vp: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.4, life: rand(0.6, 1.1), c: pick(cols), s: rand(3, 6) }); }
+}
+const RAIN = ['#ff4d6d', '#ffb703', '#ffe14d', '#3fbf5a', '#36c2ff', '#9b5cff'];
+
+function stepPresent(q, dt) {
+  q.t += dt;
+  if (q.st === 'fall') {
+    q.vy += GRAV * dt; q.y += q.vy * dt; q.p += q.pv * dt; q.rot += q.vr * dt;
+    for (const h of town.houses) {
+      const hp = nearCopy(h.p, q.p), ox = q.p - hp;
+      if (Math.abs(ox) > h.w / 2 + 14) continue;
+      const cTop = roofY(h, h.cx) - 34;
+      if (Math.abs(ox - h.cx) < 24 && q.y >= cTop) { // えんとつ
+        q.st = 'gone'; burst(hp + h.cx, cTop - 6, 40, RAIN, 220);
+        Sfx.yay(); h.chim = 1.2;
+        if (q.mine) lightHouse(h, 1, true); else h.glow = 1;
+        return;
+      }
+      if (q.y >= roofY(h, ox) - 10) { // やね → ころんと はねて とどく
+        q.st = 'bounce'; q.h = h; q.hp = hp; q.vy = -220; q.pv = Math.sign(ox || 1) * -60; q.t = 0;
+        Sfx.boing();
+        return;
+      }
+    }
+    if (q.y >= -12) { // ゆきの うえ → どうぶつが もっていく
+      q.st = 'snow'; q.y = -12; q.t = 0;
+      Sfx.noise(0.25, 0.2, 700);
+      critters.push({ p: q.p, t: 0, e: pick(['🐰', '🦊', '🐻', '🐧']), q });
+    }
+  } else if (q.st === 'bounce') {
+    q.vy += GRAV * dt; q.y += q.vy * dt; q.p += q.pv * dt; q.rot += 8 * dt;
+    if (q.t > 0.45) {
+      q.st = 'gone'; burst(q.p, q.y, 18, ['#fff6a0', '#ffd23f', '#fff'], 120);
+      if (q.mine) lightHouse(q.h, 0, true); else q.h.glow = 1;
+      Sfx.pop();
+    }
+  }
+}
+
+// ---- 家族部屋 ----
+const myId = () => Multi.roleInfo && Multi.roleInfo.me ? String(Multi.roleInfo.me.id) : '';
+function placeSlots() {
+  if (role === 'solo') { myK = 0; nSl = 1; return; }
+  const info = Multi.roleInfo || {}, ids = [myId(), ...(info.mates || []).map(p => String(p.id))].sort();
+  myK = ids.indexOf(myId()); nSl = ids.length;
+  for (const [id, P] of peers) P.k = ids.indexOf(id);
+}
+let sendT = 0, townT = 0;
+function netTick(dt) {
+  if (role === 'solo') return;
+  sendT -= dt; townT -= dt;
+  if (sendT <= 0) { sendT = 0.1; Multi.send({ a: 'g', i: 1, m: [Math.round(myY)] }, 0); }
+  if (role === 'ko' && townT <= 0) { townT = 1; Multi.send({ a: 'g', i: 5, m: [seed, night, Math.round(d * 10), litMask(), phase === 'morning' ? Math.round(mornT * 100) : -1] }, 0); }
+}
+const litMask = () => town.houses.reduce((m, h, i) => h.lit ? m | (1 << i) : m, 0);
+function gotTown(m) {
+  const [sd, nt, dd, mask, mt] = m;
+  if (sd !== seed || nt !== night) { newNight(sd, nt); d = dd / 10; }
+  else { const diff = dd / 10 - d; if (Math.abs(diff) > 300) d = dd / 10; else d += diff * 0.3; }
+  town.houses.forEach((h, i) => { if (mask & (1 << i) && !h.lit) { h.lit = true; h.litT = 0; h.glow = 1; } });
+  if (mt >= 0 && phase !== 'morning') startMorning(mt / 100);
+}
+Multi.duo('santa', {
+  swap: false,
+  onRole(r, info) {
+    const was = role; role = r;
+    const ids = new Set(r === 'solo' ? [] : ((info && info.mates) || []).map(p => String(p.id)));
+    for (const id of [...peers.keys()]) if (!ids.has(id)) peers.delete(id);
+    for (const mt of (info && info.mates) || []) { const P = peers.get(String(mt.id)); if (P) P.av = mt.av; }
+    placeSlots();
+    if (r === 'ko' && was !== 'ko') townT = 0;
+  },
+  onMsg(msg) {
+    if (msg.a !== 'g' || !Array.isArray(msg.m) || msg.from === undefined || !msg.m.every(v => typeof v === 'number' && isFinite(v))) return;
+    const id = String(msg.from), m = msg.m;
+    if (msg.i === 1) {
+      let P = peers.get(id);
+      if (!P) { const mt = ((Multi.roleInfo && Multi.roleInfo.mates) || []).find(p => String(p.id) === id); P = { y: m[0], ty: m[0], k: 1, av: mt ? mt.av : '🧒', last: 0 }; peers.set(id, P); placeSlots(); }
+      P.ty = clamp(m[0], YMIN, YMAX); P.last = performance.now();
+    } else if (msg.i === 2) {
+      if (m[0] !== night) return;
+      const h = town.houses[m[1]]; if (h) lightHouse(h, m[2], false);
+    } else if (msg.i === 3) {
+      if (m[0] !== night) return;
+      presents.push({ p: m[1], y: m[2], vy: 0, pv: speed * 0.78, st: 'fall', col: BOXC[clamp(m[3] | 0, 0, 5)], rot: 0, vr: rand(-3, 3), mine: false, t: 0 });
+    } else if (msg.i === 5 && role !== 'ko') gotTown(m);
+  },
+});
+setInterval(() => { const now = performance.now(); for (const [id, P] of peers) if (P.last && now - P.last > 4000) peers.delete(id); }, 1000);
+
+// ---- あさ ----
+function startMorning(t0 = 0) {
+  phase = 'morning'; mornT = t0;
+  // いちばん たくさん いえが はいる ところ（いまより まえで ちかい ほう）
+  const from = myP() + (sx0 - W / 2) / sc, hw = W / 2 / sc;
+  let best = from, bn = -1, bf = 1e9;
+  for (let c = 0; c < town.L; c += 20) {
+    const n = town.houses.filter(h => Math.abs(nearCopy(h.p, c) - c) + h.w / 2 < hw).length, fwd = mod(c - from, town.L);
+    if (n > bn || (n === bn && fwd < bf)) { bn = n; bf = fwd; best = from + fwd; }
+  }
+  cam = { from, to: best };
+  Sfx.yay(); setTimeout(() => Sfx.chime(), 350); setTimeout(() => Sfx.chime(), 900);
+}
+const TOYS = ['🧸', '🚂', '🎈', '⚽', '🚗', '🎨'];
+
+// ---- まいフレーム ----
+let bellT = 0;
+function step(dt) {
+  dropCd -= dt;
+  if (phase === 'fly') speed += (V0 - speed) * Math.min(1, dt * 2);
+  else speed *= Math.exp(-dt * 1.6);
+  d += speed * dt;
+  myY += (wantY - myY) * Math.min(1, dt * 6);
+  if (!drag) wantY += Math.sin(performance.now() / 1300) * dt * 6; // ふわふわ
+  for (const P of peers.values()) P.y += (P.ty - P.y) * Math.min(1, dt * 8);
+  for (const q of presents) stepPresent(q, dt);
+  presents = presents.filter(q => q.st !== 'gone' && !(q.st === 'snow' && q.t > 3));
+  for (const c of critters) c.t += dt;
+  critters = critters.filter(c => c.t < 3);
+  for (const f of fx) { f.p += f.vp * dt; f.y += f.vy * dt; f.vy += 300 * dt; f.life -= dt; }
+  fx = fx.filter(f => f.life > 0);
+  for (const h of town.houses) { if (h.lit) h.litT += dt; h.kidT += dt; h.glow = Math.max(0, h.glow - dt); if (h.chim) h.chim -= dt; }
+  // すずの おと
+  bellT -= dt;
+  if (phase === 'fly' && bellT <= 0) { bellT = rand(0.25, 0.45); Sfx.tone(rand(2400, 3200), 0.12, 'triangle', 0.025); }
+  if (phase === 'fly' && town.houses.every(h => h.lit) && (role !== 'oya')) startMorning();
+  if (phase === 'morning') {
+    mornT += dt;
+    if (mornT > 9 && role !== 'oya') { newNight(Math.floor(Math.random() * 1e9) + 1, night + 1); townT = 0; }
+  }
+  netTick(dt);
+  if (window.__santa && window.__santa.auto) autoAim();
+}
+// テスト よう: まだ ひかって いない いえの えんとつを ねらって おとす
+function autoAim() {
+  if (phase !== 'fly' || dropCd > 0) return;
+  const fall = Math.sqrt(2 * Math.max(10, -150 - myY) / GRAV), ahead = speed * fall * 0.22 + 6;
+  for (const h of town.houses) {
+    if (h.lit) continue;
+    const rel = nearCopy(h.p, myP()) - myP() + h.cx - ahead;
+    if (rel < 2 && rel > -4) { drop(); window.__santa.drops++; return; }
+  }
+}
+
+// ---- かく ----
+function lerpC(a, b, k) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const c = (s) => Math.round(((pa >> s) & 255) * (1 - k) + ((pb >> s) & 255) * k);
+  return `rgb(${c(16)},${c(8)},${c(0)})`;
+}
+function drawSky(now) {
+  const m = phase === 'morning' ? clamp((mornT - 0.5) / 3, 0, 1) * (mornT > 8 ? clamp(1 - (mornT - 8), 0, 1) : 1) : 0;
+  const g = ctx.createLinearGradient(0, 0, 0, gy);
+  g.addColorStop(0, lerpC('#060a2a', '#5fb8ff', m)); g.addColorStop(0.7, lerpC('#1a2360', '#ffd9a8', m)); g.addColorStop(1, lerpC('#2b3478', '#ffb48a', m));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1 - m;
+  for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${0.45 + 0.4 * Math.sin(now / 600 + s.p)})`; ctx.beginPath(); ctx.arc(s.x * W, s.y * gy, s.r, 0, 7); ctx.fill(); }
+  drawEmoji(ctx, '🌙', W * 0.16, H * 0.16, 54 * sc);
+  ctx.globalAlpha = 1;
+  if (m > 0) { // おひさま
+    const sy = gy - m * gy * 0.55;
+    ctx.fillStyle = 'rgba(255,230,120,.35)'; ctx.beginPath(); ctx.arc(W * 0.5, sy, 90 * sc, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(W * 0.5, sy, 56 * sc, 0, 7); ctx.fill();
+  }
+  // とおくの おか
+  ctx.fillStyle = lerpC('#1c2a5c', '#9fd0a0', m * 0.6);
+  ctx.beginPath(); ctx.moveTo(0, gy);
+  for (let x = 0; x <= W + 20; x += 20) { const wx = x / sc - d * 0.25; ctx.lineTo(x, gy - (60 + 40 * Math.sin(wx / 230) + 25 * Math.sin(wx / 97)) * sc); }
+  ctx.lineTo(W, gy); ctx.fill();
+  return m;
+}
+function drawHouse(h, hp, m, now) {
+  const x = X(hp), w = h.w * sc, hh = h.hh * sc, rh = h.rh * sc, base = gy;
+  if (x < -w || x > W + w) return;
+  // かべ
+  ctx.fillStyle = h.col; ctx.fillRect(x - w / 2, base - hh, w, hh);
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.fillRect(x + w / 2 - w * 0.12, base - hh, w * 0.12, hh);
+  // えんとつ
+  const cx = x + h.cx * sc, ctop = Y(roofY(h, h.cx) - 34);
+  ctx.fillStyle = '#7a4030'; ctx.fillRect(cx - 15 * sc, ctop, 30 * sc, base - hh - ctop);
+  ctx.fillStyle = '#f4f8ff'; ctx.fillRect(cx - 18 * sc, ctop - 6 * sc, 36 * sc, 9 * sc);
+  // やね（ゆきが つもって いる）
+  ctx.fillStyle = '#5a2a22'; ctx.beginPath(); ctx.moveTo(x - w / 2 - 12 * sc, base - hh); ctx.lineTo(x, base - hh - rh); ctx.lineTo(x + w / 2 + 12 * sc, base - hh); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f4f8ff'; ctx.beginPath(); ctx.moveTo(x - w * 0.3, base - hh - rh * 0.6); ctx.lineTo(x, base - hh - rh - 4 * sc); ctx.lineTo(x + w * 0.3, base - hh - rh * 0.6);
+  ctx.quadraticCurveTo(x, base - hh - rh * 0.5, x - w * 0.3, base - hh - rh * 0.6); ctx.fill();
+  // まど
+  const ws = 24 * sc, wy = base - hh * 0.72;
+  for (let i = 0; i < h.win; i++) {
+    const wx = x - w / 2 + w * (i + 1) / (h.win + 1);
+    if (h.lit) { ctx.shadowColor = '#ffd66b'; ctx.shadowBlur = (18 + 20 * h.glow) * sc * (1 - m * 0.7); }
+    ctx.fillStyle = h.lit ? '#ffd66b' : '#26304f'; ctx.fillRect(wx - ws / 2, wy - ws / 2, ws, ws);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#f4f8ff'; ctx.lineWidth = 2 * sc; ctx.strokeRect(wx - ws / 2, wy - ws / 2, ws, ws);
+    if (h.lit && i === 0 && m < 0.3) drawEmoji(ctx, h.kid, wx, wy + 2 * sc - Math.abs(Math.sin(now / 200)) * 3 * sc, ws * 0.8);
+  }
+  // ドア
+  ctx.fillStyle = h.lit ? '#ffcf70' : '#3a2418'; ctx.beginPath(); ctx.roundRect(x - 13 * sc, base - 44 * sc, 26 * sc, 44 * sc, [10 * sc, 10 * sc, 0, 0]); ctx.fill();
+  // けむり（えんとつに はいった あと）
+  if (h.chim > 0) for (let i = 0; i < 4; i++) { const k = (1.2 - h.chim) * 1.5 + i * 0.3; ctx.fillStyle = `rgba(255,255,255,${0.35 * (1 - k / 2.4)})`; ctx.beginPath(); ctx.arc(cx + Math.sin(k * 3 + i) * 8 * sc, ctop - k * 40 * sc, (8 + k * 6) * sc, 0, 7); ctx.fill(); }
+  // あさ: そとに でて プレゼントを あける
+  if (m > 0.2 && h.lit) {
+    const k = clamp((mornT - 1.5 - h.i * 0.15) / 0.6, 0, 1);
+    if (k > 0) {
+      const jx = x + 34 * sc, jy = base - 22 * sc - Math.abs(Math.sin(now / 180 + h.i)) * 14 * sc * k;
+      drawEmoji(ctx, h.kid, jx, jy, 34 * sc);
+      drawEmoji(ctx, TOYS[h.i % TOYS.length], jx, jy - 42 * sc * k, 30 * sc * k);
+    }
+  }
+}
+function drawBox(x, y, s, col, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = col; ctx.fillRect(-s / 2, -s / 2, s, s);
+  ctx.fillStyle = '#ffe14d'; ctx.fillRect(-s * 0.1, -s / 2, s * 0.2, s); ctx.fillRect(-s / 2, -s * 0.1, s, s * 0.2);
+  ctx.beginPath(); ctx.ellipse(-s * 0.18, -s / 2, s * 0.18, s * 0.1, -0.5, 0, 7); ctx.ellipse(s * 0.18, -s / 2, s * 0.18, s * 0.1, 0.5, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawSleigh(x, y, now, av, mine) {
+  const s = sc, bob = Math.sin(now / 260) * 4 * s;
+  // きらきらの あと
+  for (let i = 0; i < 6; i++) { const k = ((now / 400 + i / 6) % 1); ctx.globalAlpha = 1 - k; drawEmoji(ctx, '✨', x + 60 * s + k * 120 * s, y + 10 * s + Math.sin(k * 6 + i) * 10 * s, 16 * s); }
+  ctx.globalAlpha = 1;
+  // トナカイ と たづな
+  const r1 = [x - 105 * s, y - 2 * s + Math.sin(now / 150) * 5 * s], r2 = [x - 175 * s, y - 8 * s + Math.sin(now / 150 + 1.5) * 5 * s];
+  ctx.strokeStyle = '#c98d52'; ctx.lineWidth = 2.5 * s; ctx.beginPath(); ctx.moveTo(x - 40 * s, y + 2 * s + bob); ctx.lineTo(r1[0] + 10 * s, r1[1] + 8 * s); ctx.lineTo(r2[0] + 10 * s, r2[1] + 8 * s); ctx.stroke();
+  drawEmoji(ctx, '🦌', r2[0], r2[1], 46 * s); drawEmoji(ctx, '🦌', r1[0], r1[1], 46 * s);
+  ctx.fillStyle = '#ff2d2d'; ctx.beginPath(); ctx.arc(r2[0] - 21 * s, r2[1] + 2 * s, 4.5 * s, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(0, bob);
+  // ふくろ
+  ctx.fillStyle = '#8a5a2e'; ctx.beginPath(); ctx.ellipse(x + 28 * s, y - 14 * s, 24 * s, 22 * s, 0, 0, 7); ctx.fill();
+  drawBox(x + 22 * s, y - 34 * s, 14 * s, '#2e86ff', 0.3); drawBox(x + 38 * s, y - 30 * s, 12 * s, '#3fbf5a', -0.2);
+  // サンタ
+  drawEmoji(ctx, '🎅', x - 6 * s, y - 24 * s, 44 * s);
+  // そり
+  ctx.fillStyle = '#d62828'; ctx.beginPath(); ctx.moveTo(x - 46 * s, y - 6 * s); ctx.quadraticCurveTo(x - 52 * s, y + 22 * s, x - 30 * s, y + 24 * s); ctx.lineTo(x + 46 * s, y + 24 * s); ctx.lineTo(x + 52 * s, y - 10 * s); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(x - 40 * s, y + 4 * s, 88 * s, 5 * s);
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 46 * s, y + 34 * s); ctx.lineTo(x - 48 * s, y + 34 * s); ctx.quadraticCurveTo(x - 70 * s, y + 34 * s, x - 66 * s, y + 18 * s); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 20 * s, y + 24 * s); ctx.lineTo(x - 20 * s, y + 34 * s); ctx.moveTo(x + 30 * s, y + 24 * s); ctx.lineTo(x + 30 * s, y + 34 * s); ctx.stroke();
+  if (av) drawEmoji(ctx, av, x + 8 * s, y - 64 * s, 26 * s);
+  ctx.restore();
+}
+function drawHud() {
+  const n = town.n, s = Math.min(30, (W - 260) / n), x0 = W / 2 - (n - 1) * s / 2, y = Math.max(28, 24);
+  town.houses.forEach((h, i) => {
+    const x = x0 + i * s, k = s * 0.36;
+    ctx.fillStyle = h.lit ? '#ffd66b' : 'rgba(255,255,255,.28)';
+    if (h.lit) { ctx.shadowColor = '#ffd66b'; ctx.shadowBlur = 10; }
+    ctx.beginPath(); ctx.moveTo(x - k, y + k); ctx.lineTo(x - k, y - k * 0.1); ctx.lineTo(x, y - k); ctx.lineTo(x + k, y - k * 0.1); ctx.lineTo(x + k, y + k); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+}
+function draw(now) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const m = drawSky(now);
+  // き
+  for (const t of town.trees) { const tp = nearCopy(t.p, myP()), x = X(tp); if (x > -60 && x < W + 60) drawEmoji(ctx, '🎄', x, gy - 34 * sc * t.s, 60 * sc * t.s); }
+  for (const h of town.houses) {
+    const base = nearCopy(h.p, myP());
+    for (const hp of [base - town.L, base, base + town.L]) drawHouse(h, hp, m, now);
+  }
+  // じめん
+  ctx.fillStyle = '#eef4ff'; ctx.fillRect(0, gy, W, H - gy);
+  ctx.fillStyle = 'rgba(150,170,220,.35)'; for (let x = -mod(d * sc, 80); x < W; x += 80) { ctx.beginPath(); ctx.ellipse(x, gy + 10 * sc, 30 * sc, 4 * sc, 0, 0, 7); ctx.fill(); }
+  // どうぶつ
+  for (const c of critters) {
+    const x = X(c.q.p), up = clamp(c.t / 0.4, 0, 1), away = Math.max(0, c.t - 1.2);
+    const cx = x - away * 160 * sc, cy = gy - 6 * sc - up * 26 * sc - Math.abs(Math.sin(c.t * 9)) * (away ? 18 : 0) * sc;
+    ctx.globalAlpha = c.t > 2.4 ? Math.max(0, 1 - (c.t - 2.4) / 0.6) : 1;
+    drawEmoji(ctx, c.e, cx, cy, 40 * sc);
+    if (c.t > 0.5) { c.q.p = c.q.p; drawBox(cx + 16 * sc, cy + 8 * sc, 20 * sc, c.q.col, 0); }
+    ctx.globalAlpha = 1;
+  }
+  for (const q of presents) if (q.st !== 'snow' || q.t <= 0.5) drawBox(X(q.p), Y(q.y), 26 * sc, q.col, q.rot);
+  for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(X(f.p), Y(f.y), f.s * sc, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  // そり（ほかの ひと → じぶん）
+  const fly = phase === 'morning' ? Math.max(0, mornT - 0.5) : 0;
+  for (const P of peers.values()) drawSleigh(sx0 + (P.k - myK) * SP * sc - fly * 260 * sc, Y(P.y) - fly * 120 * sc, now, P.av, false);
+  drawSleigh(sx0 - fly * 260 * sc, Y(myY) - fly * 120 * sc, now, null, true);
+  // ゆき
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  for (const f of flakes) { ctx.globalAlpha = 1 - m; ctx.beginPath(); ctx.arc((f.x * W + Math.sin(now / 900 + f.w) * 12) % W, f.y * H, f.s, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  drawHud();
+  // よるに もどる ときは いちど くらく
+  const dk = Math.max(phase === 'morning' ? clamp((mornT - 8.3) / 0.7, 0, 1) : 0, clamp(fadeIn / 0.7, 0, 1));
+  if (dk > 0) { ctx.fillStyle = `rgba(6,10,42,${dk})`; ctx.fillRect(0, 0, W, H); }
+}
+function tickFlakes(dt) { for (const f of flakes) { f.y += f.v * dt; f.x -= speed * sc * dt / W * -0.4; if (f.y > 1) { f.y = 0; f.x = Math.random(); } f.x = mod(f.x, 1); } }
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt); tickFlakes(dt); if (fadeIn > 0) fadeIn -= dt;
+  draw(now);
+  requestAnimationFrame(loop);
+}
+window.__santa = {
+  auto: false, drops: 0,
+  get phase() { return phase; }, get night() { return night; }, get role() { return role; }, get d() { return d; },
+  get lit() { return town.houses.filter(h => h.lit).length; }, get n() { return town.n; },
+  get myY() { return myY; }, set wantY(v) { wantY = v; }, drop,
+  houses: () => town.houses.map(h => ({ i: h.i, rel: mod(h.p - myP(), town.L), lit: h.lit, w: h.w, cx: h.cx })),
+  get speed() { return speed; }, presents: () => presents.length, critters: () => critters.length,
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

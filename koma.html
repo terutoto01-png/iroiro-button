@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff8a3d">
+<title>こままわし</title>
+<link rel="stylesheet" href="common.css?v=28">
+<style>
+  body { background: radial-gradient(circle at 50% 40%, #5b3d2a, #2b1c14 75%); }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #go { position: fixed; right: max(14px, var(--sar)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
+  #go .big-btn { --c1: #ff8a3d; --c2: #b3501a; width: 112px; height: 112px; font-size: 26px; transition: transform .06s, box-shadow .06s, opacity .25s; }
+  #go .big-btn.dash { --c1: #36c2ff; --c2: #1474b3; }
+  #go .big-btn.off { opacity: .35; }
+  /* 💨 の クールタイム: たまるまで とけいの ように くらく */
+  #go .big-btn::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(rgba(30,20,40,.55) calc(var(--cd, 0) * 360deg), transparent 0); }
+  #go .big-btn.ready { animation: goReady .45s ease-out; }
+  @keyframes goReady { 0% { filter: brightness(1.8); transform: scale(1.12); } 100% { filter: none; transform: none; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="go"><button id="btn" class="big-btn"><span class="emoji">🌀</span></button></div>
+<script src="common.js?v=22"></script>
+<script src="multi.js?v=19"></script>
+<script>
+// こままわし: こまを えらんで（かたち・いろ・おおきさ・かお）、おわんの なかで ぶつけあう。さいごまで まわっていた こまの かち。
+// ・ボタン 🌀 で なげる → まわっている あいだは 💨（ふんばり: いちばん ちかい あいてへ ダッシュ、3びょうに 1かい）
+// ・ひとりの ときは CPU の こま（かつと だんだん ふえる）。家族部屋では みんなの こまが おなじ おわんに はいる。
+//   それぞれの たんまつが じぶんの こまだけ うごかし、ぶつかりは じぶんの こまの ぶんだけ けいさんする（あいては あいての がめんで）。
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), btn = document.getElementById('btn'), bem = btn.querySelector('.emoji');
+let dpr = fitCanvas(cv, ctx), W = innerWidth, H = innerHeight;
+
+// ---- こまの パーツ（みための ちがいが そのまま つよさの ちがい） ----
+const SHAPES = [
+  { atk: 0.8, mass: 1.0, life: 26, prec: 1.0, spd: 1.0 },  // まる: ながもち
+  { atk: 1.45, mass: 0.95, life: 17, prec: 1.0, spd: 1.0 }, // ほし: あたりが つよい
+  { atk: 1.15, mass: 1.05, life: 21, prec: 1.0, spd: 1.0 }, // はぐるま: ふつう
+  { atk: 1.0, mass: 1.55, life: 21, prec: 0.8, spd: 0.9 },  // しかく: おもい
+  { atk: 1.0, mass: 0.9, life: 22, prec: 1.5, spd: 1.35 },  // かざぐるま: はやい
+];
+const COLORS = ['#ff4d4d', '#ffb703', '#3fbf5a', '#2e86ff', '#9b5cff', '#ff7ab8'];
+const SIZES = [{ r: 0.095, m: 0.7, s: 1.15 }, { r: 0.12, m: 1, s: 1 }, { r: 0.145, m: 1.45, s: 0.88 }];
+const FACES = ['🐶', '🦁', '🐸', '🐼', '🦊', '🐰'];
+const CATS = [['sh', SHAPES.length], ['co', COLORS.length], ['sz', SIZES.length], ['fa', FACES.length]];
+const KEY = 'koma-v1';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function loadDesign() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && CATS.every(([k, n]) => Number.isInteger(d[k]) && d[k] >= 0 && d[k] < n)) return d; } catch (e) {}
+  return { sh: 1, co: 0, sz: 1, fa: 0 };
+}
+let design = loadDesign();
+const saveDesign = () => { try { localStorage.setItem(KEY, JSON.stringify(design)); } catch (e) {} };
+const randDesign = () => ({ sh: Math.floor(Math.random() * 5), co: Math.floor(Math.random() * 6), sz: Math.floor(Math.random() * 3), fa: Math.floor(Math.random() * 6) });
+
+function applyDesign(t, d) {
+  const S = SHAPES[d.sh], Z = SIZES[d.sz];
+  t.d = { ...d }; t.r = Z.r; t.m = S.mass * Z.m; t.atk = S.atk; t.life = S.life; t.prec = S.prec; t.spd = S.spd * Z.s;
+}
+function makeTop(d, ang) {
+  const t = { x: 0, y: 0, vx: 0, vy: 0, spin: 1, st: 0, a: Math.random() * 6, hitT: 9, cd: 0, how: 0, outT: 0, ang, sx: 0, sy: 0, wob: 0, flash: 0 };
+  applyDesign(t, d); return t;
+}
+
+// ---- じょうたい ----
+let role = 'solo';
+const me = makeTop(design, Math.PI / 2);
+let cpus = [];
+const peers = new Map(); // id → { t, last, stale, av, k }
+let phase = 'play', judgeT = 0, winT = 0, winner = null, wins = 0;
+let sparks = [], conf = [];
+let viewRot = 0, nAng = 1;
+const solo = () => role === 'solo';
+
+// ---- がめんの わりつけ（えらぶ パネルと おわん） ----
+let land = true, cell = 60, cells = [], view = { cx: 0, cy: 0, R: 100 }, want = { cx: 0, cy: 0, R: 100 };
+function layout() {
+  W = innerWidth; H = innerHeight; land = W >= H;
+  cells = [];
+  const top = 78;
+  cell = Math.floor(Math.min(66, land ? (H - top - 20) / 6 - 8 : (W - 32) / 6 - 8));
+  CATS.forEach(([k, n], ci) => {
+    for (let j = 0; j < n; j++) {
+      const x = land ? 18 + ci * (cell + 10) : 16 + j * (cell + 8);
+      const y = land ? top + j * (cell + 8) : H - 18 - (CATS.length - ci) * (cell + 10) + 10;
+      cells.push({ k, v: j, x, y, s: cell });
+    }
+  });
+  aimView(true);
+}
+const panelOn = () => me.st === 0 && phase === 'play';
+function aimView(snap) {
+  let x0 = 0, y0 = 0, x1 = W, y1 = H;
+  if (panelOn()) { if (land) x0 = 18 + 4 * (cell + 10); else y1 = H - 18 - 4 * (cell + 10); }
+  y0 = Math.max(y0, 56);
+  const R = Math.min(x1 - x0, y1 - y0) / 2 * 0.9;
+  want = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + 6, R };
+  if (snap) view = { ...want };
+}
+layout();
+addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); });
+
+// ---- おと ----
+const sndLaunch = () => { Sfx.noise(0.7, 0.22, 2600, 0, 'bandpass'); Sfx.tone(260, 0.5, 'sawtooth', 0.05, 0, 900); };
+const sndClash = (k) => { Sfx.tone(rand(1300, 1900), 0.07, 'square', 0.06 + 0.08 * k); Sfx.noise(0.12, 0.15 + 0.2 * k, 4500, 0, 'highpass'); };
+const sndRim = () => Sfx.tone(rand(260, 320), 0.07, 'triangle', 0.08);
+const sndOut = () => Sfx.tone(900, 0.55, 'sine', 0.14, 0, 180);
+const sndFall = () => { Sfx.tone(520, 0.7, 'triangle', 0.1, 0, 110); Sfx.noise(0.3, 0.12, 900); };
+const sndDash = () => { Sfx.noise(0.35, 0.25, 1800, 0, 'bandpass'); Sfx.tone(500, 0.2, 'triangle', 0.1, 0, 1100); };
+
+// ---- なげる・ふんばる ----
+function launch(t) {
+  if (t.st !== 0) return;
+  const nx = Math.cos(t.ang), ny = Math.sin(t.ang), sp = 1.1 + rand(-0.1, 0.1);
+  t.x = nx * 0.78; t.y = ny * 0.78;
+  t.vx = (-nx - ny) * sp * 0.72; t.vy = (-ny + nx) * sp * 0.72;
+  t.spin = 1; t.st = 1; t.hitT = 9; t.cd = 1.2; t.outT = 0; t.wob = 0; t.flash = 0.3;
+  sndLaunch();
+}
+function nearestFoe(t) {
+  let best = null, bd = 1e9;
+  for (const o of allTops()) if (o !== t && o.st === 1) { const d = Math.hypot(o.x - t.x, o.y - t.y); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+function dash(t, k = 1) {
+  if (t.st !== 1 || t.cd > 0) return false;
+  const f = nearestFoe(t);
+  let dx, dy;
+  if (f) { dx = f.x - t.x; dy = f.y - t.y; } else { dx = -t.x; dy = -t.y; }
+  const d = Math.hypot(dx, dy) || 1, sp = 1.75 * t.spd * k;
+  t.vx = t.vx * 0.3 + dx / d * sp; t.vy = t.vy * 0.3 + dy / d * sp;
+  t.spin = Math.min(1, t.spin + 0.05); t.cd = 3; t.flash = 0.35;
+  for (let i = 0; i < 10; i++) sparks.push({ x: t.x, y: t.y, vx: -dx / d * rand(0.3, 0.9) + rand(-0.3, 0.3), vy: -dy / d * rand(0.3, 0.9) + rand(-0.3, 0.3), life: 0.4, c: '#bfefff' });
+  sndDash();
+  return true;
+}
+btn.addEventListener('pointerdown', () => {
+  if (phase !== 'play') return;
+  if (me.st === 0) {
+    launch(me);
+    if (solo()) cpus.forEach((c, i) => { c.launchIn = 0.25 + i * 0.3 + rand(0, 0.15); });
+  } else if (me.st === 1) dash(me);
+});
+
+// ---- パネルを さわる ----
+cv.addEventListener('pointerdown', (e) => {
+  if (!panelOn()) return;
+  const c = cells.find(c => e.clientX > c.x - 4 && e.clientX < c.x + c.s + 4 && e.clientY > c.y - 4 && e.clientY < c.y + c.s + 4);
+  if (!c) return;
+  design[c.k] = c.v; saveDesign(); applyDesign(me, design); me.flash = 0.35;
+  Sfx.tone([523, 587, 659, 784, 880, 988][c.v % 6], 0.15, 'triangle', 0.15); Sfx.pop();
+});
+
+// ---- CPU ----
+function makeCpus() {
+  cpus = [];
+  if (!solo()) { nAng = 1; return; }
+  const n = Math.min(3, 1 + Math.floor(wins / 2));
+  nAng = n + 1;
+  for (let i = 0; i < n; i++) { const c = makeTop(randDesign(), Math.PI / 2 + (i + 1) * Math.PI * 2 / nAng); c.cpu = true; c.launchIn = -1; cpus.push(c); }
+  me.ang = Math.PI / 2; viewRot = 0;
+}
+const cpuPow = () => Math.min(1.1, 0.8 + wins * 0.05);
+function thinkCpu(c, dt) {
+  if (c.launchIn > 0) { c.launchIn -= dt; if (c.launchIn <= 0) launch(c); }
+  if (c.st !== 1 || c.cd > 0) return;
+  const f = nearestFoe(c);
+  if (f && Math.random() < dt * 0.8) dash(c, cpuPow());
+}
+
+const allTops = () => {
+  const a = [me, ...cpus];
+  for (const P of peers.values()) if (!P.stale) a.push(P.t);
+  return a;
+};
+
+// ---- うごき ----
+const SLOPE = 2.0, PREC = 0.9, FRIC = 0.3, KICK = 0.7, ESC = 1.25;
+function physTop(t, dt, mul) {
+  t.vx += -t.x * SLOPE * dt; t.vy += -t.y * SLOPE * dt;
+  const p = PREC * t.spin * t.prec;
+  t.vx += -t.y * p * dt; t.vy += t.x * p * dt;
+  if (t.spin < 0.3) { const w = (0.3 - t.spin) * 3; t.vx += rand(-1, 1) * w * dt * 4; t.vy += rand(-1, 1) * w * dt * 4; }
+  const f = Math.exp(-FRIC * dt); t.vx *= f; t.vy *= f;
+  t.x += t.vx * dt; t.y += t.vy * dt;
+  t.spin -= dt / t.life * mul;
+  t.hitT += dt;
+  // ふち
+  const d = Math.hypot(t.x, t.y), Re = 1 - t.r;
+  if (d > Re) {
+    const nx = t.x / d, ny = t.y / d, vr = t.vx * nx + t.vy * ny;
+    if ((vr > ESC && t.hitT < 0.6) || vr > 2.4) { goOut(t, 0); return; }
+    if (vr > 0) { t.vx -= 1.5 * vr * nx; t.vy -= 1.5 * vr * ny; if (vr > 0.25) sndRim(); }
+    t.x = nx * Re; t.y = ny * Re;
+  }
+  if (t.spin <= 0) { t.spin = 0; goOut(t, 1); }
+}
+function goOut(t, how) {
+  t.st = 2; t.how = how; t.outT = 0;
+  if (how === 0) { const s = Math.hypot(t.vx, t.vy) || 1; t.vx = t.vx / s * Math.max(s, 1.6); t.vy = t.vy / s * Math.max(s, 1.6); sndOut(); }
+  else sndFall();
+}
+// a と b が ぶつかる。onlyA なら a の ぶんだけ（あいては べつの たんまつ）
+function collide(a, b, onlyA) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), md = a.r + b.r;
+  if (d >= md || d === 0) return;
+  const nx = dx / d, ny = dy / d, ov = md - d, tm = a.m + b.m;
+  a.x -= nx * ov * (onlyA ? 1 : b.m / tm); a.y -= ny * ov * (onlyA ? 1 : b.m / tm);
+  if (!onlyA) { b.x += nx * ov * a.m / tm; b.y += ny * ov * a.m / tm; }
+  const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (rv >= 0) return;
+  const j = -(1.9) * rv / (1 / a.m + 1 / b.m), imp = Math.min(1, -rv / 2.5);
+  const kAB = KICK * a.atk * (0.4 + 0.6 * a.spin), kBA = KICK * b.atk * (0.4 + 0.6 * b.spin);
+  a.vx -= (j / a.m + kBA / a.m) * nx; a.vy -= (j / a.m + kBA / a.m) * ny;
+  a.spin -= 0.05 * b.atk * (0.6 + imp) / Math.sqrt(a.m); a.hitT = 0;
+  if (!onlyA) {
+    b.vx += (j / b.m + kAB / b.m) * nx; b.vy += (j / b.m + kAB / b.m) * ny;
+    b.spin -= 0.05 * a.atk * (0.6 + imp) / Math.sqrt(b.m); b.hitT = 0;
+  }
+  const cx = a.x + nx * a.r, cy = a.y + ny * a.r;
+  for (let i = 0; i < 6 + imp * 10; i++) sparks.push({ x: cx, y: cy, vx: rand(-1.2, 1.2), vy: rand(-1.2, 1.2), life: rand(0.2, 0.45), c: pick(['#fff6a0', '#ffd23f', '#fff']) });
+  sndClash(imp);
+}
+function outAnim(t, dt) {
+  t.outT += dt;
+  if (t.how === 0) { t.x += t.vx * dt; t.y += t.vy * dt; }
+  else { t.x += t.vx * dt; t.y += t.vy * dt; const f = Math.exp(-3 * dt); t.vx *= f; t.vy *= f; }
+}
+
+function step(dt) {
+  for (const c of cpus) thinkCpu(c, dt);
+  const locals = [me, ...cpus];
+  // ひとりで まけたら CPU どうしは はやく おわる
+  const mul = solo() && me.st === 2 ? 3 : 1;
+  for (const t of locals) { if (t.st === 1) physTop(t, dt, t.cpu ? mul : 1); else if (t.st === 2) outAnim(t, dt); if (t.cd > 0) t.cd -= dt; }
+  for (let i = 0; i < locals.length; i++) for (let j = i + 1; j < locals.length; j++) if (locals[i].st === 1 && locals[j].st === 1) collide(locals[i], locals[j], false);
+  for (const P of peers.values()) {
+    const o = P.t;
+    if (o.st === 2) { outAnim(o, dt); continue; }
+    if (o.st === 1) {
+      // とどいた いちから すこし さきを よそうして なめらかに
+      const age = Math.min(0.3, (performance.now() - P.last) / 1000);
+      const px = P.tx + P.tvx * age, py = P.ty + P.tvy * age, k = Math.min(1, dt * 14);
+      o.x += (px - o.x) * k; o.y += (py - o.y) * k; o.vx = P.tvx; o.vy = P.tvy;
+      if (me.st === 1 && !P.stale) collide(me, o, true);
+    }
+  }
+}
+
+// ---- しょうぶ ----
+function judge(dt) {
+  if (phase === 'play') {
+    const tops = allTops(), alive = tops.filter(t => t.st === 1), outs = tops.filter(t => t.st === 2);
+    const pending = cpus.some(c => c.st === 0 && c.launchIn > 0);
+    // ほぼ どうじに とまった ときに たんまつで ちがわないよう、すこし まってから きめる
+    judgeT = outs.length && alive.length <= 1 && !pending ? judgeT + dt : 0;
+    if (judgeT > (solo() ? 0.15 : 0.5)) {
+      judgeT = 0; phase = 'win'; winT = 0; winner = alive[0] || null;
+      if (winner === me) {
+        wins++; Sfx.yay(); setTimeout(() => Sfx.chime(), 280);
+        for (let i = 0; i < 90; i++) conf.push({ x: rand(0, W), y: rand(-H * 0.4, 0), vx: rand(-40, 40), vy: rand(120, 260), r: rand(0, 6), vr: rand(-6, 6), c: pick(COLORS), life: 4 });
+      } else if (winner) Sfx.chime();
+      else Sfx.tone(440, 0.3, 'triangle', 0.1, 0, 330);
+    }
+  } else if (phase === 'win') {
+    winT += dt;
+    if (winT > 3.6) resetRound();
+  }
+}
+function resetRound() {
+  phase = 'play'; winner = null;
+  me.st = 0; me.spin = 1; me.vx = me.vy = 0; me.cd = 0; me.wob = 0;
+  for (const P of peers.values()) P.stale = true;
+  makeCpus(); placeAngles();
+}
+
+// ---- 家族部屋 ----
+const myId = () => Multi.roleInfo && Multi.roleInfo.me ? String(Multi.roleInfo.me.id) : '';
+function placeAngles() {
+  if (solo()) { me.ang = Math.PI / 2; viewRot = 0; return; }
+  const info = Multi.roleInfo || {}, ids = [myId(), ...(info.mates || []).map(p => String(p.id))].sort();
+  const n = ids.length, A = (id) => Math.PI / 2 + ids.indexOf(id) * Math.PI * 2 / n;
+  me.ang = A(myId()); viewRot = Math.PI / 2 - me.ang;
+  for (const [id, P] of peers) P.t.ang = A(id);
+  nAng = n;
+}
+let sendT = 0;
+function netSend(dt) {
+  if (solo()) return;
+  sendT -= dt; if (sendT > 0) return; sendT = 0.08;
+  const r = (v) => Math.round(v * 1000);
+  Multi.send({ a: 'g', i: 1, m: [me.st, r(me.x), r(me.y), r(me.vx), r(me.vy), r(me.spin), me.d.sh, me.d.co, me.d.sz, me.d.fa, me.how, wins] }, 0);
+}
+function gotState(from, m) {
+  if (!Array.isArray(m) || m.length < 12 || !m.every(v => typeof v === 'number' && isFinite(v))) return;
+  const id = String(from);
+  let P = peers.get(id);
+  const d = { sh: clamp(m[6] | 0, 0, 4), co: clamp(m[7] | 0, 0, 5), sz: clamp(m[8] | 0, 0, 2), fa: clamp(m[9] | 0, 0, 5) };
+  if (!P) {
+    const mt = ((Multi.roleInfo && Multi.roleInfo.mates) || []).find(p => String(p.id) === id);
+    P = { t: makeTop(d, Math.PI / 2), last: 0, stale: false, av: mt ? mt.av : '🧒' };
+    peers.set(id, P); placeAngles();
+  }
+  const t = P.t, st = clamp(m[0] | 0, 0, 2);
+  if (t.d.sh !== d.sh || t.d.co !== d.co || t.d.sz !== d.sz || t.d.fa !== d.fa) applyDesign(t, d);
+  P.last = performance.now(); P.tx = m[1] / 1000; P.tvx = m[3] / 1000; P.ty = m[2] / 1000; P.tvy = m[4] / 1000;
+  if (P.stale && st !== 2) P.stale = false;
+  if (st === 1 && t.st !== 1) { t.x = P.tx; t.y = P.ty; t.outT = 0; if (!P.stale) sndLaunch(); }
+  if (st === 2 && t.st !== 2) { t.x = P.tx; t.y = P.ty; t.vx = P.tvx; t.vy = P.tvy; if (!P.stale) goOut(t, m[10] ? 1 : 0); else { t.st = 2; t.outT = 9; } }
+  t.st = st; t.spin = clamp(m[5] / 1000, 0, 1);
+}
+function dropPeers(keep) {
+  for (const id of [...peers.keys()]) if (!keep.has(id)) peers.delete(id);
+}
+Multi.duo('koma', {
+  swap: false,
+  onRole(r, info) {
+    const was = role; role = r;
+    const ids = new Set(r === 'solo' ? [] : ((info && info.mates) || []).map(p => String(p.id)));
+    dropPeers(ids);
+    for (const [id, P] of peers) { const mt = ((info && info.mates) || []).find(p => String(p.id) === id); if (mt) P.av = mt.av; }
+    if ((was === 'solo') !== (r === 'solo')) resetRound(); else placeAngles();
+  },
+  onMsg(msg) { if (msg.a === 'g' && msg.i === 1 && msg.from !== undefined) gotState(msg.from, msg.m); },
+});
+setInterval(() => { // こなくなった ひとを けす
+  const now = performance.now();
+  for (const [id, P] of peers) if (now - P.last > 4000 && P.last) peers.delete(id);
+}, 1000);
+makeCpus();
+
+// ---- かく ----
+function shapePath(sh, r) {
+  ctx.beginPath();
+  if (sh === 0) ctx.arc(0, 0, r, 0, Math.PI * 2);
+  else if (sh === 1) { for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? r * 0.74 : r * 1.06; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); }
+  else if (sh === 2) { for (let i = 0; i < 12; i++) { const a0 = i * Math.PI / 6, a1 = a0 + Math.PI / 12; ctx.arc(0, 0, r * 1.02, a0, a0 + Math.PI / 14); ctx.arc(0, 0, r * 0.84, a1 + 0.02, a1 + Math.PI / 12); } ctx.closePath(); }
+  else if (sh === 3) { const s = r * 0.86, c = r * 0.28; ctx.moveTo(-s + c, -s); ctx.arcTo(s, -s, s, s, c); ctx.arcTo(s, s, -s, s, c); ctx.arcTo(-s, s, -s, -s, c); ctx.arcTo(-s, -s, s, -s, c); ctx.closePath(); }
+  else { for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.moveTo(0, 0); ctx.arc(0, 0, r * 1.04, a, a + Math.PI / 2.6); ctx.quadraticCurveTo(Math.cos(a + 0.9) * r * 0.5, Math.sin(a + 0.9) * r * 0.5, 0, 0); } ctx.closePath(); }
+}
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16), f = (v) => clamp(Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k), 0, 255);
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+// (x, y) に はんけい r の こまを かく。a = まわる かくど、tilt = たおれ ぐあい（0〜1）
+function drawTop(d, x, y, r, a, tilt = 0, alpha = 1, glow = 0) {
+  const col = COLORS[d.co];
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y);
+  // かげ
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(r * 0.12, r * 0.22, r * 1.05, r * 0.95 * (1 - tilt * 0.4), 0, 0, Math.PI * 2); ctx.fill();
+  if (glow) { ctx.shadowColor = '#fff6a0'; ctx.shadowBlur = 26 * glow; }
+  ctx.save();
+  if (tilt) ctx.scale(1, 1 - tilt * 0.45);
+  ctx.rotate(a);
+  shapePath(d.sh, r); ctx.fillStyle = shade(col, -0.35); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = Math.max(1.5, r * 0.06); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.stroke();
+  // なかの えんばん と もよう（まわって いるのが わかるように）
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = shade(col, 0.45);
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r * 0.72, i * 2.094, i * 2.094 + 0.55); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+  // かお は まわらない
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.46, 0, Math.PI * 2); ctx.fill();
+  drawEmoji(ctx, FACES[d.fa], 0, 0, r * 0.72);
+  ctx.restore();
+}
+
+const W2S = (x, y) => { const c = Math.cos(viewRot), s = Math.sin(viewRot); return [view.cx + (x * c - y * s) * view.R, view.cy + (x * s + y * c) * view.R]; };
+
+function drawBowl() {
+  const { cx, cy, R } = view;
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(cx + 6, cy + 14, R * 1.08, 0, Math.PI * 2); ctx.fill();
+  let g = ctx.createRadialGradient(cx, cy - R * 0.2, R * 0.9, cx, cy, R * 1.1);
+  g.addColorStop(0, '#d9a066'); g.addColorStop(1, '#8a5a2e');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2); ctx.fill();
+  g = ctx.createRadialGradient(cx - R * 0.15, cy - R * 0.2, R * 0.05, cx, cy, R);
+  g.addColorStop(0, '#fff3dc'); g.addColorStop(0.6, '#f0d2a8'); g.addColorStop(1, '#c99764');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,70,30,.18)'; ctx.lineWidth = 2;
+  for (const k of [0.3, 0.55, 0.8]) { ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke(); }
+}
+
+function drawPanel(now) {
+  const on = panelOn();
+  for (const c of cells) {
+    const sel = design[c.k] === c.v, x = c.x + c.s / 2, y = c.y + c.s / 2;
+    ctx.globalAlpha = on ? 1 : 0;
+    if (!on) continue;
+    ctx.fillStyle = sel ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.22)';
+    ctx.beginPath(); ctx.roundRect(c.x, c.y, c.s, c.s, 14); ctx.fill();
+    if (sel) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4; ctx.stroke(); }
+    const d = { ...design, [c.k]: c.v };
+    if (c.k === 'sz') drawTop(d, x, y, c.s * [0.3, 0.37, 0.44][c.v], now / 600);
+    else if (c.k === 'fa') drawEmoji(ctx, FACES[c.v], x, y, c.s * 0.62);
+    else drawTop(d, x, y, c.s * 0.38, c.k === 'sh' ? 0 : now / 600);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawAny(t, isMe, av, now) {
+  if (t.st === 2 && t.outT > 2.2) return;
+  let [x, y] = t.st === 0 ? W2S(Math.cos(t.ang) * 0.82, Math.sin(t.ang) * 0.82) : W2S(t.x, t.y);
+  let r = t.r * view.R, alpha = 1, tilt = 0;
+  if (t.st === 0) { r *= isMe ? 1.35 : 1; y += Math.sin(now / 300) * 3; alpha = isMe ? 1 : 0.55; }
+  if (t.st === 2) { if (t.how === 0) { r *= 1 + t.outT * 0.8; alpha = Math.max(0, 1 - t.outT / 0.9); } else { tilt = Math.min(1, t.outT * 2); alpha = Math.max(0, 1 - Math.max(0, t.outT - 1.4) / 0.8); } }
+  // ふらふら（まわりが よわく なると くるくる ゆれる）
+  if (t.st === 1 && t.spin < 0.3) { const w = (0.3 - t.spin) / 0.3 * r * 0.3; x += Math.cos(now / 90) * w; y += Math.sin(now / 90) * w; tilt = (0.3 - t.spin) / 0.3 * 0.5; }
+  if (isMe && t.st !== 2 && !solo()) { ctx.strokeStyle = `rgba(255,255,255,${0.5 + 0.3 * Math.sin(now / 200)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, Math.PI * 2); ctx.stroke(); }
+  drawTop(t.d, x, y, r, t.a, tilt, alpha, Math.max(t.flash * 3, winner === t ? 0.8 + 0.2 * Math.sin(now / 120) : 0));
+  if (av && t.st !== 2) drawEmoji(ctx, av, x + r * 0.9, y - r * 1.05, Math.max(18, r * 0.6));
+  if (winner === t && phase === 'win') drawEmoji(ctx, '👑', x, y - r * 1.5 - Math.abs(Math.sin(now / 180)) * 12, Math.max(34, r * 1.1));
+}
+
+function draw(now) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  drawBowl();
+  const tops = allTops();
+  // うごいて いない もの → まわる もの（たおれた ものは した）
+  const order = [...tops].sort((a, b) => (a.st === 2 ? 0 : 1) - (b.st === 2 ? 0 : 1));
+  for (const t of order) {
+    const P = [...peers.values()].find(P => P.t === t);
+    drawAny(t, t === me, P ? P.av : null, now);
+  }
+  for (const s of sparks) { const [x, y] = W2S(s.x, s.y); ctx.globalAlpha = Math.min(1, s.life * 3); ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  drawPanel(now);
+  // かった かず
+  const n = Math.min(wins, 12), ss = 30;
+  for (let i = 0; i < n; i++) drawEmoji(ctx, '⭐', W / 2 + (i - (n - 1) / 2) * ss, Math.max(30, 26), ss * 0.8);
+  for (const c of conf) { ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillStyle = c.c; ctx.fillRect(-6, -3, 12, 6); ctx.restore(); }
+}
+
+// ---- ボタンの みため ----
+let lastBtn = '';
+function syncBtn() {
+  const st = phase !== 'play' ? 'off' : me.st === 1 ? 'dash' : me.st === 0 ? 'go' : 'off';
+  const cd = me.st === 1 ? clamp(me.cd / 3, 0, 1) : 0;
+  btn.style.setProperty('--cd', cd.toFixed(3));
+  if (st === 'dash' && cd === 0 && lastBtn === 'dash-wait') { btn.classList.remove('ready'); void btn.offsetWidth; btn.classList.add('ready'); }
+  const key = st === 'dash' && cd > 0 ? 'dash-wait' : st;
+  if (key === lastBtn) return; lastBtn = key;
+  btn.classList.toggle('dash', st === 'dash'); btn.classList.toggle('off', st === 'off');
+  bem.textContent = st === 'dash' ? '💨' : '🌀';
+}
+
+// ---- まいフレーム ----
+let last = performance.now(), acc = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  acc += dt; let n = 0;
+  while (acc >= 1 / 120 && n < 8) { step(1 / 120); acc -= 1 / 120; n++; }
+  if (n >= 8) acc = 0;
+  for (const t of allTops()) { if (t.st === 1) t.a += (6 + t.spin * 22) * dt; else if (t.st === 0) t.a += 2 * dt; if (t.flash > 0) t.flash -= dt; }
+  for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
+  sparks = sparks.filter(s => s.life > 0);
+  for (const c of conf) { c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt; c.life -= dt; }
+  conf = conf.filter(c => c.life > 0 && c.y < H + 20);
+  judge(dt);
+  netSend(dt);
+  aimView(false);
+  const k = Math.min(1, dt * 5);
+  view.cx += (want.cx - view.cx) * k; view.cy += (want.cy - view.cy) * k; view.R += (want.R - view.R) * k;
+  syncBtn();
+  if (window.__koma.auto) autoPlay();
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+// ---- テスト よう ----
+function autoPlay() {
+  if (phase !== 'play') return;
+  if (me.st === 0) btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  else if (me.st === 1 && me.cd <= 0 && Math.random() < 0.05) dash(me);
+}
+window.__koma = {
+  auto: false, get me() { return me; }, get cpus() { return cpus; }, get phase() { return phase; }, get wins() { return wins; },
+  get winner() { return winner === me ? 'me' : winner ? (winner.cpu ? 'cpu' : 'peer') : null; },
+  get role() { return role; }, peers: () => [...peers.values()].map(P => ({ st: P.t.st, stale: P.stale, x: P.t.x, y: P.t.y })),
+  launch: () => btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), dash: () => dash(me),
+  set wins(v) { wins = v; makeCpus(); },
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
