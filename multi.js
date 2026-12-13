@@ -322,7 +322,7 @@ const Multi = (() => {
     const liveIds = new Set(members.map(m => m.id));
     for (const id of peerScreens.keys()) if (!liveIds.has(id)) peerScreens.delete(id);
     const ids = members.filter(m => m.id !== myId && m.p === here).map(m => m.id).sort().join(',');
-    if (ids && ids !== knownHerePeers) { knownHerePeers = ids; scheduleScreenInfo(true, 180); }
+    if (ids && ids !== knownHerePeers) { knownHerePeers = ids; scheduleScreenInfo(true, 180); setTimeout(sendErrors, 400); }
     else if (!ids) knownHerePeers = '';
   }
   function logPeerScreen(msg) {
@@ -332,6 +332,22 @@ const Multi = (() => {
     if (!prev || prev.view !== info.view || prev.screen !== info.screen || prev.vvScale !== info.vvScale || prev.mode !== info.mode) {
       console.info(`[iroiro-screen] ${info.av} (${info.id}) | ${info.view} (screen ${info.screen}, dpr ${info.dpr}) | ${info.zoomNote} | ${info.mode} | touch=${info.touch}`);
     }
+  }
+  // ---- ページで おきた エラー（iPad など その ばで コンソールが みられない 端末 よう）。なかまの コンソールに だす。画面には ださない ----
+  const myErrors = [];
+  function sendErrors() {
+    if (!group || !enabled || !isOpen() || peersHere() < 2) return;
+    for (const t of myErrors) send({ a: 'g', i: -7, m: [...t].slice(0, 96).map(c => c.codePointAt(0) % 100000) });
+  }
+  function reportError(text) {
+    const t = String(text).slice(0, 96);
+    if (myErrors.includes(t) || myErrors.length >= 6) return;
+    myErrors.push(t);
+    sendErrors();
+  }
+  function logPeerError(msg) {
+    let t = ''; try { t = String.fromCodePoint(...msg.m.filter(n => Number.isInteger(n) && n > 0)); } catch (e) { return; }
+    console.error(`[iroiro-error] ${safeAvatar(msg.av)} (${msg.from || '?'}) ${t}`);
   }
   window.iroScreens = () => {
     const rows = [describeScreen(myId || 'me', myAvatar, myScreenVec()), ...peerScreens.values()];
@@ -522,7 +538,8 @@ const Multi = (() => {
         if (group && hooks.onStart) hooks.onStart(msg.n);
       } else if (msg.t === 'act') {
         if (msg.a === 'g' && msg.i === -9 && Array.isArray(msg.m)) { logPeerScreen(msg); return; }
-        if (msg.a === 'g' && msg.i === -8) { sendScreenInfo(true); return; }
+        if (msg.a === 'g' && msg.i === -8) { sendScreenInfo(true); sendErrors(); return; }
+        if (msg.a === 'g' && msg.i === -7 && Array.isArray(msg.m)) { logPeerError(msg); return; }
         if (here === '') { if (hooks.onMenuAct) hooks.onMenuAct(msg); }
         else if (msg.a === 'in') Mirror.receive(msg);
         else if (frame) { if (!frame.duo || playing(msg.from)) frame.port.act(ev.data); } // 2人せんようで はいれない 人の ぶんは わたさない
@@ -795,6 +812,7 @@ const Multi = (() => {
     init, setHere, attach,
     mirror(win) { if (win && win.parent === window) Mirror.attach(win); }, // ボタンの ページの common.js から
     say(win, n, k, s) { Mirror.say(win, n, k, s); },                     // ボタンの ページの けっか（iroSay）
+    reportError,                                                          // ページの エラーを なかまの コンソールへ
     relay(win, data) { if (frame && frame.win === win) send(data); }, // ページから（まびきは ページ側で すんでいる）
     swapRole(win) { if (frame && frame.win === win && frame.duo && group) raw({ t: 'role' }); }, // ゲームの ページの いれかえボタン
     send(data, minGapMs = 60) { if (data && ok(data.a || '_', minGapMs)) send(data); },

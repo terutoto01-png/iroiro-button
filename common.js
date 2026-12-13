@@ -11,6 +11,12 @@ if (!SHELL && window.top === window && /^https?:$/.test(location.protocol) && PA
   location.replace('index.html' + location.search + '#/' + PAGE_NAME);
 }
 // iPad の Safari では iframe の なかの env(safe-area-inset-*) が 0 に なることがあるので、シェルで はかった あたいを つかう
+// ページで おきた エラーを シェルへ（家族部屋の なかまの コンソールに でる。iPad で なにが おきたか みる ため）
+if (SHELL) {
+  const rep = (t) => { try { if (SHELL.reportError) SHELL.reportError(PAGE_NAME + ': ' + t); } catch (e) {} };
+  addEventListener('error', (e) => rep(`${e.message} @${String(e.filename || '').split('/').pop().split('?')[0]}:${e.lineno}:${e.colno}`));
+  addEventListener('unhandledrejection', (e) => rep('promise: ' + String(e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+}
 if (SHELL) {
   // グループ部屋では みんなで おなじ たねから らんすうを はじめる（めいろ・パズルなどの はいちが そろう）
   try {
@@ -156,8 +162,12 @@ function speak(text, rate = 1.0, pitch = 1.3) {
   synth.speak(u);
 }
 // シェルが ページを とじる ときに よぶ
+// iPad の Safari は キャンバスの メモリに うえげんが あり、とじた ページの ぶんも すぐには かえさない。
+// たまると つぎの ページの キャンバスが まっしろに なるので、とじる ときに おおきさ 0 に して その ばで かえす。
 window.__iroTeardown = () => {
   Sfx.teardown();
+  try { for (const c of document.querySelectorAll('canvas')) { c.width = 0; c.height = 0; } } catch (e) {}
+  try { if (window.clearEmojiCache) window.clearEmojiCache(); } catch (e) {}
   try { if ('speechSynthesis' in SPEECH_WIN) SPEECH_WIN.speechSynthesis.cancel(); } catch (e) {}
 };
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
@@ -397,7 +407,7 @@ function makeTrain(kind) {
 const EmojiSprite = (() => {
   const cache = new Map();
   const BASE = 128; // この大きさで 1かい 描いておき、あとは のびちぢみ
-  window.clearEmojiCache = () => cache.clear();
+  window.clearEmojiCache = () => { for (const c of cache.values()) { c.width = 0; c.height = 0; } cache.clear(); };
   if (EMOJI_FONT && document.fonts) document.fonts.addEventListener('loadingdone', () => cache.clear());
   return function (e) {
     let c = cache.get(e);

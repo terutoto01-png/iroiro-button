@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#cfe9e4">
+<meta name="theme-color" content="#c9a27a">
 <title>ねんど</title>
 <link rel="stylesheet" href="common.css?v=28">
 <style>
-  body { background: #cfe9e4; }
+  body { background: #c9a27a; }
   #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
   #go { position: fixed; right: max(14px, var(--sar)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; }
   /* つぎに でる ねんどの いろの ボタン（ねんどの たま みたいな みため） */
-  #go .big-btn { --c1: #ff6b5a; --c2: #b8392b; width: 112px; height: 112px;
+  #go .big-btn { --c1: #ff6b5a; --c2: #b8392b; width: 104px; height: 104px;
     background: radial-gradient(circle at 34% 28%, #fff9 0 10%, transparent 11%), radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--c1) 70%, #fff), var(--c1) 60%, var(--c2)); }
   #life { position: fixed; left: max(14px, var(--sal)); bottom: max(10px, calc(var(--sab) + 6px)); z-index: 20; transition: opacity .25s, transform .25s; }
-  #life .big-btn { --c1: #ffd23f; --c2: #b8900a; width: 92px; height: 92px; font-size: 22px; }
+  #life .big-btn { --c1: #ffd23f; --c2: #b8900a; width: 88px; height: 88px; font-size: 21px; }
   #life.off { opacity: 0; transform: scale(.6); pointer-events: none; }
 </style>
 </head>
@@ -23,131 +23,156 @@
 <canvas id="cv"></canvas>
 <div id="go"><button id="btn" class="big-btn"></button></div>
 <div id="life" class="off"><button id="lbtn" class="big-btn"><span class="emoji">✨</span></button></div>
-<script src="common.js?v=22"></script>
+<script src="common.js?v=23"></script>
 <script>
-// ねんど: ねんどの かたまりを ゆびで ひっぱって のばしたり、ちぎったり、くっつけたりして かたちを つくる。
-// ✨ を おすと、つくった かたちの まま めが ついて うごきだす（あしが ながいと ぴょんぴょん、ひらべったいと にょろにょろ、ほかは てくてく）。
-// ・みぎの ボタン: あたらしい ねんど（ボタンの いろが つぎの いろ）
-// ・しくみ: ねんどは ちいさな つぶの あつまり。ちかい つぶは おしあい、すこし はなれると ひっぱりあう（はなれすぎると ちぎれる）。
-//   いきものに なった つぶは うまれた ときの かたちに もどろうと する（ひっぱると びよーんと のびて もどる）。
+// ねんど: ねんどばんの うえで ねんどを あそぶ。
+// ・ゆっくり ひっぱる → ひものように のびる / はやく ひっぱる → ちぎれる / ちいさい かけらは つまんで はこぶ・くっつく
+// ・タップ → ぺたんと つぶれる / くるくる（ごしごし）こする → まるまる。ちがう いろを こねると まざる
+// ・✨ → つくった かたちの まま めが ついて うごきだす（あしが ながいと ぴょんぴょん、ひらべったいと にょろにょろ、ほかは てくてく）
+// ・いきもの: タップで ぴょん / ひっぱると びよーんと のびて もどる / はやく ひっぱると ぶんれつ / なでると よろこぶ / ねんどを くっつけると からだに なる
+// しくみ:
+// ・ねんどは ちいさな つぶの あつまり（ちかいと おしあい、すこし はなれると ひっぱりあう）。かくときは つぶの「こさ」から なめらかな ふちを つくる。
+// ・ばんの おおきさ（WB×HB）と らんすうは どの たんまつでも おなじ。ゆびの うごきは すべて input() を とおる（家族部屋で おなじ ばんを つかう ため）。
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), btn = document.getElementById('btn'), lifeEl = document.getElementById('life'), lbtn = document.getElementById('lbtn');
 let dpr = fitCanvas(cv, ctx), W = innerWidth, H = innerHeight;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const CLAY = [['#ff6b5a', '#b8392b'], ['#ffc93c', '#c48a00'], ['#4f9dff', '#2559b8'], ['#5ccf6a', '#2c8a39'], ['#fff7ea', '#c9b99a'], ['#ff8fc8', '#c2508a'], ['#a77bff', '#6a3fc2'], ['#ff9f43', '#c06414']];
-let D0 = 15, RR = 12;
+// ---- ばん（せかいの ざひょう）----
+const WB = 1000, HB = 700, D0 = 15;
+let K = 1, BX = 0, BY = 0;
 function layout() {
   W = innerWidth; H = innerHeight;
-  const s = clamp(Math.min(W, H) / 744, 0.6, 1.4);
-  D0 = 15 * s; RR = D0 * 0.92;
+  K = Math.min((W - 16) / WB, (H - 16) / HB);
+  BX = (W - WB * K) / 2; BY = (H - HB * K) / 2;
 }
 layout();
 addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); });
+const toWorld = (x, y) => [(x - BX) / K, (y - BY) / K];
+
+// ---- らんすう（たねが おなじなら どの たんまつでも おなじ ならび）----
+let rs = (Math.random() * 2147483646 | 0) + 1;
+function rnd() { rs = (rs + 0x6D2B79F5) | 0; let t = Math.imul(rs ^ (rs >>> 15), 1 | rs); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+const rr = (a, b) => a + rnd() * (b - a);
+
+// ---- いろ（h, s, l）。こねると いろあいの ちかい まわりみちで まざる（あお＋きいろ → みどり）----
+const CLAY = [{ h: 6, s: 1, l: 0.67 }, { h: 44, s: 1, l: 0.6 }, { h: 214, s: 1, l: 0.64 }, { h: 128, s: 0.55, l: 0.56 }, { h: 0, s: 0, l: 0.97 }, { h: 326, s: 1, l: 0.77 }, { h: 262, s: 1, l: 0.73 }, { h: 28, s: 1, l: 0.62 }];
+function hsl2rgb(h, s, l) {
+  const a = s * Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
+const cssOf = (c, dl = 0) => `hsl(${c.h},${c.s * 100}%,${clamp(c.l + dl, 0, 1) * 100}%)`;
+function setColor(p, h, s, l) { p.h = (h + 360) % 360; p.s = s; p.l = l; p.rgb = hsl2rgb(p.h, s, l); }
+function mixInto(a, b, t) {
+  let dh = ((b.h - a.h + 540) % 360) - 180;
+  const wh = clamp(b.s / (a.s + b.s + 1e-3) * 2, 0, 1) * t; // しろ（s=0）は いろあいを もたない
+  setColor(a, a.h + dh * wh, a.s + (b.s - a.s) * t, a.l + (b.l - a.l) * t);
+}
 
 // ---- つぶ ----
-let P = [];            // { x, y, vx, vy, c, cr（いきもの なら その いきもの）, born, dead }
-let creatures = [];    // { ps, rest, kind, px, py, tx, ty, t, dir, eye, jump, leave, ... }
-const N_MAX = 1100;
+let P = [], creatures = [], pid = 0, crid = 0, stepNo = 0;
+const N_MAX = 900;
 let nextColor = 0;
-function setBtnColor() { btn.style.setProperty('--c1', CLAY[nextColor][0]); btn.style.setProperty('--c2', CLAY[nextColor][1]); }
+function setBtnColor() { const c = CLAY[nextColor]; btn.style.setProperty('--c1', cssOf(c)); btn.style.setProperty('--c2', cssOf(c, -0.25)); }
 setBtnColor();
 
 function freeSpot(r) {
-  let best = null, bd = -1;
-  for (let k = 0; k < 30; k++) {
-    const x = rand(r + 30, W - r - 30), y = rand(r + 80, H - r - 140);
+  let best = [WB / 2, HB / 2], bd = -1;
+  for (let k = 0; k < 24; k++) {
+    const x = rr(r + 40, WB - r - 140), y = rr(r + 30, HB - r - 30);
     let md = 1e9; for (const p of P) { const d = Math.hypot(p.x - x, p.y - y); if (d < md) md = d; }
     if (md > bd) { bd = md; best = [x, y]; }
   }
   return best;
 }
-function addLump() {
-  // おおすぎる ときは いちばん ふるい いきものが バイバイ（いなければ ふるい ねんどが きえる）
-  while (P.length + 60 > N_MAX) {
+function addLump(ci = nextColor) {
+  // おおすぎる ときは いちばん ふるい いきものが バイバイ（いなければ いちばん ふるい ねんど）
+  if (P.length + 62 > N_MAX) {
     const old = creatures.find(c => !c.leave);
-    if (old) { old.leave = true; old.tx = old.px < W / 2 ? -W : W * 2; old.ty = old.py; break; }
-    const c0 = P.find(p => !p.cr); if (!c0) break;
-    const comp = components().find(cm => cm.includes(c0));
-    for (const p of comp) p.dead = true; P = P.filter(p => !p.dead);
+    if (old) { old.leave = true; old.tx = old.px < WB / 2 ? -300 : WB + 300; old.ty = old.py; }
+    else { const c0 = P.find(p => !p.cr); if (c0) { const comp = components().find(cm => cm.includes(c0)); for (const p of comp) p.dead = true; P = P.filter(p => !p.dead); } }
   }
-  const R = D0 * 4.3, [cx, cy] = freeSpot(R), now = performance.now();
+  const R = D0 * 4.3, [cx, cy] = freeSpot(R), c = CLAY[ci];
   for (let row = -6; row <= 6; row++) for (let col = -6; col <= 6; col++) {
     const x = (col + (row & 1) * 0.5) * D0, y = row * D0 * 0.866;
-    if (Math.hypot(x, y) <= R) P.push({ id: ++pid, x: cx + x, y: cy + y, vx: 0, vy: 0, c: nextColor, cr: null, born: now + Math.hypot(x, y) * 4 });
+    if (Math.hypot(x, y) > R) continue;
+    const p = { id: ++pid, x: cx + x, y: cy + y, vx: 0, vy: 0, cr: null, born: stepNo + Math.round(Math.hypot(x, y) / 5), held: 0, sm: -9, f: 1 };
+    setColor(p, c.h, c.s, c.l); P.push(p);
   }
-  nextColor = (nextColor + 1) % CLAY.length; setBtnColor();
+  nextColor = (ci + 1) % CLAY.length; setBtnColor();
   Sfx.tone(180, 0.18, 'sine', 0.3, 0, 90); Sfx.noise(0.15, 0.2, 500);
 }
-btn.addEventListener('pointerdown', addLump);
 
 // ---- うごき ----
-let grid = new Map(), cellS = 1;
+let grid = new Map();
+const CELL = D0 * 2.4; // つぶれた つぶ（f=1.5）の ひっぱりあう はんいも はいる
 function buildGrid() {
-  grid = new Map(); cellS = D0 * 1.7;
-  for (const p of P) { const k = Math.floor(p.x / cellS) * 4096 + Math.floor(p.y / cellS); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(p); }
+  grid = new Map();
+  for (const p of P) { const k = Math.floor(p.x / CELL + 64) * 4096 + Math.floor(p.y / CELL + 64); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(p); }
 }
+const NB = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 1]];
 function eachPair(fn) {
   for (const [k, a] of grid) {
     const gx = Math.floor(k / 4096), gy = k - gx * 4096;
-    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 1]]) {
+    for (const [dx, dy] of NB) {
       const b = grid.get((gx + dx) * 4096 + gy + dy); if (!b) continue;
       const same = dx === 0 && dy === 0;
       for (let i = 0; i < a.length; i++) for (let j = same ? i + 1 : 0; j < b.length; j++) fn(a[i], b[j]);
     }
   }
 }
-// つぶ どうし: ちかすぎると おしあい、すこし はなれると ひっぱりあう（はなれすぎると ちぎれる）
-const TUNE = { feed: 70, tear: 1400, rb2: 3.2, core: 0.45, coh: 0.22, lim: 1.6, fr: 0.15, it: 2 };
-let pid = 0;
-function solve() {
-  const lim = D0 * TUNE.lim;
+const TUNE = { feed: 300, tear: 1400, rb2: 3.2, core: 0.45, coh: 0.22, lim: 1.6, fr: 0.15, it: 2, mix: 0.035 };
+// f: ぺたんと つぶれた ぐあい（1 = まるい、1.5 = ひらべったい）。つぶれた つぶは あいだを ひろく とる → ひろがった まま
+function solve(mixing) {
+  const limK = TUNE.lim, mixR2 = (D0 * 1.2) ** 2;
   eachPair((a, b) => {
-    const dx = b.x - a.x, dy = b.y - a.y, r2 = dx * dx + dy * dy;
+    const dx = b.x - a.x, dy = b.y - a.y, r2 = dx * dx + dy * dy, D = D0 * (a.f + b.f) * 0.5, lim = D * limK;
     if (r2 > lim * lim || r2 === 0) return;
     const r = Math.sqrt(r2);
     let c = 0;
-    if (r < D0) c = (r - D0) * 0.4;                                                       // おしあう
-    else if (!a.cr && !b.cr) c = (r - D0) * TUNE.coh * (1 - (r - D0) / (lim - D0));       // ねんど どうしは ひっぱりあう
-    if (!c) return;
-    c /= r;
-    a.x += dx * c * 0.5; a.y += dy * c * 0.5; b.x -= dx * c * 0.5; b.y -= dy * c * 0.5;
+    if (r < D) c = (r - D) * 0.4;                                                         // おしあう
+    else if (!a.cr && !b.cr) c = (r - D) * TUNE.coh * (1 - (r - D) / (lim - D));          // ねんど どうしは ひっぱりあう
+    if (c) { c /= r; a.x += dx * c * 0.5; a.y += dy * c * 0.5; b.x -= dx * c * 0.5; b.y -= dy * c * 0.5; }
+    // こねて いる ところは いろが まざる
+    if (mixing && r2 < mixR2 && !a.cr && !b.cr && (a.sm >= stepNo - 2 || b.sm >= stepNo - 2) && (a.h !== b.h || a.s !== b.s || a.l !== b.l)) {
+      const ta = { h: a.h, s: a.s, l: a.l };
+      mixInto(a, b, TUNE.mix); mixInto(b, ta, TUNE.mix);
+    }
   });
 }
-const grabs = new Map(); // pointerId → { x, y, x0, y0, list: [{ p, ox, oy, w }], cr, t0, moved }
-let stepNo = 0, fakeT = -1;
-const clock = () => fakeT >= 0 ? fakeT : performance.now();
+const grabs = new Map(); // ゆびの なまえ → つかみ
 function step(dt) {
   stepNo++;
   for (const p of P) { p.px = p.x; p.py = p.y; p.x += p.vx * dt; p.y += p.vy * dt; }
   for (const c of creatures) creatureStep(c, dt);
-  for (const g of grabs.values()) for (const it of g.list) { const p = it.p; p.x += (g.x + it.ox - p.x) * it.w * 0.55; p.y += (g.y + it.oy - p.y) * it.w * 0.55; }
+  for (const g of grabs.values()) {
+    for (const it of g.list) { const p = it.p; p.x += (g.x + it.ox - p.x) * it.w * 0.55; p.y += (g.y + it.oy - p.y) * it.w * 0.55; }
+    if (g.rub && !g.cr) roundUp(g);
+  }
   for (const p of P) { p.bx = p.x; p.by = p.y; }
   buildGrid();
-  for (let k = 0; k < TUNE.it; k++) solve();
+  for (let k = 0; k < TUNE.it; k++) solve(k === 0);
   for (const g of grabs.values()) { bridge(g); bridge(g); }
   // つくえの まさつ: すこし ひっぱられた ぐらいでは うごかない（だから ひっぱると まるごと ではなく のびる）
   const fr = D0 * TUNE.fr;
-  // ゆびの ちかくは まさつ なし（そこが のびる）
   for (const p of P) {
     if (p.cr || p.held || p.sm >= stepNo - 1) continue;
     const dx = p.x - p.bx, dy = p.y - p.by, l = Math.hypot(dx, dy);
-    const f = fr;
-    if (l <= f) { p.x = p.bx; p.y = p.by; } else { const k = (l - f) / l; p.x = p.bx + dx * k; p.y = p.by + dy * k; }
+    if (l <= fr) { p.x = p.bx; p.y = p.by; } else { const k = (l - fr) / l; p.x = p.bx + dx * k; p.y = p.by + dy * k; }
   }
   for (const p of P) {
-    if (!(p.cr && p.cr.leave)) { p.x = clamp(p.x, RR, W - RR); p.y = clamp(p.y, RR, H - RR); }
+    if (!(p.cr && p.cr.leave)) { p.x = clamp(p.x, D0 * 0.6, WB - D0 * 0.6); p.y = clamp(p.y, D0 * 0.6, HB - D0 * 0.6); }
     p.vx = (p.x - p.px) / dt * 0.25; p.vy = (p.y - p.py) / dt * 0.25;
   }
+  cleanLeavers();
 }
 
 // ---- ひとかたまり（ちぎれた・くっついた） ----
 function components() {
   const free = P.filter(p => !p.cr), id = new Map(free.map((p, i) => [p, i])), par = free.map((_, i) => i);
   const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-  const lim2 = (D0 * 1.3) ** 2;
   eachPair((a, b) => {
     if (a.cr || b.cr) return;
-    const dx = b.x - a.x, dy = b.y - a.y; if (dx * dx + dy * dy > lim2) return;
+    const dx = b.x - a.x, dy = b.y - a.y, L = D0 * 1.3 * Math.max(a.f, b.f); if (dx * dx + dy * dy > L * L) return;
     const ra = find(id.get(a)), rb = find(id.get(b)); if (ra !== rb) par[ra] = rb;
   });
   const m = new Map();
@@ -158,39 +183,112 @@ let compN = 0, compT = 0;
 function watchPieces(dt) {
   compT -= dt; if (compT > 0) return; compT = 0.12;
   const cs = components().filter(c => c.length >= 3), n = cs.length;
-  if (n > compN && compN) { Sfx.tone(rand(700, 900), 0.08, 'sine', 0.25, 0, 1500); }   // ぷちっ
-  else if (n < compN) { Sfx.tone(150, 0.12, 'sine', 0.3, 0, 90); Sfx.noise(0.1, 0.15, 400); } // ぺたっ
+  if (n > compN && compN) Sfx.tone(rand(700, 900), 0.08, 'sine', 0.25, 0, 1500);                 // ぷちっ
+  else if (n < compN) { Sfx.tone(150, 0.12, 'sine', 0.3, 0, 90); Sfx.noise(0.1, 0.15, 400); }  // ぺたっ
   compN = n;
   lifeEl.classList.toggle('off', !cs.length);
 }
+
+// ---- ねんどへの さわりかた ----
+// ゆっくり のばして いる あいだは ちぎれない: さきと ほんたいの あいだが あいたら、ほんたいの つぶを ひとつ よせて つなぐ
+function bridge(g) {
+  if (g.mode !== 'smear' || g.fed >= TUNE.feed || g.rub) return;
+  const S = g.S.filter(p => !p.dead && !p.cr);
+  const id = new Map(S.map((p, i) => [p, i])), par = S.map((_, i) => i);
+  const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  eachPair((a, b) => {
+    const ia = id.get(a), ib = id.get(b); if (ia === undefined || ib === undefined) return;
+    const dx = b.x - a.x, dy = b.y - a.y, L = D0 * 1.25 * Math.max(a.f, b.f); if (dx * dx + dy * dy > L * L) return;
+    const ra = find(ia), rb = find(ib); if (ra !== rb) par[ra] = rb;
+  });
+  let tip = null, td = 1e9;
+  for (const p of S) { const d = Math.hypot(p.x - g.x, p.y - g.y); if (d < td) { td = d; tip = p; } }
+  if (!tip) return;
+  const rt = find(id.get(tip)), groups = new Map();
+  S.forEach((p, i) => { const r = find(i); if (r === rt) return; let a = groups.get(r); if (!a) groups.set(r, a = []); a.push(p); });
+  if (!groups.size) return;
+  const A = S.filter((p, i) => find(i) === rt);
+  let ba = null, bb = null, bd = 1e9;
+  for (const B of groups.values()) for (const a of A) for (const b of B) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < bd) { bd = d; ba = a; bb = b; } }
+  if (bd <= D0 * 1.2 * Math.max(ba.f, bb.f)) return;
+  const D = D0 * 0.95 * (ba.f + bb.f) / 2; bb.x = ba.x + (bb.x - ba.x) / bd * D; bb.y = ba.y + (bb.y - ba.y) / bd * D; bb.sm = stepNo;
+  g.fed++;
+}
+// ゆびの まわりの ねんどを ゆびと いっしょに ずらす（まんなかほど よく うごく）
+function smear(g, dx, dy) {
+  const Rb = D0 * TUNE.rb2;
+  for (const p of P) {
+    if (p.cr) continue;
+    const d = Math.hypot(p.x - g.lx, p.y - g.ly); if (d >= Rb) continue;
+    const k = clamp((1 - d / Rb) / (1 - TUNE.core), 0, 1), w = k * k * (3 - 2 * k);
+    p.x += dx * w; p.y += dy * w; if (w > 0.25) p.sm = stepNo;
+  }
+}
+// くるくる こすって いる かたまりを まるく する（こねるので いろも まざる）
+function roundUp(g) {
+  const comp = g.S && g.S.filter(p => !p.dead && !p.cr);
+  if (!comp || !comp.length) return;
+  let cx = 0, cy = 0; for (const p of comp) { cx += p.x; cy += p.y; } cx /= comp.length; cy /= comp.length;
+  let fa = 0; for (const p of comp) fa += p.f; const Rt = D0 * 0.53 * Math.sqrt(comp.length) * fa / comp.length;
+  for (const p of comp) {
+    const dx = p.x - cx, dy = p.y - cy, d = Math.hypot(dx, dy) || 1;
+    if (d > Rt * 0.85) { const m = (d - Rt * 0.85) * 0.07 / d; p.x -= dx * m; p.y -= dy * m; }
+    p.f += (1 - p.f) * 0.04; p.sm = stepNo;
+  }
+  // ゆびの ほうへ すこし ついてくる
+  const fx = (g.x - cx) * 0.02, fy = (g.y - cy) * 0.02;
+  for (const p of comp) { p.x += fx; p.y += fy; }
+}
+// タップ: ぺたんと つぶす（まわりへ ひろがる）
+function squash(x, y) {
+  const Rq = D0 * 5;
+  let n = 0;
+  for (const p of P) {
+    if (p.cr) continue;
+    const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy);
+    if (d >= Rq) continue;
+    const k = 1 - d / Rq, m = k * D0 * 0.8 / (d || 1);
+    p.f = Math.min(1.5, p.f + 0.32 * k);
+    p.x += dx * m; p.y += dy * m; p.sm = stepNo; n++;
+  }
+  if (n) { Sfx.tone(110, 0.16, 'sine', 0.35, 0, 60); Sfx.noise(0.12, 0.25, 350); }
+  dents.push({ x, y, t: 0 });
+}
+let dents = [];
 
 // ---- いきもの ----
 function bringLife() {
   const cs = components().filter(c => c.length >= 3);
   if (!cs.length) return;
   Sfx.chime();
-  cs.forEach((ps, k) => setTimeout(() => { if (ps.every(p => !p.dead && !p.cr)) makeCreature(ps); }, k * 180));
+  cs.forEach((ps, k) => { makeCreature(ps); creatures[creatures.length - 1].jump = 0.6 + k * 0.05; });
 }
-lbtn.addEventListener('pointerdown', bringLife);
-function makeCreature(ps) {
+// からだの かたちから め・うごきかたを きめる
+function shapeOf(c) {
+  const ps = c.ps;
   let cx = 0, cy = 0; for (const p of ps) { cx += p.x; cy += p.y; } cx /= ps.length; cy /= ps.length;
-  const rest = ps.map(p => ({ x: p.x - cx, y: p.y - cy }));
+  c.rest = ps.map(p => ({ x: p.x - cx, y: p.y - cy })); c.px = cx; c.py = cy;
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const r of rest) { x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x); y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y); }
+  for (const r of c.rest) { x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x); y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y); }
   const w = x1 - x0 + D0, h = y1 - y0 + D0;
-  // あたまの いち: うえの ほう 3わりの つぶの まんなか
-  const top = rest.filter(r => r.y < y0 + h * 0.3);
   // めは うえの ほうで いちばん ぎっしり している ところ（すきまに うかないように）
-  const dens = (q) => rest.filter(r => Math.hypot(r.x - q.x, r.y - q.y) < D0 * 2.2).length;
+  const top = c.rest.filter(r => r.y < y0 + h * 0.3);
+  const dens = (q) => c.rest.filter(r => Math.hypot(r.x - q.x, r.y - q.y) < D0 * 2.2).length;
   const ex = top.reduce((a, r) => { const d = dens(r); return d > a.d || (d === a.d && Math.abs(r.x) < Math.abs(a.x)) ? { x: r.x, d } : a; }, { x: 0, d: -1 }).x;
   const er = clamp(Math.sqrt(ps.length) * D0 * 0.11, D0 * 0.45, D0 * 1.1);
-  const eye = { x: ex, y: y0 + Math.max(er * 1.3, Math.min(h * 0.22, D0 * 1.6)), r: er, gap: clamp(w * 0.16, er * 1.25, er * 2.4) };
-  const kind = ps.length < 12 || h > w * 1.35 ? 'hop' : w > h * 1.8 ? 'nyoro' : 'teku';
-  const c = { ps, rest, kind, px: cx, py: cy, tx: cx, ty: cy, t: rand(0, 3), dir: 1, eye, w, h, y0, y1, jump: 0, blink: rand(1, 4), wait: 1, leave: false, spd: clamp(300 / Math.sqrt(ps.length), 22, 80) * (D0 / 15) };
+  c.eye = { x: ex, y: y0 + Math.max(er * 1.3, Math.min(h * 0.22, D0 * 1.6)), r: er, gap: clamp(w * 0.16, er * 1.25, er * 2.4) };
+  c.kind = ps.length < 12 || h > w * 1.35 ? 'hop' : w > h * 1.8 ? 'nyoro' : 'teku';
+  c.w = w; c.h = h; c.y0 = y0; c.y1 = y1;
+  c.spd = clamp(300 / Math.sqrt(ps.length), 22, 80);
+  c.tx = c.px; c.ty = c.py;
+}
+function makeCreature(ps) {
+  const c = { id: ++crid, ps, t: rr(0, 3), dir: 1, jump: 0, blink: rr(1, 4), wait: 1, leave: false, happy: 0, hearts: 0 };
   for (const p of ps) p.cr = c;
+  shapeOf(c);
   creatures.push(c);
   for (let i = 0; i < 3; i++) Sfx.tone(600 + i * 200 + rand(0, 80), 0.12, 'triangle', 0.12, i * 0.09);
-  c.jump = 0.6;
+  return c;
 }
 // うごきの ずれ（からだの なかの いち rx, ry ごと）
 function animOff(c, rx, ry) {
@@ -209,21 +307,22 @@ function animOff(c, rx, ry) {
     const tilt = Math.sin(t * 3.5) * 0.06 * mv, ca = Math.cos(tilt), sa = Math.sin(tilt);
     const x2 = rx * ca - ry * sa, y2 = rx * sa + ry * ca; ox += x2 - rx; oy += y2 - ry;
   }
+  if (c.happy > 0) { const q = Math.sin(t * 14) * 0.05 * Math.min(1, c.happy); sx *= 1 + q; sy *= 1 - q; } // うれしくて ぷるぷる
   if (c.jump > 0) { const q = Math.sin(c.jump / 0.6 * Math.PI); oy -= q * D0 * 3; }
   return [c.px + rx * sx + ox, c.py + (ry - c.y1) * sy + c.y1 + oy];
 }
 function creatureStep(c, dt) {
-  c.t += dt; if (c.jump > 0) c.jump -= dt; c.blink -= dt; if (c.blink < -0.15) c.blink = rand(2, 5);
+  c.t += dt; if (c.jump > 0) c.jump -= dt; c.blink -= dt; if (c.blink < -0.15) c.blink = rr(2, 5);
+  if (c.happy > 0) c.happy -= dt;
   const ps = c.ps; let cx = 0, cy = 0; for (const p of ps) { cx += p.x; cy += p.y; } cx /= ps.length; cy /= ps.length;
-  const held = [...grabs.values()].some(g => g.cr === c);
+  const held = [...grabs.values()].some(g => g.cr === c && g.list.length);
   if (held) { c.px = cx; c.py = cy; c.moving = false; c.wait = 1.2; }
   else {
-    // あるく
     c.wait -= dt;
     const dx = c.tx - c.px, dy = c.ty - c.py, d = Math.hypot(dx, dy);
     if (c.leave) c.moving = true;
-    else if (c.wait > 0) c.moving = false;
-    else if (d < D0) { c.moving = false; c.wait = rand(0.3, 1.4); const m = Math.max(c.w, c.h) / 2 + 20; c.tx = rand(m, W - m); c.ty = rand(m + 50, H - m - 60); }
+    else if (c.wait > 0 || c.happy > 0) c.moving = false;
+    else if (d < D0) { c.moving = false; c.wait = rr(0.3, 1.4); const m = Math.max(c.w, c.h) / 2 + 20; c.tx = rr(m, WB - m); c.ty = rr(m, HB - m); }
     else c.moving = true;
     if (c.moving && d > 0) {
       const sp = (c.leave ? 160 : c.spd) * (c.kind === 'hop' ? ((c.t * 1.4) % 1 < 0.6 ? 2.2 : 0) : 1);
@@ -231,193 +330,295 @@ function creatureStep(c, dt) {
       if (Math.abs(dx) > 2) c.dir = Math.sign(dx);
       if (c.kind === 'hop' && Math.floor(c.t * 1.4) !== Math.floor((c.t - dt) * 1.4)) Sfx.tone(rand(380, 460), 0.18, 'triangle', 0.08, 0, 700);
     }
-    // ぶつかって ずれたら すこし あわせる
-    c.px += (cx - c.px) * 0.04; c.py += (cy - c.py) * 0.04;
+    c.px += (cx - c.px) * 0.04; c.py += (cy - c.py) * 0.04; // ぶつかって ずれたら すこし あわせる
   }
   for (let i = 0; i < ps.length; i++) { const [x, y] = animOff(c, c.rest[i].x, c.rest[i].y); ps[i].x += (x - ps[i].x) * 0.3; ps[i].y += (y - ps[i].y) * 0.3; }
 }
-function tickleCreature(c) {
+function tickle(c) {
   c.jump = 0.6;
   for (let i = 0; i < 5; i++) Sfx.tone(700 + (i % 2) * 250 + rand(0, 60), 0.09, 'triangle', 0.12, i * 0.07);
 }
+// はやく ひっぱられた いきものは ふたつに わかれる（ひっぱった ほうも いきもの）
+function splitCreature(c, list) {
+  const part = list.map(it => it.p).filter(p => p.cr === c);
+  if (part.length < 3 || c.ps.length - part.length < 3) return false;
+  const set = new Set(part);
+  c.ps = c.ps.filter(p => !set.has(p)); shapeOf(c); c.jump = 0.6;
+  for (const p of part) p.cr = null;
+  const n = makeCreature(part); n.jump = 0.6;
+  Sfx.tone(rand(700, 900), 0.1, 'sine', 0.3, 0, 1600); setTimeout(() => tickle(n), 120);
+  return true;
+}
+// ねんどを くっつけると からだの いちぶに なる
+function feed(c, ps) {
+  for (const p of ps) { p.cr = c; c.ps.push(p); }
+  shapeOf(c); c.jump = 0.6; c.happy = 1.2;
+  Sfx.yay();
+}
 function cleanLeavers() {
-  for (const c of creatures) if (c.leave && (c.px < -c.w || c.px > W + c.w)) { for (const p of c.ps) p.dead = true; c.gone = true; }
+  for (const c of creatures) if (c.leave && (c.px < -c.w || c.px > WB + c.w)) { for (const p of c.ps) p.dead = true; c.gone = true; }
   if (creatures.some(c => c.gone)) { creatures = creatures.filter(c => !c.gone); P = P.filter(p => !p.dead); }
 }
 
-// ---- ゆび ----
+// ---- ゆびの うごき（ぜんぶ input を とおる）----
+// { t: 'd' おす | 'm' うごく | 'u' はなす | 'T' はやく ひっぱった | 'R' こすりはじめ, f: ゆびの なまえ, x, y（ばんの ざひょう）, tap }
+function input(ev) { applyInput(ev); }
+function applyInput(ev) {
+  const { t, f, x, y } = ev;
+  if (t === 'd') {
+    let near = null, nd = 1e9;
+    for (const p of P) { const d = Math.hypot(p.x - x, p.y - y); if (d < nd) { nd = d; near = p; } }
+    if (!near || nd > D0 * 2) { grabs.set(f, { x, y, x0: x, y0: y, lx: x, ly: y, list: [], mode: 'none', cr: null }); return; }
+    const cr = near.cr, list = [];
+    const comp = cr ? null : components().find(cm => cm.includes(near));
+    const mode = cr ? 'body' : comp.length <= 24 ? 'carry' : 'smear';
+    if (mode === 'carry') for (const p of comp) list.push({ p, ox: p.x - x, oy: p.y - y, w: 1 });
+    else if (cr) { const R = D0 * 2.4; for (const p of cr.ps) { const d = Math.hypot(p.x - x, p.y - y); if (d < R) list.push({ p, ox: p.x - x, oy: p.y - y, w: 1 - d / R * 0.75 }); } }
+    for (const it of list) it.p.held++;
+    grabs.set(f, { x, y, x0: x, y0: y, lx: x, ly: y, list, cr, mode, S: comp, fed: 0, rub: false });
+    Sfx.noise(0.12, 0.12, 600);
+  } else if (t === 'm') {
+    const g = grabs.get(f); if (!g) return;
+    g.x = x; g.y = y;
+    if (g.mode === 'smear' && !g.rub) smear(g, x - g.lx, y - g.ly);
+    g.lx = x; g.ly = y;
+  } else if (t === 'T') { // はやく ひっぱった
+    const g = grabs.get(f); if (!g) return;
+    if (g.mode === 'smear') {
+      g.mode = 'tip';
+      for (const p of P) { if (p.cr) continue; const d = Math.hypot(p.x - g.lx, p.y - g.ly); if (d < D0 * 1.7) { g.list.push({ p, ox: p.x - g.lx, oy: p.y - g.ly, w: 1 }); p.held++; } }
+    } else if (g.mode === 'body' && g.cr && splitCreature(g.cr, g.list)) {
+      for (const it of g.list) it.p.held--;
+      g.list = []; g.mode = 'none';
+    }
+  } else if (t === 'R') { // こすりはじめ: ねんど → まるめる、いきもの → なでなで
+    const g = grabs.get(f); if (!g || g.rub) return;
+    g.rub = true;
+    if (g.cr) { for (const it of g.list) it.p.held--; g.list = []; }
+  } else if (t === 'u') {
+    const g = grabs.get(f); if (!g) return;
+    grabs.delete(f);
+    for (const it of g.list) it.p.held--;
+    if (ev.tap) {
+      if (g.cr) tickle(g.cr);
+      else if (g.mode !== 'none' || P.some(p => !p.cr && Math.hypot(p.x - x, p.y - y) < D0 * 2.5)) squash(x, y);
+    } else if (g.mode === 'carry') {
+      // はこんだ かけらが いきものに さわって いたら たべさせる
+      const ps = g.list.map(it => it.p).filter(p => !p.cr && !p.dead);
+      const c = creatures.find(c => !c.leave && c.ps.some(q => ps.some(p => Math.hypot(p.x - q.x, p.y - q.y) < D0 * 1.35)));
+      if (c && ps.length) feed(c, ps);
+    }
+  } else if (t === 'L') bringLife();
+  else if (t === 'N') addLump(ev.c);
+}
+btn.addEventListener('pointerdown', () => input({ t: 'N', c: nextColor }));
+lbtn.addEventListener('pointerdown', () => input({ t: 'L' }));
+
+// この たんまつの ゆび: はやさ・こすり・タップを ここで きめて input へ
+const mine = new Map();
 cv.addEventListener('pointerdown', (e) => {
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
-  const x = e.clientX, y = e.clientY, R = D0 * TUNE.gr;
-  let near = null, nd = 1e9;
-  for (const p of P) { const d = Math.hypot(p.x - x, p.y - y); if (d < nd) { nd = d; near = p; } }
-  if (!near || nd > D0 * 2) return;
-  const cr = near.cr;
-  const list = [];
-  // ちいさな かけらは まるごと もつ。おおきな かたまりは さわった ところだけ ひっぱる
-  const comp = cr ? null : components().find(cm => cm.includes(near));
-  const carry = !!(comp && comp.length <= 24);
-  // おおきな かたまり: ゆびの まわりを ずるっと いっしょに うごかす（のびる）。はやく ひっぱると さきだけ ちぎれる
-  const mode = cr ? 'body' : carry ? 'carry' : 'smear';
-  const S = mode === 'smear' ? comp : null;
-  if (carry) for (const p of comp) list.push({ p, ox: p.x - x, oy: p.y - y, w: 1 });
-  else if (cr) for (const p of P) { if (p.cr !== cr) continue; const d = Math.hypot(p.x - x, p.y - y); if (d < R) list.push({ p, ox: p.x - x, oy: p.y - y, w: 1 - d / R * 0.75 }); }
-  for (const it of list) it.p.held = (it.p.held || 0) + 1;
-  grabs.set(e.pointerId, { x, y, x0: x, y0: y, lx: x, ly: y, lt: clock(), list, cr, carry, mode, S, fed: 0, t0: performance.now(), moved: 0 });
-  Sfx.noise(0.12, 0.12, 600);
+  const [x, y] = toWorld(e.clientX, e.clientY), now = clock();
+  mine.set(e.pointerId, { x0: x, y0: y, t0: now, hist: [[now, x, y]], moved: 0, ang: [], lastA: null, sent: false });
+  input({ t: 'd', f: 'me' + e.pointerId, x, y });
 });
 cv.addEventListener('pointermove', (e) => {
-  const g = grabs.get(e.pointerId); if (!g) return;
-  g.x = e.clientX; g.y = e.clientY; g.moved = Math.max(g.moved, Math.hypot(g.x - g.x0, g.y - g.y0));
-  if (g.mode === 'smear') smear(g, clock());
+  const m = mine.get(e.pointerId); if (!m) return;
+  const [x, y] = toWorld(e.clientX, e.clientY), now = clock(), prev = m.hist[m.hist.length - 1];
+  m.moved = Math.max(m.moved, Math.hypot(x - m.x0, y - m.y0) * K);
+  m.hist.push([now, x, y]); while (m.hist.length > 2 && now - m.hist[1][0] >= 80) m.hist.shift();
+  input({ t: 'm', f: 'me' + e.pointerId, x, y });
+  // はやさ（0.08びょう ぶん）
+  const h0 = m.hist[0], sp = now - h0[0] >= 40 ? Math.hypot(x - h0[1], y - h0[2]) * K / (now - h0[0]) * 1000 : 0;
+  if (!m.fast && sp > TUNE.tear && m.moved > D0 * K) { m.fast = true; input({ t: 'T', f: 'me' + e.pointerId }); }
+  // こすり: むきが なんども かわる（0.7びょうで 7ラジアンいじょう）
+  const dl = Math.hypot(x - prev[1], y - prev[2]);
+  if (dl * K > 3) {
+    const a = Math.atan2(y - prev[2], x - prev[1]);
+    if (m.lastA !== null) { let d = Math.abs(a - m.lastA); if (d > Math.PI) d = Math.PI * 2 - d; m.ang.push([now, d]); }
+    m.lastA = a;
+    while (m.ang.length && now - m.ang[0][0] > 700) m.ang.shift();
+    if (!m.rub && !m.fast && m.ang.reduce((s, q) => s + q[1], 0) > 7) { m.rub = true; input({ t: 'R', f: 'me' + e.pointerId }); }
+  }
 });
-// ゆっくり のばして いる あいだは ちぎれない: さきと ほんたいの あいだが あいたら、ほんたいの つぶを ひとつ よせて つなぐ
-function bridge(g) {
-  if (g.mode !== 'smear' || g.fed >= TUNE.feed) return;
-  const S = g.S.filter(p => !p.dead && !p.cr);
-  const id = new Map(S.map((p, i) => [p, i])), par = S.map((_, i) => i);
-  const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-  const lim2 = (D0 * 1.25) ** 2;
-  eachPair((a, b) => {
-    const ia = id.get(a), ib = id.get(b); if (ia === undefined || ib === undefined) return;
-    const dx = b.x - a.x, dy = b.y - a.y; if (dx * dx + dy * dy > lim2) return;
-    const ra = find(ia), rb = find(ib); if (ra !== rb) par[ra] = rb;
-  });
-  let tip = null, td = 1e9;
-  for (const p of S) { const d = Math.hypot(p.x - g.x, p.y - g.y); if (d < td) { td = d; tip = p; } }
-  if (!tip) return;
-  const rt = find(id.get(tip)), groups = new Map();
-  S.forEach((p, i) => { const r = find(i); if (r === rt) return; let a = groups.get(r); if (!a) groups.set(r, a = []); a.push(p); });
-  if (!groups.size) return;
-  // さきの かたまりに いちばん ちかい かけら（とちゅうで きれた ところから じゅんに つなぐ）
-  const A = S.filter((p, i) => find(i) === rt);
-  let ba = null, bb = null, bd = 1e9;
-  for (const B of groups.values()) for (const a of A) for (const b of B) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < bd) { bd = d; ba = a; bb = b; } }
-  if (bd <= D0 * 1.2) return;
-  bb.x = ba.x + (bb.x - ba.x) / bd * D0 * 0.95; bb.y = ba.y + (bb.y - ba.y) / bd * D0 * 0.95; bb.sm = stepNo;
-  g.fed++;
-}
-// ゆびの まわりの ねんどを ゆびと いっしょに ずらす（まんなかほど よく うごく）
-function smear(g, now) {
-  const dx = g.x - g.lx, dy = g.y - g.ly, dl = Math.hypot(dx, dy);
-  if (!dl) return;
-  // はやさは 0.08びょう ぶんの うごきで みる（イベントの まばらさに まどわされない）
-  (g.hist = g.hist || []).push([now, g.x, g.y]);
-  while (g.hist.length > 2 && now - g.hist[1][0] >= 80) g.hist.shift();
-  const h0 = g.hist[0], sp = now - h0[0] >= 40 ? Math.hypot(g.x - h0[1], g.y - h0[2]) / (now - h0[0]) * 1000 : 0;
-  if (sp > TUNE.tear && g.moved > D0) { // はやい → さきっぽを つかんで ちぎる
-    g.mode = 'tip';
-    for (const p of P) { if (p.cr) continue; const d = Math.hypot(p.x - g.lx, p.y - g.ly); if (d < D0 * 1.7) g.list.push({ p, ox: p.x - g.lx, oy: p.y - g.ly, w: 1 }); }
-    for (const it of g.list) it.p.held = (it.p.held || 0) + 1;
-    g.x0 = g.x; g.y0 = g.y; // ちぎる ときは のびやすい ところを つくらない
-    return;
-  }
-  // ずらす はんい: ゆびの まえに すすむ ほうに すこし ひろく
-  const Rb = D0 * TUNE.rb2;
-  for (const p of P) {
-    if (p.cr) continue;
-    const d = Math.hypot(p.x - g.lx, p.y - g.ly); if (d >= Rb) continue;
-    const k = clamp((1 - d / Rb) / (1 - TUNE.core), 0, 1), w = k * k * (3 - 2 * k); // まんなか（core）は ゆびと いっしょ
-    p.x += dx * w; p.y += dy * w; if (w > 0.25) p.sm = stepNo;
-  }
-  g.lx = g.x; g.ly = g.y; g.lt = now;
-}
-const release = (e) => {
-  const g = grabs.get(e.pointerId); if (!g) return;
-  grabs.delete(e.pointerId);
-  for (const it of g.list) it.p.held--;
-  if (g.cr && g.moved < 12) tickleCreature(g.cr);
+const lift = (e) => {
+  const m = mine.get(e.pointerId); if (!m) return;
+  mine.delete(e.pointerId);
+  const [x, y] = toWorld(e.clientX, e.clientY);
+  input({ t: 'u', f: 'me' + e.pointerId, x, y, tap: m.moved < 14 && clock() - m.t0 < 400 });
 };
-cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
+cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 
-// ---- かく ----
-const SHADE = CLAY.map(c => c[1]);
-const LIGHT = CLAY.map(c => { const n = parseInt(c[0].slice(1), 16), f = (v) => Math.round(v + (255 - v) * 0.45); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; });
-function drawMat() {
-  ctx.fillStyle = '#cfe9e4'; ctx.fillRect(0, 0, W, H);
-  const s = D0 * 4;
-  ctx.strokeStyle = 'rgba(60,130,120,.16)'; ctx.lineWidth = 1;
-  ctx.beginPath(); for (let x = s / 2; x < W; x += s) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } for (let y = s / 2; y < H; y += s) { ctx.moveTo(0, y); ctx.lineTo(W, y); } ctx.stroke();
+// ---- かく: つぶの「こさ」を こまかい ますめに あつめて、なめらかな ふちと かげを つくる ----
+const CS = 6, GW = Math.ceil(WB / CS) + 1, GH = Math.ceil(HB / CS) + 1;
+const F = new Float32Array(GW * GH), CR = new Float32Array(GW * GH), CG = new Float32Array(GW * GH), CB = new Float32Array(GW * GH);
+const fc = document.createElement('canvas'); fc.width = GW; fc.height = GH;
+const fctx = fc.getContext('2d'), img = fctx.createImageData(GW, GH);
+const RS = D0 * 1.25, RS2 = RS * RS, TH = 0.5;
+function buildField() {
+  F.fill(0); CR.fill(0); CG.fill(0); CB.fill(0);
+  for (const p of P) {
+    const grow = clamp((stepNo - p.born) / 12, 0, 1); if (!grow) continue;
+    const rs = RS * p.f, irs2 = 1 / (rs * rs);
+    const i0 = Math.max(0, Math.floor((p.x - rs) / CS)), i1 = Math.min(GW - 1, Math.ceil((p.x + rs) / CS));
+    const j0 = Math.max(0, Math.floor((p.y - rs) / CS)), j1 = Math.min(GH - 1, Math.ceil((p.y + rs) / CS));
+    const [r, g, b] = p.rgb;
+    for (let j = j0; j <= j1; j++) {
+      const dy = j * CS - p.y;
+      for (let i = i0; i <= i1; i++) {
+        const dx = i * CS - p.x, q = 1 - (dx * dx + dy * dy) * irs2;
+        if (q <= 0) continue;
+        const w = q * q * grow, k = j * GW + i;
+        F[k] += w; CR[k] += w * r; CG[k] += w * g; CB[k] += w * b;
+      }
+    }
+  }
+  // いろ と かげ（ひだりうえから ひかり）
+  const d = img.data;
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const k = j * GW + i, f = F[k], o = k * 4;
+    if (f < 0.12) { d[o + 3] = 0; continue; }
+    const hl = (v) => Math.min(v, 1.7);
+    const gx = (hl(F[i < GW - 1 ? k + 1 : k]) - hl(F[i > 0 ? k - 1 : k])), gy = (hl(F[j < GH - 1 ? k + GW : k]) - hl(F[j > 0 ? k - GW : k]));
+    const lit = -(gx * 0.62 + gy * 0.78);              // ひかりの ほうを むいて いる ほど あかるい
+    const br = 1 + clamp(lit * 0.55, -0.32, 0.22), sp = clamp((lit - 0.35) * 0.7, 0, 0.3);
+    d[o] = clamp(CR[k] / f * br + 255 * sp, 0, 255); d[o + 1] = clamp(CG[k] / f * br + 255 * sp, 0, 255); d[o + 2] = clamp(CB[k] / f * br + 255 * sp, 0, 255); d[o + 3] = 255;
+  }
+  fctx.putImageData(img, 0, 0);
 }
+// こさ TH の ところで ふちを とる（marching squares）。fill: なかみ、edge: ふちの せん
+function clayPaths() {
+  const fill = new Path2D(), edge = new Path2D(), s = CS * K;
+  const X = (i) => BX + i * s, Y = (j) => BY + j * s;
+  const lerp = (a, b) => (TH - a) / (b - a);
+  for (let j = 0; j < GH - 1; j++) {
+    let run = -1;
+    for (let i = 0; i < GW - 1; i++) {
+      const a = F[j * GW + i], b = F[j * GW + i + 1], c = F[(j + 1) * GW + i + 1], d = F[(j + 1) * GW + i];
+      const m = (a > TH ? 8 : 0) | (b > TH ? 4 : 0) | (c > TH ? 2 : 0) | (d > TH ? 1 : 0);
+      if (m === 15) { if (run < 0) run = i; continue; }
+      if (run >= 0) { fill.rect(X(run), Y(j), (i - run) * s + 0.5, s + 0.5); run = -1; }
+      if (!m) continue;
+      // かどを じゅんに まわって、なかの かど と さかいめの てんを つなぐ
+      const cx = [i, i + 1, i + 1, i], cy = [j, j, j + 1, j + 1], v = [a, b, c, d], pts = [], cut = [];
+      for (let q = 0; q < 4; q++) {
+        const n = (q + 1) & 3;
+        if (v[q] > TH) pts.push([X(cx[q]), Y(cy[q])]);
+        if ((v[q] > TH) !== (v[n] > TH)) { const u = lerp(v[q], v[n]), pt = [X(cx[q] + (cx[n] - cx[q]) * u), Y(cy[q] + (cy[n] - cy[q]) * u)]; pts.push(pt); cut.push(pt); }
+      }
+      fill.moveTo(pts[0][0], pts[0][1]); for (let q = 1; q < pts.length; q++) fill.lineTo(pts[q][0], pts[q][1]); fill.closePath();
+      for (let q = 0; q + 1 < cut.length; q += 2) { edge.moveTo(cut[q][0], cut[q][1]); edge.lineTo(cut[q + 1][0], cut[q + 1][1]); }
+    }
+    if (run >= 0) fill.rect(X(run), Y(j), (GW - 1 - run) * s + 0.5, s + 0.5);
+  }
+  return [fill, edge];
+}
+
+function drawBoard() {
+  ctx.fillStyle = '#c9a27a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(90,50,20,.08)';
+  for (let y = 0; y < H; y += 26) ctx.fillRect(0, y, W, 2);
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.roundRect(BX + 4, BY + 8, WB * K, HB * K, 22 * K); ctx.fill();
+  ctx.fillStyle = '#d7eee9'; ctx.beginPath(); ctx.roundRect(BX, BY, WB * K, HB * K, 22 * K); ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(60,130,120,.15)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 50; x < WB; x += 50) { ctx.moveTo(BX + x * K, BY); ctx.lineTo(BX + x * K, BY + HB * K); }
+  for (let y = 50; y < HB; y += 50) { ctx.moveTo(BX, BY + y * K); ctx.lineTo(BX + WB * K, BY + y * K); }
+  ctx.stroke(); ctx.restore();
+}
+let hearts = [];
 function draw(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawMat();
-  const rad = (p) => RR * clamp((now - p.born) / 220, 0, 1);
-  // かげ → ふち → いろ → ひかり
-  ctx.fillStyle = 'rgba(20,60,55,.16)';
-  ctx.beginPath(); for (const p of P) { const r = rad(p) + 2; ctx.moveTo(p.x + 3 + r, p.y + 6); ctx.arc(p.x + 3, p.y + 6, r, 0, Math.PI * 2); } ctx.fill();
-  for (let ci = 0; ci < CLAY.length; ci++) {
-    ctx.fillStyle = SHADE[ci]; ctx.beginPath();
-    for (const p of P) if (p.c === ci) { const r = rad(p) + 2.2; ctx.moveTo(p.x + r, p.y); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); }
-    ctx.fill();
-  }
-  for (let ci = 0; ci < CLAY.length; ci++) {
-    ctx.fillStyle = CLAY[ci][0]; ctx.beginPath();
-    for (const p of P) if (p.c === ci) { const r = rad(p); ctx.moveTo(p.x + r, p.y); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); }
-    ctx.fill();
-  }
-  for (let ci = 0; ci < CLAY.length; ci++) {
-    ctx.fillStyle = LIGHT[ci]; ctx.globalAlpha = 0.16; ctx.beginPath();
-    for (const p of P) if (p.c === ci) { const r = rad(p) * 0.6; ctx.moveTo(p.x - RR * 0.25 + r, p.y - RR * 0.28); ctx.arc(p.x - RR * 0.25, p.y - RR * 0.28, r, 0, Math.PI * 2); }
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+  drawBoard();
+  buildField();
+  const [fill, edge] = clayPaths();
+  // かげ → ねんど（いろと かげの え を ふちで きりぬく）→ ふちの せん
+  ctx.save(); ctx.translate(3 * K, 6 * K); ctx.fillStyle = 'rgba(30,70,60,.2)'; ctx.fill(fill); ctx.restore();
+  ctx.save(); ctx.clip(fill);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(fc, BX - CS * K / 2, BY - CS * K / 2, GW * CS * K, GH * CS * K);
+  // ぺたんの あと（すこしの あいだ ゆびの あと）
+  for (const d of dents) { const a = Math.max(0, 0.16 - d.t * 0.14); ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.beginPath(); ctx.ellipse(BX + d.x * K, BY + d.y * K, D0 * 1.1 * K, D0 * 1.3 * K, 0.3, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(40,20,10,.22)'; ctx.lineWidth = Math.max(1.2, 1.6 * K); ctx.lineCap = 'round'; ctx.stroke(edge);
   for (const c of creatures) drawFace(c);
+  for (const h of hearts) { ctx.globalAlpha = clamp(h.life, 0, 1); drawEmoji(ctx, '❤️', BX + h.x * K, BY + h.y * K, 22 * K * (1 + (1 - h.life) * 0.4)); }
+  ctx.globalAlpha = 1;
 }
 function drawFace(c) {
   const e = c.eye, [fx, fy] = animOff(c, e.x, e.y);
-  // じっさいの からだの ずれも たす（ひっぱられて いる とき など）
   let cx = 0, cy = 0; for (const p of c.ps) { cx += p.x; cy += p.y; } cx /= c.ps.length; cy /= c.ps.length;
-  const [ax, ay] = animOff(c, 0, 0), sx = fx + (cx - ax), sy = fy + (cy - ay);
-  const lookX = c.dir * e.r * 0.3, lookY = c.moving ? 0 : e.r * 0.1;
+  const [ax, ay] = animOff(c, 0, 0), wx = fx + (cx - ax), wy = fy + (cy - ay);
+  const sx = BX + wx * K, sy = BY + wy * K, r = e.r * K, gap = e.gap * K;
+  const lookX = c.dir * r * 0.3, lookY = c.moving ? 0 : r * 0.1, glad = c.happy > 0 || c.jump > 0.3;
   for (const s of [-1, 1]) {
-    const x = sx + s * e.gap / 2, y = sy;
-    if (c.blink < 0) { ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(2, e.r * 0.3); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - e.r * 0.8, y); ctx.lineTo(x + e.r * 0.8, y); ctx.stroke(); continue; }
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, e.r, 0, Math.PI * 2); ctx.fill();
+    const x = sx + s * gap / 2, y = sy;
+    if (glad) { ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(2, r * 0.32); ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, y + r * 0.35, r * 0.7, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); continue; }
+    if (c.blink < 0) { ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(2, r * 0.3); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - r * 0.8, y); ctx.lineTo(x + r * 0.8, y); ctx.stroke(); continue; }
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x + lookX, y + lookY, e.r * 0.55, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + lookX - e.r * 0.18, y + lookY - e.r * 0.2, e.r * 0.18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x + lookX, y + lookY, r * 0.55, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + lookX - r * 0.18, y + lookY - r * 0.2, r * 0.18, 0, Math.PI * 2); ctx.fill();
   }
-  // くち
-  ctx.strokeStyle = '#3a2418'; ctx.lineWidth = Math.max(2, e.r * 0.22); ctx.lineCap = 'round';
+  if (c.happy > 0) { ctx.fillStyle = 'rgba(255,110,140,.45)'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx + s * (gap / 2 + r * 1.1), sy + r * 1.1, r * 0.55, r * 0.35, 0, 0, Math.PI * 2); ctx.fill(); } }
+  ctx.strokeStyle = '#3a2418'; ctx.lineWidth = Math.max(2, r * 0.22); ctx.lineCap = 'round';
   ctx.beginPath();
-  if (c.jump > 0) { ctx.fillStyle = '#b8392b'; ctx.arc(sx, sy + e.r * 1.6, e.r * 0.45, 0, Math.PI); ctx.fill(); }
-  else { ctx.arc(sx, sy + e.r * 1.2, e.r * 0.5, 0.3, Math.PI - 0.3); ctx.stroke(); }
+  if (c.jump > 0 || c.happy > 0) { ctx.fillStyle = '#b8392b'; ctx.arc(sx, sy + r * 1.5, r * 0.5, 0, Math.PI); ctx.fill(); }
+  else { ctx.arc(sx, sy + r * 1.2, r * 0.5, 0.3, Math.PI - 0.3); ctx.stroke(); }
 }
 
+// ---- なでなで（いきもの を こすって いる あいだ）----
+let purrT = 0;
+function petting(dt) {
+  purrT -= dt;
+  for (const g of grabs.values()) {
+    if (!g.rub || !g.cr || g.cr.gone) continue;
+    const c = g.cr; c.happy = 0.8;
+    if (Math.random() < dt * 5) hearts.push({ x: c.px + rand(-c.w / 3, c.w / 3), y: c.py + c.y0, vy: -60, life: 1.2 });
+    if (purrT <= 0) { purrT = 0.35; Sfx.tone(rand(500, 620), 0.18, 'triangle', 0.07, 0, 760); }
+  }
+  for (const h of hearts) { h.y += h.vy * dt; h.life -= dt; }
+  hearts = hearts.filter(h => h.life > 0);
+  for (const d of dents) d.t += dt;
+  dents = dents.filter(d => d.t < 1.2);
+}
+
+let fakeT = -1;
+const clock = () => fakeT >= 0 ? fakeT : performance.now();
 let last = performance.now(), acc = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   acc += dt; let n = 0;
   while (acc >= 1 / 60 && n < 3) { step(1 / 60); acc -= 1 / 60; n++; }
   if (n >= 3) acc = 0;
-  watchPieces(dt); cleanLeavers();
+  watchPieces(dt); petting(dt);
   draw(now);
   requestAnimationFrame(loop);
 }
 addLump();
 window.__nendo = {
-  TUNE, D0: () => D0, compsXY: () => components().filter(c => c.length >= 3).sort((a, b) => b.length - a.length).map(c => c.map(p => [Math.round(p.x), Math.round(p.y)])), step: (dt) => step(dt),
-  // テスト よう: その ばで なんステップか すすめる（ゆびは id 99）
-  pull(x0, y0, dx, dy, n) {
-    const ev = (t, x, y) => cv.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, pointerId: 99, bubbles: true }));
+  TUNE, input, D0: () => D0, step: (dt) => step(dt), get P() { return P; }, get creatures() { return creatures; },
+  addLump: () => input({ t: 'N', c: nextColor }), bringLife: () => input({ t: 'L' }),
+  components: () => components().map(c => c.length),
+  compsXY: () => components().filter(c => c.length >= 3).sort((a, b) => b.length - a.length).map(c => c.map(p => [Math.round(p.x), Math.round(p.y)])),
+  stats() { return components().filter(c => c.length >= 3).map(c => { let x0 = 1e9, x1 = -1e9; for (const p of c) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); } return [c.length, Math.round(x1 - x0)]; }); },
+  reset() { P = []; creatures = []; grabs.clear(); },
+  lump(x, y, c = 0) { const n0 = P.length; addLump(c); const ps = P.slice(n0), cx = ps.reduce((s, p) => s + p.x, 0) / ps.length, cy = ps.reduce((s, p) => s + p.y, 0) / ps.length; for (const p of ps) { p.x += x - cx; p.y += y - cy; p.born = 0; } },
+  // テスト よう: ばんの ざひょうで ゆびを うごかし、その ばで ステップを すすめる
+  pull(x0, y0, dx, dy, n, fast = false) {
     for (let i = 0; i < 5; i++) step(1 / 60);
-    fakeT = 1000;
-    ev('pointerdown', x0, y0);
-    for (let i = 1; i <= n; i++) { fakeT += 1000 / 60; ev('pointermove', x0 + dx * i, y0 + dy * i); step(1 / 60); }
-    fakeT = -1;
+    input({ t: 'd', f: 't', x: x0, y: y0 });
+    for (let i = 1; i <= n; i++) { input({ t: 'm', f: 't', x: x0 + dx * i, y: y0 + dy * i }); if (fast && i === 2) input({ t: 'T', f: 't' }); step(1 / 60); }
     for (let i = 0; i < 10; i++) step(1 / 60);
-    ev('pointerup', x0 + dx * n, y0 + dy * n);
+    input({ t: 'u', f: 't', x: x0 + dx * n, y: y0 + dy * n });
     for (let i = 0; i < 30; i++) step(1 / 60);
   },
-  reset() { P = []; creatures = []; },
-  lump(x, y, c = 0) { nextColor = c; const n0 = P.length; addLump(); const ps = P.slice(n0), cx = ps.reduce((s, p) => s + p.x, 0) / ps.length, cy = ps.reduce((s, p) => s + p.y, 0) / ps.length; for (const p of ps) { p.x += x - cx; p.y += y - cy; p.born = 0; } },
-  stats() { const cs = components().filter(c => c.length >= 3); return cs.map(c => { let x0 = 1e9, x1 = -1e9; for (const p of c) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); } return [c.length, Math.round(x1 - x0)]; }); },
-  get P() { return P; }, get creatures() { return creatures; }, addLump, bringLife, components: () => components().map(c => c.length),
-  // テスト よう: ゆびの うごきを まねる
-  down: (x, y, id = 1) => cv.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, pointerId: id, bubbles: true })),
-  move: (x, y, id = 1) => cv.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerId: id, bubbles: true })),
-  up: (x, y, id = 1) => cv.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, pointerId: id, bubbles: true })),
+  rub(x, y, n) {
+    input({ t: 'd', f: 'r', x, y }); input({ t: 'R', f: 'r' });
+    for (let i = 0; i < n; i++) { const a = i * 0.5; input({ t: 'm', f: 'r', x: x + Math.cos(a) * 20, y: y + Math.sin(a) * 20 }); step(1 / 60); }
+    input({ t: 'u', f: 'r', x, y });
+  },
+  tap(x, y) { input({ t: 'd', f: 'p', x, y }); step(1 / 60); input({ t: 'u', f: 'p', x, y, tap: true }); },
 };
 requestAnimationFrame(loop);
 </script>

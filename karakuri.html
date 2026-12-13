@@ -16,7 +16,7 @@
 <body>
 <canvas id="cv" class="full"></canvas>
 <div class="corner"><button id="btn" class="big-btn"><span class="emoji">🔴</span></button></div>
-<script src="common.js?v=20"></script>
+<script src="common.js?v=23"></script>
 <script src="multi.js?v=16"></script>
 <script>
 // ぐるぐるからくり:
@@ -26,7 +26,11 @@
 // ・なにも ない ところを なぞると レールが ひける。この きかいに じどうで のこる。
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const btn = document.getElementById('btn');
-let dpr = fitCanvas(cv, ctx), W = innerWidth, H = innerHeight;
+// ばんの おおきさは どの たんまつでも おなじ（iPad mini よこむき きじゅん）。がめんには SK ばいして まんなかに おく
+// → PC と iPad で ぶひんの おおきさ・たまの ころがりかたが そろう（家族部屋で おなじ からくりに なる）
+const W = 1133, H = 744;
+let dpr = fitCanvas(cv, ctx), SW = innerWidth, SH = innerHeight, SK = 1, SX = 0, SY = 0;
+const toWorld = (e) => [(e.clientX - SX) / SK, (e.clientY - SY) / SK];
 
 const SAVE_KEY = 'karakuri';
 const TRAY = ['rail', 'domino', 'seesaw', 'bell', 'lift', 'spring', 'clear']; // clear = 🧽
@@ -41,10 +45,9 @@ const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---- がめんの わりつけ: トレイは うえの 🏠 と 🔊 の あいだ ----
 function layout() {
-  const bRect = btn.getBoundingClientRect();
-  const backEl = document.querySelector('.back'), vEl = document.querySelector('.vol');
-  const bk = backEl ? backEl.getBoundingClientRect() : { left: 12, right: 70, top: 12, bottom: 56 };
-  const vl = vEl ? vEl.getBoundingClientRect() : { left: W - 70 };
+  SW = innerWidth; SH = innerHeight;
+  SK = Math.min(SW / W, SH / H); SX = (SW - W * SK) / 2; SY = (SH - H * SK) / 2;
+  const bk = { left: 12, right: 70, top: 12, bottom: 56 }, vl = { left: W - 70 }; // 🏠 と 🔊 の ばしょ（ばんの ざひょう）
   const n = TRAY.length, gap = 8;
   let x0 = bk.right + 14, x1 = vl.left - 14;
   let s = Math.min(72, (x1 - x0 - gap * (n - 1)) / n), ty;
@@ -53,11 +56,11 @@ function layout() {
   const tw = n * s + (n - 1) * gap, tx = (x0 + x1) / 2 - tw / 2;
   tray = { x: tx - 10, y: ty - s / 2 - 10, w: tw + 20, h: s + 20, s, glow: 0, items: TRAY.map((k, i) => ({ k, x: tx + s / 2 + i * (s + gap), y: ty, pop: 0 })) };
   playTop = tray.y + tray.h + 12;
-  playBot = (bRect.top > 0 ? bRect.top : H - 140) - 8;
+  playBot = H - 148; // ●ボタンの うえ
   playH = playBot - playTop;
   placeBot = H - 14;
   // がめん はばに あわせて ぶひんサイズも そろえる（iPad 780px きじゅん → PC と iPad で すきまが ずれない）
-  KS = Math.max(0.72, W / 780);
+  KS = W / 780;
   DOM_S = 30 * KS; DOM_H = 58 * KS; SAW_L = 190 * KS; BELL_R = 24 * KS; SPR_W = 34 * KS;
   BR = Math.max(11, Math.min(22, Math.min(W, playH) * 0.022));
 }
@@ -529,7 +532,7 @@ function starter() {
 function inTray(x, y) { return x > tray.x - 16 && x < tray.x + tray.w + 16 && y < tray.y + tray.h + 14; }
 function trayItemAt(x, y) { return tray.items.find(it => Math.abs(x - it.x) < tray.s / 2 + 4 && Math.abs(y - it.y) < tray.s / 2 + 8); }
 cv.addEventListener('pointerdown', (e) => {
-  const x = e.clientX, y = e.clientY;
+  const [x, y] = toWorld(e);
   if (drag) return; // ひとつ もっている あいだは ほかの ゆびは つかわない
   const it = trayItemAt(x, y), hit = it ? null : partAt(x, y);
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
@@ -538,7 +541,7 @@ cv.addEventListener('pointerdown', (e) => {
 });
 cv.addEventListener('pointermove', (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  const x = e.clientX, y = e.clientY, was = drag.moved;
+  const [x, y] = toWorld(e), was = drag.moved;
   if (Math.hypot(x - drag.x0, y - drag.y0) > (drag.mode === 'draw' ? 20 : 10)) drag.moved = true;
   if (drag.mode === 'move' && drag.moved) movePart(drag.hit, x - (was ? drag.px : drag.x0), y - (was ? drag.py : drag.y0), x, y);
   drag.px = x; drag.py = y; drag.x1 = x; drag.y1 = y;
@@ -722,12 +725,18 @@ function loop(now) {
   if (drag && drag.moved && (drag.mode === 'new' || (drag.mode === 'move' && drag.hit.type !== 'star')) && inTray(drag.x1, drag.y1)) tray.glow = 1;
 
   // はいけい（ほうがんし）
-  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#fffaf2'); bg.addColorStop(1, '#fff0e0');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(dpr * SK, 0, 0, dpr * SK, dpr * SX, dpr * SY);
+  const ex0 = -SX / SK, ex1 = (SW - SX) / SK, ey0 = -SY / SK, ey1 = (SH - SY) / SK; // がめん ぜんたい（ばんの ざひょう）
+  const bg = ctx.createLinearGradient(0, ey0, 0, ey1); bg.addColorStop(0, '#fffaf2'); bg.addColorStop(1, '#fff0e0');
+  ctx.fillStyle = bg; ctx.fillRect(ex0, ey0, ex1 - ex0, ey1 - ey0);
   ctx.strokeStyle = 'rgba(220,170,120,.14)'; ctx.lineWidth = 1; ctx.beginPath();
-  for (let x = 0; x < W; x += 36) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
-  for (let y = 0; y < H; y += 36) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+  for (let x = Math.floor(ex0 / 36) * 36; x < ex1; x += 36) { ctx.moveTo(x + 0.5, ey0); ctx.lineTo(x + 0.5, ey1); }
+  for (let y = Math.floor(ey0 / 36) * 36; y < ey1; y += 36) { ctx.moveTo(ex0, y + 0.5); ctx.lineTo(ex1, y + 0.5); }
   ctx.stroke();
+  // ばんの そと（たまが はいれない ところ）は すこし くらく
+  ctx.fillStyle = 'rgba(190,140,90,.12)';
+  if (ex0 < -1) { ctx.fillRect(ex0, ey0, -ex0, ey1 - ey0); ctx.fillRect(W, ey0, ex1 - W, ey1 - ey0); }
+  if (ey0 < -1) { ctx.fillRect(0, ey0, W, -ey0); ctx.fillRect(0, H, W, ey1 - H); }
 
   for (const l of lifts) drawLift(l);
   for (const r of rails) drawRail(r);
@@ -760,28 +769,29 @@ function loop(now) {
 }
 
 function start() { layout(); load(); }
-addEventListener('resize', () => { const cur = star ? pack() : null; dpr = fitCanvas(cv, ctx); W = innerWidth; H = innerHeight; layout(); if (cur) applyData(cur); else load(); });
+addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); }); // ばんは おなじ。うつす おおきさ だけ かえる
 start();
-setTimeout(() => { const cur = star ? pack() : null; layout(); if (cur) applyData(cur); else load(); dropFromStar(true); }, 300); // 🏠・🔊 が できてから わりつけ なおし
+setTimeout(() => dropFromStar(true), 300);
+const peerAt = (msg, x, y) => Multi.showPeer(msg, SX + x * SK, SY + y * SK);
 Multi.join('karakuri', (msg) => {
   if (msg.a === 'drop') {
-    if (msg.i === 1) { dropFromStar(true, msg.s); Multi.showPeer(msg, star.x, star.y); }
+    if (msg.i === 1) { dropFromStar(true, msg.s); peerAt(msg, star.x, star.y); }
     else {
       const x = X(msg.x ?? 0.5), y = Y(msg.y ?? 0.2);
-      spawnBall(x, y, 0, 0, msg.s); Sfx.pop(); Multi.showPeer(msg, x, y);
+      spawnBall(x, y, 0, 0, msg.s); Sfx.pop(); peerAt(msg, x, y);
     }
   } else if (msg.a === 'klayout' && msg.m) {
     applyData(msg.m);
     Sfx.tone(620, 0.06, 'sine', 0.08, 0, 820);
-    Multi.showPeer(msg, W * 0.5, Y(0.25));
+    peerAt(msg, W * 0.5, Y(0.25));
   } else if (msg.a === 'ktap') {
     const now = performance.now();
-    if (msg.h === 0 && bells[msg.i]) { ringBell(bells[msg.i], now, 1.2); Multi.showPeer(msg, bells[msg.i].x, bells[msg.i].y); }
+    if (msg.h === 0 && bells[msg.i]) { ringBell(bells[msg.i], now, 1.2); peerAt(msg, bells[msg.i].x, bells[msg.i].y); }
     else if (msg.h === 1 && dominos[msg.i]) {
       const d = dominos[msg.i];
       if (d.state === 'stand') toppleDomino(d, 0, 3.5);
       else if (d.state === 'down') { d.state = 'rise'; d.t = 0; }
-      Multi.showPeer(msg, d.x, d.y - DOM_H / 2);
+      peerAt(msg, d.x, d.y - DOM_H / 2);
     }
   }
 }, (st) => {
