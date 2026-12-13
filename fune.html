@@ -52,18 +52,22 @@ const PARTS = [null,
   { m: 0.9, v: 0.4, pet: 1 },  // 5 どうぶつ
   { m: 0.7, v: 0.1, sail: 1.9, hi: 1 }, // 6 おおきな ほ（よく すすむ けど たかい ところを おされて かたむきやすい）
   { m: 0.3, v: 2.8, ring: 1 }, // 7 うきわ（とても よく うく）
-  { m: 1.0, v: 0.3, prop: 1 }, // 8 スクリュー（みずの なかで まわって すすむ。むかいかぜでも へいき）
+  { m: 1.0, v: 0.3, prop: 1 }, // 8 スクリュー（ふかく しずんで いる ときだけ まわって すすむ。むかいかぜでも へいき）
 ];
 const NPART = 8;
-// ---- しま（つくたびに つぎの しまへ。だんだん むずかしい）----
-// dist: しままでの ながさ / rock: いわの おおさ / wave: なみの たかさ / wind: むかいかぜ / octo: たこ が でる / gift: はじめて ついたら もらえる パーツ
+// ---- しま（しまごとに なんかんが ちがう。おなじ ふねでは ぜんぶ いけない）----
+// ① おだやか ② いわの うみ（いわは のりこえられない → たいほう）③ おおなみ と たこ（よこに うきが ないと ひっくりかえる）
+// ④ むかいかぜ と ひくい はし（ほは おしもどされ、せの たかい ものは はしに ぶつかる → ほを はずして スクリュー）
+// ⑤ あさせ と いわ（ふねの したに でっぱった ものは すなに ひっかかる → スクリューは つかえない。おいかぜで ほが よく きく）
+// dist: しままでの ながさ / rock: いわ / wave: なみ / wind: むかいかぜ（マイナスは おいかぜ）/ octo: たこ / bridge: はし / shoal: あさせ / gift: はじめて ついたら もらえる パーツ
 const SEAS = [
-  { dist: 3200, rock: 0, wave: 0.6, wind: 0, octo: 0, gift: 6, sky: ['#7cc8f5', '#d8f1ff'] },
-  { dist: 4200, rock: 1, wave: 1, wind: 0, octo: 0, gift: 7, sky: ['#74c0f0', '#d4eeff'] },
-  { dist: 4400, rock: 0.5, wave: 2.8, wind: 0, octo: 0, gift: 8, sky: ['#6fb0e0', '#cfe6f7'] },
-  { dist: 4600, rock: 1, wave: 1.2, wind: 0.8, octo: 0, gift: 0, sky: ['#8fb4d0', '#dfe9f0'] },
-  { dist: 5200, rock: 1, wave: 2, wind: 0.5, octo: 1, gift: 0, sky: ['#5f7894', '#b8c7d6'] },
+  { dist: 3200, wave: 0.6, wind: 0, gift: 6, sky: ['#7cc8f5', '#d8f1ff'] },
+  { dist: 4000, rock: 1, wave: 0.8, wind: 0, gift: 7, sky: ['#74c0f0', '#d4eeff'] },
+  { dist: 4200, wave: 4, wind: 0, octo: 1, gift: 8, sky: ['#6fb0e0', '#cfe6f7'] },
+  { dist: 4200, wave: 1, wind: 1.3, bridge: 1, gift: 0, sky: ['#8fb4d0', '#dfe9f0'] },
+  { dist: 4600, rock: 1, wave: 0.4, wind: -0.5, shoal: 1, gift: 0, sky: ['#f2b98a', '#fde6cc'] },
 ];
+const CLEAR = 95, SAND = 42; // はしの したの たかさ（なみの たかさ から）/ あさせの すなの ふかさ
 let prog = { reached: 0 };
 try { const v = JSON.parse(localStorage.getItem('fune-prog') || 'null'); if (v && Number.isInteger(v.reached)) prog.reached = clamp(v.reached, 0, 99); } catch (e) {}
 const saveProg = () => { try { localStorage.setItem('fune-prog', JSON.stringify(prog)); } catch (e) {} };
@@ -71,7 +75,9 @@ const unlocked = (t) => t <= 5 || SEAS.some((S, i) => S.gift === t && prog.reach
 // いま めざす しま: まだ いってない しま → ぜんぶ いったら じゅんばんに
 const target = () => prog.reached < SEAS.length ? prog.reached : trips % SEAS.length;
 let seaI = 0, SEAC = SEAS[0];
-function setSea(i) { seaI = i; SEAC = SEAS[i]; ISLAND = SEAC.dist; makeRocks(rockSeed); }
+function setSea(i) { seaI = i; SEAC = SEAS[i]; ISLAND = SEAC.dist; makeRocks(rockSeed); bridges = []; if (SEAC.bridge) for (let x = 1000; x < ISLAND - 500; x += 900) bridges.push({ x, w: 220 }); }
+let bridges = [];
+const inShoal = (x) => SEAC.shoal && x > 700 && x < ISLAND - 250;
 const PETS = ['🐶', '🐱', '🐰', '🐧', '🐷', '🐻'];
 const KEY = 'fune-v1';
 function defaultDesign() {
@@ -94,7 +100,7 @@ let rocks = [], rockSeed = 1;
 function makeRocks(seed) {
   const r = Multi.rng(seed + seaI * 7919); rocks = [];
   if (SEAC.rock > 0) { let x = 1100; while (x < ISLAND - 500) { rocks.push({ id: rocks.length, x, r: 34 + r() * 22, alive: true }); x += (650 + r() * 600) / SEAC.rock; } }
-  if (SEAC.octo) { let x = 1500; while (x < ISLAND - 600) { rocks.push({ id: rocks.length, x: x + r() * 300, r: 40, alive: true, octo: 1, ph: r(), hideT: 0 }); x += 1100; } }
+  if (SEAC.octo) { let x = 1100; while (x < ISLAND - 500) { rocks.push({ id: rocks.length, x: x + r() * 200, r: 40, alive: true, octo: 1, ph: r(), hideT: 0 }); x += 650; } }
 }
 const octoUp = (r, T = clockT()) => r.hideT <= 0 && ((T * 0.35 + r.ph) % 1) < 0.5;
 const solid = (r) => r.alive && (!r.octo || octoUp(r));
@@ -121,7 +127,7 @@ function buildBoat() {
   for (const c of cells) { c.x -= cx; c.y -= cy; I += PARTS[c.t].m * (c.x * c.x + c.y * c.y + CS * CS / 6); }
   // くみたての ときの いち（いちばん したの だんが すこし みずに つかる）
   const bx = GX0() + cx + CS / 2, by = GY0 + cy + CS / 2;
-  return { cells, M, I, x: bx, y: by, a: 0, vx: 0, vy: 0, w: 0, tip: 0, sinkT: 0, loose: comps.slice(1).flat() };
+  return { cells, M, I, x: bx, y: by, a: 0, vx: 0, vy: 0, w: 0, tip: 0, sinkT: 0, loose: comps.slice(1).flat(), chkT: 0, chkX: bx };
 }
 function launchBoat() {
   setSea(target());
@@ -137,6 +143,7 @@ function stepBoat(b, dt) {
   let fx_ = 0, fy_ = G * b.M, tq = 0, sub = 0, sails = 0;
   const co = Math.cos(b.a), si = Math.sin(b.a), T = clockT();
   const gust = 1 + 0.35 * Math.sin(T * 0.7) + 0.15 * Math.sin(T * 2.3) - SEAC.wind;
+  let scrape = 0;
   for (const c of b.cells) {
     const P = PARTS[c.t], rx = c.x * co - c.y * si, ry = c.x * si + c.y * co, wx = b.x + rx, wy = b.y + ry;
     const d = clamp((wy - surf(wx, T)) / CS + 0.5, 0, 1);
@@ -145,19 +152,35 @@ function stepBoat(b, dt) {
     let fx = -vx * 1.4 * d * P.m * 0.6, fy = -P.v * BUOY * d - vy * 3.2 * (0.6 + P.v) * d; // よく うく パーツほど みずが ゆれを おさえる
     let lever = ry;
     if (P.sail && d < 0.5) { fx += 380 * P.sail * gust; sails++; if (P.hi) lever = ry - CS * 0.9 * Math.cos(b.a); }
-    if (P.prop && d > 0.3) fx += 430;
+    if (P.prop && wy - surf(wx, T) > CS * 0.8) fx += 430; // ふねの したに ぶらさがって ふかく しずんだ スクリューだけ まわる
+    // あさせ: すなに とどいた マスは ずるずる
+    if (inShoal(wx) && wy + CS / 2 > SEA + SAND) { fx -= vx * 40 + 260; scrape = 1; }
     fx_ += fx; fy_ += fy; tq += rx * fy - lever * fx; sub += d;
   }
-  fx_ += 60 * b.M * (1 - SEAC.wind * 0.5); // しおの ながれ（ほが なくても すこしは すすむ）
+  fx_ += 60 * b.M * (SEAC.wind > 0 ? -0.35 : 1); // しおの ながれ（ほが なくても すこしは すすむ）。むかいかぜの しまでは うしろへ ながされる
+  if (scrape && Math.random() < 0.05) { fx.push({ x: b.x + rand(-40, 40), y: SEA + SAND - 10, vx: rand(-30, 30), vy: -40, life: 0.6, e: '💨' }); }
   b.vx += fx_ / b.M * dt; b.vy += fy_ / b.M * dt; b.w += tq / b.I * dt;
+  if (scrape) b.vx = Math.min(b.vx, 5); // すなに つっかえて すすめない
   b.vx *= Math.exp(-0.25 * dt); b.vy *= Math.exp(-0.4 * dt); b.w *= Math.exp(-1.2 * dt);
   b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.w * dt;
-  // いわ: ぶつかると がたんと もちあがって のりこえる（かたむく ので ひっくりかえる ことも）
+  // いわ: おおきくて のりこえられない。ぶつかると はねかえされる（たいほうで こわす）
+  // たこ: でている ときに ぶつかると もちあげられて かたむく
   for (const r of rocks) if (solid(r)) for (const c of b.cells) {
-    const [wx, wy] = cellWorld(b, c), dx = wx - r.x, dy = wy - (SEA + 10), dd = Math.hypot(dx, dy), md = r.r + CS * 0.45;
-    if (dd < md) {
-      b.y -= (md - dd) * 0.6;
-      if (b.vy > -200) { b.vy = r.octo ? -330 : -260; b.vx *= 0.75; b.w += (wx > b.x ? -1 : 1) * (r.octo ? 1.3 : 0.9); if (r.octo) r.hideT = 4; Sfx.tone(140, 0.15, 'square', 0.1); bonkT = 0.3; if (counts) counts.bonk++; }
+    const [wx, wy] = cellWorld(b, c);
+    if (r.octo) {
+      const dx = wx - r.x, dy = wy - (SEA + 10), dd = Math.hypot(dx, dy), md = r.r + CS * 0.45;
+      if (dd < md) { b.y -= (md - dd) * 0.6; if (b.vy > -200) { b.vy = -330; b.vx *= 0.75; b.w += (wx > b.x ? -1 : 1) * 2.2; r.hideT = 4; Sfx.tone(140, 0.15, 'square', 0.1); bonkT = 0.3; if (counts) counts.bonk++; } break; }
+    } else if (Math.abs(wx - r.x) < r.r + CS * 0.45 && wy > SEA - r.r * 1.6) {
+      b.x -= (r.r + CS * 0.45 - Math.abs(wx - r.x)) * Math.sign(r.x - wx) * 0.5;
+      if (b.vx > -40) { b.vx = -110; b.w -= 0.25; Sfx.tone(120, 0.15, 'square', 0.1); bonkT = 0.3; if (counts) counts.bonk++; }
+      break;
+    }
+  }
+  // はし: せの たかい ところ（ほの てっぺん）が ぶつかると とまる
+  for (const br of bridges) for (const c of b.cells) {
+    const [wx, wy] = cellWorld(b, c), P = PARTS[c.t], top = wy - (P.hi ? CS * 2.5 : P.sail ? CS * 1.4 : CS / 2);
+    if (Math.abs(wx - br.x) < br.w / 2 + 6 && top < SEA - CLEAR) {
+      b.x -= 4; if (b.vx > -40) { b.vx = -100; b.w -= 0.3; Sfx.tone(160, 0.15, 'square', 0.1); bonkT = 0.3; if (counts) counts.bump++; }
       break;
     }
   }
@@ -258,7 +281,10 @@ function step(dt) {
     const a = Math.atan2(Math.sin(boat.a), Math.cos(boat.a));
     boat.tip = Math.abs(a) > 1.75 ? boat.tip + dt : 0;
     boat.sinkT = sub > boat.cells.length * 0.97 && boat.y > SEA + 10 ? boat.sinkT + dt : 0;
+    // すすめない（いわ・はし・あさせ・むかいかぜ）: 8びょうで 80 も すすんで いなければ あきらめて もどる
+    boat.chkT += dt; if (boat.chkT >= 8) { if (boat.x - boat.chkX < 80) boat.stuck = 1; boat.chkT = 0; boat.chkX = boat.x; }
     if (boat.tip > 0.9 || boat.sinkT > 1.2) endTrip('sink');
+    else if (boat.stuck) endTrip('stuck');
     else if (boat.x > ISLAND - 160) endTrip('island');
   } else if (mode === 'end') {
     endT -= dt;
@@ -294,6 +320,10 @@ function endTrip(kind) {
     if (gift) { tool = gift; endT = 5.5; }
     for (let i = 0; i < 90; i++) conf.push({ x: camX + rand(0, VW), y: rand(-300, 0), vx: rand(-40, 40), vy: rand(120, 240), r: rand(0, 6), vr: rand(-6, 6), c: pick(['#ff5a5a', '#ffb703', '#3fbf5a', '#2e86ff', '#9b5cff']), life: 4 });
     if (counts) counts.island++;
+  } else if (kind === 'stuck') {
+    Sfx.tone(330, 0.3, 'triangle', 0.12); Sfx.tone(262, 0.5, 'triangle', 0.12, 0.25);
+    for (let i = 0; i < 6; i++) fx.push({ x: boat.x + rand(-60, 60), y: boat.y - 60, vx: rand(-40, 40), vy: rand(-60, -20), life: 1.2, e: '💦' });
+    if (counts) counts.stuck++;
   } else {
     Sfx.tone(400, 0.8, 'sine', 0.15, 0, 120);
     for (const c of boat.cells) if (PARTS[c.t].pet) { const [x, y] = cellWorld(boat, c); fx.push({ x, y, vx: rand(-20, 20), vy: 0, life: 3, e: '🛟', float: 1 }); }
@@ -336,6 +366,8 @@ function draw(now) {
   // みなと と しま
   ctx.fillStyle = '#a8794a'; ctx.fillRect(-200, SEA - 30, 260, 40); for (let x = -180; x < 60; x += 50) ctx.fillRect(x, SEA - 30, 10, 140);
   drawSea(now, false);
+  // あさせの すな（みずの なかに みえる）
+  if (SEAC.shoal) { ctx.fillStyle = '#f3dca2'; ctx.beginPath(); ctx.moveTo(560, VH + 300); ctx.lineTo(560, SEA + 200); ctx.quadraticCurveTo(640, SEA + SAND, 700, SEA + SAND); for (let x = 700; x <= ISLAND - 250; x += 40) ctx.lineTo(x, SEA + SAND + 4 * Math.sin(x * 0.05)); ctx.quadraticCurveTo(ISLAND - 200, SEA + SAND, ISLAND - 150, SEA + 200); ctx.lineTo(ISLAND - 150, VH + 300); ctx.fill(); ctx.fillStyle = 'rgba(200,160,100,.5)'; for (let x = 720; x < ISLAND - 260; x += 90) { ctx.beginPath(); ctx.ellipse(x, SEA + SAND + 14, 14, 5, 0, 0, Math.PI * 2); ctx.fill(); } }
   ctx.fillStyle = '#f2d59a'; ctx.beginPath(); ctx.ellipse(ISLAND + 200, SEA + 20, 360, 90, 0, Math.PI, 0); ctx.fill();
   drawEmoji(ctx, ['🌴', '🌴', '🌋', '🌴', '🏰'][seaI], ISLAND + 120, SEA - 120, 150); drawEmoji(ctx, '🌴', ISLAND + 330, SEA - 100, 120);
   const got = mode === 'end' && endKind === 'island';
@@ -344,7 +376,16 @@ function draw(now) {
   if (got && gift) { const up = Math.min(1, (5.5 - endT) / 1.2); ctx.save(); ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now / 120); ctx.fillStyle = '#fff6b0'; ctx.beginPath(); ctx.arc(ISLAND + 230, SEA - 120 - up * 110, 60, 0, Math.PI * 2); ctx.fill(); ctx.restore(); drawPart(gift, ISLAND + 230 - (gift === 6 ? 16 : 0), SEA - 120 - up * 110 + (gift === 6 ? 40 : 0), gift === 6 ? 40 : 70, 0); }
   // いわ
   for (const r of rocks) if (r.octo) { const T = clockT(), u = octoUp(r, T) ? Math.sin(((T * 0.35 + r.ph) % 1) / 0.5 * Math.PI) : 0; if (u > 0.02) drawEmoji(ctx, '🐙', r.x, SEA + 30 - u * 70, 100); else if (Math.sin(now / 300 + r.ph * 9) > 0.6) drawEmoji(ctx, '🫧', r.x + rand(-20, 20), SEA - 10, 24); }
-  else if (r.alive) { ctx.fillStyle = '#7d8590'; ctx.beginPath(); ctx.ellipse(r.x, SEA + 10, r.r, r.r * 1.1, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#9aa3ad'; ctx.beginPath(); ctx.ellipse(r.x - r.r * 0.3, SEA - r.r * 0.4, r.r * 0.35, r.r * 0.25, 0, 0, Math.PI * 2); ctx.fill(); }
+  else if (r.alive) { ctx.fillStyle = '#7d8590'; ctx.beginPath(); ctx.moveTo(r.x - r.r * 1.1, SEA + 60); ctx.lineTo(r.x - r.r * 0.9, SEA - r.r * 1.1); ctx.lineTo(r.x - r.r * 0.2, SEA - r.r * 1.7); ctx.lineTo(r.x + r.r * 0.6, SEA - r.r * 1.4); ctx.lineTo(r.x + r.r * 1.1, SEA + 60); ctx.fill(); ctx.fillStyle = '#9aa3ad'; ctx.beginPath(); ctx.ellipse(r.x - r.r * 0.35, SEA - r.r * 1.1, r.r * 0.3, r.r * 0.2, -0.5, 0, Math.PI * 2); ctx.fill(); }
+  // はし（あしは おくに ある）
+  for (const br of bridges) {
+    const yb = SEA - CLEAR;
+    const x0 = br.x - br.w / 2 - 40, x1 = br.x + br.w / 2 + 40;
+    ctx.fillStyle = '#b5a48f'; ctx.fillRect(x0, yb, 28, CLEAR + 60); ctx.fillRect(x1 - 28, yb, 28, CLEAR + 60);
+    ctx.fillStyle = '#c98a5b'; ctx.beginPath(); ctx.moveTo(x0, yb - 34); ctx.lineTo(x1, yb - 34); ctx.lineTo(x1, yb + 4); ctx.quadraticCurveTo(br.x, yb - 26, x0, yb + 4); ctx.fill();
+    ctx.fillStyle = '#a86a3f'; for (let x = x0 + 4; x < x1; x += 26) ctx.fillRect(x, yb - 52, 6, 18);
+    ctx.fillRect(x0, yb - 56, x1 - x0, 6);
+  }
   // なかまの ふね
   for (const P of peers.values()) {
     if (!P.design || P.st === 0 || P.x === undefined) continue;
@@ -411,7 +452,7 @@ let counts = null;
 function sim(sec) { const n = Math.round(sec * 60); let fT = 0; for (let i = 0; i < n && mode === 'sail'; i++) { simOff += 1 / 60; fT -= 1 / 60; if (fT <= 0) { fT = 1.5; fireGuns(); } step(1 / 60); } return counts; }
 window.__fune = {
   auto: false, get mode() { return mode; }, get boat() { return boat; }, get trips() { return trips; }, get rocks() { return rocks; }, get design() { return design; }, set design(d) { design = d; saveDesign(); },
-  count() { counts = { launch: 0, island: 0, sink: 0, bonk: 0, rocks: 0 }; return counts; }, launch: launchBoat, fire: fireGuns, toBuild,
+  SEAS, count() { counts = { launch: 0, island: 0, sink: 0, bonk: 0, rocks: 0, stuck: 0, bump: 0 }; return counts; }, launch: launchBoat, fire: fireGuns, toBuild,
   sim, prog, peerDesigns: () => [...peers.values()].map(P => P.design), get sea() { return seaI; }, get gift() { return gift; }, setReached(n) { prog.reached = n; saveProg(); },
 };
 setSea(target());
