@@ -45,20 +45,58 @@ const OY = () => SH / SK - VH; // たてが ながい ときは うえに そら
 // ---- まち（たての れつ ごとに つみきが つみあがる） ----
 const BCOL = ['#e86f5c', '#f2a65a', '#5ca7e8', '#7bc47f', '#b38be0', '#f0c75e', '#8fa3b8', '#e88fb6'];
 let cols = [], total = 1, gen = 0, rebuildT = 0, builders = [];
+// まちの しゅるい（たてなおす たびに かわる）: 0 いろいろ / 1 ビル / 2 わふう と とう / 3 おかし / 4 よる
+// roof: 1 さんかく / 2 まるい やね / 3 かわら（はみだす のき）/ 4 アンテナ
+const THEMES = [
+  { sky: ['#ffb36b', '#ffe2b8'], hill: 'rgba(200,120,90,.25)', grass: '#c8e6a0' },
+  { sky: ['#8cc8f0', '#e3f3ff'], hill: 'rgba(110,140,180,.3)', grass: '#b9d99a' },
+  { sky: ['#f7c6d0', '#fff1e0'], hill: 'rgba(170,120,150,.25)', grass: '#c5e0a0' },
+  { sky: ['#ffc6e5', '#fff4fb'], hill: 'rgba(255,150,200,.3)', grass: '#d9f5c8' },
+  { sky: ['#1e2650', '#5a4a8a'], hill: 'rgba(20,20,50,.5)', grass: '#3f5a46' },
+];
+const theme = () => gen % THEMES.length;
+const CANDY = ['#ffb3d1', '#b8f0d8', '#fff0b3', '#d6c2ff', '#ffd1a8', '#a8e2ff'];
+const NEON = ['#3d3f6e', '#2f4a6b', '#4a3566', '#2c5a5a'];
 function makeCity(seed) {
-  const r = Multi.rng(seed);
+  const r = Multi.rng(seed), th = theme();
   cols = Array.from({ length: NCOL }, () => []);
-  let c = 6;
+  const put = (ci, j, o) => cols[ci].push(Object.assign({ c: '#ccc', win: 0, burn: 0, fy: (j + 1) * CS + 200 + ci * 6, vy: 0, roof: 0 }, o));
+  let c = 6, k = 0;
   while (c < NCOL - 6) {
-    const w = 3 + Math.floor(r() * 4), h = 5 + Math.floor(r() * (8 + Math.min(6, gen))), col = BCOL[Math.floor(r() * BCOL.length)], roof = r();
-    for (let i = 0; i < w && c + i < NCOL - 6; i++) {
-      for (let j = 0; j < h; j++) cols[c + i].push({ c: col, win: i > 0 && i < w - 1 && j > 0 && j % 2 === 1 ? 1 : (j > 0 && (i + j) % 2 === 0 ? 1 : 0), burn: 0, fy: (j + 1) * CS + 200 + (c + i) * 6, vy: 0, roof: j === h - 1 && roof < 0.4 ? 1 : 0 });
+    let w, h;
+    if (th === 1) { // ビル: ほそくて たかい。まどが いっぱい、てっぺんに アンテナ
+      w = 2 + Math.floor(r() * 3); h = 11 + Math.floor(r() * 9);
+      const col = pick2(r, ['#8fa3b8', '#6f8aa8', '#a9b8c8', '#5c7a99', '#b0c4d4']), ant = r() < 0.5;
+      for (let i = 0; i < w && c + i < NCOL - 6; i++) { for (let j = 0; j < h; j++) put(c + i, j, { c: col, win: j > 0 ? 1 : 0, glass: 1 }); if (ant && i === Math.floor(w / 2)) put(c + i, h, { c: '#555', roof: 4 }); }
+    } else if (th === 2) { // わふう: ひくい いえ に かわらやね。ときどき ごじゅうのとう
+      if (k % 5 === 2) {
+        w = 3; h = 15;
+        for (let i = 0; i < w && c + i < NCOL - 6; i++) for (let j = 0; j < h; j++) { const eave = j % 3 === 2; put(c + i, j, { c: eave ? '#3d4a5c' : '#b8452f', roof: eave ? 3 : 0, win: 0 }); }
+        if (c + 1 < NCOL - 6) put(c + 1, h, { c: '#d9a520', roof: 4 });
+      } else {
+        w = 3 + Math.floor(r() * 3); h = 2 + Math.floor(r() * 3);
+        const wall = pick2(r, ['#f4efe4', '#e8dcc4', '#d9b98c']);
+        for (let i = 0; i < w && c + i < NCOL - 6; i++) { for (let j = 0; j < h; j++) put(c + i, j, { c: wall, win: j === 0 && i % 2 === 1 ? 2 : 0 }); put(c + i, h, { c: '#3d4a5c', roof: 3 }); }
+      }
+    } else if (th === 3) { // おかし: パステルの ブロックに クリーム、まるい やね
+      w = 3 + Math.floor(r() * 3); h = 4 + Math.floor(r() * 7);
+      const col = pick2(r, CANDY), dome = r() < 0.6;
+      for (let i = 0; i < w && c + i < NCOL - 6; i++) { for (let j = 0; j < h; j++) put(c + i, j, { c: col, win: j > 0 && (i + j) % 3 === 0 ? 1 : 0, cream: j === h - 1 ? 1 : 0, stripe: i === 0 && j % 2 === 0 ? 1 : 0 }); if (dome) put(c + i, h, { c: pick2(r, CANDY), roof: 2 }); }
+    } else if (th === 4) { // よる: くらい ビルに あかるい まど
+      w = 3 + Math.floor(r() * 3); h = 6 + Math.floor(r() * 10);
+      const col = pick2(r, NEON);
+      for (let i = 0; i < w && c + i < NCOL - 6; i++) for (let j = 0; j < h; j++) put(c + i, j, { c: col, win: j > 0 && r() < 0.6 ? 3 : 0 });
+    } else { // いろいろ
+      w = 3 + Math.floor(r() * 4); h = 5 + Math.floor(r() * (8 + Math.min(6, gen)));
+      const col = BCOL[Math.floor(r() * BCOL.length)], roof = r();
+      for (let i = 0; i < w && c + i < NCOL - 6; i++) for (let j = 0; j < h; j++) put(c + i, j, { c: col, win: i > 0 && i < w - 1 && j > 0 && j % 2 === 1 ? 1 : (j > 0 && (i + j) % 2 === 0 ? 1 : 0), roof: j === h - 1 && roof < 0.4 ? 1 : 0 });
     }
-    c += w + 1 + Math.floor(r() * 3);
+    c += w + 1 + Math.floor(r() * 3); k++;
   }
   total = cols.reduce((s, a) => s + a.length, 0); rebuildT = 0;
   builders = []; for (let i = 0; i < 6; i++) builders.push({ x: rand(0, W), t: 3 + rand(0, 1.5), dir: Math.random() < 0.5 ? -1 : 1 });
 }
+function pick2(r, a) { return a[Math.floor(r() * a.length)]; }
 const remain = () => cols.reduce((s, a) => s + a.length, 0);
 const cellY = (j) => GY - (j + 1) * CS;
 
@@ -73,6 +111,7 @@ function breakCell(ci, j, fx = 0, fy = -200) {
   if (Math.random() < 0.25) people.push({ x, y: GY, dir: x < nearestKaiju(x) ? -1 : 1, sp: rand(120, 200), e: pick(['🏃', '🧒', '🐕', '🐈']) });
   if (Math.random() < 0.3) smoke.push({ x, y, r: rand(14, 26), life: 1.2 });
   if (counts) counts.cells++;
+  if (role !== 'oya' && !hero.st) { heroMeter++; if (heroMeter >= HERO_AT) heroCome(); }
 }
 function nearestKaiju(x) { let b = W / 2, bd = 1e9; for (const k of kaijus()) { const d = Math.abs(k.x - x); if (d < bd) { bd = d; b = k.x; } } return b; }
 function hitCircle(cx, cy, r, fx, fy) {
@@ -108,25 +147,31 @@ function doAct(k, a, x, y, dir, mine) {
       cols[ci].forEach((cell, j) => { const dy = cellY(j) + CS / 2 - my; if (Math.abs(dy) < 40 + dx * 0.55 && !cell.burn) cell.burn = 0.5 + dx / 600; });
     }
     for (let i = 0; i < 40; i++) flames.push({ x: mx, y: my, vx: dir * rand(350, 650), vy: rand(-140, 140), life: rand(0.4, 0.8), r: rand(10, 22) });
+    heroHitCone(mx, my, dir, 2);
   } else if (a === 2) {
+    heroHitCircle(x - dir * 90, GY - 120, 230, 2, -dir);
     sndTail(); setTimeout(() => { const n = hitCircle(x - dir * 150, GY - 70, 150, -dir * 420, -320); if (n) sndCrash(1); shake = Math.max(shake, 0.2); }, 180);
   } else if (a === 3) {
     sndRoar(); k.jump = 0.0001;
   } else if (a === 4) {
-    const n = hitCircle(x, y, 62, dir * 260, -220); if (n) sndCrash(0.7); else Sfx.tone(200, 0.1, 'triangle', 0.1);
+    const hh = heroHitCircle(x, y, 90, 1, dir);
+    const n = hitCircle(x, y, 62, dir * 260, -220); if (n) sndCrash(0.7); else if (!hh) Sfx.tone(200, 0.1, 'triangle', 0.1);
   }
   if (mine) Multi.send({ a: 'g', i: 2, m: [a, Math.round(x), Math.round(y), dir] }, 0);
 }
 function landStomp(k) {
   shake = Math.max(shake, 0.5); sndCrash(1.5); Sfx.tone(55, 0.5, 'sine', 0.3, 0, 30);
-  hitCircle(k.x, GY, 200, 0, -380);
+  hitCircle(k.x, GY, 200, 0, -380); hopCars(k.x, 560);
+  heroHitCircle(k.x, GY - 100, 330, 3, 0);
   for (let ci = 0; ci < NCOL; ci++) { const d = Math.abs(ci * CS + CS / 2 - k.x); if (d < 560 && d >= 200 && cols[ci].length) breakCell(ci, cols[ci].length - 1, 0, -300); }
   for (let i = 0; i < 24; i++) smoke.push({ x: k.x + rand(-200, 200), y: GY - rand(0, 20), r: rand(18, 34), life: 1.4 });
 }
 function stepKaiju(k, dt, local) {
+  if (local && k.kb) { k.x += k.kb * dt; k.kb *= Math.exp(-5 * dt); if (Math.abs(k.kb) < 20) k.kb = 0; k.tx = k.x; }
+  if (k.dizzy > 0) k.dizzy -= dt;
   if (local) {
     const d = k.tx - k.x;
-    if (Math.abs(d) > 6 && !k.jump) { const sp = 170; k.x += Math.sign(d) * Math.min(Math.abs(d), sp * dt); k.dir = Math.sign(d); const w0 = k.walk; k.walk += dt * 6; if (Math.floor(w0 / Math.PI) !== Math.floor(k.walk / Math.PI)) { sndStep(); shake = Math.max(shake, 0.06); } }
+    if (Math.abs(d) > 6 && !k.jump && !(k.dizzy > 0.6)) { const sp = 170; k.x += Math.sign(d) * Math.min(Math.abs(d), sp * dt); k.dir = Math.sign(d); const w0 = k.walk; k.walk += dt * 6; if (Math.floor(w0 / Math.PI) !== Math.floor(k.walk / Math.PI)) { sndStep(); shake = Math.max(shake, 0.06); } }
     k.x = clamp(k.x, 90, W - 90);
   }
   if (k.jump) {
@@ -137,11 +182,128 @@ function stepKaiju(k, dt, local) {
   for (let i = 0; i < 4; i++) if (k.cd[i] > 0) k.cd[i] -= dt;
 }
 
+// ---- ヒーロー（たくさん こわすと そらから やってくる。かいじゅうの わざで やっつけると とんで かえる）----
+// st: 0 いない / 1 とんでくる / 2 たたかう / 3 やられて とんでいく
+// うごきは 子（host）が きめて くばる。ビームは みんなの がめんで とばし、あたった かいじゅうは じぶんで ふっとぶ
+const HERO_H = 290, HERO_AT = 420;
+let hero = { st: 0, x: 0, y: -400, hp: 0, max: 8, dir: -1, pose: 0, t: 0, atk: 2, hitT: 0, lv: 0 }, heroMeter = 0, beams = [], heroFx = [];
+function heroCome() {
+  const k = nearestTo(W / 2), from = k.x < W / 2 ? 1 : -1;
+  hero.st = 1; hero.lv++; hero.max = Math.min(12, 6 + hero.lv * 2); hero.hp = hero.max; hero.x = clamp(k.x + from * 320, 120, W - 120); hero.y = -500; hero.dir = -from; hero.t = 0; hero.atk = 2.2;
+  heroMeter = 0; Sfx.tone(523, 0.2, 'triangle', 0.15); Sfx.tone(784, 0.4, 'triangle', 0.15, 0.15); Sfx.tone(1047, 0.5, 'triangle', 0.12, 0.3);
+  if (counts) counts.heroCame++;
+}
+function nearestTo(x) { let b = me, bd = 1e9; for (const k of kaijus()) { const d = Math.abs(k.x - x); if (d < bd) { bd = d; b = k; } } return b; }
+function heroDamage(n, dir) {
+  if (hero.st !== 2 || role === 'oya') return false;
+  hero.hp -= n; hero.hitT = 0.35; hero.pose = 2; hero.t = 0;
+  hero.x = clamp(hero.x + (dir || (hero.x > nearestTo(hero.x).x ? 1 : -1)) * 70, 100, W - 100);
+  for (let i = 0; i < 6; i++) heroFx.push({ x: hero.x + rand(-40, 40), y: GY - rand(120, 260), vx: rand(-80, 80), vy: rand(-160, -60), life: 0.7, e: '💥' });
+  Sfx.tone(320, 0.15, 'square', 0.1, 0, 160);
+  if (hero.hp <= 0) heroDefeated();
+  sendHero(true); return true;
+}
+function heroHitCircle(cx, cy, r, n, dir) { if (hero.st !== 2) return false; const hy = GY - HERO_H * 0.5; if (Math.abs(cx - hero.x) < r + 50 && Math.abs(cy - hy) < r + HERO_H * 0.5) return heroDamage(n, dir); return false; }
+function heroHitCone(mx, my, dir, n) { if (hero.st !== 2) return false; const dx = (hero.x - mx) * dir; if (dx > 0 && dx < 560) return heroDamage(n, dir); return false; }
+function heroDefeated() {
+  hero.st = 3; hero.t = 0; Sfx.yay(); setTimeout(() => Sfx.chime(), 300); sndRoar();
+  for (let i = 0; i < 30; i++) heroFx.push({ x: hero.x + rand(-60, 60), y: GY - rand(40, 280), vx: rand(-200, 200), vy: rand(-300, -60), life: 1.4, e: '✨' });
+  if (counts) counts.heroWin++;
+}
+// ビーム: ヒーローの てから ほしが とぶ。かいじゅうに あたると ふっとんで くらくら
+function fireBeam(x, y, dir) { beams.push({ x, y, vx: dir * 820, life: 1.6 }); Sfx.tone(1200, 0.3, 'triangle', 0.1, 0, 2400); Sfx.tone(1800, 0.2, 'sine', 0.06, 0.05); }
+function knock(k, dir) { k.kb = dir * 520; k.dizzy = 1.2; k.jump = 0; k.jy = 0; shake = Math.max(shake, 0.25); sndCrash(0.6); Sfx.tone(600, 0.3, 'sine', 0.12, 0, 200); }
+function stepHero(dt) {
+  for (const b of beams) {
+    b.x += b.vx * dt; b.life -= dt;
+    if (!b.hit && Math.abs(b.x - me.x) < 70 && !me.jump) { b.hit = 1; b.life = 0; knock(me, Math.sign(b.vx)); if (counts) counts.knocked++; }
+    for (const P of peers.values()) if (!b.hit && Math.abs(b.x - P.k.x) < 70) { b.hit = 1; b.life = 0; P.k.dizzy = 1.2; }
+  }
+  beams = beams.filter(b => b.life > 0 && b.x > -100 && b.x < W + 100);
+  for (const f of heroFx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 300 * dt; f.life -= dt; }
+  heroFx = heroFx.filter(f => f.life > 0);
+  if (hero.hitT > 0) hero.hitT -= dt;
+  if (role === 'oya') { if (hero.tx !== undefined) { hero.x += (hero.tx - hero.x) * Math.min(1, dt * 8); hero.y += (hero.ty - hero.y) * Math.min(1, dt * 8); } return; }
+  if (!hero.st) return;
+  hero.t += dt;
+  const k = nearestTo(hero.x);
+  if (hero.st === 1) { // そらから おりてくる
+    hero.y = Math.min(0, hero.y + 520 * dt); hero.pose = 3;
+    if (hero.y >= 0) { hero.st = 2; hero.pose = 0; hero.t = 0; shake = Math.max(shake, 0.4); sndCrash(1.2); for (let i = 0; i < 16; i++) smoke.push({ x: hero.x + rand(-120, 120), y: GY - rand(0, 20), r: rand(16, 30), life: 1.2 }); }
+  } else if (hero.st === 2) { // かいじゅうの よこに たって ビーム
+    const side = hero.x >= k.x ? 1 : -1, want = clamp(k.x + side * 280, 100, W - 100);
+    hero.dir = -side;
+    if (hero.pose !== 2 || hero.t > 0.4) { const d = want - hero.x; if (Math.abs(d) > 10) { hero.x += Math.sign(d) * Math.min(Math.abs(d), 150 * dt); hero.pose = 1; } else hero.pose = 0; }
+    hero.atk -= dt;
+    if (hero.atk <= 0) { hero.atk = Math.max(1.6, 3.0 - hero.lv * 0.2); hero.pose = 4; hero.t = 0; const bx = hero.x + hero.dir * 70, by = GY - HERO_H * 0.62; fireBeam(bx, by, hero.dir); if (role !== 'solo') Multi.send({ a: 'g', i: 7, m: [Math.round(bx), Math.round(by), hero.dir] }, 0); }
+  } else if (hero.st === 3) { // くるくる まわって そらへ
+    hero.y -= 600 * dt; hero.x += hero.dir * -160 * dt;
+    if (hero.y < -900) hero.st = 0;
+  }
+  sendHero(false);
+}
+let heroSendT = 0;
+function sendHero(now) {
+  if (role === 'solo' || role === 'oya') return;
+  heroSendT -= 1 / 60; if (!now && heroSendT > 0) return; heroSendT = 0.1;
+  Multi.send({ a: 'g', i: 6, m: [hero.st, Math.round(hero.x), Math.round(hero.y), hero.hp, hero.max, hero.dir, hero.pose] }, 0);
+}
+function gotHero(m) {
+  const st = m[0] | 0;
+  if (st === 2 && hero.st === 1) { shake = Math.max(shake, 0.4); sndCrash(1.2); }
+  if (st === 3 && hero.st === 2) { Sfx.yay(); for (let i = 0; i < 30; i++) heroFx.push({ x: hero.x + rand(-60, 60), y: GY - rand(40, 280), vx: rand(-200, 200), vy: rand(-300, -60), life: 1.4, e: '✨' }); }
+  if (st === 1 && hero.st === 0) { hero.x = m[1]; hero.y = m[2]; Sfx.tone(784, 0.4, 'triangle', 0.15); }
+  if ((m[3] | 0) < hero.hp && st === 2) { hero.hitT = 0.35; for (let i = 0; i < 6; i++) heroFx.push({ x: hero.x + rand(-40, 40), y: GY - rand(120, 260), vx: rand(-80, 80), vy: rand(-160, -60), life: 0.7, e: '💥' }); }
+  hero.st = st; hero.tx = m[1]; hero.ty = m[2]; hero.hp = m[3] | 0; hero.max = Math.max(1, m[4] | 0); hero.dir = m[5] < 0 ? -1 : 1; hero.pose = m[6] | 0;
+}
+function drawHero(now) {
+  if (!hero.st) return;
+  const x = hero.x, y = GY + hero.y, d = hero.dir, p = hero.pose, walk = p === 1 ? Math.sin(now / 90) : 0;
+  ctx.save(); ctx.translate(x, y);
+  if (hero.st === 3) ctx.rotate(now / 120);
+  if (hero.st === 2) { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0, 4, 80, 14, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.scale(d, 1);
+  if (hero.hitT > 0) ctx.translate(Math.sin(now / 20) * 6, 0);
+  // マント
+  const fl = Math.sin(now / 160) * 10 + (hero.st === 1 ? 30 : 0);
+  ctx.fillStyle = '#e8384f'; ctx.beginPath(); ctx.moveTo(-30, -250); ctx.quadraticCurveTo(-90 - fl, -150, -80 - fl, -40); ctx.lineTo(-10, -70); ctx.lineTo(20, -250); ctx.fill();
+  // あし
+  ctx.fillStyle = '#2d5bd8';
+  ctx.beginPath(); ctx.roundRect(-34 + walk * 12, -110, 30, 110, 12); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(6 - walk * 12, -110, 30, 110, 12); ctx.fill();
+  ctx.fillStyle = '#e8384f'; ctx.beginPath(); ctx.roundRect(-38 + walk * 12, -26, 38, 26, 8); ctx.fill(); ctx.beginPath(); ctx.roundRect(2 - walk * 12, -26, 38, 26, 8); ctx.fill();
+  // からだ
+  ctx.fillStyle = '#dfe6f2'; ctx.beginPath(); ctx.roundRect(-46, -250, 92, 150, 30); ctx.fill();
+  ctx.fillStyle = '#2d5bd8'; ctx.beginPath(); ctx.roundRect(-46, -140, 92, 40, 14); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 9 : 22; ctx.lineTo(Math.cos(a) * r, -195 + Math.sin(a) * r); } ctx.fill();
+  // うで（ビームの ときは まえへ）
+  ctx.strokeStyle = '#dfe6f2'; ctx.lineWidth = 24; ctx.lineCap = 'round';
+  const shoot = p === 4 && hero.t < 0.5, upArm = hero.st === 1 || hero.st === 3;
+  ctx.beginPath(); ctx.moveTo(34, -225); ctx.lineTo(shoot ? 100 : upArm ? 50 : 52, shoot ? -180 : upArm ? -320 : -150); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-34, -225); ctx.lineTo(-56, -150); ctx.stroke();
+  ctx.fillStyle = '#2d5bd8'; ctx.beginPath(); ctx.arc(shoot ? 104 : upArm ? 52 : 54, shoot ? -180 : upArm ? -326 : -146, 15, 0, Math.PI * 2); ctx.fill();
+  // あたま（まるい ヘルメット と みどりの めがね）
+  ctx.fillStyle = '#dfe6f2'; ctx.beginPath(); ctx.arc(0, -290, 42, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2d5bd8'; ctx.beginPath(); ctx.moveTo(-8, -334); ctx.lineTo(8, -334); ctx.lineTo(4, -300); ctx.lineTo(-4, -300); ctx.fill();
+  ctx.fillStyle = hero.st === 3 ? '#9aa' : '#58e0b0'; ctx.beginPath(); ctx.roundRect(0, -300, 40, 18, 9); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(24, -296, 8, 5);
+  ctx.restore();
+  // げんき（ハート の かず）
+  if (hero.st === 2) for (let i = 0; i < hero.max; i++) { ctx.globalAlpha = i < hero.hp ? 1 : 0.25; drawEmoji(ctx, '💙', hero.x + (i - (hero.max - 1) / 2) * 18, GY - HERO_H - 70, 16); }
+  ctx.globalAlpha = 1;
+}
+function drawBeams(now) {
+  for (const b of beams) { ctx.fillStyle = 'rgba(255,240,120,.5)'; ctx.beginPath(); ctx.ellipse(b.x - Math.sign(b.vx) * 40, b.y, 60, 12, 0, 0, Math.PI * 2); ctx.fill(); drawEmoji(ctx, '⭐', b.x, b.y, 44 + Math.sin(now / 50) * 6); }
+  for (const f of heroFx) { ctx.globalAlpha = Math.min(1, f.life * 2); drawEmoji(ctx, f.e, f.x, f.y, 30); }
+  ctx.globalAlpha = 1;
+}
+
 // ---- さわる ----
 let hold = null;
 cv.addEventListener('pointerdown', (e) => {
   const [x, y] = toWorld(e);
   // ビルを タップ → ちかければ パンチ、とおければ そっちへ あるく
+  if (hero.st === 2 && Math.abs(x - hero.x) < 90 && y > GY - HERO_H - 40 && Math.abs(x - me.x) < 320 && me.cd[3] <= 0) { me.cd[3] = 0.25; doAct(me, 4, x, y, x > me.x ? 1 : -1, true); return; }
   const ci = Math.floor(x / CS), col = cols[ci];
   const onBld = col && y < GY && y > cellY(col.length - 1);
   if (onBld && Math.abs(x - me.x) < 260 && y > GY - KH - 60 && me.cd[3] <= 0) { me.cd[3] = 0.25; doAct(me, 4, x, y, x > me.x ? 1 : -1, true); return; }
@@ -184,6 +346,8 @@ Multi.duo('kaijuu', {
     const m = msg.m;
     if (msg.i === 1 && num(m, 3)) { const P = peer(msg.from); P.tx = m[0]; P.k.dir = m[1] < 0 ? -1 : 1; }
     else if (msg.i === 2 && num(m, 4)) { const P = peer(msg.from); doAct(P.k, m[0] | 0, m[1], m[2], m[3] < 0 ? -1 : 1, false); }
+    else if (msg.i === 6 && num(m, 7) && role === 'oya') gotHero(m);
+    else if (msg.i === 7 && num(m, 3)) fireBeam(m[0], m[1], m[2] < 0 ? -1 : 1);
     else if (msg.i === 5 && num(m, 2) && role === 'oya') { if ((m[1] | 0) !== gen) { gen = m[1] | 0; makeCity(m[0] | 0); } }
   },
 });
@@ -216,6 +380,7 @@ function step(dt) {
   for (const f of flames) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; f.r += 30 * dt; }
   flames = flames.filter(f => f.life > 0);
   if (shake > 0) shake -= dt;
+  stepCars(dt); stepHero(dt);
   // ほとんど こわれたら こびとが たてなおす
   if (role !== 'oya') {
     if (remain() < total * 0.22) { rebuildT += dt; if (rebuildT > 2.5) { newCity(); Sfx.chime(); if (counts) counts.rebuilt++; } }
@@ -264,6 +429,29 @@ function drawKaiju(k, now) {
   ctx.fillStyle = 'rgba(255,120,140,.5)'; ctx.beginPath(); ctx.ellipse(76, -238, 12, 7, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
   if (k.av) drawEmoji(ctx, k.av, x, GY - KH - 70 - k.jy, 40);
+  if (k.dizzy > 0) for (let i = 0; i < 3; i++) { const a = now / 200 + i * 2.1; drawEmoji(ctx, '💫', x + d * 48 + Math.cos(a) * 50, GY - KH - 10 - k.jy + Math.sin(a) * 14, 28); }
+}
+// ---- くるま（みちを はしる。かいじゅうが ちかいと にげる。どしんで ぴょん）----
+let cars = [];
+for (let i = 0; i < 7; i++) cars.push({ x: rand(0, W), dir: Math.random() < 0.5 ? -1 : 1, sp: rand(60, 110), c: pick(['#ff5a5a', '#3f8cff', '#ffd23f', '#2fbf6a', '#ffffff', '#ff9f43']), hop: 0, vy: 0, bus: Math.random() < 0.25 });
+function stepCars(dt) {
+  for (const cr of cars) {
+    const kx = nearestKaiju(cr.x), d = cr.x - kx;
+    const flee = Math.abs(d) < 360; if (flee) cr.dir = d > 0 ? 1 : -1;
+    cr.x += cr.dir * (flee ? cr.sp * 2.6 : cr.sp) * dt;
+    if (cr.x < -60) cr.x = W + 50; else if (cr.x > W + 60) cr.x = -50;
+    if (cr.hop > 0 || cr.vy) { cr.vy += 1500 * dt; cr.hop -= cr.vy * dt; if (cr.hop <= 0) { cr.hop = 0; cr.vy = 0; } }
+  }
+}
+function hopCars(x, r) { for (const cr of cars) if (Math.abs(cr.x - x) < r && cr.hop === 0) { cr.vy = -rand(300, 520); cr.hop = 0.01; } }
+function drawCar(cr) {
+  const L = cr.bus ? 58 : 38, y = GY + 30 - cr.hop;
+  ctx.save(); ctx.translate(cr.x, y); ctx.scale(cr.dir, 1);
+  ctx.fillStyle = cr.c; ctx.beginPath(); ctx.roundRect(-L / 2, -16, L, 14, 5); ctx.fill();
+  if (cr.bus) { ctx.beginPath(); ctx.roundRect(-L / 2, -28, L, 14, 5); ctx.fill(); ctx.fillStyle = '#cfeaff'; for (let i = 0; i < 4; i++) ctx.fillRect(-L / 2 + 5 + i * 13, -25, 9, 8); }
+  else { ctx.beginPath(); ctx.roundRect(-L / 4, -26, L / 2, 12, 5); ctx.fill(); ctx.fillStyle = '#cfeaff'; ctx.fillRect(-L / 4 + 3, -23, L / 2 - 6, 7); }
+  ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(-L / 2 + 9, -2, 5, 0, Math.PI * 2); ctx.arc(L / 2 - 9, -2, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 function drawCity(now) {
   for (let ci = Math.max(0, Math.floor(camX / CS) - 1); ci <= Math.min(NCOL - 1, Math.floor((camX + VW) / CS) + 1); ci++) {
@@ -271,28 +459,39 @@ function drawCity(now) {
     col.forEach((c, j) => {
       const y = cellY(j) - c.fy;
       ctx.fillStyle = c.burn > 0 ? (Math.sin(now / 50 + ci + j) > 0 ? '#ff8a2a' : '#ffcf3a') : c.c;
-      if (c.roof) { ctx.beginPath(); ctx.moveTo(x - 1, y + CS); ctx.lineTo(x + CS / 2, y + 2); ctx.lineTo(x + CS + 1, y + CS); ctx.fill(); }
+      if (c.roof === 1) { ctx.beginPath(); ctx.moveTo(x - 1, y + CS); ctx.lineTo(x + CS / 2, y + 2); ctx.lineTo(x + CS + 1, y + CS); ctx.fill(); }
+      else if (c.roof === 2) { ctx.beginPath(); ctx.arc(x + CS / 2, y + CS, CS / 2 + 1, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + CS / 2, y + CS / 2 + 2, 3, 0, Math.PI * 2); ctx.fill(); }
+      else if (c.roof === 3) { ctx.beginPath(); ctx.moveTo(x - 7, y + CS); ctx.lineTo(x - 1, y + 8); ctx.lineTo(x + CS + 1, y + 8); ctx.lineTo(x + CS + 7, y + CS); ctx.fill(); }
+      else if (c.roof === 4) { ctx.fillRect(x + CS / 2 - 2, y + 2, 4, CS - 2); ctx.fillStyle = c.burn > 0 ? '#ffcf3a' : Math.sin(now / 300 + ci) > 0 ? '#ff4d4d' : '#ffd0d0'; ctx.beginPath(); ctx.arc(x + CS / 2, y + 3, 4, 0, Math.PI * 2); ctx.fill(); }
       else ctx.fillRect(x, y, CS, CS);
-      if (c.win && !c.roof) { ctx.fillStyle = c.burn > 0 ? '#fff3a0' : 'rgba(255,250,210,.9)'; ctx.fillRect(x + 6, y + 6, CS - 12, CS - 12); }
+      if (c.stripe && !c.burn) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.moveTo(x, y + CS * 0.6); ctx.lineTo(x + CS, y); ctx.lineTo(x + CS, y + CS * 0.4); ctx.lineTo(x, y + CS); ctx.fill(); }
+      if (c.win && !c.roof) {
+        ctx.fillStyle = c.burn > 0 ? '#fff3a0' : c.win === 3 ? (Math.sin(ci * 7.3 + j * 3.1) > 0 ? '#ffe066' : '#7fe0ff') : c.glass ? 'rgba(200,235,255,.85)' : 'rgba(255,250,210,.9)';
+        if (c.win === 2) ctx.fillRect(x + 4, y + 4, CS - 8, CS - 4); else ctx.fillRect(x + 6, y + 6, CS - 12, CS - 12);
+      }
+      if (c.cream && !c.burn) { ctx.fillStyle = '#fffaf2'; ctx.fillRect(x, y, CS, 6); ctx.beginPath(); ctx.arc(x + 6, y + 6, 4, 0, Math.PI); ctx.arc(x + 17, y + 6, 5, 0, Math.PI); ctx.fill(); }
       if (!c.roof) { ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, CS - 1, CS - 1); }
     });
   }
 }
 function draw(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const g = ctx.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, '#ffb36b'); g.addColorStop(0.7, '#ffe2b8'); g.addColorStop(1, '#ffe2b8');
+  const TH = THEMES[theme()];
+  const g = ctx.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, TH.sky[0]); g.addColorStop(0.7, TH.sky[1]); g.addColorStop(1, TH.sky[1]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, SW, SH);
+  if (theme() === 4) { ctx.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 60; i++) { const x = (i * 211) % SW, y = (i * 97) % (SH * 0.55); ctx.globalAlpha = 0.4 + 0.4 * Math.sin(now / 500 + i); ctx.fillRect(x, y, 2.5, 2.5); } ctx.globalAlpha = 1; ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(SW * 0.8, SH * 0.15, 34, 0, Math.PI * 2); ctx.fill(); }
   const sx = shake > 0 ? rand(-1, 1) * shake * 18 : 0, sy = shake > 0 ? rand(-1, 1) * shake * 18 : 0;
   ctx.setTransform(dpr * SK, 0, 0, dpr * SK, dpr * (-camX * SK + sx), dpr * (OY() * SK + sy));
   // とおくの やま と まち
-  ctx.fillStyle = 'rgba(200,120,90,.25)';
+  ctx.fillStyle = TH.hill;
   ctx.beginPath(); ctx.moveTo(camX * 0.6 - 200, GY);
   for (let x = -200; x <= W + 400; x += 120) ctx.lineTo(camX * 0.6 + x - camX * 0.6 + camX * 0.4, GY - 180 - 60 * Math.abs(Math.sin(x * 0.01)));
   ctx.lineTo(W + 400, GY); ctx.fill();
-  ctx.fillStyle = '#c8e6a0'; ctx.fillRect(-400, GY, W + 800, 300);
+  ctx.fillStyle = TH.grass; ctx.fillRect(-400, GY, W + 800, 300);
   ctx.fillStyle = '#8a8f99'; ctx.fillRect(-400, GY + 10, W + 800, 34);
   ctx.fillStyle = '#fff'; for (let x = 0; x < W; x += 80) ctx.fillRect(x, GY + 25, 40, 4);
   drawCity(now);
+  for (const cr of cars) drawCar(cr);
   for (const s of smoke) { ctx.globalAlpha = Math.min(0.6, s.life * 0.5); ctx.fillStyle = '#b9b2ad'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
   for (const b of builders) { const k = Math.min(1, b.t); ctx.globalAlpha = k; ctx.save(); ctx.translate(b.x, GY - 16); if (b.dir > 0) ctx.scale(-1, 1); drawEmoji(ctx, '👷', 0, 0, 34); ctx.restore(); }
@@ -300,6 +499,7 @@ function draw(now) {
   for (const p of people) { ctx.save(); ctx.translate(p.x, GY - 14 - Math.abs(Math.sin(p.x / 14)) * 4); if (p.dir > 0) ctx.scale(-1, 1); drawEmoji(ctx, p.e, 0, 0, 26); ctx.restore(); }
   for (const P of peers.values()) drawKaiju(P.k, now);
   drawKaiju(me, now);
+  drawHero(now); drawBeams(now);
   for (const f of flames) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.life > 0.4 ? '#ffd23f' : '#ff7a2e'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
   for (const d of debris) { ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.r); ctx.fillStyle = d.c; ctx.fillRect(-d.s / 2, -d.s / 2, d.s, d.s); ctx.restore(); }
@@ -318,6 +518,14 @@ function loop(now) {
 let counts = null, autoT = 0;
 function autoPlay(dt) {
   autoT -= dt; if (autoT > 0) return; autoT = 0.4;
+  // ヒーローが いたら そっちへ（ひとが さわる くらいの はやさ: 1びょうに 1かい くらい）
+  if (hero.st === 2) {
+    autoT = rand(0.8, 1.3);
+    const side = me.x < hero.x ? 1 : -1, d = Math.abs(hero.x - me.x);
+    me.tx = hero.x - side * 170; me.dir = side;
+    if (d < 320) { const r = Math.random(); if (r < 0.25) press(1); else if (r < 0.45) press(2); else if (r < 0.6) press(3); else if (me.cd[3] <= 0) { me.cd[3] = 0.25; doAct(me, 4, hero.x, GY - 160, side, true); } }
+    return;
+  }
   // いちばん ちかい ビルへ あるいて こわす
   let best = -1, bd = 1e9;
   for (let ci = 0; ci < NCOL; ci++) if (cols[ci].length) { const d = Math.abs(ci * CS - me.x); if (d < bd) { bd = d; best = ci; } }
@@ -328,7 +536,8 @@ function autoPlay(dt) {
 }
 window.__kaijuu = {
   auto: false, get me() { return me; }, get role() { return role; }, remain, get total() { return total; }, get gen() { return gen; }, get peers() { return peers; },
-  count() { counts = { cells: 0, rebuilt: 0 }; return counts; }, press,
+  count() { counts = { cells: 0, rebuilt: 0, heroCame: 0, heroWin: 0, knocked: 0 }; return counts; }, press,
+  get hero() { return hero; }, heroCome, sim(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { autoPlay(1 / 60); step(1 / 60); } return counts; }, newCity: () => { newCity(); },
 };
 if (!cols.length) newCity();
 requestAnimationFrame(loop);
