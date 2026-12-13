@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ffd6e6">
 <title>ちいさなおうち</title>
-<link rel="stylesheet" href="common.css?v=29">
+<link rel="stylesheet" href="common.css?v=30">
 <style>
   body { background: #bfe6ff; }
   #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -44,7 +44,27 @@ const FUR = [
   { e: '🛏️', s: 96, act: 'sleep' }, { e: '🛁', s: 86, act: 'bath' }, { e: '🚽', s: 62, act: 'toilet' }, { e: '🍳', s: 58, act: 'cook' },
   { e: '🛋️', s: 88, act: 'sit' }, { e: '📺', s: 66, act: 'tv' }, { e: '🎹', s: 76, act: 'piano' }, { e: '🪴', s: 56, act: 'water' },
   { e: '🧸', s: 52, act: 'play' }, { e: '🪑', s: 58, act: 'eat' },
+  // ここから: すんでいる こが たのしく すごすと ひとつずつ ふえる（lock の じゅんばん）
+  { e: '🎄', s: 92, act: 'tree', lock: 1 }, { e: '🧺', s: 56, act: 'laundry', lock: 2 }, { e: '🐠', s: 60, act: 'fish', lock: 3 }, { e: '🎮', s: 54, act: 'game', lock: 4 },
+  { e: '🎨', s: 66, act: 'paint', lock: 5 }, { e: '🎂', s: 60, act: 'cake', lock: 6 }, { e: '📚', s: 56, act: 'read', lock: 7 }, { e: '🔭', s: 70, act: 'star', lock: 8 },
+  { e: '🧩', s: 52, act: 'puzzle', lock: 9 }, { e: '🏀', s: 50, act: 'ball', lock: 10 },
 ];
+// たのしかった かず（pts）で かぐが ふえる。はじめは はやく、だんだん ゆっくり
+const UNLOCK = (k) => 10 + (k - 1) * 16;
+let pts = 0;
+try { pts = clamp(parseInt(localStorage.getItem('ouchi-pt') || '0', 10) || 0, 0, 99999); } catch (e) {}
+const isOpen = (t) => FUR[t] && (!FUR[t].lock || pts >= UNLOCK(FUR[t].lock));
+let newT = -1, newGlow = 0;
+function addPts(n) {
+  const before = FUR.map((_, t) => isOpen(t));
+  pts += n; try { localStorage.setItem('ouchi-pt', String(pts)); } catch (e) {}
+  FUR.forEach((_, t) => { if (isOpen(t) && !before[t]) unlockFx(t); });
+}
+function unlockFx(t) {
+  newT = t; newGlow = 6; page = 1; Sfx.chime(); setTimeout(() => Sfx.yay(), 250);
+  const x = trayX(t % PAGE); for (let i = 0; i < 16; i++) fx.push({ x: x + rand(-30, 30), y: TRAY_Y - 20, vx: rand(-90, 90), vy: rand(-160, -60), life: 1.2, e: pick(['✨', '🎉', '⭐']) });
+  if (counts) counts.unlocked++;
+}
 const KEY = 'ouchi-v1';
 function loadHouse() {
   try { const a = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(a)) return a.filter(f => f && FUR[f.t] && LV[f.lv] && isFinite(f.x)).slice(0, 24); } catch (e) {}
@@ -88,6 +108,7 @@ function startAct(p) {
   if (a === 'bath') Sfx.tone(700, 0.3, 'sine', 0.1, 0, 1100);
   if (a === 'cook') Sfx.noise(1.2, 0.08, 3000, 0, 'highpass');
   if (counts) counts.acts[a] = (counts.acts[a] || 0) + 1;
+  if (host()) addPts(1);
 }
 function stepFolk(p, dt) {
   if (p.jump > 0) p.jump -= dt;
@@ -133,15 +154,32 @@ function actFx(p, dt, now) {
   else if (a === 'play') emit('✨', 2);
   else if (a === 'eat') emit(pick(['🍙', '😋']), 0.8);
   else if (a === 'sit') emit('💕', 0.4);
+  else if (a === 'tree') emit(pick(['🎁', '✨', '⭐']), 1.2);
+  else if (a === 'laundry') emit('👕', 0.8);
+  else if (a === 'fish') emit(pick(['🫧', '🐟']), 1.5);
+  else if (a === 'game') emit(pick(['⭐', '🎵']), 1.5);
+  else if (a === 'paint') emit(pick(['🎨', '✨']), 1);
+  else if (a === 'cake') emit(pick(['🍰', '🎉', '😋']), 1.2);
+  else if (a === 'read') emit('💭', 0.6);
+  else if (a === 'star') emit(night() ? pick(['⭐', '🌙']) : '✨', 1.2);
+  else if (a === 'puzzle') emit('🧩', 0.8);
+  else if (a === 'ball') { emit('🏀', 0.5); if (p.jump <= 0 && Math.random() < dt * 2) { p.jump = 0.5; Sfx.boing(); } }
 }
 
 // ---- さわる ----
-const TRAY_Y = 718;
-const trayX = (i) => 110 + i * 109;
+const TRAY_Y = 718, PAGE = 10;
+const trayX = (i) => 100 + i * 100;
+const PAGE_X = 1110;
+let page = 0;
 cv.addEventListener('pointerdown', (e) => {
   const [x, y] = toWorld(e);
   // はこの かぐ
-  if (y > TRAY_Y - 50) { const i = FUR.findIndex((_, i) => Math.abs(trayX(i) - x) < 50); if (i >= 0) { drag = { id: e.pointerId, kind: 'new', t: i, x, y }; Sfx.pop(); } return; }
+  if (y > TRAY_Y - 50) {
+    if (Math.abs(x - PAGE_X) < 50) { page = 1 - page; Sfx.tone(660, 0.08, 'sine', 0.12); Sfx.tone(880, 0.08, 'sine', 0.1, 0.06); return; }
+    const k = [...Array(PAGE).keys()].find(k => Math.abs(trayX(k) - x) < 48), t = k === undefined ? -1 : page * PAGE + k;
+    if (t >= 0 && FUR[t]) { if (isOpen(t)) { drag = { id: e.pointerId, kind: 'new', t, x, y }; Sfx.pop(); if (t === newT) newGlow = 0; } else Sfx.tone(220, 0.1, 'triangle', 0.08); }
+    return;
+  }
   // すんでいる こ
   const p = folks.find(p => !p.climb && Math.hypot(p.x - x, (p.y - 34) - y) < 40);
   if (p) { drag = { id: e.pointerId, kind: 'folk', p, x, y, x0: x, y0: y, moved: false }; return; }
@@ -186,7 +224,7 @@ function request(op, a = 0, b = 0, c = 0) {
   else { applyReq(op, a, b, c, true); Multi.send({ a: 'g', i: 3, m: [op, a, b, c] }, 0); }
 }
 function applyReq(op, a, b, c, preview) {
-  if (op === 1 && FUR[a] && LV[c] && furn.length < 24) { furn.push({ t: a, x: b, lv: c }); place(b, c); }
+  if (op === 1 && isOpen(a) && LV[c] && furn.length < 24) { furn.push({ t: a, x: b, lv: c }); place(b, c); }
   else if (op === 2 && furn[a] && LV[c]) { furn[a].x = b; furn[a].lv = c; place(b, c); }
   else if (op === 3 && furn[a]) { furn.splice(a, 1); for (const p of folks) { if (p.use === a) { p.use = -1; p.st = 'idle'; p.t = 0.5; } else if (p.use > a) p.use--; } Sfx.tone(400, 0.15, 'sine', 0.1, 0, 200); }
   else if (op === 4 && folks[a]) { folks[a].jump = 0.5; Sfx.boing(); fx.push({ x: folks[a].x, y: folks[a].y - 90, vx: 0, vy: -40, life: 1, e: '❤️' }); }
@@ -199,7 +237,7 @@ function place(x, lv) { Sfx.tone(330, 0.08, 'sine', 0.18); Sfx.tone(220, 0.1, 's
 
 // ---- 家族部屋 ----
 const num = (m, n) => Array.isArray(m) && m.length >= n && m.every(v => typeof v === 'number' && isFinite(v));
-function sendHouse() { if (role === 'solo' || !host()) return; Multi.send({ a: 'g', i: 2, m: [furn.length, ...furn.flatMap(f => [f.t, Math.round(f.x), f.lv])] }, 0); }
+function sendHouse() { if (role === 'solo' || !host()) return; Multi.send({ a: 'g', i: 2, m: [furn.length, ...furn.flatMap(f => [f.t, Math.round(f.x), f.lv]), Math.min(pts, 99999)] }, 0); }
 const ACTS = ['idle', 'walk', 'act'];
 let fSendT = 0, hSendT = 0;
 function sendFolks() { Multi.send({ a: 'g', i: 1, m: [Math.round((day % 1) * 1000), ...folks.flatMap(p => [Math.round(p.x), Math.round(p.y), p.lv, ACTS.indexOf(p.st) + (p.use + 1) * 4, p.dir])] }, 0); }
@@ -210,7 +248,7 @@ Multi.duo('ouchi', {
     if (msg.a !== 'g') return;
     const m = msg.m;
     if (msg.i === 3 && num(m, 4) && host()) applyReq(m[0] | 0, m[1] | 0, m[2] | 0, m[3] | 0);
-    else if (msg.i === 2 && num(m, 1) && !host()) { const n = clamp(m[0] | 0, 0, 24); const a = []; for (let j = 0; j < n; j++) { const t = m[1 + j * 3] | 0, lv = m[3 + j * 3] | 0; if (FUR[t] && LV[lv]) a.push({ t, x: m[2 + j * 3], lv }); } furn = a; }
+    else if (msg.i === 2 && num(m, 1) && !host()) { const n = clamp(m[0] | 0, 0, 24); const a = []; for (let j = 0; j < n; j++) { const t = m[1 + j * 3] | 0, lv = m[3 + j * 3] | 0; if (FUR[t] && LV[lv]) a.push({ t, x: m[2 + j * 3], lv }); } furn = a; const hp = m[1 + n * 3]; if (typeof hp === 'number' && hp !== pts) { const before = FUR.map((_, t) => isOpen(t)); pts = hp | 0; FUR.forEach((_, t) => { if (isOpen(t) && !before[t] && hp > 0) unlockFx(t); }); } }
     else if (msg.i === 1 && num(m, 1 + folks.length * 5) && !host()) {
       day = m[0] / 1000;
       folks.forEach((p, j) => { if (p.held) return; const o = 1 + j * 5; p.tx = m[o]; p.ty = m[o + 1]; p.lv = clamp(m[o + 2] | 0, 0, 2); const v = m[o + 3] | 0; p.st = ACTS[v & 3] || 'idle'; p.use = (v >> 2) - 1; p.dir = m[o + 4] < 0 ? -1 : 1; });
@@ -300,22 +338,35 @@ function draw(now) {
   for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life); drawEmoji(ctx, f.e, f.x, f.y, 28); }
   ctx.globalAlpha = 1;
   // かぐの はこ
-  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.roundRect(50, TRAY_Y - 48, 1100, 96, 24); ctx.fill();
-  FUR.forEach((F, i) => drawEmoji(ctx, F.e, trayX(i), TRAY_Y, 62));
+  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.roundRect(40, TRAY_Y - 48, 1020, 96, 24); ctx.fill();
+  for (let k = 0; k < PAGE; k++) {
+    const t = page * PAGE + k, F = FUR[t]; if (!F) continue;
+    if (isOpen(t)) {
+      if (t === newT && newGlow > 0) { ctx.fillStyle = `rgba(255,220,90,${0.35 + 0.3 * Math.sin(now / 150)})`; ctx.beginPath(); ctx.arc(trayX(k), TRAY_Y, 44, 0, Math.PI * 2); ctx.fill(); }
+      drawEmoji(ctx, F.e, trayX(k), TRAY_Y, 60);
+    } else { ctx.globalAlpha = 0.35; drawEmoji(ctx, '🎁', trayX(k), TRAY_Y, 46); ctx.globalAlpha = 1; }
+  }
+  // つぎの はこ（▶ / ◀）と どっちの はこか の てん
+  ctx.fillStyle = FUR.some((_, t) => t >= PAGE && t === newT && newGlow > 0) && page === 0 ? `rgba(255,210,80,${0.6 + 0.3 * Math.sin(now / 150)})` : 'rgba(120,150,200,.85)';
+  ctx.beginPath(); ctx.arc(PAGE_X, TRAY_Y - 6, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); const sg = page === 0 ? 1 : -1; ctx.moveTo(PAGE_X - 10 * sg, TRAY_Y - 22); ctx.lineTo(PAGE_X + 14 * sg, TRAY_Y - 6); ctx.lineTo(PAGE_X - 10 * sg, TRAY_Y + 10); ctx.fill();
+  for (let q = 0; q < 2; q++) { ctx.fillStyle = q === page ? '#5a7bc0' : 'rgba(90,123,192,.3)'; ctx.beginPath(); ctx.arc(PAGE_X - 8 + q * 16, TRAY_Y + 38, 5, 0, Math.PI * 2); ctx.fill(); }
   if (drag && drag.kind !== 'folk') { const F = FUR[drag.kind === 'new' ? drag.t : furn[drag.i] ? furn[drag.i].t : 0]; ctx.globalAlpha = 0.85; drawEmoji(ctx, F.e, drag.x, drag.y, F.s * 1.1); ctx.globalAlpha = 1; }
 }
 
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  step(dt, now);
+  step(dt, now); if (newGlow > 0) newGlow -= dt;
   draw(now);
   requestAnimationFrame(loop);
 }
 let counts = null;
 window.__ouchi = {
   get furn() { return furn; }, get folks() { return folks; }, get role() { return role; }, get day() { return day; }, set day(v) { day = v; },
-  count() { counts = { acts: {}, req: 0 }; return counts; }, request,
+  count() { counts = { acts: {}, req: 0, unlocked: 0 }; return counts; }, request,
+  get pts() { return pts; }, set pts(v) { pts = v; }, addPts, get page() { return page; }, isOpen,
+  sim(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) step(1 / 60, performance.now()); return counts; },
 };
 requestAnimationFrame(loop);
 </script>
