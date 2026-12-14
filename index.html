@@ -179,6 +179,7 @@ const PAGES = [
   ['oshiro', '🏰', '#7cc46a', '#3f8a33'],
   ['ouchi', '🏡', '#ffa8c8', '#c9658c'],
   ['fune', '⛵', '#3fa9e8', '#1a6aa3'],
+  ['gorufu', '🚩', '#7ccf5e', '#3f8a33'],
   ['nami', '🌊', '#20b2e8', '#0d6f99', 'gpu'], ['tamago', '🥚', '#f3d9a8', '#c4a167'],
   ['roketto', '🚀', '#ff3b3b', '#a81c1c'], ['kyouryuu', '🦖', '#4caf50', '#2e7031'],
   ['keeki', '🎂', '#ff8fb8', '#c95a85'], ['obake', '👻', '#b388ff', '#6a3fc2'],
@@ -252,7 +253,7 @@ const GROUPS = [
   { e: '🐶', bg: '#ffe6cc', bd: '#f0ac6a', items: ['doubutsu', 'nigeru', 'sakana', 'nadenade', 'kyouryuu', 'tamago', 'osanpo', 'tsuri', 'kaeru', 'mushitori', 'suberidai', 'iruka'] },
   { e: '👆', bg: '#e2f7d9', bd: '#8fce73', items: ['fukifuki', 'nijipen', 'katachi', 'mizuyari', 'biyoon', 'awaawa', 'domino', 'sentaku', 'hamigaki', 'tako', 'sutanpu', 'karakuri', 'aiueo', 'nendo', 'ouchi'] },
   { e: '🎵', bg: '#eadfff', bd: '#ae8ff0', items: ['ongaku', 'taiko', 'onara', 'kao', 'kusuguri', 'beru', 'korokoro'] },
-  { e: '🎮', bg: '#d9f5f2', bd: '#6fcfc4', items: ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'pyonpyon', 'tsumiki', 'inseki', 'gattai', 'booringu', 'sakkaa', 'robobatoru', 'koma', 'daibouken', 'doukutsu', 'bokujou', 'koujou', 'zakobako', 'kuzushi', 'jiorama', 'yukigassen', 'kaijuu', 'oshiro', 'fune'] },
+  { e: '🎮', bg: '#d9f5f2', bd: '#6fcfc4', items: ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'pyonpyon', 'tsumiki', 'inseki', 'gattai', 'booringu', 'sakkaa', 'robobatoru', 'koma', 'daibouken', 'doukutsu', 'bokujou', 'koujou', 'zakobako', 'kuzushi', 'jiorama', 'yukigassen', 'kaijuu', 'oshiro', 'fune', 'gorufu'] },
   { e: '💕', bg: '#ffe0f0', bd: '#ff7ab8', duoOnly: true, items: ['kakurenbo', 'tsunahiki', 'rarii'] },
 ];
 const grid = document.getElementById('grid'), jump = document.getElementById('jump');
@@ -267,7 +268,7 @@ async function hasWebGPU() {
 const can = { gpu: await hasWebGPU(), hic: HIC.supported, mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder), duo: true };
 // ---- ひらいた ことの ある ボタン（この ブラウザに おぼえておく） ----
 // はじめて この しくみが うごく ときは、ふるい ボタンは「ひらいた こと あり」に しておき、さいきん ふえた ぶんだけ ✨ に する
-const NEWEST = ['fune', 'ouchi', 'oshiro', 'kaijuu', 'yukigassen', 'nendo', 'santa', 'koma', 'robobatoru', 'kuzushi', 'koujou', 'bokujou', 'zakobako', 'doukutsu', 'jiorama', 'kankan', 'pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
+const NEWEST = ['gorufu', 'fune', 'ouchi', 'oshiro', 'kaijuu', 'yukigassen', 'nendo', 'santa', 'koma', 'robobatoru', 'kuzushi', 'koujou', 'bokujou', 'zakobako', 'doukutsu', 'jiorama', 'kankan', 'pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
 let seen;
 try { seen = JSON.parse(localStorage.getItem('iroiro-seen')); } catch (e) {}
 if (!Array.isArray(seen)) { seen = PAGES.map(p => p[0]).filter(f => !NEWEST.includes(f)); saveSeen(); }
