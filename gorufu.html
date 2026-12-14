@@ -24,11 +24,17 @@
 // 家族部屋: みんな じぶんの ボールで おなじ ホールを うつ。ぜんいん はいったら 子が つぎの ホールへ。
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const W = 1200, H = 700;
-let dpr = fitCanvas(cv, ctx), SW = innerWidth, SH = innerHeight, SK = 1, SX = 0, SY = 0;
-function layout() { SW = innerWidth; SH = innerHeight; SK = Math.min(SW / W, SH / H); SX = (SW - W * SK) / 2; SY = (SH - H * SK) / 2; }
+let dpr = fitCanvas(cv, ctx), SW = innerWidth, SH = innerHeight, SK = 1, SX = 0, SY = 0, ROT = false;
+// たてながの がめん（スマホを たてに もつ）では コースを 90ど まわす（すすむ ほうが うえ）。
+// たっている もの（き・はた・どうぶつ・ボールの たかさ）は up() で がめんの うえ むきに もどして かく
+function layout() { SW = innerWidth; SH = innerHeight; ROT = SH > SW * 1.1; const vw = ROT ? H : W, vh = ROT ? W : H; SK = Math.min(SW / vw, SH / vh); SX = (SW - vw * SK) / 2; SY = (SH - vh * SK) / 2; }
 layout();
-addEventListener('resize', () => { dpr = fitCanvas(cv, ctx); layout(); bgDirty = true; });
-const toWorld = (e) => [(e.clientX - SX) / SK, (e.clientY - SY) / SK];
+addEventListener('resize', () => { const was = ROT; dpr = fitCanvas(cv, ctx); layout(); bgDirty = true; if (ball) { if (was !== ROT) turned(); placeDecor(); } });
+const toWorld = (e) => ROT ? [W - (e.clientY - SY) / SK, (e.clientX - SX) / SK] : [(e.clientX - SX) / SK, (e.clientY - SY) / SK];
+const w2s = (x, y) => ROT ? [SX + y * SK, SY + (W - x) * SK] : [SX + x * SK, SY + y * SK];
+const worldTf = (c, d) => ROT ? c.setTransform(0, -d * SK, d * SK, 0, d * SX, d * (SY + W * SK)) : c.setTransform(d * SK, 0, 0, d * SK, d * SX, d * SY);
+const S2W = (vx, vy) => ROT ? [-vy, vx] : [vx, vy]; // がめんの むき（みぎ・した）→ コースの むき
+function up(c, x, y) { c.save(); c.translate(x, y); if (ROT) c.rotate(Math.PI / 2); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2;
 
@@ -49,7 +55,7 @@ const HOLES = [
   { th: 0, fair: [[120, 440], [780, 440], [780, 110], [1080, 110], [1080, 620], [120, 620]], tee: [220, 530], cup: [930, 210], sand: [CIRC(1005, 560, 46)] },
   { th: 0, fair: R(330, 80, 870, 660), tee: [600, 590], cup: [450, 185],
     walls: [[330, 340, 554, 340], [646, 340, 870, 340], [554, 282, 554, 340], [646, 282, 646, 340], [540, 282, 554, 282], [646, 282, 660, 282], [540, 282, 540, 340], [660, 282, 660, 340]],
-    mill: { x: 600, x0: 554, x1: 646, y: 340, hubY: 248 } },
+    mill: { gx: 600, gy: 340, half: 46, vert: false } },
   { th: 1, fair: R(100, 170, 1100, 530), tee: [210, 350], cup: [990, 250], water: [R(440, 170, 760, 318), R(440, 382, 760, 530)], bridge: [440, 318, 760, 382] },
   { th: 1, fair: R(120, 120, 1080, 580), tee: [220, 350], cup: [985, 350], mound: { x: 600, y: 350, r: 215, k: 1100 }, posts: [[600, 152, 20], [600, 548, 20]] },
   { th: 1, fair: R(100, 210, 1100, 490), tee: [220, 350], cup: [975, 350], ramp: { x0: 400, x1: 500, y0: 210, y1: 490 }, water: [R(520, 210, 750, 490)] },
@@ -58,6 +64,17 @@ const HOLES = [
   { th: 2, fair: R(100, 110, 1100, 590), tee: [200, 350], cup: [1005, 350], ice: [R(320, 110, 880, 590)],
     walls: [[930, 265, 1060, 265], [1060, 265, 1060, 435], [930, 435, 1060, 435]], mover: { x: 905, y: 350, amp: 95, half: 42, w: 1.3 } },
 ];
+// かざぐるまは いりぐちが がめんの したを むいて いないと へん。たてむき よう には まわした コースを つかう
+function turnHole(h) {
+  const f = (x, y) => [1000 - y, x - 250], P = (q) => f(q[0], q[1]);
+  return { ...h, fair: h.fair.map(P), tee: P(h.tee), cup: P(h.cup), walls: h.walls.map(w => [...f(w[0], w[1]), ...f(w[2], w[3])]), mill: { ...h.mill, gx: 1000 - h.mill.gy, gy: h.mill.gx - 250, vert: true }, turned: true };
+}
+HOLES[2].alt = turnHole(HOLES[2]);
+const geo = (i) => ROT && HOLES[i].alt ? HOLES[i].alt : HOLES[i];
+// 家族部屋で やりとりする いちは まわす まえの コースで
+const toCanon = (x, y) => HL.turned ? [y + 250, 1000 - x] : [x, y];
+const fromCanon = (x, y) => HL.turned ? [1000 - y, x - 250] : [x, y];
+const angCanon = (a) => HL.turned ? a - Math.PI / 2 : a, angFrom = (a) => HL.turned ? a + Math.PI / 2 : a;
 const THEMES = [
   { ground: ['#9ad86e', '#7cc456'], tuft: '#5fa843', fair: '#5cc24a', rail: ['#a8703f', '#7a4b24', '#d39a62'], flag: '#ff4d4d', fans: ['🐰', '🐶', '🐱', '🐻'] },
   { ground: ['#79b85c', '#5d9a45'], tuft: '#467d33', fair: '#4fb043', rail: ['#8a5a34', '#5e3a1d', '#b98557'], flag: '#ffcf33', fans: ['🦊', '🐻', '🐿️', '🦌'] },
@@ -121,7 +138,7 @@ function sub(b, s, T, live) {
   }
   let hit = 0;
   for (const w of WALLS) hit = Math.max(hit, hitSeg(b, w[0], w[1], w[2], w[3], BR + WT, 0.72));
-  const ml = HL.mill; if (ml && millBlocked(T)) hit = Math.max(hit, hitSeg(b, ml.x0, ml.y, ml.x1, ml.y, BR + 6, 0.6));
+  const ml = HL.mill; if (ml && millBlocked(T)) { const g = ml.vert ? [ml.gx, ml.gy - ml.half, ml.gx, ml.gy + ml.half] : [ml.gx - ml.half, ml.gy, ml.gx + ml.half, ml.gy]; hit = Math.max(hit, hitSeg(b, g[0], g[1], g[2], g[3], BR + 6, 0.6)); }
   if (HL.mover) { const mv = HL.mover, p = moverAt(T); hit = Math.max(hit, hitSeg(b, mv.x, p.y - mv.half, mv.x, p.y + mv.half, BR + 14, 0.8, 0, p.vy)); }
   if (HL.posts) for (const [x, y, rr] of HL.posts) hit = Math.max(hit, hitCirc(b, x, y, rr, 0.65));
   if (live && hit > 60) Sfx.tone(rand(480, 560), 0.05, 'square', Math.min(0.16, hit / 3000));
@@ -176,24 +193,27 @@ function themeRail(c) {
 }
 function placeDecor() {
   const rng = mulberry(holeI * 977 + 13); decor = []; fans = [];
-  const vx0 = -260, vx1 = W + 260, vy0 = -160, vy1 = H + 160;
+  const cs = [[0, 0], [SW, 0], [0, SH], [SW, SH]].map(([sx, sy]) => toWorld({ clientX: sx, clientY: sy }));
+  const vx0 = Math.min(...cs.map(q => q[0])) - 120, vx1 = Math.max(...cs.map(q => q[0])) + 120, vy0 = Math.min(...cs.map(q => q[1])) - 120, vy1 = Math.max(...cs.map(q => q[1])) + 120;
+  const [ux, uy] = S2W(0, -1);
+  const hud = (x, y) => { const [sx, sy] = w2s(x, y); return sy < 70 && (sx < 100 || sx > SW - 100) || Math.abs(sy - markY()) < 40 && Math.abs(sx - SW / 2) < 190; }; // ボタンと ホールの しるしの ところ
   const clear = (x, y, m) => !inPoly(HL.fair, x, y) && polyDist(HL.fair, x, y) > m;
   const far = (x, y, m) => decor.every(d => Math.hypot(d.x - x, d.y - y) > m);
   // き（はらっぱは まるい き、もりは とがった き、おかしは ぼうつき キャンディ と カップケーキ）
   for (let k = 0; k < 400 && decor.filter(d => d.k === 'tree').length < 14; k++) {
     const x = vx0 + rng() * (vx1 - vx0), y = vy0 + rng() * (vy1 - vy0);
-    if (clear(x, y, 60) && clear(x, y - 70, 70) && far(x, y, 110) && !(x < 140 && y < 90)) decor.push({ k: 'tree', x, y, s: 0.8 + rng() * 0.5, v: rng() });
+    if (clear(x, y, 60) && clear(x + ux * 70, y + uy * 70, 70) && far(x, y, 110) && !hud(x, y) && !hud(x + ux * 90, y + uy * 90)) decor.push({ k: 'tree', x, y, s: 0.8 + rng() * 0.5, v: rng() });
   }
   for (let k = 0; k < 300 && decor.length < 50; k++) {
     const x = vx0 + rng() * (vx1 - vx0), y = vy0 + rng() * (vy1 - vy0);
-    if (clear(x, y, 22) && far(x, y, 40) && !(y < 70 && Math.abs(x - W / 2) < 240)) decor.push({ k: 'small', x, y, s: 0.7 + rng() * 0.6, v: rng() });
+    if (clear(x, y, 22) && far(x, y, 40) && !hud(x, y)) decor.push({ k: 'small', x, y, s: 0.7 + rng() * 0.6, v: rng() });
   }
   // みている どうぶつ
   for (let k = 0; k < 400 && fans.length < 4; k++) {
     const x = 60 + rng() * (W - 120), y = 90 + rng() * (H - 150), d = polyDist(HL.fair, x, y);
-    if (!inPoly(HL.fair, x, y) && d > 40 && d < 120 && decor.every(t => Math.hypot(t.x - x, t.y - y) > 60 && (t.k !== 'tree' || Math.hypot(t.x - x, t.y - 75 * t.s - y) > 70)) && fans.every(f => Math.hypot(f.x - x, f.y - y) > 200)) fans.push({ x, y, e: TH.fans[fans.length % TH.fans.length], ph: rng() * 6, jump: 0 });
+    if (!inPoly(HL.fair, x, y) && d > 40 && d < 120 && decor.every(t => Math.hypot(t.x - x, t.y - y) > 60 && (t.k !== 'tree' || Math.hypot(t.x + ux * 75 * t.s - x, t.y + uy * 75 * t.s - y) > 70)) && !hud(x, y) && fans.every(f => Math.hypot(f.x - x, f.y - y) > 200)) fans.push({ x, y, e: TH.fans[fans.length % TH.fans.length], ph: rng() * 6, jump: 0 });
   }
-  decor.sort((a, b) => a.y - b.y);
+  decor.sort((a, b) => w2s(a.x, a.y)[1] - w2s(b.x, b.y)[1]);
 }
 function drawTree(c, d) {
   const { x, y, s } = d;
@@ -245,15 +265,16 @@ function renderBg() {
   if (!bg) bg = document.createElement('canvas');
   bg.width = Math.floor(SW * dpr); bg.height = Math.floor(SH * dpr);
   const c = bg.getContext('2d'), rng = mulberry(holeI * 31 + 7);
-  c.setTransform(dpr * SK, 0, 0, dpr * SK, dpr * SX, dpr * SY);
-  const vx0 = -SX / SK, vy0 = -SY / SK, vx1 = (SW - SX) / SK, vy1 = (SH - SY) / SK;
-  // じめん
-  const g = c.createLinearGradient(0, vy0, 0, vy1); g.addColorStop(0, TH.ground[0]); g.addColorStop(1, TH.ground[1]);
-  c.fillStyle = g; c.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+  // じめん（がめんの むきの まま）
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = c.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, TH.ground[0]); g.addColorStop(1, TH.ground[1]);
+  c.fillStyle = g; c.fillRect(0, 0, SW, SH);
+  c.setTransform(dpr * SK, 0, 0, dpr * SK, 0, 0);
   c.strokeStyle = TH.tuft; c.lineWidth = 2;
-  for (let i = 0; i < 520; i++) { const x = vx0 + rng() * (vx1 - vx0), y = vy0 + rng() * (vy1 - vy0); if (HL.th === 2) { c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.arc(x, y, 1.5 + rng() * 2, 0, TAU); c.fill(); } else { c.beginPath(); c.moveTo(x - 3, y - 6); c.lineTo(x, y); c.lineTo(x + 3, y - 7); c.stroke(); } }
+  for (let i = 0; i < 520; i++) { const x = rng() * SW / SK, y = rng() * SH / SK; if (HL.th === 2) { c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.arc(x, y, 1.5 + rng() * 2, 0, TAU); c.fill(); } else { c.beginPath(); c.moveTo(x - 3, y - 6); c.lineTo(x, y); c.lineTo(x + 3, y - 7); c.stroke(); } }
+  worldTf(c, dpr);
   // コースの かげ
-  c.fillStyle = 'rgba(0,0,0,.18)'; c.save(); c.translate(6, 9); polyPath(c, HL.fair); c.fill(); c.restore();
+  c.fillStyle = 'rgba(0,0,0,.18)'; c.save(); c.translate(...S2W(6, 9)); polyPath(c, HL.fair); c.fill(); c.restore();
   // しばふ（かりこんだ しま もよう）
   c.save(); polyPath(c, HL.fair); c.clip();
   c.fillStyle = TH.fair; c.fillRect(0, 0, W, H);
@@ -284,9 +305,9 @@ function renderBg() {
   // ジャンプだい
   if (HL.ramp) { const r = HL.ramp; const rg = c.createLinearGradient(r.x0, 0, r.x1, 0); rg.addColorStop(0, '#b07a43'); rg.addColorStop(1, '#e0aa6a'); c.fillStyle = rg; c.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); c.strokeStyle = 'rgba(110,60,20,.55)'; c.lineWidth = 2; for (let y = r.y0 + 14; y < r.y1; y += 16) { c.beginPath(); c.moveTo(r.x0, y); c.lineTo(r.x1, y); c.stroke(); } c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.moveTo(r.x1, r.y0); c.lineTo(r.x1 + 14, r.y0 + 10); c.lineTo(r.x1 + 14, r.y1); c.lineTo(r.x1, r.y1); c.fill(); c.fillStyle = '#ffd23f'; for (let y = r.y0 + 30; y < r.y1 - 20; y += 60) { c.beginPath(); c.moveTo(r.x0 + 20, y - 12); c.lineTo(r.x0 + 44, y); c.lineTo(r.x0 + 20, y + 12); c.fill(); } }
   // うさぎの あな
-  if (HL.warps) for (const w of HL.warps) for (const [x, y] of [w.a, w.b]) { c.fillStyle = '#9b6a3c'; c.beginPath(); c.ellipse(x, y + 3, 30, 22, 0, 0, TAU); c.fill(); c.fillStyle = '#b7834f'; c.beginPath(); c.ellipse(x - 4, y, 26, 17, 0, 0, TAU); c.fill(); const hg = c.createRadialGradient(x, y + 2, 2, x, y + 2, 18); hg.addColorStop(0, '#1d120a'); hg.addColorStop(1, '#4a2f18'); c.fillStyle = hg; c.beginPath(); c.ellipse(x, y + 2, 18, 13, 0, 0, TAU); c.fill(); }
+  if (HL.warps) for (const w of HL.warps) for (const [x0, y0] of [w.a, w.b]) { up(c, x0, y0); const x = 0, y = 0; c.fillStyle = '#9b6a3c'; c.beginPath(); c.ellipse(x, y + 3, 30, 22, 0, 0, TAU); c.fill(); c.fillStyle = '#b7834f'; c.beginPath(); c.ellipse(x - 4, y, 26, 17, 0, 0, TAU); c.fill(); const hg = c.createRadialGradient(x, y + 2, 2, x, y + 2, 18); hg.addColorStop(0, '#1d120a'); hg.addColorStop(1, '#4a2f18'); c.fillStyle = hg; c.beginPath(); c.ellipse(x, y + 2, 18, 13, 0, 0, TAU); c.fill(); c.restore(); }
   // ティーの マット
-  const [tx, ty] = HL.tee; c.fillStyle = 'rgba(0,0,0,.15)'; c.beginPath(); c.roundRect(tx - 34, ty - 22, 72, 48, 8); c.fill(); c.fillStyle = '#2f8f3a'; c.beginPath(); c.roundRect(tx - 36, ty - 24, 72, 48, 8); c.fill(); c.fillStyle = 'rgba(255,255,255,.12)'; for (let k = 0; k < 6; k++) c.fillRect(tx - 34 + k * 12, ty - 22, 6, 44);
+  up(c, ...HL.tee); const tx = 0, ty = 0; c.fillStyle = 'rgba(0,0,0,.15)'; c.beginPath(); c.roundRect(tx - 34, ty - 22, 72, 48, 8); c.fill(); c.fillStyle = '#2f8f3a'; c.beginPath(); c.roundRect(tx - 36, ty - 24, 72, 48, 8); c.fill(); c.fillStyle = 'rgba(255,255,255,.12)'; for (let k = 0; k < 6; k++) c.fillRect(tx - 34 + k * 12, ty - 22, 6, 44); c.restore();
   // カップ
   const [cx, cy] = HL.cup; c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx, cy, CUPR + 4, 0, TAU); c.fill();
   const cg = c.createRadialGradient(cx - 3, cy - 4, 2, cx, cy, CUPR); cg.addColorStop(0, '#0b1209'); cg.addColorStop(1, '#2f4a24'); c.fillStyle = cg; c.beginPath(); c.arc(cx, cy, CUPR, 0, TAU); c.fill();
@@ -294,28 +315,30 @@ function renderBg() {
   // さく（かべ）
   const rail = themeRail(c);
   const strokeWalls = (lw, col, dx, dy) => { c.save(); c.translate(dx, dy); c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round'; c.lineJoin = 'round'; polyPath(c, HL.fair); c.stroke(); for (const w of HL.walls || []) { c.beginPath(); c.moveTo(w[0], w[1]); c.lineTo(w[2], w[3]); c.stroke(); } c.restore(); };
-  strokeWalls(16, 'rgba(0,0,0,.25)', 4, 6);
-  strokeWalls(16, TH.rail[1], 0, 2);
+  strokeWalls(16, 'rgba(0,0,0,.25)', ...S2W(4, 6));
+  strokeWalls(16, TH.rail[1], ...S2W(0, 2));
   strokeWalls(14, rail, 0, 0);
-  if (HL.th !== 2) strokeWalls(4, TH.rail[2], -1, -3);
+  if (HL.th !== 2) strokeWalls(4, TH.rail[2], ...S2W(-1, -3));
   // きりかぶ / ぼうつき キャンディ の あし
   if (HL.posts) for (const [x, y, r] of HL.posts) { c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.arc(x + 4, y + 6, r, 0, TAU); c.fill(); if (HL.th === 2) { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.strokeStyle = '#ff5a8a'; c.lineWidth = 4; c.beginPath(); for (let a = 0; a < 12; a += 0.2) { const rr = a / 12 * r * 0.9; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.stroke(); } else { c.fillStyle = '#8a5a34'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.fillStyle = '#d7a46b'; c.beginPath(); c.arc(x, y, r - 4, 0, TAU); c.fill(); c.strokeStyle = '#b07a43'; c.lineWidth = 1.5; for (const k of [0.3, 0.6]) { c.beginPath(); c.arc(x, y, (r - 4) * k, 0, TAU); c.stroke(); } } }
   // き・はな（コースの そと）
-  for (const d of decor) d.k === 'tree' ? drawTree(c, d) : drawSmall(c, d);
+  for (const d of decor) { up(c, d.x, d.y); const L = { ...d, x: 0, y: 0 }; d.k === 'tree' ? drawTree(c, L) : drawSmall(c, L); c.restore(); }
 }
 
 // ---- うごく もの と こうか ----
 let fx = [], conf = [], bumpT = [], rabbitT = 0, inT = 0, cheerT = 0, trophyT = 0, aim = null, swingT = 0, lastAim = null;
-function dust(x, y, n) { const col = HL.th === 2 ? '#ffd6e6' : '#c9a26b'; for (let i = 0; i < n; i++) fx.push({ x, y, vx: rand(-90, 90), vy: rand(-90, 40), life: 0.6, dot: col, r: rand(3, 6) }); }
-function splash(x, y) { Sfx.noise(0.35, 0.3, 900, 0, 'lowpass'); Sfx.tone(240, 0.25, 'sine', 0.15, 0, 90); for (let i = 0; i < 18; i++) fx.push({ x, y, vx: rand(-120, 120), vy: rand(-200, -40), g: 500, life: 0.8, dot: i % 3 ? '#9fdcff' : '#ffffff', r: rand(3, 6) }); fx.push({ x, y, ring: 1, life: 0.8, r: 6 }); }
+function dust(x, y, n) { const col = HL.th === 2 ? '#ffd6e6' : '#c9a26b'; for (let i = 0; i < n; i++) { const [vx, vy] = S2W(rand(-90, 90), rand(-90, 40)); fx.push({ x, y, vx, vy, life: 0.6, dot: col, r: rand(3, 6) }); } }
+function splash(x, y) { Sfx.noise(0.35, 0.3, 900, 0, 'lowpass'); Sfx.tone(240, 0.25, 'sine', 0.15, 0, 90); for (let i = 0; i < 18; i++) fx.push({ x, y, ...vel(rand(-120, 120), rand(-200, -40)), g: 500, life: 0.8, dot: i % 3 ? '#9fdcff' : '#ffffff', r: rand(3, 6) }); fx.push({ x, y, ring: 1, life: 0.8, r: 6 }); }
 function ring(x, y, r) { fx.push({ x, y, ring: 2, life: 0.35, r }); }
-function confetti(n) { for (let i = 0; i < n; i++) conf.push({ x: rand(0, W), y: rand(-300, 0), vx: rand(-40, 40), vy: rand(120, 240), r: rand(0, 6), vr: rand(-6, 6), c: pick(['#ff5a5a', '#ffb703', '#3fbf5a', '#2e86ff', '#9b5cff', '#ff7ab8']), life: 4 }); }
+const vel = (vx, vy) => { const [a, b] = S2W(vx, vy); return { vx: a, vy: b }; };
+// かみふぶきは がめんの うえから（まわさない）
+function confetti(n) { for (let i = 0; i < n; i++) conf.push({ x: rand(0, SW), y: rand(-SH * 0.4, 0), vx: rand(-40, 40), vy: rand(120, 240), r: rand(0, 6), vr: rand(-6, 6), c: pick(['#ff5a5a', '#ffb703', '#3fbf5a', '#2e86ff', '#9b5cff', '#ff7ab8']), life: 4 }); }
 function holeIn() {
   const one = ball.shots === 1;
   Sfx.tone(880, 0.08, 'sine', 0.2); Sfx.tone(660, 0.08, 'sine', 0.2, 0.09); Sfx.tone(440, 0.15, 'sine', 0.2, 0.18);
   setTimeout(() => Sfx.yay(), 350); if (one) setTimeout(() => Sfx.chime(), 800);
   inT = 0; cheerT = 1.6; for (const f of fans) f.jump = 0.9 + Math.random() * 0.3;
-  const [cx, cy] = HL.cup; for (let i = 0; i < 16; i++) fx.push({ x: cx, y: cy - 40, vx: rand(-160, 160), vy: rand(-260, -80), g: 300, life: 1, e: one ? '🌟' : '✨', s: 26 });
+  const [cx, cy] = HL.cup, [ox, oy] = S2W(0, -40); for (let i = 0; i < 16; i++) fx.push({ x: cx + ox, y: cy + oy, ...vel(rand(-160, 160), rand(-260, -80)), g: 300, life: 1, e: one ? '🌟' : '✨', s: 26 });
   confetti(one ? 140 : 70);
   stars[holeI] = Math.max(stars[holeI] || 0, one ? 2 : 1);
   if (counts) { counts.holes++; counts.per[holeI] = ball.shots; }
@@ -326,11 +349,23 @@ function holeIn() {
 let stars = [], save = { hole: 0, best: 0 };
 try { const v = JSON.parse(localStorage.getItem('gorufu-v1') || 'null'); if (v) save = { hole: clamp(v.hole | 0, 0, HOLES.length - 1), best: clamp(v.best | 0, 0, HOLES.length - 1) }; } catch (e) {}
 const keep = () => { try { localStorage.setItem('gorufu-v1', JSON.stringify(save)); } catch (e) {} };
-function goHole(i) {
-  holeI = i; HL = HOLES[i]; TH = THEMES[HL.th];
+function setWalls() {
   WALLS = [];
   HL.fair.forEach((p, k) => { const q = HL.fair[(k + 1) % HL.fair.length]; WALLS.push([p[0], p[1], q[0], q[1]]); });
   for (const w of HL.walls || []) WALLS.push(w);
+}
+// がめんの むきが かわった: かざぐるまの ホールは コースが かわるので ボールを うつしかえる
+function turned() {
+  const nh = geo(holeI); if (nh === HL) return;
+  const c = toCanon(ball.x, ball.y), cl = toCanon(ball.lx, ball.ly), a = angCanon(Math.atan2(ball.vy, ball.vx)), sp = Math.hypot(ball.vx, ball.vy);
+  HL = nh; setWalls();
+  [ball.x, ball.y] = fromCanon(c[0], c[1]); [ball.lx, ball.ly] = fromCanon(cl[0], cl[1]); ball.sinkFrom = [ball.x, ball.y];
+  const a2 = angFrom(a); ball.vx = Math.cos(a2) * sp; ball.vy = Math.sin(a2) * sp; aim = null;
+  for (const P of peers.values()) P.x = undefined;
+}
+function goHole(i) {
+  holeI = i; HL = geo(i); TH = THEMES[HL.th];
+  setWalls();
   bumpT = (HL.bumps || []).map(() => 0);
   ball = newBall(); fx = []; aim = null; inT = 0; trophyT = 0;
   placeDecor(); bgDirty = true;
@@ -344,10 +379,18 @@ function nextHole() {
 
 // ---- さわる ----
 const MAXPULL = 230;
-const markX = (i) => W / 2 + (i - (HOLES.length - 1) / 2) * 46, MARK_Y = 32;
+// がめんの うえ（CSS px）。ボタンに かさなる せまい がめんでは ボタンの したの だん
+// 家族部屋の なかまの しるし（みぎうえ）にも かからないように つめる
+const NH = HOLES.length, narrow = () => SW / 2 - (NH - 1) / 2 * 36 - 18 < 92;
+function markLay() {
+  if (!narrow()) return { c: SW / 2, sp: 36, y: 26 };
+  const l = 14, r = SW - (role === 'solo' ? 14 : 104), sp = Math.min(36, (r - l) / NH);
+  return { c: (l + r) / 2, sp, y: 76 };
+}
+const markX = (i) => { const L = markLay(); return L.c + (i - (NH - 1) / 2) * L.sp; }, markY = () => markLay().y, markR = () => Math.min(15, markLay().sp * 0.43);
 cv.addEventListener('pointerdown', (e) => {
   const [x, y] = toWorld(e);
-  if (y < 60 && host()) for (let i = 0; i <= save.best; i++) if (Math.abs(x - markX(i)) < 22) { if (i !== holeI) { goHole(i); stars = stars.slice(0, i); Sfx.chime(); sendMe(); } return; }
+  if (Math.abs(e.clientY - markY()) < 20 && host()) for (let i = 0; i <= save.best; i++) if (Math.abs(e.clientX - markX(i)) < markLay().sp / 2) { if (i !== holeI) { goHole(i); stars = stars.slice(0, i); Sfx.chime(); sendMe(); } return; }
   if (!ball || ball.st !== 'rest' || trophyT > 0) return;
   aim = { id: e.pointerId, x0: x, y0: y, x, y };
   Sfx.tone(700, 0.05, 'sine', 0.08);
@@ -375,7 +418,8 @@ let sendT = 0, doneT = 0;
 function sendMe() {
   if (role === 'solo' || !ball) return;
   const v = aim ? aimVec() : null;
-  Multi.send({ a: 'g', i: 1, m: [holeI, Math.round(ball.x), Math.round(ball.y), Math.round(ball.z), Math.max(0, ST.indexOf(ball.st)), v ? Math.round(v.a * 100) : 0, v ? Math.round(v.p * 100) : 0] }, 0);
+  const [cx, cy] = toCanon(ball.x, ball.y);
+  Multi.send({ a: 'g', i: 1, m: [holeI, Math.round(cx), Math.round(cy), Math.round(ball.z), Math.max(0, ST.indexOf(ball.st)), v ? Math.round(angCanon(v.a) * 100) : 0, v ? Math.round(v.p * 100) : 0] }, 0);
 }
 const hueOf = (P) => P && typeof P.hu === 'number' ? P.hu : 0;
 Multi.duo('gorufu', {
@@ -391,7 +435,7 @@ Multi.duo('gorufu', {
     if (msg.i === 1 && num(m, 7)) {
       let P = peers.get(id);
       if (!P) { const mt = (Ri.mates || []).find(p => String(p.id) === id); P = { av: mt ? mt.av : '🧒', hu: mt ? mt.hu : 200 }; peers.set(id, P); }
-      P.hole = m[0] | 0; P.tx = m[1]; P.ty = m[2]; P.z = m[3]; P.st = ST[m[4] | 0] || 'rest'; P.aa = m[5] / 100; P.ap = m[6] / 100; P.last = performance.now();
+      P.hole = m[0] | 0; [P.tx, P.ty] = fromCanon(m[1], m[2]); P.z = m[3]; P.st = ST[m[4] | 0] || 'rest'; P.aa = angFrom(m[5] / 100); P.ap = m[6] / 100; P.last = performance.now();
       if (P.x === undefined || Math.hypot(P.x - P.tx, P.y - P.ty) > 300) { P.x = P.tx; P.y = P.ty; }
       // なかまは 子の ホールに あわせる
       if (role === 'oya' && Ri.ko && String(Ri.ko.id) === id && P.hole !== holeI && P.hole >= 0 && P.hole < HOLES.length) { if (P.hole < holeI) stars = stars.slice(0, P.hole); goHole(P.hole); }
@@ -420,7 +464,7 @@ function step(dt) {
     }
   }
   if (trophyT > 0) { trophyT -= dt; if (trophyT <= 0) { stars = []; goHole(0); sendMe(); } }
-  for (const f of fx) { f.life -= dt; if (f.ring) { f.r += dt * 90; continue; } f.vy += (f.g || 0) * dt; f.x += (f.vx || 0) * dt; f.y += (f.vy || 0) * dt; if (f.dot && !f.g) { f.vx *= 0.9; f.vy *= 0.9; } }
+  for (const f of fx) { f.life -= dt; if (f.ring) { f.r += dt * 90; continue; } if (f.g) { const [gx, gy] = S2W(0, f.g); f.vx += gx * dt; f.vy += gy * dt; } f.x += (f.vx || 0) * dt; f.y += (f.vy || 0) * dt; if (f.dot && !f.g) { f.vx *= 0.9; f.vy *= 0.9; } }
   fx = fx.filter(f => f.life > 0);
   for (const c of conf) { c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt; c.life -= dt; }
   conf = conf.filter(c => c.life > 0);
@@ -430,7 +474,12 @@ function step(dt) {
 }
 
 // ---- かく ----
-function drawBall(x, y, z, roll, hue, sc = 1) {
+// たっている えもじ（がめんの うえ むき）。dx, dy は がめんの むきの ずれ
+function emo(e, x, y, sz, dx = 0, dy = 0) { up(ctx, x, y); drawEmoji(ctx, e, dx, dy, sz); ctx.restore(); }
+function drawBall(x0, y0, z, roll, hue, sc = 1) {
+  up(ctx, x0, y0); drawBall0(0, 0, z, roll, hue, sc); ctx.restore();
+}
+function drawBall0(x, y, z, roll, hue, sc) {
   const r = BR * sc;
   ctx.fillStyle = `rgba(0,0,0,${0.28 - Math.min(0.15, z / 400)})`; ctx.beginPath(); ctx.ellipse(x + 3 + z * 0.15, y + 4, r * (1 - Math.min(0.4, z / 300)), r * 0.7 * (1 - Math.min(0.4, z / 300)), 0, 0, TAU); ctx.fill();
   const by = y - z, rr = r * (1 + Math.min(0.35, z / 250));
@@ -443,7 +492,10 @@ function drawBall(x, y, z, roll, hue, sc = 1) {
 }
 function drawFlag(now) {
   if (ball && assist(ball) > 0 && ball.st !== 'in') { const as = assist(ball), [gx, gy] = HL.cup; ctx.strokeStyle = `rgba(255,240,150,${0.25 + 0.25 * Math.sin(now / 250)})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(gx, gy, 24 + 40 * as, 0, TAU); ctx.stroke(); }
-  const [cx, cy] = HL.cup, up = inT > 0 && inT < 1.2 ? Math.sin(inT / 1.2 * Math.PI) * 50 : 0, top = cy - 118 - up;
+  const [fx0, fy0] = HL.cup; up(ctx, fx0, fy0); drawFlag0(now); ctx.restore();
+}
+function drawFlag0(now) {
+  const cx = 0, cy = 0, up = inT > 0 && inT < 1.2 ? Math.sin(inT / 1.2 * Math.PI) * 50 : 0, top = cy - 118 - up;
   ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + 46, cy + 22); ctx.stroke();
   ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx, cy - up); ctx.lineTo(cx, top); ctx.stroke();
   ctx.strokeStyle = '#9aa3ad'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx + 1.5, cy - up); ctx.lineTo(cx + 1.5, top); ctx.stroke();
@@ -455,23 +507,24 @@ function drawFlag(now) {
   ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(cx, top - 3, 5, 0, TAU); ctx.fill();
 }
 function drawMill(T) {
-  const ml = HL.mill, x = ml.x;
-  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(540 + 8, 282 + 6, 120, 60);
+  // いりぐちの まんなかを 0,0 に、いえは がめんの うえがわ
+  const ml = HL.mill; up(ctx, ml.gx, ml.gy);
+  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(-52, -52, 120, 60);
   // いえ（まえの かべ・やね）
-  ctx.fillStyle = '#9ec7e8'; ctx.fillRect(540, 196, 120, 146);
-  ctx.fillStyle = '#86b2d6'; ctx.fillRect(540, 196, 14, 146);
-  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; for (let yy = 214; yy < 340; yy += 18) { ctx.beginPath(); ctx.moveTo(540, yy); ctx.lineTo(660, yy); ctx.stroke(); }
-  ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(530, 200); ctx.lineTo(x, 132); ctx.lineTo(670, 200); ctx.fill();
-  ctx.fillStyle = '#9e2b20'; ctx.fillRect(530, 196, 140, 8);
-  ctx.fillStyle = '#7fc6f2'; ctx.fillRect(x - 14, 210, 28, 24); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(x - 14, 210, 28, 24); ctx.beginPath(); ctx.moveTo(x, 210); ctx.lineTo(x, 234); ctx.stroke();
+  ctx.fillStyle = '#9ec7e8'; ctx.fillRect(-60, -144, 120, 146);
+  ctx.fillStyle = '#86b2d6'; ctx.fillRect(-60, -144, 14, 146);
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; for (let yy = -126; yy < 0; yy += 18) { ctx.beginPath(); ctx.moveTo(-60, yy); ctx.lineTo(60, yy); ctx.stroke(); }
+  ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(-70, -140); ctx.lineTo(0, -208); ctx.lineTo(70, -140); ctx.fill();
+  ctx.fillStyle = '#9e2b20'; ctx.fillRect(-70, -144, 140, 8);
+  ctx.fillStyle = '#7fc6f2'; ctx.fillRect(-14, -130, 28, 24); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(-14, -130, 28, 24); ctx.beginPath(); ctx.moveTo(0, -130); ctx.lineTo(0, -106); ctx.stroke();
   // トンネルの いりぐち
-  ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.moveTo(ml.x0 + 4, 342); ctx.lineTo(ml.x0 + 4, 300); ctx.arc(x, 300, (ml.x1 - ml.x0) / 2 - 4, Math.PI, 0); ctx.lineTo(ml.x1 - 4, 342); ctx.fill();
-  ctx.fillStyle = '#a8703f'; ctx.fillRect(ml.x0 - 2, 296, 6, 46); ctx.fillRect(ml.x1 - 4, 296, 6, 46);
+  ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.moveTo(-42, 2); ctx.lineTo(-42, -40); ctx.arc(0, -40, 42, Math.PI, 0); ctx.lineTo(42, 2); ctx.fill();
+  ctx.fillStyle = '#a8703f'; ctx.fillRect(-48, -44, 6, 46); ctx.fillRect(42, -44, 6, 46);
   // はね
-  const a0 = T * 1.3, hy = ml.hubY;
+  const a0 = T * 1.3, hy = -92;
   for (let k = 0; k < 4; k++) {
     const a = a0 + k * Math.PI / 2;
-    ctx.save(); ctx.translate(x, hy); ctx.rotate(a);
+    ctx.save(); ctx.translate(0, hy); ctx.rotate(a);
     ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.fillRect(10, 2, 120, 30);
     ctx.fillStyle = '#7a4b24'; ctx.fillRect(0, -3, 128, 6);
     ctx.fillStyle = '#fffaf0'; ctx.fillRect(22, -2, 104, 28); ctx.strokeStyle = '#7a4b24'; ctx.lineWidth = 3; ctx.strokeRect(22, -2, 104, 28); ctx.lineWidth = 2;
@@ -479,12 +532,14 @@ function drawMill(T) {
     ctx.beginPath(); ctx.moveTo(22, 12); ctx.lineTo(126, 12); ctx.stroke();
     ctx.restore();
   }
-  ctx.fillStyle = '#5e3a1d'; ctx.beginPath(); ctx.arc(x, hy, 11, 0, TAU); ctx.fill(); ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, hy, 5, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#5e3a1d'; ctx.beginPath(); ctx.arc(0, hy, 11, 0, TAU); ctx.fill(); ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, hy, 5, 0, TAU); ctx.fill();
+  ctx.restore();
 }
 function drawBump(i) {
   const [x, y, r] = HL.bumps[i], sq = bumpT[i] > 0 ? 1 + Math.sin(bumpT[i] / 0.35 * Math.PI * 3) * 0.15 : 1;
-  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x + 5, y + 8, r, r * 0.8, 0, 0, TAU); ctx.fill();
-  ctx.save(); ctx.translate(x, y); ctx.scale(sq, 2 - sq);
+  up(ctx, x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(5, 8, r, r * 0.8, 0, 0, TAU); ctx.fill();
+  ctx.save(); ctx.scale(sq, 2 - sq);
   if (HL.th === 2) {
     const col = ['#ff5a8a', '#ffd23f', '#5ad1ff', '#7ee08a', '#b47bff', '#ff9a3d'][i % 6];
     const g = ctx.createRadialGradient(-r * 0.3, -r * 0.4, 2, 0, 0, r); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, col); g.addColorStop(1, col); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
@@ -494,11 +549,11 @@ function drawBump(i) {
     const g = ctx.createRadialGradient(-r * 0.3, -r * 0.4, 2, 0, -2, r); g.addColorStop(0, '#ff8a80'); g.addColorStop(1, '#d32f2f'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -2, r, 0, TAU); ctx.fill();
     ctx.fillStyle = '#fff'; for (const [dx, dy, rr] of [[-0.4, -0.35, 0.2], [0.35, -0.2, 0.16], [0, 0.35, 0.18], [-0.5, 0.25, 0.12], [0.45, 0.4, 0.12]]) { ctx.beginPath(); ctx.arc(dx * r, dy * r - 2, rr * r, 0, TAU); ctx.fill(); }
   }
-  ctx.restore();
+  ctx.restore(); ctx.restore();
 }
 function drawMover(T) {
   const mv = HL.mover, p = moverAt(T), y0 = p.y - mv.half, y1 = p.y + mv.half;
-  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.roundRect(mv.x - 14 + 5, y0 - 14 + 7, 28, y1 - y0 + 28, 14); ctx.fill();
+  const [ox, oy] = S2W(5, 7); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.roundRect(mv.x - 14 + ox, y0 - 14 + oy, 28, y1 - y0 + 28, 14); ctx.fill();
   const g = ctx.createLinearGradient(mv.x - 14, 0, mv.x + 14, 0); g.addColorStop(0, '#7b4a2a'); g.addColorStop(0.5, '#a0663c'); g.addColorStop(1, '#6a3d20');
   ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(mv.x - 14, y0 - 14, 28, y1 - y0 + 28, 14); ctx.fill(); // チョコレート
   ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2; for (let y = y0; y <= y1; y += 21) { ctx.beginPath(); ctx.moveTo(mv.x - 10, y); ctx.lineTo(mv.x + 10, y); ctx.stroke(); }
@@ -513,23 +568,23 @@ function drawWater(now) {
   ctx.restore();
   if (HL.th === 1) { // あひる
     const x = HL.ramp ? 655 + Math.sin(t * 0.4) * 90 : 600 + Math.sin(t * 0.35) * 120, y = HL.ramp ? 290 + Math.cos(t * 0.3) * 30 : 240 + Math.cos(t * 0.5) * 20;
-    drawEmoji(ctx, '🦆', x, y + Math.sin(t * 3) * 2, 34);
+    emo('🦆', x, y, 34, 0, Math.sin(t * 3) * 2);
   }
 }
 function draw(now) {
   const T = clockT();
   if (bgDirty || !bg) renderBg();
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bg, 0, 0);
-  ctx.setTransform(dpr * SK, 0, 0, dpr * SK, dpr * SX, dpr * SY);
+  worldTf(ctx, dpr);
   drawWater(now);
-  if (HL.warps && rabbitT > 0) { const w = HL.warps[0]; drawEmoji(ctx, '🐰', w.b[0] + 30, w.b[1] - 26 - Math.sin(Math.min(1, rabbitT) * Math.PI) * 14, 36); }
-  else if (HL.warps) { const w = HL.warps[0]; if (Math.sin(now / 900) > 0.7) drawEmoji(ctx, '🐰', w.a[0], w.a[1] - 10 - (Math.sin(now / 900) - 0.7) * 50, 30); }
+  if (HL.warps && rabbitT > 0) { const w = HL.warps[0]; emo('🐰', w.b[0], w.b[1], 36, 30, -26 - Math.sin(Math.min(1, rabbitT) * Math.PI) * 14); }
+  else if (HL.warps) { const w = HL.warps[0]; if (Math.sin(now / 900) > 0.7) emo('🐰', w.a[0], w.a[1], 30, 0, -10 - (Math.sin(now / 900) - 0.7) * 50); }
   // なかまの ボール
   for (const P of peers.values()) {
     if (P.hole !== holeI || P.x === undefined || P.st === 'in' || P.st === 'splash' || P.st === 'warp') continue;
     if (P.ap > 0) { ctx.strokeStyle = `hsla(${hueOf(P)},80%,55%,.6)`; ctx.lineWidth = 4; ctx.setLineDash([2, 12]); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(P.x + Math.cos(P.aa) * (40 + P.ap * 200), P.y + Math.sin(P.aa) * (40 + P.ap * 200)); ctx.stroke(); ctx.setLineDash([]); }
     drawBall(P.x, P.y, P.z || 0, 0, hueOf(P), P.st === 'sink' ? 0.6 : 1);
-    drawEmoji(ctx, P.av, P.x, P.y - 34 - (P.z || 0), 26);
+    emo(P.av, P.x, P.y, 26, 0, -34 - (P.z || 0));
   }
   // じぶんの ボール
   const myHue = role === 'solo' ? null : hueOf((Multi.roleInfo || {}).me);
@@ -552,35 +607,36 @@ function draw(now) {
     }
   }
   // 家族部屋: はいった ひとは はたの よこで まっている
-  if (role !== 'solo') { const R0 = Multi.roleInfo || {}, done = []; if (ball && ball.st === 'in' && R0.me) done.push(R0.me.av); for (const P of peers.values()) if (P.hole === holeI && P.st === 'in') done.push(P.av); done.forEach((av, i) => drawEmoji(ctx, av, HL.cup[0] - 34 - i * 34, HL.cup[1] + 30 + Math.sin(now / 300 + i) * 3, 30)); }
+  if (role !== 'solo') { const R0 = Multi.roleInfo || {}, done = []; if (ball && ball.st === 'in' && R0.me) done.push(R0.me.av); for (const P of peers.values()) if (P.hole === holeI && P.st === 'in') done.push(P.av); done.forEach((av, i) => emo(av, HL.cup[0], HL.cup[1], 30, -34 - i * 34, 30 + Math.sin(now / 300 + i) * 3)); }
   if (HL.bumps) HL.bumps.forEach((_, i) => drawBump(i));
   if (HL.mover) drawMover(T);
   if (HL.mill) drawMill(T);
   drawFlag(now);
   // みている どうぶつ
-  for (const f of fans) { const j = f.jump > 0 ? Math.abs(Math.sin(f.jump * 9)) * 26 : 0, b = Math.sin(now / 500 + f.ph) * 2; ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(f.x, f.y + 18, 18, 6, 0, 0, TAU); ctx.fill(); drawEmoji(ctx, f.e, f.x, f.y - j + b, 40); if (f.jump > 0.3) drawEmoji(ctx, '💕', f.x + 18, f.y - 34 - j, 20); }
+  for (const f of fans) { const j = f.jump > 0 ? Math.abs(Math.sin(f.jump * 9)) * 26 : 0, b = Math.sin(now / 500 + f.ph) * 2; up(ctx, f.x, f.y); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0, 18, 18, 6, 0, 0, TAU); ctx.fill(); drawEmoji(ctx, f.e, 0, -j + b, 40); if (f.jump > 0.3) drawEmoji(ctx, '💕', 18, -34 - j, 20); ctx.restore(); }
   for (const f of fx) {
     ctx.globalAlpha = Math.min(1, f.life * 2);
     if (f.ring) { ctx.strokeStyle = f.ring === 1 ? 'rgba(255,255,255,.9)' : 'rgba(255,240,150,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * (f.ring === 1 ? 1.4 : 1), f.r, 0, 0, TAU); ctx.stroke(); }
     else if (f.dot) { ctx.fillStyle = f.dot; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, TAU); ctx.fill(); }
     else if (f.sp) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(f.x, f.y, 3, 0, TAU); ctx.fill(); }
-    else drawEmoji(ctx, f.e, f.x, f.y, f.s || 30);
+    else emo(f.e, f.x, f.y, f.s || 30);
   }
   ctx.globalAlpha = 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // ここからは がめんの まま
   // ホールの しるし（はいった ホールは ⭐、1かいで はいったら 🌟）
   for (let i = 0; i < HOLES.length; i++) {
-    const x = markX(i), y = MARK_Y;
-    ctx.fillStyle = i === holeI ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.arc(x, y, 18, 0, TAU); ctx.fill();
-    if (stars[i]) drawEmoji(ctx, stars[i] === 2 ? '🌟' : '⭐', x, y, 24);
+    const x = markX(i), y = markY(), mr = markR();
+    ctx.fillStyle = i === holeI ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.arc(x, y, mr, 0, TAU); ctx.fill();
+    if (stars[i]) drawEmoji(ctx, stars[i] === 2 ? '🌟' : '⭐', x, y, mr * 1.35);
     else if (i === holeI) { const s = Math.sin(now / 250) * 2; ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 4, y + 10); ctx.lineTo(x - 4, y - 11); ctx.stroke(); ctx.fillStyle = TH.flag; ctx.beginPath(); ctx.moveTo(x - 3, y - 11); ctx.lineTo(x + 10, y - 6 + s); ctx.lineTo(x - 3, y - 1); ctx.fill(); }
     else if (i <= save.best && host()) { ctx.fillStyle = 'rgba(80,80,80,.35)'; ctx.beginPath(); ctx.arc(x, y, 5, 0, TAU); ctx.fill(); }
   }
-  if (trophyT > 0) { const k = Math.min(1, (6 - trophyT) / 0.6); drawEmoji(ctx, '🏆', W / 2, H / 2 - 20 + Math.sin(now / 200) * 6, 60 + k * 120); }
+  if (trophyT > 0) { const k = Math.min(1, (6 - trophyT) / 0.6); drawEmoji(ctx, '🏆', SW / 2, SH / 2 - 20 * SK + Math.sin(now / 200) * 6 * SK, (60 + k * 120) * SK); }
   for (const c of conf) { ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillStyle = c.c; ctx.fillRect(-6, -3, 12, 6); ctx.restore(); }
 }
 function drawPutter(x, y, a, back) {
   const bx = x - Math.cos(a) * (BR + 6 + back), by = y - Math.sin(a) * (BR + 6 + back), px = -Math.sin(a), py = Math.cos(a);
-  ctx.strokeStyle = '#555'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - Math.cos(a) * 26 + px * 40, by - Math.sin(a) * 26 + py * 40 - 30); ctx.stroke();
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx, by); const [ux, uy] = S2W(0, -30); ctx.lineTo(bx - Math.cos(a) * 26 + px * 40 + ux, by - Math.sin(a) * 26 + py * 40 + uy); ctx.stroke();
   ctx.save(); ctx.translate(bx, by); ctx.rotate(a); ctx.fillStyle = '#c0c6cf'; ctx.beginPath(); ctx.roundRect(-6, -18, 12, 36, 4); ctx.fill(); ctx.fillStyle = '#8a929c'; ctx.fillRect(2, -18, 4, 36); ctx.restore();
 }
 
