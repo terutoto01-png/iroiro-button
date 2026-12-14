@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111439">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="common.css?v=30">
+<title>くじらのオルゴール</title>
+<style>
+body { background:#111439; color:#fff6dc; text-align:center }
+canvas, button { touch-action:none }
+header,footer { position:fixed; width:100%; pointer-events:none; text-shadow:0 2px 6px #211455 }
+header { top:max(20px,var(--sat)); font-weight:800; font-size:clamp(14px,4vw,23px); letter-spacing:.09em }
+footer { bottom:max(9px,var(--sab)); font-size:clamp(13px,2vh,17px); font-weight:bold; letter-spacing:.08em }
+#music { position:fixed; left:50%; translate:-50% 0; bottom:calc(max(9px,var(--sab)) + 36px);
+ width:clamp(72px,14vh,124px); aspect-ratio:1; border-radius:50%; border:4px solid #fff6c5;
+ background:radial-gradient(circle at 44% 15%,#fffcc8,#ffd56b 51%,#ff994c);
+ box-shadow:inset 0 -6px 2px #ffad51,0 7px #bd5962,0 10px 13px #32185388,0 0 36px #ffcc7666;
+ cursor:pointer; padding:0 }
+#music svg { width:60%; margin-top:5%; fill:#853754; filter:drop-shadow(0 2px #fff2af) }
+#music:active { transform:translateY(6px); box-shadow:0 2px #bd5962 }
+#music span {display:none;font:900 clamp(15px,3.3vh,26px) system-ui;color:#783553;text-shadow:0 2px #ffecae}
+body.ready #music span {display:block}
+body.ready #music svg {display:none}
+body.ready #music {animation:beacon 1.5s infinite}
+@keyframes beacon {50%{outline:6px solid #fff3ac66;outline-offset:6px}}
+body.flying #music {animation:none;width:clamp(62px,11vh,100px)}
+body.flying #music span {font-size:0}
+body.flying #music span:before {content:'';display:block;width:48%;margin:auto;aspect-ratio:1;background:#833350;clip-path:polygon(50% 0,100% 48%,81% 64%,61% 44%,61% 100%,39% 100%,39% 44%,19% 64%,0 48%)}
+body.flying header {font-size:clamp(13px,3.6vw,20px)}
+body.flying footer {font-size:clamp(12px,3.4vw,16px)}
+@media(max-height:480px){ #music{width:62px;bottom:29px} footer{bottom:3px} header{top:14px;font-size:16px} }
+@media(max-width:360px){ header{font-size:12px;letter-spacing:0} }
+</style>
+</head>
+<body>
+<canvas class="full" aria-label="そらを なぞって おとを かえよう"></canvas>
+<header>くじらのオルゴール</header>
+<button id="music" aria-label="ほしを ならす"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M17 17 Q17 13 21 12 L53 4 Q58 3 58 8 V43 C58 55 37 58 37 47 Q37 38 51 38 V20 L24 27 V51 C24 64 3 65 3 55 Q3 46 17 46Z"/></svg></button>
+<footer>おしてね　♪　ながおしも できるよ</footer>
+<script src="common.js?v=23"></script>
+<script src="multi.js?v=20"></script>
+<script>
+'use strict';
+const sky = document.querySelector('canvas'), c = sky.getContext('2d');
+const music = document.querySelector('#music'), hint = document.querySelector('footer');
+const tau = Math.PI*2, {sin,cos,PI} = Math;
+const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
+const tune = [0,2,4,3,5,4,1,2], scale = [0,2,4,7,9,12,14,16];
+const colors = ['#ffae92','#ffc982','#ffe679','#caff99','#76ffde','#85eaff','#c9b3ff','#ffaed9'];
+const notes = tune.map(()=>({n:-1,v:0,id:0}));
+const owner = crypto.getRandomValues(new Uint32Array(1))[0];
+const pulses = tune.map(()=>-10), sparks = [], fingers = new Map();
+let W,H,dx,topY,lowY,whaleY,size,back;
+let lastBeat=-1, lastSong=-10, lastPreview=-1;
+const title=document.querySelector('header'), label=document.createElement('span');
+music.append(label);
+const seconds = ()=>performance.now()/1000;
+const X = i=>W/2+(i-3.5)*dx;
+const Y = n=>lowY-(lowY-topY)*n/7;
+const complete = ()=>notes.every(p=>p.n>=0);
+function bell(n,vol=.16,delay=0) {
+  const f=293.665*2**(scale[n]/12);
+  Sfx.tone(f,1.65,'sine',vol,delay);
+  Sfx.tone(f*2.003,.5,'sine',vol*.35,delay);
+  if(vol>.12) Sfx.tone(f*3,.18,'sine',vol*.12,delay);
+}
+function beat(b) {
+  const i=b%8, n=flying?trip.song[i]:notes[i].n;
+  if(n<0) return;
+  pulses[i]=seconds();
+  bell(n);
+  if(flying) accompany(i,b);
+  if((flying || complete()) && i%2===0) {
+    const f=[146.83,110,123.47,98][i/2];
+    Sfx.tone(f,2,'triangle',.095);
+    Sfx.tone(f*1.5,1.5,'sine',.06,.17);
+  }
+}
+function scatter(x,y,color,count=12) {
+  for(let j=0;j<count;j++){
+    const a=rand(0,tau), v=rand(35,155);
+    sparks.push({x,y,color,t:seconds(),vx:v*cos(a),vy:v*sin(a)-45});
+  }
+  if(sparks.length>240) sparks.splice(0,sparks.length-240);
+}
+function sing() {
+  if(seconds()-lastSong<.65) return;
+  lastSong=seconds();
+  Sfx.tone(146.83,1.7,'sine',.22,0,293.66);
+  for(let i=0;i<8;i++){
+    const n=notes[i].n<0?i:notes[i].n;
+    Sfx.tone(587.33*2**(scale[n]/12),.88,'sine',.115,.115*i);
+    scatter(X(i),Y(n),colors[n],6);
+  }
+}
+function guide(){
+  document.body.classList.toggle('ready',flying || complete());
+  document.body.classList.toggle('flying',flying);
+  title.textContent=flying?lands[land].name:'くじらのオルゴール';
+  label.textContent=flying?'↑':'とぶ';
+  music.setAttribute('aria-label',flying?'おして うえへ':complete()?'そらへ とぶ':'ほしを ならす');
+  if(flying){hint.textContent='おすと うえへ　はなすと したへ';return;}
+  hint.textContent=complete()?'ほしを なぞって　すきな そらを とぼう':
+    notes.some(p=>p.n>=0)?'そらを なぞって　ほしを あつめよう':'おしてね　♪　ながおしも できるよ';
+}
+function respond(i,peer) {
+  const n=notes[i].n, now=seconds();
+  if(n<0){ Sfx.tone(500,.23,'sine',.1,0,170); return; }
+  pulses[i]=now;
+  if(now-lastPreview>.047){ bell(n,.19); lastPreview=now; }
+  scatter(X(i),Y(n),colors[n]);
+  if(peer) Multi.showPeer(peer,X(i),Y(n));
+}
+// 各拍を独立にマージ。版が同じときは端末番号で決め、同時に描いた別の音は両方残す。
+// Worker の数値上限に合わせて32ビット値は上下16ビットずつ送る。
+function share(i) {
+  Multi.send({a:'g',i,m:notes.flatMap(({v,id,n})=>[v>>>16,v&65535,id>>>16,id&65535,n])},0);
+}
+function receive(msg) {
+  const {a,i,m}=msg;
+  if(a!=='g') return;
+  if(i===11){receiveTrip(msg);return;}
+  if(i===10){ if(!flying) sing(); return; }
+  if(!m || m.length!==40 || i<0 || i>9 || !Number.isInteger(i)) return;
+  const full=complete();
+  for(let j=0;j<8;j++){
+    const [vh,vl,hi,lo,n]=m.slice(j*5,j*5+5);
+    if(![vh,vl,hi,lo,n].every(Number.isInteger) || n< -1 || n>7 ||
+       [vh,vl,hi,lo].some(x=>x<0||x>65535)) continue;
+    const v=vh*65536+vl,id=hi*65536+lo, p=notes[j];
+    if(v<p.v || (v===p.v && id<=p.id)) continue;
+    notes[j]={v,id,n};
+    if(j===i) respond(j,msg);
+  }
+  if(!flying){
+    guide();
+    if(!full && complete()) sing();
+  }
+  if(i===8){share(9); if(trip) sendTrip();} // 途中参加者への返事
+}
+// 速く往復しても最後の音まで届くよう、まとめて毎秒20回以内にする。
+let pending,latest;
+function put(i,n) {
+  const full=complete();
+  notes[i]={n,v:notes[i].v+1,id:owner};
+  respond(i);
+  guide();
+  latest=i;
+  if(!pending) pending=setTimeout(()=>{pending=null;share(latest);},50);
+  if(!full && complete()) sing();
+}
+function addStar() {
+  const i=notes.findIndex(p=>p.n<0);
+  if(i>=0) put(i,tune[i]);
+  else launch();
+}
+let hold,buttonFinger;
+function release(){
+  clearTimeout(hold);
+  buttonFinger=null;
+}
+music.onpointerdown=e=>{
+  if(buttonFinger!=null) return;
+  buttonFinger=e.pointerId;
+  music.setPointerCapture(e.pointerId);
+  if(flying){flap();return;}
+  addStar();
+  function repeat(){
+    if(complete() || flying) return;
+    addStar(); hold=setTimeout(repeat,250);
+  }
+  hold=setTimeout(repeat,420);
+};
+music.onlostpointercapture=release;
+music.onclick=e=>{if(e.detail===0) flying?flap():addStar();};
+function paint(e){
+  const i=clamp(Math.round((e.clientX-W/2)/dx+3.5),0,7);
+  const n=e.clientY>lowY+Math.min(38,H*.06)?-1:
+    clamp(Math.round(7*(lowY-e.clientY)/(lowY-topY)),0,7);
+  const prev=fingers.get(e.pointerId);
+  if(prev && i===prev.i && n===prev.n) return;
+  if(prev && i!==prev.i){
+    const step=Math.sign(i-prev.i);
+    for(let j=prev.i+step;j!==i;j+=step)
+      put(j,n<0 || prev.n<0?n:Math.round(prev.n+(n-prev.n)*(j-prev.i)/(i-prev.i)));
+  }
+  put(i,n);
+  fingers.set(e.pointerId,{i,n});
+}
+sky.onpointerdown=e=>{
+  if(flying){
+    sky.setPointerCapture(e.pointerId);
+    aim(e);return;
+  }
+  const saved=albumSpots().find(p=>album[p.i] && Math.hypot(e.clientX-p.x,e.clientY-p.y)<p.r+11);
+  if(saved){
+    album[saved.i].forEach((n,i)=>put(i,n));
+    sing();Multi.send({a:'g',i:10},0);
+    return;
+  }
+  if(e.clientY>lowY+Math.min(38,H*.06)){
+    sing(); Multi.send({a:'g',i:10},0); return;
+  }
+  sky.setPointerCapture(e.pointerId);
+  paint(e);
+};
+sky.onpointermove=e=>{ if(fingers.has(e.pointerId)) flying?aim(e):paint(e); };
+sky.onlostpointercapture=e=>fingers.delete(e.pointerId);
+addEventListener('blur',()=>{release(); fingers.clear();});
+
+function oval(x,y,w,h,color,ctx=c){
+  ctx.fillStyle=color;
+  ctx.beginPath(); ctx.ellipse(x,y,w,h,0,0,tau); ctx.fill();
+}
+function path(d,fill,stroke,width=1){
+  const p=new Path2D(d);
+  if(fill){c.fillStyle=fill;c.fill(p);}
+  if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke(p);}
+}
+function gradient(y,h,cols,ctx=c){
+  const g=ctx.createLinearGradient(0,y,0,y+h);
+  cols.forEach((col,i)=>g.addColorStop(i/(cols.length-1),col));
+  return g;
+}
+function glow(x,y,r,col,ctx=c){
+  const g=ctx.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');
+  ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
+}
+function star(x,y,r,col,points=5,angle=0){
+  c.beginPath();
+  for(let i=0;i<points*2;i++){
+    const a=angle+i*PI/points, s=i%2?r*(points===4?.25:.54):r;
+    c.lineTo(x+s*sin(a),y-s*cos(a));
+  }
+  c.closePath();c.fillStyle=col;c.fill();
+}
+const randomSky=Multi.rng(808);
+const dust=Array.from({length:150},()=>[randomSky(),randomSky(),randomSky()]);
+let buttonY;
+function layout(){
+  W=innerWidth; H=innerHeight;
+  const ratio=fitCanvas(sky,c);
+  c.lineJoin=c.lineCap='round';
+  dx=Math.min(W/8.8,H*.21);
+  topY=Math.max(H<480?78:116,H*.17);
+  lowY=Math.max(topY+46,H*.46);
+  // 回転時も作曲画面のレイアウトは通常サイズのボタンを基準にする。
+  const floor=H-music.offsetTop-music.offsetHeight;
+  const diameter=H<=480?62:clamp(H*.14,72,124);
+  buttonY=H-floor-diameter/2;
+  const ceiling=buttonY-diameter/2;
+  whaleY=(lowY+ceiling)/2+H*.014;
+  size=Math.max(.1,Math.min(W/540,(ceiling-lowY)/236,1.65));
+  back=document.createElement('canvas');
+  back.width=sky.width;back.height=sky.height;
+  const b=back.getContext('2d');
+  b.scale(ratio,ratio);
+  b.fillStyle=gradient(0,H*.92,['#0c1337','#242465','#554699','#ad6fb0','#ffc19e'],b);
+  b.fillRect(0,0,W,H);
+  const r=Math.min(W*.046,H*.039), x=W*.235,y=Math.max(W<480?76:42,H*.114);
+  glow(x,y,4*r,'#ffd37d38',b);
+  b.fillStyle='#fff2c1'; b.beginPath();
+  b.arc(x,y,r,-1.22,1.22,true);
+  b.bezierCurveTo(x-r*.75,y+r*.62,x-r*.75,y-r*.62,x+r*cos(1.22),y-r*sin(1.22));
+  b.fill();
+  const rng=Multi.rng(96);
+  for(const [base,light,shade] of [[.79,'#ffcbba','#c387bf'],[.86,'#d8adf1','#7558aa'],[.96,'#8063b0','#312c6a']]){
+    const rad=Math.min(H*.12,W*.15);
+    const g=gradient((base-.19)*H,.24*H,[light,shade],b);
+    b.fillStyle=g;b.beginPath();b.moveTo(0,H);
+    for(let u=-rad;u<W+rad;u+=rad*.45){
+      const v=H*base-rad*(1.6*Math.min(1,Math.pow(2*u/W-1,4))+.32*rng());
+      const a=rad*(.44+.54*rng());
+      b.lineTo(u-a,v);b.arc(u,v,a,PI,tau);
+    }
+    b.lineTo(W,H);b.fill();
+  }
+}
+function whale(t,lift,flight=null){
+  c.save();
+  if(flight){
+    c.translate(flight.x,flight.y);
+    c.scale(flight.s,flight.s);
+    c.rotate(flight.angle);
+  }else{
+    c.translate(W*.5-16*size+sin(t*.75)*W*.018,whaleY+size*(6*sin(t*2)-lift*27));
+    c.scale(size,size);
+    c.rotate(.036*sin(t*2)+lift*.14);
+  }
+  glow(0,0,218,'#87faff40');
+  // 尾びれと奥の胸びれ
+  c.save(); c.translate(140,-17);c.rotate(.22*sin(t*3));
+  path('M-17 9 C10 -8 -4 -54 9 -69 Q43 -61 42 -27 Q68 -59 100 -46 Q92 4 35 3 L-2 26Z',
+    gradient(-68,93,['#a2fff6','#37badf','#4264ce']),'#a1edff',2);
+  c.restore();
+  path('M21 32 Q78 101 107 58 L68 18Z','#325db5');
+  const body='M-204 0 C-209 -69 -138 -93 -55 -78 C30 -65 90 0 145 -25 Q161 -28 169 -15 C127 71 -49 97 -155 55 Q-200 38 -204 0Z';
+  path(body,gradient(-82,153,flight?.skin || ['#8cfff3','#38cfef','#378ae2','#564fc3']),'#aeffff',3);
+  c.save();c.clip(new Path2D(body));
+  path('M-210 0 Q-174 30 -136 18 C-57 0 25 74 166 -9 L126 84 H-206Z',gradient(9,70,['#fffced','#afe7ff']));
+  for(let i=0;i<7;i++){
+    const x=-185+i*32;
+    path('M'+x+' 15 q8 40 68 65',null,'#549aca55',2.6);
+  }
+  path('M-180 -44 Q-145 -77 -74 -69',null,'#eeffff99',7);
+  c.restore();
+  for(let i=0;i<8;i++){
+    const x=-61+i*21,y=-38+i*6+6*sin(i);
+    star(x,y,notes[i].n<0?3:6+4*Math.max(0,1-(t-pulses[i])*3),notes[i].n<0?'#cdffff88':colors[notes[i].n],4);
+  }
+  c.save();c.translate(-43,12);c.rotate(.26*sin(t*3)-lift*.7);
+  path('M0 0 C28 -4 58 26 97 45 Q42 73 -3 12',gradient(0,58,['#379fe3','#4161c6']),'#a5eeff',2);
+  c.restore();
+  oval(-117,7,16,8,'#ff9fbc');
+  if(t%4<.16 || lift>.45) path('M-150 -6 q11 -16 22 0',null,'#182450',5);
+  else {oval(-139,-9,9,12,'#142451');oval(-142,-14,3.4,3.4,'white');}
+  path('M-201 9 Q-180 24 -159 10',null,'#1e3777',4);
+  // 音のしぶきが、くじらの背中からそれぞれの星に飛んでいく。
+  if(!flight && t-lastSong<1.84) fountain(t-lastSong);
+  // 背中に乗ったうさぎ
+  c.translate(-68,-84+sin(t*3)*2);
+  c.rotate(.1*sin(t*3));
+  if(flight?.av) drawEmoji(c,flight.av,0,-24,85);
+  else rabbit();
+  c.restore();
+}
+function fountain(elapsed){
+  const start=c.getTransform().transformPoint(new DOMPoint(-122,-75));
+  c.save();
+  const ratio=sky.width/W;
+  c.setTransform(ratio,0,0,ratio,0,0);
+  for(let i=0;i<8;i++){
+    const n=notes[i].n<0?i:notes[i].n;
+    const phase=(elapsed-.115*i)/.84;
+    if(phase<0 || phase>1.2) continue;
+    for(let j=8;j>=0;j--){
+      const u=phase-j*.022;
+      if(u<0 || u>1) continue;
+      const x=start.x/ratio+(X(i)-start.x/ratio)*u*u;
+      const y=start.y/ratio+(Y(n)-start.y/ratio)*u-H*.13*sin(PI*u);
+      if(j) oval(x,y,(9-j)*.48,(9-j)*.48,colors[n]+'bb');
+      else star(x,y,10,'#fffed3',4,u*3);
+    }
+  }
+  c.restore();
+}
+function rabbit(){
+  path('M10 -4 Q38 -18 61 -2 L51 0 L56 8 Q37 -4 9 4Z','#ff6378');
+  for(let j of [-1,1]){
+    oval(j*9,-37,6.5,18,'#fff6df');oval(j*9,-38,3,12,'#ffb6aa');
+  }
+  oval(0,-16,22,19,'#fff9e9');
+  for(let j of [-1,1]){
+    oval(j*9,-17,2,3,'#251843');oval(j*15,-11,4,2.5,'#ffb097');
+    oval(j*13,4,6,5,'#fff9e9');
+  }
+  path('M-2 -13 l2 2 2 -2',null,'#602949',1.7);
+  path('M-14 0 Q0 4 14 0',null,'#ff6378',6);
+}
+function score(t,b){
+  const radius=Math.min(dx*.33,H*.034,32);
+  const y=notes.map(({n},i)=>Y(n<0?tune[i]:n)+sin(t*2+i)*2);
+  c.beginPath();
+  y.forEach((v,i)=>c.lineTo(X(i),v));
+  c.setLineDash(complete()?[]:[3,8]);
+  c.strokeStyle=complete()?'#fff8c680':'#ccdeff80';c.lineWidth=2.5;c.stroke();c.setLineDash([]);
+  for(let i=0;i<8;i++){
+    const x=X(i),v=y[i],n=notes[i].n,k=Math.max(0,1-(t-pulses[i])*2.4);
+    if(n<0){
+      star(x,v,radius*.87,'#afcfff33');
+      c.strokeStyle='#d3eaffaa'; c.lineWidth=1.6; c.stroke();
+      if(i===notes.findIndex(p=>p.n<0)) glow(x,v,radius*2.3,'#ffee9988');
+    }else{
+      const col=colors[n];
+      glow(x,v,radius*(2.4+k),col+'aa');
+      star(x,v,radius*(1+k*.37),col,5,.1*sin(t*3+i));
+      c.strokeStyle='#fff7d7';c.lineWidth=2;c.stroke();
+      oval(x-radius*.14,v-radius*.22,radius*.09,radius*.09,'#fff');
+    }
+    if(i===b%8 && notes.some(p=>p.n>=0)){
+      star(x,v+radius+13,7,'#fffcec',4);
+    }
+  }
+}
+// 星の高さを航路にする。1拍375ms、3拍ごとに次の星が鼻先を通る。
+const lands=[
+  {name:'さくらの うみ',sky:['#26265c','#994689','#ff947e','#ffe4a6'],light:'#ffdeb1',ridge:'#723475'},
+  {name:'ひかりの もり',sky:['#041442','#14417d','#189aa9','#76fcd2'],light:'#95ffcf',ridge:'#0b4564'},
+  {name:'ほしの わっか',sky:['#0c0a31','#27144f','#683d9a','#e08bcf'],light:'#ffc89f',ridge:'#3f296f'}
+];
+const stepTime=1.125;
+let trip=null, flying=false, land=0, lastFrame=0, lastSent=0;
+let altitude=.5, speed=0, finish=-1, lastHit=-10;
+const companions=new Map(), trail=[];
+const ageOfTrip=()=>seconds()-trip.start;
+const countBits=m=>m.toString(2).split('1').length-1;
+const laneTop=()=>Math.max(104,H*.22);
+const laneBottom=()=>H-Math.max(83,H*.225);
+const lane=y=>laneTop()+(laneBottom()-laneTop())*y;
+const route=i=>.92-.84*trip.song[i]/7;
+const whaleScale=()=>Math.min(W/1560,H/1170);
+const nose=()=>W*.69-168*whaleScale();
+const gateX=(i,elapsed)=>nose()+W*.33*(elapsed-(2.25+i*stepTime));
+function launch(){
+  if(flying || !complete()) return;
+  beginTrip((trip?.round||0)+1,Multi.seed(),notes.map(p=>p.n),0);
+  sendTrip();
+}
+function beginTrip(round,key,song,age){
+  trip={round,key,song,start:seconds()-age,mask:0,duet:0,local:0};
+  land=(round-1)%lands.length;
+  flying=true;
+  sparks.length=0;
+  clearTimeout(hold);
+  fingers.clear();companions.clear();trail.length=0;
+  altitude=.5;speed=0;finish=-1;lastFrame=seconds();lastBeat=-1;
+  guide();
+  Sfx.noise(.8,.12,1500);
+  Sfx.tone(147,.85,'sine',.16,0,587);
+}
+// 各端末は自分の位置と、全員が集めた星の和集合を送る。端末時計の時差を避けるため経過時間を使う。
+function sendTrip(){
+  lastSent=seconds();
+  Multi.send({a:'g',i:11,k:trip.key,y:altitude,
+    m:[trip.round,Math.min(90000,Math.round(ageOfTrip()*1000)),trip.mask,trip.duet,trip.local,
+      finish<0?-1:Math.min(85000,Math.round(finish*1000)),...trip.song]},0);
+}
+function receiveTrip(msg){
+  const {m,k,y}=msg;
+  if(!m || m.length!==14 || !m.every(Number.isInteger) || !Number.isInteger(k) || !Number.isFinite(y)) return;
+  const [round,ms,mask,duet,theirs,end,...song]=m;
+  if(round<1 || ms<0 || end< -1 || end>ms || song.some(n=>n<0 || n>7) ||
+    [mask,duet,theirs].some(n=>n<0 || n>255)) return;
+  if(!trip || round>trip.round || (round===trip.round && k>trip.key)){
+    if(end>=0 && ms-end>=4500){
+      trip={round,key:k,song,mask,duet,local:0,start:seconds()-ms/1000};
+      finish=end/1000; flying=false; guide();return;
+    }
+    beginTrip(round,k,song,ms/1000);
+  }
+  if(!flying || round!==trip.round || k!==trip.key) return;
+  const mate=companions.get(msg.from);
+  companions.set(msg.from,{y:mate?.y??y,target:y,hu:msg.hu,av:msg.av,at:seconds(),mask:theirs});
+  const fresh=mask & ~trip.mask;
+  trip.mask|=mask;
+  trip.duet|=duet | (theirs & trip.local);
+  for(let i=0;i<8;i++) if(fresh & (1<<i)) catchFX(i,nose(),lane(route(i)));
+  if(end>=0 && (finish<0 || end/1000<finish)) finish=end/1000;
+}
+function flap(){
+  speed=-.94;
+  Sfx.tone(220,.18,'sine',.075,0,440);
+}
+function aim(e){
+  fingers.set(e.pointerId,clamp((e.clientY-laneTop())/(laneBottom()-laneTop()),0,1));
+}
+function accompany(i,b){
+  const n=trip.song[i], f=293.665*2**(scale[n]/12);
+  if(trip.mask&(1<<i)){
+    Sfx.tone(f*.5,.9,'triangle',.095,.185);
+    if(trip.duet&(1<<i)) Sfx.tone(f*1.5,1.25,'sine',.09,.09);
+  }
+  if(land===0 && i%2) Sfx.noise(.14,.045,3900,.19,'highpass');
+  if(land===1 && b%4===0) Sfx.tone(f*.75,2.3,'sine',.125);
+  if(land===2 || countBits(trip.mask)>=4){
+    if(i%2===0) Sfx.tone(135,.31,'sine',.21,0,49);
+    else Sfx.noise(.12,.07,3300,.18,'bandpass');
+  }
+}
+function catchFX(i,x,y){
+  lastHit=seconds();
+  const n=trip.song[i];
+  scatter(x,y,colors[n],24);
+  Sfx.tone(587.33*2**(scale[n]/12),.75,'sine',.19);
+  Sfx.tone(880*2**(scale[n]/12),.65,'sine',.09,.09);
+}
+function collect(i,x,y){
+  const bit=1<<i;
+  if(trip.local & bit) return;
+  for(const p of companions.values()) if(p.mask&bit) trip.duet|=bit;
+  trip.local|=bit; trip.mask|=bit;
+  catchFX(i,x,y);
+  sendTrip();
+}
+function fly(t,dt){
+  const age=ageOfTrip();
+  if(finish<0 && trip.mask===255){
+    finish=age; sendTrip();
+  }
+  if(finish>=0 && age-finish>=4.5){
+    saveSong();
+    flying=false;fingers.clear();release();lastBeat=-1;guide();
+    hint.textContent='つぎは　'+lands[trip.round%3].name+'　♪';
+    sendTrip();sing();return;
+  }
+  for(const [id,p] of companions){
+    if(t-p.at>2) companions.delete(id);
+    else p.y+=(p.target-p.y)*(1-Math.exp(-dt*14));
+  }
+  let goal=fingers.size?[...fingers.values()].at(-1):null;
+  if(finish>=0) goal=.54+.18*sin((age-finish)*3);
+  if(goal!==null) speed=clamp((goal-altitude)*9,-2.5,2.5);
+  else speed=clamp(speed+dt*(buttonFinger!=null?-3.6:2.5),-1.1,.88);
+  altitude=clamp(altitude+speed*dt,0,1);
+  if(altitude===0 || altitude===1) speed=0;
+  if(t-lastSent>.105) sendTrip();
+  if(t-(trail.at(-1)?.t??-1)>.024) trail.push({t,y:altitude});
+  while(trail.length && t-trail[0].t>1.2) trail.shift();
+  landscape(age);
+  if(finish<0) gates(age);
+  let rank=0;
+  for(const p of companions.values()){
+    const h=p.hu;
+    c.globalAlpha=.84;
+    const offset=(rank%2===0?-1:1)*safetyGap(p.y);
+    whale(t,0,{x:(.839+.023*(rank%3))*W,y:lane(p.y)+offset,s:whaleScale()*.68,angle:0,av:p.av,
+      skin:[`hsl(${h},95%,88%)`,`hsl(${h},85%,65%)`,`hsl(${h},70%,48%)`]});
+    rank++;
+  }
+  c.globalAlpha=1;
+  const s=whaleScale(), x=W*.69, y=lane(altitude);
+  for(let j=0;j<5;j++){
+    c.beginPath();
+    for(const p of trail){
+      const a=t-p.t;
+      c.lineTo(x+s*132+W*a*.36,lane(p.y)+(j-2)*s*12+8*sin(8*p.t));
+    }
+    c.lineWidth=14*s;c.strokeStyle=colors[j]+'aa';c.stroke();
+  }
+  whale(t,t-lastHit<.34?.65:0,{x,y,s,angle:-.25*clamp(speed,-1,1)});
+  if(finish>=0) finale(age-finish);
+  statusBar(age);
+}
+function safetyGap(y){
+  return Math.max(0,1-Math.abs(lane(y)-lane(altitude))/(whaleScale()*150))*whaleScale()*92;
+}
+function gates(age){
+  const r=clamp(Math.min(W,H)*.047,14,32);
+  const next=(age-2.25)/stepTime;
+  // 先の音へ続く星くず。山のかたちから、次の上昇・下降を予測できる。
+  for(let j=Math.max(0,Math.floor(next));j<next+2.5;j++){
+    const start=gateX(j,age), y=lane(route(j%8));
+    for(let k=1;k<16;k++){
+      const u=k/16, x=start-u*stepTime*W*.33;
+      if(x<0 || x>nose()) continue;
+      const v=y+(lane(route((j+1)%8))-y)*(.5-.5*cos(PI*u));
+      oval(x,v,2,2,'#fffae8a0');
+    }
+  }
+  for(let j=Math.max(0,Math.floor(next)-1);j<=next+2.5;j++){
+    const i=j%8, bit=1<<i, x=gateX(j,age), y=lane(route(i));
+    if(x< -r*2 || x>W+r*2 || trip.local&bit) continue;
+    const shared=trip.mask&bit;
+    const col=colors[trip.song[i]];
+    glow(x,y,3*r,col+'88');
+    c.strokeStyle=shared?'#fff8':'#fff9dd';c.lineWidth=2;
+    c.beginPath();c.arc(x,y,r*1.42,0,tau);c.stroke();
+    star(x,y,r*(1+.12*sin(age*6)),shared?'#ffffff66':col,5,.18*sin(age*5));
+    c.strokeStyle='#fffce4';c.stroke();
+    for(let k=0;k<3;k++) star(x+cos(age*2+k*2.1)*r*1.42,y+sin(age*2+k*2.1)*r*1.42,4,'#fff',4);
+    // 第二周からは取り逃した星が引き寄せられ、最後は小さな子でもゴールできる。
+    const magnet=clamp(Math.floor(j/8)*.19,0,.86);
+    if(Math.abs(x-nose())<r+W*.038 && Math.abs(y-lane(altitude))<r+whaleScale()*68+magnet*(laneBottom()-laneTop()))
+      collect(i,x,y);
+  }
+}
+function statusBar(age){
+  const d=Math.min((W-120)/8,37), y=H<480?51:Math.max(59,H*.095);
+  const center=W<560 && H>=480 ? W/2-45 : W/2;
+  for(let i=0;i<8;i++){
+    const x=center+(i-3.5)*d, on=trip.mask&(1<<i);
+    star(x,y,d*.37,on?colors[trip.song[i]]:'#110e3577');
+    c.strokeStyle=on?'#fff5ad':'#ffffff88';c.lineWidth=1.5;c.stroke();
+    if(trip.duet&(1<<i)) star(x+d*.26,y-d*.22,d*.19,'#fff',4);
+  }
+  const text=finish>=0?'やったね！　'+(trip.duet?'いっしょに ハーモニー':'ぜんぶ あつめたよ'):
+    age<5?'おすと うえへ　はなすと したへ':age<10?'そらを なぞっても とべるよ':
+    companions.size?'ふたりで とると　おとが かさなるよ':'のこり '+(8-countBits(trip.mask))+' こ　♪';
+  if(hint.textContent!==text) hint.textContent=text;
+}
+function landscape(age){
+  const l=lands[land], m=Math.min(W,H), sunX=W*.28, sunY=H*.4, r=m*.155;
+  c.fillStyle=gradient(0,H,l.sky);c.fillRect(0,0,W,H);
+  glow(sunX,sunY,r*2.7,l.light+'65');
+  if(land===1){
+    // 極光のカーテン
+    for(let band=0;band<24;band++){
+      c.beginPath();
+      for(let i=0;i<=120;i++){
+        const x=i*W/120, y=H*(.35+.13*sin(i*.064+age*.65+band*.013)+.04*sin(age+i*.15)-band*.014);
+        c.lineTo(x,y);
+      }
+      c.lineWidth=H*.018;
+      c.strokeStyle='rgba(112,255,202,'+(.16*(1-band/24)**2)+')';c.stroke();
+    }
+  }else{
+    c.save();c.translate(sunX,sunY);c.rotate(-.35);
+    if(land===2) oval(0,0,2*r,r*.38,'#fac8ff99');
+    oval(0,0,r,r,gradient(-r,2*r,[l.light,land===0?'#ffba77':'#a5519e']));
+    if(land===2){
+      c.save();c.beginPath();c.arc(0,0,r,0,tau);c.clip();
+      for(let i=0;i<6;i++) oval(-r,(i-3)*r*.28,r*2,r*.07,'#ffedc224');
+      c.restore();
+      for(let i=0;i<4;i++){
+        c.strokeStyle=['#fcbfe8','#bd93eb','#ffedb5','#fcf4fe'][i];
+        c.lineWidth=r*.045;c.beginPath();c.ellipse(0,0,(1.6+i*.14)*r,r*(.28+.034*i),0,0,PI);c.stroke();
+      }
+    }
+    c.restore();
+  }
+  for(const [x,y,r] of dust){
+    c.globalAlpha=.6+.35*sin(x*42+age*3);
+    star(((x+age*(.012+.035*r))%1)*W,H*y*.82,r**5*3+1,'#fffaeb',4);
+  }
+  c.globalAlpha=1;
+  // 遠山・水面・手前の島は別々の速さで流す。
+  for(let j=0;j<3;j++){
+    c.fillStyle=l.ridge;c.globalAlpha=.26+.14*j;
+    c.beginPath();c.moveTo(0,H);
+    for(let x=0;x<=W+10;x+=10){
+      const u=x/m-age*(.031+j*.026)+j*20;
+      c.lineTo(x,H*(.62+j*.07+.055*sin(u*5)+.037*sin(u*13)+.014*sin(u*41)));
+    }
+    c.lineTo(W,H);c.fill();
+  }
+  c.globalAlpha=1;
+  c.fillStyle=gradient(H*.78,H*.22,[l.light+'96',l.ridge,'#171738']);
+  c.fillRect(0,H*.78,W,H*.22);
+  for(let j=0;j<36;j++){
+    const y=H*(.78+j*.006);
+    oval(sunX+sin(j*13+age*3)*j*1.5,y,r*(.18+.52*cos(j*2+age)**2),.9,l.light+'85');
+  }
+  for(let i=0;i<10;i++){
+    const x=(((i*.173+age*.064)%1)*1.5-.25)*W;
+    const y=H*(.85+.065*sin(17*i)),s=m*(.04+.038*(1+cos(71*i)));
+    oval(x,y+s*.64,s*1.5,s*.76,l.ridge);
+    if(land===1){
+      for(let j=-1;j<=1;j++){
+        c.save();c.translate(x+j*s*.53,y);c.scale(s,s);
+        path('M-.52 .2 L-.24 -.39 L-.43 -.39 L-.17 -.94 L-.31 -.94 L0 -1.68 L.31 -.94 L.17 -.94 L.43 -.39 L.24 -.39 L.52 .2Z','#0b4357');
+        c.restore();
+      }
+    }else if(land===0){
+      c.save();c.translate(x,y);c.scale(s,s);
+      path('M-.1 .4 Q.02 -.15 -.4 -.76 L.15 -.43 L.55 -1 L.2 .24Z','#482459');
+      for(let j=0;j<7;j++) oval(cos(j)*.65,-.8+sin(j)*.33,.49,.38,j<3?'#cf6296':'#ffb2bb');
+      c.restore();
+    }else{
+      c.save();c.translate(x,y);c.scale(s,s);
+      path('M-.45 .2 L-.56 -.64 L-.18 -1.24 L.36 .16Z','#b496f8');
+      path('M-.45 .2 L-.18 -1.24 L.14 .2Z','#6f50af');
+      path('M0 .2 L.55 -.85 L.74 -.51 L.5 .2Z','#e3b3ff');
+      c.restore();
+    }
+  }
+  for(const [x,y,r] of dust.slice(0,32)){
+    const px=(x+age*(.11+.12*r))%1*W,py=((y+age*.038)%1)*H;
+    if(land===0){
+      c.save();c.translate(px,py);c.rotate(age*2+x*35);
+      oval(0,0,2+r*5,1+r*2,'#ffe1edbb');c.restore();
+    }else star(px,py,2+r*3,l.light,4,age);
+  }
+}
+const shapes=[
+    [[0,-.25],[.75,-.8],[.9,-.15],[.26,.14],[.54,.72],[0,.4],[-.54,.72],[-.26,.14],[-.9,-.15],[-.75,-.8]],
+    [[0,.9],[-.63,.19],[-.86,-.38],[-.48,-.76],[0,-.38],[.48,-.76],[.86,-.38],[.63,.19]],
+    [[-.8,.38],[-.5,-.55],[0,-.13],[.5,-.55],[.8,.38],[.28,.7],[-.28,.7]]
+  ];
+function finale(age){
+  const x=W*.32,y=H*.45,r=Math.min(W*.24,H*.25);
+  c.save();c.translate(x,y);c.scale(r,r);
+  const shape=shapes[land];
+  glow(0,0,1.4,'#fff4b377');
+  c.lineWidth=.015;c.strokeStyle='#fff9cc';c.beginPath();
+  shape.forEach(([u,v],i)=>{if(i<=age*7)c.lineTo(u,v);});
+  if(age*7>=shape.length){c.closePath();c.fillStyle='#ffedc84d';c.fill();}
+  c.stroke();
+  shape.forEach(([u,v],i)=>{if(i<=age*7) star(u,v,.11+.025*sin(age*6+i),'#fffbde');});
+  for(let i=0;i<60;i++){
+    const a=i*2.4,d=(age*.55+i*.073)%1;
+    star(d*2*cos(a),d*2*sin(a),.055*(1-d),colors[i%8],4,a+age);
+  }
+  c.restore();
+}
+// 空ごとに最後に完成した曲を、この端末の星座に残す。
+const album=[null,null,null];
+try{
+  const stored=JSON.parse(localStorage.getItem('kujira-songs'));
+  if(Array.isArray(stored)) stored.slice(0,3).forEach((s,i)=>{
+    if(Array.isArray(s) && s.length===8 && s.every(n=>Number.isInteger(n)&&n>=0&&n<=7)) album[i]=s;
+  });
+}catch{}
+function saveSong(){
+  album[land]=trip.song.slice();
+  try{localStorage.setItem('kujira-songs',JSON.stringify(album));}catch{}
+}
+function albumSpots(){
+  const gap=Math.min(W*.32,200), r=clamp(Math.min(H*.046,W*.057),17,38);
+  return [
+    {i:0,x:W/2-gap-(album[2]?r*1.34:0),y:buttonY,r},
+    {i:1,x:W/2+gap,y:buttonY,r},
+    {i:2,x:W/2-gap+r*1.34,y:buttonY,r}
+  ];
+}
+function drawAlbum(t){
+  for(const {i,x,y,r} of albumSpots()){
+    if(!album[i]) continue;
+    c.save();c.translate(x,y+2*sin(t*2+i));c.scale(r,r);
+    const col=lands[i].light;
+    glow(0,0,1.6,col+'88');
+    c.beginPath();
+    for(const [u,v] of shapes[i]) c.lineTo(u,v);
+    c.closePath();c.fillStyle='#332764bb';c.fill();
+    c.strokeStyle=col;c.lineWidth=.063;c.stroke();
+    for(const [u,v] of shapes[i]) star(u,v,.14,'#fffee0',4);
+    c.restore();
+  }
+}
+function frame(){
+  const t=seconds(), b=Math.floor(flying?ageOfTrip()/.375:Date.now()/375);
+  if(lastBeat!==b){lastBeat=b;beat(b);}
+  if(flying) fly(t,clamp(t-lastFrame,0,.06));
+  else studio(t,b);
+  lastFrame=t;
+  for(let i=sparks.length-1;i>=0;i--){
+    const p=sparks[i],a=t-p.t;
+    if(a>1){sparks.splice(i,1);continue;}
+    star(p.x+p.vx*a,p.y+p.vy*a+105*a*a,6*(1-a),p.color,4,a*4);
+  }
+  requestAnimationFrame(frame);
+}
+function studio(t,b){
+  const age=t-lastSong,lift=sin(PI*Math.min(1,age/2.6));
+  c.drawImage(back,0,0,W,H);
+  for(const [x,y,r] of dust){
+    c.globalAlpha=.55+.43*sin(t*2+x*123);
+    star(W*x,H*y*.82,r**6*4+1,'#fffbe1',4);
+  }
+  c.globalAlpha=1;
+  if(age<4){
+    c.globalAlpha=Math.min(1,age*3,4-age);
+    for(let j=0;j<8;j++){
+      c.beginPath();
+      for(let x=0;x<=W+12;x+=12)
+        c.lineTo(x,H*(.49+.08*sin(x/W*5+t)+.011*j));
+      c.strokeStyle=colors[j]+'72';c.lineWidth=H*.012;c.stroke();
+    }
+    c.globalAlpha=1;
+  }
+  whale(t,lift);
+  score(t,b);
+  drawAlbum(t);
+}
+layout();
+addEventListener('resize',layout);
+Multi.join('kujira',receive,()=>share(8));
+frame();
+</script>
+</body>
+</html>
