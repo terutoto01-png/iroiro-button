@@ -252,7 +252,7 @@ const Multi = (() => {
   let pendingState = null;  // join より さきに とどいた そのページの 共有状態（JSON もじれつ）
   let dirty = false;        // つながっていない あいだに じぶんで いどうした
   let members = [];         // [{ id, av, hu, p }]
-  let ko = '', koFrom = '', koP = null; // ゲームの ページの 子（その ページを ひらいた 人 → いれかえで かわる）
+  let ko = '', koP = null; // ゲームの ページの 子（その ページを ひらいた 人 → いれかえで かわる）
   let roleKey = '';
   let peersN = 1;           // ふるい サーバー むけ（同じページの 人数）
   let hooks = {};           // シェル（index.html）の よびだしさき: onGo(p, msg), onMembers(list), onMenuAct(msg)
@@ -373,8 +373,8 @@ const Multi = (() => {
     const here_ = [{ id: myId, av: myAvatar, hu: myHue }, ...members.filter(m => m.id !== myId && m.p === here).map(m => ({ id: m.id, av: safeAvatar(m.av), hu: m.hu }))];
     if (here_.length < 2) return { r: 'solo' };
     const ids = here_.map(m => m.id);
-    // サーバーと おなじ きめかた: 子が いなく なったら ひらいた 人、それも いなければ id の じゅん
-    const k = koP === here && ids.includes(ko) ? ko : koP === here && ids.includes(koFrom) ? koFrom : ids.slice().sort()[0];
+    // 子が いなく なったら id の じゅん（あとから きた 人も おなじ こたえに なる）
+    const k = koP === here && ids.includes(ko) ? ko : ids.slice().sort()[0];
     // あそぶ 人: 子 ＋ のこりを id の じゅん（2人せんようの ゲームは 2人まで。はいれない 人は ひとりで あそぶ）
     const kom = here_.find(m => m.id === k);
     const play = [kom, ...here_.filter(m => m.id !== k).sort((a, b) => a.id < b.id ? -1 : 1)].slice(0, frame.max || 99);
@@ -494,7 +494,7 @@ const Multi = (() => {
           const others = members.filter(m => m.id !== myId);
           // サーバーに のこった ふるい place に だれも いない ときは、かってに べつの ページへ とばない！
           const placeActive = place !== null && (place === '' ? others.length > 0 : others.some(m => m.p === place));
-          if (placeActive && typeof msg.pko === 'string') { ko = koFrom = msg.pko; koP = place; }
+          if (placeActive && typeof msg.pko === 'string') { ko = msg.pko; koP = place; } else { ko = ''; koP = null; }
           if (dirty || !placeActive || place === here) {
             // じぶんが うごいていた / place に だれも いない / おなじ ところ → いまの ばしょを つたえる
             const healStale = !dirty && place !== null && !placeActive && place !== here && others.length === 0;
@@ -524,11 +524,17 @@ const Multi = (() => {
         renderPill();
       } else if (msg.t === 'state') {
         if (msg.p !== here) return;
+        // サーバーが「子は だれか」を おくって こない 入りかた（リンクで ちょくせつ ひらいた・みんな きれて つなぎなおした）:
+        // じぶんが 入った ときに まだ だれも いなければ じぶんが 子、ひとり いれば その人が 子（サーバーの place と おなじ）
+        if (group && koP !== here) {
+          const there = members.filter(m => m.id !== myId && m.p === here);
+          if (there.length < 2) { ko = there.length ? there[0].id : myId; koP = here; renderPill(); }
+        }
         const s = JSON.stringify(msg.s || {});
         if (frame) frame.port.state(s); else pendingState = s;
       } else if (msg.t === 'go') {
         if (group && typeof msg.p === 'string') {
-          if (typeof msg.from === 'string') { koFrom = msg.from; ko = typeof msg.ko === 'string' ? msg.ko : msg.from; koP = msg.p; }
+          if (typeof msg.from === 'string') { ko = typeof msg.ko === 'string' ? msg.ko : msg.from; koP = msg.p; }
           if (hooks.onGo) hooks.onGo(msg.p, msg);
           renderPill();
         }
