@@ -3,7 +3,7 @@
 // ・HTML は network-first、バージョン付きアセットは cache-first
 
 const CACHE_PREFIX = 'iroiro';
-const CORE_CACHE = `${CACHE_PREFIX}-core-v65`;
+const CORE_CACHE = `${CACHE_PREFIX}-core-v66`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime`;
 
 // 初回インストール時に確実に持っておくアプリシェル
@@ -12,12 +12,12 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './common.css?v=31',
+  './common.css?v=32',
   './common.js?v=23',
   './park.css?v=6',
   './park-coaster.js?v=1',
   './park-toys.js?v=3',
-  './park.js?v=9',
+  './park.js?v=10',
   './multi.js?v=20',
   './game.js?v=2',
   './gpu-particles.js?v=3',
@@ -28,7 +28,7 @@ const CORE_ASSETS = [
 ];
 
 // ランタイムキャッシュの上限（エントリ数）
-const RUNTIME_LIMIT = 200;
+const RUNTIME_LIMIT = 400;
 
 // ---- インストール: core をキャッシュして即座に有効化 ----
 self.addEventListener('install', (e) => {

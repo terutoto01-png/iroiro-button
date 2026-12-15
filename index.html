@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>いろいろボタン</title>
-<link rel="stylesheet" href="common.css?v=31">
+<link rel="stylesheet" href="common.css?v=32">
 <link rel="stylesheet" href="park.css?v=6">
 <style>
   /* がめん ぜんたいで スクロールする（body の なかだけで スクロールさせない） */
@@ -31,6 +31,8 @@
   .grid a:nth-child(odd)  { animation: bob 2.4s ease-in-out infinite; }
   .grid a:nth-child(even) { animation: bob 2.4s ease-in-out -1.2s infinite; }
   .grid a:active { animation: none; }
+  /* ボタンが ふえても おもく ならない ように: みえない ところの ボタンと、ページを あそんで いる あいだは うごかさない */
+  .grid a.far, .grid a.far.new::after, html.playing .grid a, html.playing .grid a.new::after, html.playing .grid button.park-go { animation: none !important; }
   @keyframes bob { 50% { translate: 0 -6px; } }
   /* なかまの みだし（えもじ だけ。もじは つかわない） */
   .sec-h { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; margin: 10px 0 -6px; scroll-margin-top: 16px; }
@@ -40,8 +42,11 @@
   /* みぎはしの ジャンプ ボタン */
   #jump { position: fixed; right: max(8px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); z-index: 40;
           display: flex; flex-direction: column; gap: 8px; }
-  #jump button { width: min(12vw, 54px); height: min(12vw, 54px); border-radius: 50%; border: none; padding: 0; cursor: pointer;
-                 font-size: min(6vw, 28px); background: var(--bg); box-shadow: 0 4px 0 var(--bd); transition: scale .2s; font-family: inherit; }
+  #jump { --jb: min(12vw, 54px); }
+  #jump button { width: var(--jb); height: var(--jb); border-radius: 50%; border: none; padding: 0; cursor: pointer;
+                 font-size: calc(var(--jb) * .52); background: var(--bg); box-shadow: 0 4px 0 var(--bd); transition: scale .2s; font-family: inherit; }
+  /* よこむきの スマホ: ひくい がめんでも ぜんぶ はいる ように ちいさく（💕 も いれて 9こ ぶん） */
+  @media (max-height: 560px) { #jump { top: calc(50% + 22px * var(--uz, 1)); gap: 4px; --jb: min(12vw, 54px, calc((100vh / var(--uz, 1) - 76px) / 9 - 4px)); } }
   #jump button.on { scale: 1.18; box-shadow: 0 4px 0 var(--bd), 0 0 0 4px #fff; }
   #jump button:active { translate: 0 3px; box-shadow: 0 1px 0 var(--bd); }
   .grid { padding-right: calc(min(12vw, 54px) + 22px) !important; }
@@ -167,11 +172,19 @@ window.IroShell = {
 <script src="multi.js?v=20"></script>
 <script src="park-coaster.js?v=1"></script>
 <script src="park-toys.js?v=3"></script>
-<script src="park.js?v=9"></script>
+<script src="park.js?v=10"></script>
 <script>
 IroShell.multi = Multi;
 // 4つめ: そのページに必要な機能（'gpu' = WebGPU, 'mic' = マイク録音）
 const PAGES = [
+  // パーティ ミニゲーム（party.js ＋ pt/*.js）
+  ['omatsuri', '🎪', '#ff6fa3', '#c43a72'], ['yukaochi', '🧊', '#6cc5f0', '#3a89b5'], ['nawatobi', '🪢', '#ffa94d', '#c47320'],
+  ['bakudan', '💣', '#5a5f78', '#33374a'], ['hitsuji', '🐑', '#7cc46a', '#4c8f3c'], ['penki', '🖌️', '#b06bff', '#7a3cc7'],
+  ['kinobori', '🐒', '#c98d55', '#8f5a2c'], ['ahiru', '🦆', '#4fb8e0', '#2a7fa5'], ['wanage', '🦩', '#ff8fb0', '#c9567a'],
+  ['perori', '👅', '#ff6b7a', '#bf3a4a'], ['mogura', '🥕', '#e88a3a', '#a85a16'], ['isutori', '🪑', '#f0708f', '#b03f5e'],
+  ['hakobu', '🍰', '#ffb3c7', '#cc7590'], ['booto', '🛶', '#3fae8f', '#1f7a60'], ['daidako', '🐙', '#9a6be0', '#6a3fb0'],
+  ['mochitsuki', '🍡', '#8fcf7a', '#5a9a48'], ['kingyo', '🐟', '#3f9fe0', '#1f6aa5'], ['hebi', '🐍', '#55b04a', '#2f7a2a'],
+  ['rakka', '🪂', '#5ab0ff', '#2a78c4'], ['biichi', '🏐', '#ffc94d', '#c48f14'], ['oshikura', '🐼', '#8a94a8', '#586070'],
   ['hanabi', '🎆', '#ff8a00', '#b85d00', 'gpu'], ['niji', '🌈', '#7b5cff', '#4b2fc4', 'gpu'],
   ['purupuru', '💧', '#33cc88', '#1f8a5a', 'gpu'], ['uchuu', '🪐', '#2b3fbf', '#141f6b', 'gpu'],
   ['kamifubuki', '🎉', '#ff4f7b', '#c22a52'],
@@ -268,6 +281,7 @@ const GROUPS = [
   { e: '👆', bg: '#e2f7d9', bd: '#8fce73', items: ['fukifuki', 'nijipen', 'katachi', 'mizuyari', 'biyoon', 'awaawa', 'domino', 'sentaku', 'hamigaki', 'tako', 'sutanpu', 'karakuri', 'aiueo', 'nendo', 'ouchi'] },
   { e: '🎵', bg: '#eadfff', bd: '#ae8ff0', items: ['ongaku', 'taiko', 'onara', 'kao', 'kusuguri', 'beru', 'korokoro'] },
   { e: '🎮', bg: '#d9f5f2', bd: '#6fcfc4', items: ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'pyonpyon', 'tsumiki', 'inseki', 'gattai', 'booringu', 'sakkaa', 'robobatoru', 'koma', 'daibouken', 'doukutsu', 'bokujou', 'koujou', 'zakobako', 'kuzushi', 'jiorama', 'yukigassen', 'kaijuu', 'oshiro', 'fune', 'gorufu'] },
+  { e: '🎪', bg: '#ffe3d0', bd: '#ff9a62', items: ['omatsuri', 'yukaochi', 'nawatobi', 'bakudan', 'hitsuji', 'penki', 'kinobori', 'ahiru', 'wanage', 'perori', 'mogura', 'isutori', 'hakobu', 'booto', 'daidako', 'mochitsuki', 'kingyo', 'hebi', 'rakka', 'biichi', 'oshikura'] },
   { e: '💕', bg: '#ffe0f0', bd: '#ff7ab8', duoOnly: true, items: ['kakurenbo', 'tsunahiki', 'rarii'] },
 ];
 const grid = document.getElementById('grid'), jump = document.getElementById('jump');
@@ -282,7 +296,7 @@ async function hasWebGPU() {
 const can = { gpu: await hasWebGPU(), hic: HIC.supported, mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder), duo: true };
 // ---- ひらいた ことの ある ボタン（この ブラウザに おぼえておく） ----
 // はじめて この しくみが うごく ときは、ふるい ボタンは「ひらいた こと あり」に しておき、さいきん ふえた ぶんだけ ✨ に する
-const NEWEST = ['kujira', 'gorufu', 'fune', 'ouchi', 'oshiro', 'kaijuu', 'yukigassen', 'nendo', 'santa', 'koma', 'robobatoru', 'kuzushi', 'koujou', 'bokujou', 'zakobako', 'doukutsu', 'jiorama', 'kankan', 'pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
+const NEWEST = ['omatsuri', 'yukaochi', 'nawatobi', 'bakudan', 'hitsuji', 'penki', 'kinobori', 'ahiru', 'wanage', 'perori', 'mogura', 'isutori', 'hakobu', 'booto', 'daidako', 'mochitsuki', 'kingyo', 'hebi', 'rakka', 'biichi', 'oshikura', 'kujira', 'gorufu', 'fune', 'ouchi', 'oshiro', 'kaijuu', 'yukigassen', 'nendo', 'santa', 'koma', 'robobatoru', 'kuzushi', 'koujou', 'bokujou', 'zakobako', 'doukutsu', 'jiorama', 'kankan', 'pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
 let seen;
 try { seen = JSON.parse(localStorage.getItem('iroiro-seen')); } catch (e) {}
 if (!Array.isArray(seen)) { seen = PAGES.map(p => p[0]).filter(f => !NEWEST.includes(f)); saveSeen(); }
@@ -325,7 +339,7 @@ const byFile = Object.fromEntries(PAGES.map(p => [p[0], p]));
 // ピンボールは 2台で ボールを おなじに できないので、かぞくべやで 2にん いる ときは ださない
 const SOLO_ONLY = new Set(['pinball']);
 const placed = new Set(GROUPS.flatMap(g => g.items));
-const lastNormal = [...GROUPS].reverse().find(g => !g.duoOnly) || GROUPS[GROUPS.length - 1];
+const lastNormal = GROUPS.find(g => g.e === '🎮');
 lastNormal.items.push(...PAGES.map(p => p[0]).filter(f => !placed.has(f)));
 // ふつうの ホームでは 2にん せんよう（duoOnly）を いちばん うえ（ゆうえんちボタンの した）に だす
 const gridOrder = GROUPS.map((g, gi) => ({ g, gi })).sort((a, b) => (b.g.duoOnly ? 1 : 0) - (a.g.duoOnly ? 1 : 0));
@@ -393,6 +407,9 @@ try {
   if (y > 0) scrollTo(0, y);
 } catch (e) {}
 updateMore();
+// がめんの ちかくの ボタン だけ うごかす
+const nearIO = new IntersectionObserver((es) => { for (const e of es) e.target.classList.toggle('far', !e.isIntersecting); }, { rootMargin: '250px 0px' });
+for (const a of grid.querySelectorAll('a')) nearIO.observe(a);
 Shell.markSeen = (file) => {
   if (!seen.has(file)) { seen.add(file); saveSeen(); }
   const p = Shell.pages.get(file);
