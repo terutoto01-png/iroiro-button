@@ -34,7 +34,7 @@ Party.add((() => {
     value: (S, p) => p.tm ? S.b : S.a,
     bot(S, p, dt) {
       p.th = (p.th || 0) - dt; if (p.th > 0) return; p.th = 0.1 + (1 - S.skill) * 0.22; let b = null, bt = 9, bx = 0; for (const q of S.B) { if (q.hold > 0) { if ((q.x > NX ? 1 : 0) === p.tm && bt === 9) { b = q; bx = q.x; bt = 2; } continue; } const [x, t] = landX(S, q); if ((x > NX ? 1 : 0) === p.tm && t < bt) { bt = t; b = q; bx = x; } }
-      if (!b) { p.in.x = p.hx; p.in.d = 1; return; } const M = S.P.filter(q => q.tm === p.tm), mineB = M.every(q => q === p || Math.abs(q.x - bx) >= Math.abs(p.x - bx) - 1) || M.some(q => q !== p && !q.cpu && p.cpu && Math.abs(p.x - bx) < 90); if (p.eb !== b.id + b.n * 7 + b.tm * 50) { p.eb = b.id + b.n * 7 + b.tm * 50; p.er = (Math.random() + Math.random() - 1) * (230 - S.skill * 150) * (S.v === 2 ? 1.5 : 1) * (0.5 + S.n * 0.125); } p.in.x = mineB ? bx + p.er : p.hx + (bx - p.hx) * 0.15; p.in.d = 1;
+      if (!b) { p.in.x = p.hx; p.in.d = 1; return; } const M = S.P.filter(q => q.tm === p.tm), mineB = M.every(q => q === p || Math.abs(q.x - bx) >= Math.abs(p.x - bx) - 1) || M.some(q => q !== p && !q.cpu && p.cpu && Math.abs(p.x - bx) < 90); if (p.eb !== b.id + b.n * 7 + b.tm * 50) { p.eb = b.id + b.n * 7 + b.tm * 50; p.er = (Math.random() + Math.random() - 1) * (b.tm < 0 ? 40 : (230 - S.skill * 150) * (S.v === 2 ? 1.5 : 1) * (0.5 + S.n * 0.125)); } p.in.x = mineB ? bx + p.er : p.hx + (bx - p.hx) * 0.15; p.in.d = 1;
       if (mineB && !b.hold && p.y >= GY - 1 && b.vy > 0 && Math.abs(b.x - p.x) < 90 && b.y > GY - 330 && b.y < GY - 190 && Math.random() < 0.1 + S.skill * 0.35) this.tap(S, p);
     },
     bg(c, S, R) {
