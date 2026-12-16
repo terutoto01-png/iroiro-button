@@ -5,7 +5,7 @@ Party.add((() => {
   const X0 = 40, Y0 = 100, X1 = 1160, Y1 = 672, FR = ['🍎', '🍊', '🍇', '🍓', '🍌', '🐸'], GAP = 9;
   const ROCK = [[[300, 280, 52], [900, 280, 52], [600, 400, 70], [300, 540, 46], [900, 540, 46]], [[430, 330, 46], [770, 330, 46], [430, 500, 46], [770, 500, 46]]];
   return {
-    emoji: '🐍', hint: 'drag', time: 55, goal: 25, pl: 'x~ y~ a@100 ln st*50', lists: { F: 'id x y k' },
+    emoji: '🐍', hint: 'drag', time: 55, goal: 25, pl: 'x~ y~ a@100 ln st-50', lists: { F: 'id x y k' }, lead: 2,
     init(S) {
       S.v = S.r % 3; S.K = S.v === 1 ? ROCK[Math.floor(S.rng() * 2)] : []; const w = [[150, 220, 0], [1050, 560, Math.PI], [1050, 220, Math.PI], [150, 560, 0], [600, 170, Math.PI / 2], [600, 620, -Math.PI / 2]]; S.P.forEach((p, i) => { [p.x, p.y, p.a] = w[i]; p.ln = 10; p.st = 0; p.iv = 1.5; p.tr = []; for (let k = 0; k < 10; k++) p.tr.push([p.x - Math.cos(p.a) * k * GAP, p.y - Math.sin(p.a) * k * GAP]); p.score = 0; }); S.F = []; for (let i = 0; i < 12; i++) this.fruit(S, S.rng);
     },
@@ -14,10 +14,18 @@ Party.add((() => {
       if (!p.tr) p.tr = []; const h = p.tr[0]; if (!h || Math.hypot(p.x - h[0], p.y - h[1]) > 150) { p.tr = [[p.x, p.y]]; return; } let d = Math.hypot(p.x - h[0], p.y - h[1]), x = h[0], y = h[1]; const ux = (p.x - x) / (d || 1), uy = (p.y - y) / (d || 1); while (d >= GAP) { x += ux * GAP; y += uy * GAP; p.tr.unshift([x, y]); d -= GAP; } while (p.tr.length > p.ln) p.tr.pop();
     },
     anim(S) { if (!S.host) for (const p of S.P) this.grow(p); },
+    head(S, p, dt) {
+        if (p.in.d || p.go) { const dx = p.in.x - p.x, dy = p.in.y - p.y; if (Math.hypot(dx, dy) > 26) { let q = (Math.atan2(dy, dx) - p.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; p.a += clamp(q, -4.6 * dt, 4.6 * dt); } else p.go = 0; }
+        const v = p.cpu ? 158 + S.skill * 26 : 188; p.x += Math.cos(p.a) * v * dt; p.y += Math.sin(p.a) * v * dt; if (p.x < X0 + 16 || p.x > X1 - 16) { p.a = Math.PI - p.a; p.go = 0; } if (p.y < Y0 + 16 || p.y > Y1 - 16) { p.a = -p.a; p.go = 0; } p.x = clamp(p.x, X0 + 16, X1 - 16); p.y = clamp(p.y, Y0 + 16, Y1 - 16); for (const o of S.K) if (Party.outCircle(p, { x: o[0], y: o[1] }, o[2] + 17)) { const n = Math.atan2(p.y - o[1], p.x - o[0]); let q = (p.a - n) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; if (Math.abs(q) > Math.PI / 2) p.a = n + Math.sign(q) * Math.PI / 2; }
+    },
+    own: {
+      fix: { x: 5, y: 5, a: 0.12 }, on: (S, p) => !(p._st > 0), init(S, M, p) { M.x = p._x; M.y = p._y; M.a = p._a; for (const f of ['x', 'y']) M.off[f] = Math.abs(p[f] - M[f]) < 90 ? p[f] - M[f] : 0; },
+      step(S, M, dt, p) { Party.G.head(S, M, dt); for (const f of S.F) if (!Party.hid(S, f.id) && Math.hypot(f.x - M.x, f.y - M.y) < 36) { Party.hide(S, f.id); S.ev('eat', f.x, f.y, p.i + 1); } },
+    },
+    after(S) { S.F = S.F.filter(f => !Party.hid(S, f.id)); },
     step(S, dt) {
       for (const p of S.P) {
-        if (p.iv > 0) p.iv -= dt; if (p.st > 0) { p.st -= dt; continue; } if (p.in.d || p.go) { const dx = p.in.x - p.x, dy = p.in.y - p.y; if (Math.hypot(dx, dy) > 26) { let q = (Math.atan2(dy, dx) - p.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; p.a += clamp(q, -4.6 * dt, 4.6 * dt); } else p.go = 0; }
-        const v = p.cpu ? 158 + S.skill * 26 : 188; p.x += Math.cos(p.a) * v * dt; p.y += Math.sin(p.a) * v * dt; if (p.x < X0 + 16 || p.x > X1 - 16) { p.a = Math.PI - p.a; p.go = 0; } if (p.y < Y0 + 16 || p.y > Y1 - 16) { p.a = -p.a; p.go = 0; } p.x = clamp(p.x, X0 + 16, X1 - 16); p.y = clamp(p.y, Y0 + 16, Y1 - 16); for (const o of S.K) if (Party.outCircle(p, { x: o[0], y: o[1] }, o[2] + 17)) { const n = Math.atan2(p.y - o[1], p.x - o[0]); let q = (p.a - n) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; if (Math.abs(q) > Math.PI / 2) p.a = n + Math.sign(q) * Math.PI / 2; }
+        if (p.iv > 0) p.iv -= dt; if (p.st > 0) { p.st -= dt; continue; } this.head(S, p, dt);
         this.grow(p); for (const f of S.F) if (!f.g && Math.hypot(f.x - p.x, f.y - p.y) < 36) { f.g = 1; p.ln = Math.min(80, p.ln + (f.k === 5 ? 6 : 2)); S.ev('eat', f.x, f.y, p.i + 1); }
       }
       for (const p of S.P) { if (p.st > 0 || p.iv > 0) continue; for (const q of S.P) { if (q === p || q.iv > 0) continue; for (let k = 2; k < q.tr.length; k += 2) if (Math.hypot(q.tr[k][0] - p.x, q.tr[k][1] - p.y) < 24) { this.crash(S, p); S.ev('heart', q.x, q.y - 30); break; } if (p.st > 0) break; } }

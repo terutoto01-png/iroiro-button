@@ -6,15 +6,21 @@ Party.add((() => {
   const pr = (o, t) => { const z = (o.t - t) / SEE, k = 1 / (1 + Math.max(-0.35, z) * 5); return { z, k, x: CX + (o.x - CX) * k, y: CY + (o.y - CY) * k }; };
   const goal = (S, t) => S.v === 2 ? [CX + Math.sin(t * 0.8) * 190, CY + 30 + Math.cos(t * 0.6) * 60] : [S.gx, S.gy];
   return {
-    emoji: '🪂', hint: 'drag', time: 46, goal: 25, pl: 'x~ y~ st*50 ld', net: 'wx*100 wy*100', lists: { T: 'g' },
+    emoji: '🪂', hint: 'drag', time: 46, goal: 25, pl: 'x~ y~ st-50 ld', net: 'wx*100 wy*100', lists: { T: 'g' }, lead: 2,
     init(S) {
       S.v = S.r % 3; S.gx = S.rnd(420, 780); S.gy = S.rnd(340, 500); S.O = []; S.T = []; const add = (t, x, y, k) => { S.O.push({ t, x, y, k }); S.T.push({ g: 0 }); }; let a = S.rnd(0, 6);
       for (let t = 2.6; t < FALL - 1; t += 1.5) { const m = Math.floor(S.rng() * 4); a += S.rnd(0.8, 2.6); const x = CX + Math.cos(a) * S.rnd(120, 400), y = CY + Math.sin(a) * S.rnd(50, 200); if (m === 0) add(t, x, y, 1); else if (m === 1) { for (let i = 0; i < 5; i++) add(t + i * 0.22, clamp(x + Math.cos(a + i * 0.6) * i * 46, 140, 1060), clamp(y + Math.sin(a + i * 0.6) * i * 36, 170, 610), 0); } else if (m === 2) { add(t, x, y, 1); add(t, 2 * CX - x, 2 * CY - y, 1); } else for (let i = 0; i < 4; i++) add(t, CX + Math.cos(a + i * 1.57) * 250, CY + Math.sin(a + i * 1.57) * 150, 0); const nk = S.v === 1 ? 2 : S.rng() < 0.6 ? 1 : 0; for (let i = 0; i < nk; i++) add(t + 0.75, S.rnd(200, 1000), S.rnd(200, 590), 2); }
       S.P.forEach((p, i) => { const q = i / S.n * TAU; p.x = CX + Math.cos(q) * 190; p.y = CY + Math.sin(q) * 115; p.st = 0; p.ld = 0; p.vx = p.vy = 0; }); S.wx = S.wy = 0;
     },
+    wind(S) { const t = S.t; S.wx = S.v === 1 ? Math.sin(t * 0.7) * 70 : Math.sin(t * 0.5) * 18; S.wy = S.v === 1 ? Math.cos(t * 0.5) * 34 : 0; },
+    go(S, p, dt) { Party.walk(p, dt, 340 * (p.cpu ? 0.75 + S.skill * 0.2 : 1), 5); p.x += S.wx * dt * 0.8; p.y += S.wy * dt * 0.8; Party.box(p, 80, 140, 1120, 650); },
+    own: {
+      fix: { x: 4, y: 4 }, on: (S, p) => !p.ld && !(p.st > 0),
+      step(S, M, dt, p) { if (S.t > LAND) return; Party.G.wind(S); Party.G.go(S, M, dt); if (!S.od) S.od = []; S.O.forEach((o, i) => { if (S.od[i] || o.t > S.t) return; S.od[i] = 1; if (o.k === 2 || S.T[i]._g || S.t - o.t > 0.15 || Math.hypot(M.x - o.x, M.y - o.y) > (o.k ? 84 : 58)) return; if (o.k) { S.ev('ding', o.x, o.y, 500); S.ev('star', o.x, o.y); } else S.ev('coin', o.x, o.y, p.i + 1); }); },
+    },
     step(S, dt) {
-      const t = S.t; S.wx = S.v === 1 ? Math.sin(t * 0.7) * 70 : Math.sin(t * 0.5) * 18; S.wy = S.v === 1 ? Math.cos(t * 0.5) * 34 : 0;
-      for (const p of S.P) { if (p.ld) continue; if (p.st > 0) { p.st -= dt; p.x += S.wx * dt; p.y += S.wy * dt; } else { Party.walk(p, dt, 340 * (p.cpu ? 0.75 + S.skill * 0.2 : 1), 5); p.x += S.wx * dt * 0.8; p.y += S.wy * dt * 0.8; } Party.box(p, 80, 140, 1120, 650); }
+      const t = S.t; this.wind(S);
+      for (const p of S.P) { if (p.ld) continue; if (p.st > 0) { p.st -= dt; p.x += S.wx * dt; p.y += S.wy * dt; } else this.go(S, p, dt); Party.box(p, 80, 140, 1120, 650); }
       S.O.forEach((o, i) => { if (S.T[i].g || Math.abs(o.t - t) > dt * 1.01 || o.t > t) return; const A = S.P.filter(p => p.st <= 0 && !p.ld).map(p => ({ p, d: Math.hypot(p.x - o.x, p.y - o.y) })).sort((a, b) => a.d - b.d); if (o.k === 0) { if (A[0] && A[0].d < 62) { S.T[i].g = 1; A[0].p.score++; S.ev('coin', o.x, o.y, A[0].p.i + 1); } } else if (o.k === 1) { for (const q of A) if (q.d < 84) { S.T[i].g = 1; q.p.score += 2; S.ev('ding', o.x, o.y, 500); S.ev('star', o.x, o.y); } } else for (const q of A) if (q.d < 72) { q.p.st = 1.3; S.ev('hit', q.p.x, q.p.y); S.ev('bad', q.p.x, q.p.y); } });
       if (t > LAND) for (const p of S.P) if (!p.ld) { const [gx, gy] = goal(S, LAND), d = Math.hypot(p.x - gx, (p.y - gy) * 1.25); p.ld = d < 45 ? 10 : d < 95 ? 7 : d < 150 ? 4 : 2; p.score += p.ld; S.ev(p.ld >= 7 ? 'star' : 'poof', p.x, p.y, p.i + 1); } if (t > LAND + 2.6) S.done = true;
     },

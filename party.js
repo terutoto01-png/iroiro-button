@@ -132,7 +132,7 @@ const Party = (() => {
   const specs = new Map();
   function spec(str) {
     if (!str) return []; let r = specs.get(str);
-    if (!r) { r = str.trim().split(/\s+/).map(t => { const q = t.match(/^([A-Za-z]+)([~@*]?)(\d*)$/); if (!q) throw new Error('spec ' + t); return { f: q[1], m: q[2], s: +(q[3] || 1) }; }); specs.set(str, r); }
+    if (!r) { r = str.trim().split(/\s+/).map(t => { const q = t.match(/^([A-Za-z]+)([~@*+-]?)(\d*)$/); if (!q) throw new Error('spec ' + t); return { f: q[1], m: q[2], s: +(q[3] || 1) }; }); specs.set(str, r); }
     return r;
   }
   function pack() {
@@ -167,10 +167,11 @@ const Party = (() => {
     if (fresh) makeState(gi, r, seed, Array.from({ length: n }, (_, k) => newP(k, {})), false);
     const ph0 = S.ph; S.ph = PH[ph]; S.win = win; S.mn = mn; S.next = next;
     S.pt = ph0 !== S.ph || Math.abs(S.pt - pt / 100) > 0.3 ? pt / 100 : S.pt;
-    const tt = t / 50; S.t = Math.abs(S.t - tt) > 0.3 ? tt : S.t + (tt - S.t) * 0.1;
+    const ht = t / 50, dh = fresh || S.ht === undefined ? 0 : ht - S.ht, tt = ht + (S.ph === 'play' && (G.lead || G.guest) ? Math.min(0.6, rtt + 0.03) : 0); S.ht = ht; S.t = Math.abs(S.t - tt) > 0.3 ? tt : S.t + (tt - S.t) * 0.1;
     const obj = (o, sp, snap) => { for (const q of sp) {
-      const x = get() / q.s;
-      if (!q.m || q.m === '*' || snap || o[q.f] === undefined || (q.m === '~' && Math.abs(o[q.f] - x) > 260)) { o[q.f] = x; o['_' + q.f] = x; } else o['_' + q.f] = x;
+      const x = get() / q.s, was = o['_' + q.f];
+      if ((q.m === '~' || q.m === '@') && G.lead && dh > 0.02 && was !== undefined) { let d = x - was; if (q.m === '@') d = turn(d); const v = Math.abs(d) > (q.m === '@' ? 2.5 : 160) ? 0 : d / dh, p = o['$' + q.f]; o['$' + q.f] = p === undefined ? v : p * 0.35 + v * 0.65; }
+      if (!q.m || q.m === '*' || q.m === '+' || q.m === '-' || snap || o[q.f] === undefined || (q.m === '~' && Math.abs(o[q.f] - x) > 260)) { o[q.f] = x; o['_' + q.f] = x; } else o['_' + q.f] = x;
     } };
     for (const p of S.P) { p.h = get(); p.av = AVS[get()] || '🧒'; p.stars = get(); p.score = get(); p.rank = get(); p.cpu = get(); p.hp = get(); p.out = get(); obj(p, spec(G.pl), fresh); }
     obj(S, spec(G.net), fresh);
@@ -182,18 +183,60 @@ const Party = (() => {
       S[k] = out;
     }
   }
-  const ease = (o, sp, k) => { for (const q of sp) {
-    const t = o['_' + q.f]; if (t === undefined) continue;
-    if (q.m === '~') o[q.f] += (t - o[q.f]) * k;
-    else if (q.m === '@') { let d = (t - o[q.f]) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; o[q.f] += d * k; }
+  const turn = (d) => { d %= TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
+  // ~ いち・@ むき は なめらかに（lt = なんびょう さきを みせるか）。+ ふえる とけい / - へる とけい
+  const ease = (o, sp, k, lt) => { for (const q of sp) {
+    const t = o['_' + q.f]; if (t === undefined) continue; const v = lt ? (o['$' + q.f] || 0) * (1 - Math.exp(-G.lead * lt)) / G.lead : 0;
+    if (q.m === '~') o[q.f] += (t + v - o[q.f]) * k;
+    else if (q.m === '@') o[q.f] += turn(t + v - o[q.f]) * k;
+    else if (lt && q.m === '+') o[q.f] = t > 0 ? t + lt : t;
+    else if (lt && q.m === '-') o[q.f] = t > 0 ? Math.max(0, t - lt) : t;
   } };
+  // ---- ゲストの さきよみ ----
+  // しらせは おくれて とどき、ゆびも おくれて とどく。だから ゲストの がめんでは
+  //   lead … ほかの ひと・ものを L びょう（おうふくの じかん）さきへ のばして みせる（かずは のばしすぎを おさえる つよさ）
+  //   own  … じぶんの ぶんは ここで すぐ うごかして、子の こたえとの ずれを すこしずつ なおす
+  // こうすると「じぶんの がめんで さわった」が「子の けいさんで さわった」に なる
+  //   own: { on(S, p) うごかせるか, step(S, M, dt, p), tap(S, M, x, y, p), flick(S, M, f, p), fix: { x: 4 }（なおす ものと みのがす はば）, team: S の もの（みんなの ふね など）, init, sync }
+  // とった ものは すぐ けして みせる（子の こたえが くるまで 0.8びょう）
+  const hide = (S, id, sec = 0.8) => { (S.hm = S.hm || new Map()).set(id, performance.now() + sec * 1000); }, hid = (S, id) => S.hm && S.hm.get(id) > performance.now();
+  const loud = (fn) => { const ev = S.ev; S.ev = (k, x, y, v = 0) => early(k, x, y, v); try { return fn(); } finally { S.ev = ev; } };
   function stepGuest(dt) {
     S.pt += dt; if (S.ph === 'play') S.t += dt;
+    const now = performance.now() / 1000, L = Math.min(0.6, rtt + 0.03), m = S.ph === 'play' && S.sn ? me() : null, lt = m && G.lead ? Math.min(0.8, L + now - S.snA) : 0;
     const k = 1 - Math.exp(-dt * 15);
-    for (const p of S.P) ease(p, spec(G.pl), k);
-    ease(S, spec(G.net), k);
-    for (const n in G.lists || {}) for (const o of S[n]) ease(o, spec(G.lists[n]), k);
-    if (G.guest && S.ph === 'play' && S.sn && me()) G.guest(S, dt, me(), Math.min(0.6, rtt + 0.03));
+    for (const p of S.P) ease(p, spec(G.pl), k, lt);
+    ease(S, spec(G.net), k, lt);
+    for (const n in G.lists || {}) for (const o of S[n]) ease(o, spec(G.lists[n]), k, lt);
+    if (!m) return;
+    if (!auto) { if (IN.d) { m.in.x = IN.x; m.in.y = IN.y; } m.in.d = IN.d; }
+    if (G.before) G.before(S, dt, m, lt, now);
+    if (G.guest) G.guest(S, dt, m, L);
+    if (G.own) ownStep(dt, m, L, now);
+    if (G.after) G.after(S, dt, m, S._me, lt, now);
+  }
+  function ownStep(dt, m, L, now) {
+    const o = G.own, T = o.team ? S : m, fix = o.fix || {};
+    if (o.on && !o.on(S, m)) { S._me = null; return; }
+    let M = S._me;
+    if (!M) { M = S._me = { ...m, off: {} }; for (const f in fix) { M[f] = T[f]; M.off[f] = 0; } S._hi = []; if (o.init) o.init(S, M, m); }
+    M.in = m.in; M.go = m.go; loud(() => o.step(S, M, dt, m)); m.go = M.go;
+    const h = { t: now }; for (const f in fix) h[f] = M[f]; S._hi.push(h); while (S._hi.length > 120) S._hi.shift();
+    if (S.osn !== S.sn) {
+      S.osn = S.sn; let i = S._hi.length - 1; while (i > 0 && S._hi[i].t > now - L) i--; const was = S._hi[i];
+      const add = (f, c) => { M[f] += c; M.off[f] -= c; for (const q of S._hi) q[f] += c; };
+      if (was.t <= now - L + 0.03) {
+        if (o.sync) o.sync(S, M, was, T, add);
+        else {
+          const err = (f) => { const e = T['_' + f] - was[f]; return f === 'a' ? turn(e) : e; }, pos = ['x', 'y', 'bx', 'by', 'd'].filter(f => f in fix && T['_' + f] !== undefined), big = Math.max(0, ...pos.map(f => Math.abs(err(f))));
+          S._bad = big > 70 ? (S._bad || 0) + 1 : 0;
+          if (big > (o.far || 220) || S._bad > 8) { // はなれすぎ（かべの むこう など）: 子の こたえから やりなおす
+            for (const f in fix) if (T['_' + f] !== undefined) { M[f] = T['_' + f]; M.off[f] = 0; } for (const f of pos) if (big < 220) M.off[f] = T[f] - M[f]; S._hi = []; S._bad = 0;
+          } else for (const f in fix) { if (T['_' + f] === undefined) continue; const e = err(f); if (Math.abs(e) > fix[f]) add(f, e * (o.gain || 0.25) * (/^v|^s/.test(f) ? 0.6 : 1)); }
+        }
+      }
+    }
+    const q = Math.exp(-dt * 11); for (const f in fix) { M.off[f] *= q; T[f] = M[f] + M.off[f]; }
   }
   // おうふくの じかん（G.guest = ゲストが さきよみ する ゲームだけ はかる）
   let rtt = 0.25, rtts = [], pingT = 0;
@@ -270,7 +313,9 @@ const Party = (() => {
   const doTap = (p, x, y, tt) => { if (S.ph === 'play' && G.tap) G.tap(S, p, x, y, tt); };
   const doFlick = (p, f) => { if (S.ph === 'play' && G.flick) G.flick(S, p, ...f); };
   function tapNow(x, y) {
-    IN.tn = (IN.tn + 1) % 900; IN.tx = x; IN.ty = y; IN.tt = S.t; const p = me();
+    const p = me(), own = !S.host && p && S._me && S.ph === 'play' && G.own;
+    if (own && own.tap && loud(() => own.tap(S, S._me, Math.round(x), Math.round(y), p)) === false) { sendIn(true); return; } // うけつけない タップは おくらない（子と こたえが ずれないように）
+    IN.tn = (IN.tn + 1) % 900; IN.tx = x; IN.ty = y; IN.tt = S.t;
     if (S.host) { if (p) doTap(p, x, y, S.t); } else sendIn(true);
     if (G.localTap && p && S.ph === 'play') G.localTap(S, p, x, y);
   }
@@ -279,8 +324,9 @@ const Party = (() => {
     cv.addEventListener('pointermove', (e) => { if (e.pointerId !== pid) return; const [x, y] = toWorld(e); IN.x = x; IN.y = y; inDirty = true; local(); });
     const up = (e) => {
       if (e.pointerId !== pid || !S || !down) return; pid = null; const [x, y] = toWorld(e); IN.d = 0; IN.x = x; IN.y = y;
-      IN.fn = (IN.fn + 1) % 900; IN.f = [down.x, down.y, x, y, Math.min(2, (performance.now() - down.t) / 1000)]; local();
-      const p = me(); if (S.host) { if (p) doFlick(p, IN.f); } else sendIn(true);
+      IN.f = [down.x, down.y, x, y, Math.min(2, (performance.now() - down.t) / 1000)]; local(); const p = me();
+      if (!S.host && p && S._me && S.ph === 'play' && G.own && G.own.flick && loud(() => G.own.flick(S, S._me, IN.f.map((v, i) => i < 4 ? Math.round(v) : +v.toFixed(2)), p)) === false) { sendIn(true); return; }
+      IN.fn = (IN.fn + 1) % 900; if (S.host) { if (p) doFlick(p, IN.f); } else sendIn(true);
     };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
@@ -468,7 +514,7 @@ const Party = (() => {
   }
   function net(dt) {
     if (role === 'ko' && S.host) { snapT -= dt; if (snapT <= 0) { snapT = S.ph === 'play' ? 0.085 : 0.2; sendSnap(); if (evQ.length) Multi.send({ a: 'g', i: 3, m: evQ.splice(0, 96) }, 0); } }
-    if (role === 'oya' && G.guest && (pingT -= dt) <= 0) { pingT = rtts.length < 5 ? 0.3 : 1.5; const p = me(); if (p) Multi.send({ a: 'g', i: 4, m: [p.i, clock()] }, 0); }
+    if (role === 'oya' && (G.guest || G.lead || G.own) && (pingT -= dt) <= 0) { pingT = rtts.length < 5 ? 0.3 : 1.5; const p = me(); if (p) Multi.send({ a: 'g', i: 4, m: [p.i, clock()] }, 0); }
     if (role === 'oya') { inT += dt; if ((inDirty && inT > 0.07) || inT > 0.5) sendIn(false); }
   }
   let last = 0;
@@ -503,5 +549,5 @@ const Party = (() => {
     set auto(v) { auto = v; }, set skill(v) { skill = v; }, set minN(v) { minN = v; }, get V() { return V; }, toScreen: (x, y) => ROT ? [SX + (H - y) * SK, SY + x * SK] : [SX + x * SK, SY + y * SK],
     sim(sec) { const m = muteFx; muteFx = true; for (let i = 0; i < sec * 60; i++) { stepHost(1 / 60); anim(1 / 60); } muteFx = m; },
   };
-  return { early, W, H, TAU, COL, DARK, AVS, add: (g) => { list.push(g); return g; }, run, me, clamp, lerp, dist, walk, sep, box, outCircle, aimBot, kid, arrow, emo, dot, oval, rr, grad, Art, get V() { return V; }, get role() { return role; }, get ease() { return preEase; }, mulberry };
+  return { early, turn, hide, hid, get G() { return G; }, get rtt() { return rtt; }, W, H, TAU, COL, DARK, AVS, add: (g) => { list.push(g); return g; }, run, me, clamp, lerp, dist, walk, sep, box, outCircle, aimBot, kid, arrow, emo, dot, oval, rr, grad, Art, get V() { return V; }, get role() { return role; }, get ease() { return preEase; }, mulberry };
 })();

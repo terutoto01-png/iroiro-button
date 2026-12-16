@@ -4,16 +4,18 @@ Party.add((() => {
   const { TAU, walk, sep, box, outCircle, kid, emo, dot, oval, rr, Art, aimBot, dist } = Party;
   const OBS = [[[300, 270, 44], [900, 270, 44], [600, 400, 52], [300, 540, 44], [900, 540, 44]], [[600, 390, 120], [250, 400, 46], [950, 400, 46]], [[420, 300, 50], [780, 300, 50], [420, 520, 50], [780, 520, 50]]];
   return {
-    emoji: '💣', hint: 'drag', time: 70, hearts: 3, pl: 'x~ y~ st*50', lists: { B: 'o fz*50' },
+    emoji: '💣', hint: 'drag', time: 70, hearts: 3, pl: 'x~ y~ st-50', lists: { B: 'o fz-50' }, lead: 2,
     init(S) {
       S.v = S.r % 3; S.O = OBS[S.v].map(([x, y, r]) => ({ x, y, r })); S.B = [{ o: -1, f: 1.2, fz: 9 }]; if (S.v === 1) S.B.push({ o: -1, f: 4, fz: 9 });
       S.P.forEach((p, i) => { const a = i / S.n * TAU + 0.6; p.x = 600 + Math.cos(a) * 400; p.y = 400 + Math.sin(a) * 210; p.st = 0; p.vx = p.vy = 0; });
     },
+    go(S, p, dt) { const has = S.B.some(b => b.o === p.i); walk(p, dt, (has ? 300 : 258) * (p.cpu ? 0.84 + S.skill * 0.16 : 1), S.v === 2 ? 2.2 : 10); box(p, 60, 130, 1140, 660); for (const o of S.O) outCircle(p, o, o.r + 22); },
+    own: { fix: { x: 4, y: 4 }, on: (S, p) => !p.out && !(p.st > 0), step: (S, M, dt) => Party.G.go(S, M, dt) },
     step(S, dt) {
       const alive = S.P.filter(p => !p.out);
       for (const p of S.P) {
         if (p.out) continue; if (p.st > 0) { p.st -= dt; p.vx *= 0.9; p.vy *= 0.9; continue; }
-        const has = S.B.some(b => b.o === p.i); walk(p, dt, (has ? 300 : 258) * (p.cpu ? 0.84 + S.skill * 0.16 : 1), S.v === 2 ? 2.2 : 10); box(p, 60, 130, 1140, 660); for (const o of S.O) outCircle(p, o, o.r + 22);
+        this.go(S, p, dt);
       }
       sep(S.P, 24);
       for (const b of S.B) {

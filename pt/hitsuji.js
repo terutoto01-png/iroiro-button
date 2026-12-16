@@ -5,14 +5,16 @@ Party.add((() => {
   const PW = 210, PH = 150, PEN = [[125, 180], [1075, 585], [1075, 180], [125, 585], [600, 600], [600, 165]];
   const inPen = (S, o, m = 0) => S.P.findIndex(p => Math.abs(o.x - p.hx) < PW / 2 - m && Math.abs(o.y - p.hy) < PH / 2 - m);
   return {
-    emoji: '🐑', hint: 'drag', time: 60, goal: 8, pl: 'x~ y~', lists: { A: 'id x~ y~ k pn f' }, net: 'wx~ wy~',
+    emoji: '🐑', hint: 'drag', time: 60, goal: 8, pl: 'x~ y~', lists: { A: 'id x~ y~ k pn f' }, net: 'wx~ wy~', lead: 2,
     init(S) {
       S.v = S.r % 3; S.P.forEach((p, i) => { [p.hx, p.hy] = PEN[i]; p.x = p.hx + (600 - p.hx) * 0.4; p.y = p.hy + (390 - p.hy) * 0.4; p.vx = p.vy = 0; });
       S.A = []; for (let i = 0; i < 14 + S.n; i++) { const a = S.rnd(0, TAU), r = S.rnd(30, 190); S.A.push({ id: i, x: 600 + Math.cos(a) * r * 1.4, y: 390 + Math.sin(a) * r * 0.8, k: S.v && i < 3 ? 1 : 0, pn: -1, f: 1, vx: 0, vy: 0, w: S.rnd(0, 6) }); }
       S.O = S.v === 1 ? [{ x: 380, y: 290, r: 46 }, { x: 820, y: 290, r: 46 }, { x: 380, y: 500, r: 46 }, { x: 820, y: 500, r: 46 }] : []; S.wx = -100; S.wy = 390; S.wt = 12; S.wg = null;
     },
+    go(S, p, dt) { walk(p, dt, 250 * (p.cpu ? 0.75 + S.skill * 0.25 : 1)); box(p, 40, 110, 1160, 670); for (const o of S.O) outCircle(p, o, o.r + 20); },
+    own: { fix: { x: 4, y: 4 }, step: (S, M, dt) => Party.G.go(S, M, dt) },
     step(S, dt) {
-      for (const p of S.P) { walk(p, dt, 250 * (p.cpu ? 0.75 + S.skill * 0.25 : 1)); box(p, 40, 110, 1160, 670); for (const o of S.O) outCircle(p, o, o.r + 20); p.score = 0; } sep(S.P, 24);
+      for (const p of S.P) { this.go(S, p, dt); p.score = 0; } sep(S.P, 24);
       if (S.v === 2) { // おおかみ
         S.wt -= dt; if (!S.wg && S.wt <= 0) { const c = S.P.slice().sort((a, b) => b.sc - a.sc)[0]; if (c && c.sc) { S.wg = c; S.wx = c.hx < 600 ? -60 : 1260; S.wy = c.hy; S.ev('bad', c.hx, c.hy); } S.wt = 13; }
         if (S.wg) { const g = S.wg, d = Math.hypot(g.hx - S.wx, g.hy - S.wy); S.wl = (S.wl || 0) + dt; if (d > 20 && !S.wb) { S.wx += (g.hx - S.wx) / d * 150 * dt; S.wy += (g.hy - S.wy) / d * 150 * dt; } else S.wb = 1; if (S.wb) { S.wx += (g.hx < 600 ? -1 : 1) * 220 * dt; if (S.wx < -80 || S.wx > 1280) { S.wg = null; S.wb = 0; } } if (S.P.some(p => Math.hypot(p.x - S.wx, p.y - S.wy) < 60) && !S.wb) { S.wb = 1; S.ev('hit', S.wx, S.wy); } }

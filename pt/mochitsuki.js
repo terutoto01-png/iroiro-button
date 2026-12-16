@@ -11,6 +11,12 @@ Party.add((() => {
       if (p.hm > 0.22) return; p.hm = 0.34; let b = -1, bd = 9; S.N.forEach((t, i) => { const d = Math.abs(t - tt); if (d < bd && !p.hit[i]) { bd = d; b = i; } }); const X = 600, Y = 420;
       if (bd < 0.23) { p.hit[b] = 1; const g = bd < 0.1 ? 2 : 1; p.ju = g; p.score += g; const w = 0.2; S.g += g * (p.cpu ? w : 1) / (S.n - S.P.filter(q => q.cpu).length * (1 - w)) * 1.02; S.ev(g === 2 ? 'coin' : 'pop', X + (Math.random() - 0.5) * 120, Y - 40, p.i + 1); } else { p.ju = 3; S.ev('crack', X, Y); }
     },
+    // ゲスト: きねと おとは すぐ（あたりの きまりは tap と おなじ。じこくを おくるので こたえも おなじ）
+    own: {
+      init(S, M) { M.hm = 0; M.ju = 0; M.hit = {}; }, step(S, M, dt) { if (M.hm > 0) M.hm -= dt; },
+      tap(S, M, x, y, p) { if (M.hm > 0.22) return false; M.hm = 0.34; let b = -1, bd = 9; S.N.forEach((t, i) => { const d = Math.abs(t - S.t); if (d < bd && !M.hit[i]) { bd = d; b = i; } }); if (bd < 0.23) { M.hit[b] = 1; M.ju = bd < 0.1 ? 2 : 1; S.ev(M.ju === 2 ? 'coin' : 'pop', 600, 380, p.i + 1); } else { M.ju = 3; S.ev('crack', 600, 420); } },
+    },
+    after(S, dt, p, M) { if (M) { p.hm = Math.max(0, M.hm); p.ju = M.ju; } },
     step(S, dt) { for (const p of S.P) if (p.hm > 0) p.hm -= dt; if (S.t > 40.2) { S.win = S.g >= S.need * (1 - Math.min(0.5, Party.ease * 0.15)) ? 1 : 0; S.done = true; } },
     anim(S) { if (S.ph !== 'play') { S.dn = 0; return; } while (S.dn < S.N.length && S.N[S.dn] <= S.t) { if (S.t - S.N[S.dn] < 0.2) { Sfx.tone(120, 0.16, 'sine', 0.3, 0, 60); Sfx.tone([523, 587, 659, 784, 880][S.dn * 7 % 5], 0.2, 'triangle', 0.1); S.bp = performance.now(); } S.dn++; } },
     bot(S, p) { while (p.nx < S.N.length && S.N[p.nx] < S.t - 0.25) { p.nx++; p.er = undefined; } const t = S.N[p.nx]; if (t === undefined) return; if (p.er === undefined) p.er = Math.random() < 0.06 + (1 - S.skill) * 0.2 ? 9 : (Math.random() + Math.random() - 1) * (0.26 - S.skill * 0.14); if (S.t >= t + p.er) { this.tap(S, p, 0, 0, S.t); p.nx++; p.er = undefined; } },

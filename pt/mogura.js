@@ -5,27 +5,53 @@ Party.add((() => {
   const HX = (k) => 240 + (k % 4) * 240, HY = (k) => 240 + Math.floor(k / 4) * 165;
   const near = (x, y) => { let b = -1, bd = 125; for (let k = 0; k < 12; k++) { const d = Math.hypot(HX(k) - x, (HY(k) - 30 - y)); if (d < bd) { bd = d; b = k; } } return b; };
   return {
-    emoji: '🥕', hint: 'tap', time: 45, goal: 10, pl: 'hh ht*50', lists: { H: 'ca', N: 'id h up~50 st*50' }, net: 'mh mu~50 ms*50 mt*50',
+    emoji: '🥕', hint: 'tap', time: 45, goal: 10, pl: 'hh ht*50', lists: { H: 'ca', N: 'id h up~50 st*50' }, net: 'mh mu~50 ms*50 mt*50', // lead なし
     init(S) {
-      S.v = S.r % 3; S.m = (S.r + 1) % S.n; S.H = Array.from({ length: 12 }, () => ({ ca: 1, t: 0 })); S.N = []; S.nt = 0.5; S.mh = 5; S.mu = 0; S.ms = 0; S.mt = 0; S.go = -1; S.P.forEach((p, i) => { p.hh = -1; p.ht = 0; p.x = 600; p.y = 600; });
+      S.v = S.r % 3; S.m = (S.r + 1) % S.n; S.H = Array.from({ length: 12 }, () => ({ ca: 1, t: 0 })); S.N = []; S.nt = 0.5; S.mh = 5; S.mu = 0; S.ms = 0; S.mt = 0; S.go = -1; S.hy = []; S.ko = new Set(); S.P.forEach((p, i) => { p.hh = -1; p.ht = 0; p.x = 600; p.y = 600; });
       S.P.forEach((p, i) => { const L = S.P.filter((_, j) => j !== S.m), k = L.indexOf(p); p.x = k < 0 ? -200 : k % 2 ? 1130 - Math.floor(k / 2) * 10 : 70 + Math.floor(k / 2) * 10; p.y = 330 + Math.floor(k / 2) * 190; });
     },
-    tap(S, p, x, y) {
+    tap(S, p, x, y, tt) {
       const k = near(x, y); if (k < 0) return;
       if (p.i === S.m) { if (S.ms <= 0 && S.mt <= 0) { if (k !== S.mh || S.mu < 0.1) { S.go = k; S.mt = 0.3; S.eat = 0; } } return; }
-      if (p.ht > 0) return; p.hh = k; p.ht = 0.5; S.ev('whoosh', HX(k), HY(k));
+      if (p.ht > 0) return; p.hh = k; p.ht = 0.5; p.lag = tt === undefined ? 0 : clamp(S.t - tt, 0, 0.6); S.ev('whoosh', HX(k), HY(k));
+    },
+    // もぐらの うごき（子は Q = S、もぐらの ゲストは Q = さきよみ）
+    dig(S, Q, dt, ct) {
+      if (Q.ms > 0) { Q.ms -= dt; if (Q.ms < 0.9) Q.mu = Math.max(0, Q.mu - dt * 4); }
+      else if (Q.mt > 0) { Q.mt -= dt; Q.mu = Math.max(0, Q.mu - dt * 9); if (Q.mt <= 0) { Q.mh = Q.go; Q.mu = 0.01; Q.up = 1; Q.eat = 0; S.ev('pop', HX(Q.mh), HY(Q.mh)); } }
+      else if (Q.up) { Q.mu = Math.min(1, Q.mu + dt * 5); const h = S.H[Q.mh]; Q.eat += dt; if (Q.eat > 0.75 && h.ca) { h.ca = 0; h.t = ct; if (S.host) S.P[S.m].score += 1; S.ev('eat', HX(Q.mh), HY(Q.mh) - 30, S.m + 1); Q.eat = -0.35; } if (Q.eat > 0.3 && !h.ca) Q.up = 0; } else Q.mu = Math.max(0, Q.mu - dt * 5);
+    },
+    // ハンマーが あたった もの。おくれて とどいた ゲストの ぶんは、その ひとに みえて いた ときの あなも みる
+    struck(S, p) {
+      const k = p.hh, seen = p.lag > 0.04 ? S.hy.filter(h => Math.abs(S.t - p.lag - 0.04 - h.t) < 0.07) : []; let n = S.N.find(q => q.h === k && q.up > 0.3 && q.st <= 0), gone = false, m = S.mh === k && S.mu > 0.3 && S.ms <= 0;
+      if (!n) for (const h of seen) { const o = h.N.find(q => q[0] === k && q[1] > 0.3 && q[2] <= 0); if (o && !S.ko.has(o[3])) { n = S.N.find(q => q.id === o[3]); gone = !n; if (gone) S.ko.add(o[3]); if (n && n.st > 0) n = null; break; } }
+      if (!m && S.ms <= 0) m = seen.some(h => h.mh === k && h.mu > 0.3 && h.ms <= 0); if (n) S.ko.add(n.id); return { n, hit: !!n || gone, m };
     },
     step(S, dt) {
-      if (S.ms > 0) { S.ms -= dt; if (S.ms < 0.9) S.mu = Math.max(0, S.mu - dt * 4); }
-      else if (S.mt > 0) { S.mt -= dt; S.mu = Math.max(0, S.mu - dt * 9); if (S.mt <= 0) { S.mh = S.go; S.mu = 0.01; S.up = 1; S.eat = 0; S.ev('pop', HX(S.mh), HY(S.mh)); } }
-      else if (S.up) { S.mu = Math.min(1, S.mu + dt * 5); const h = S.H[S.mh]; S.eat += dt; if (S.eat > 0.75 && h.ca) { h.ca = 0; h.t = 5; S.P[S.m].score += 1; S.ev('eat', HX(S.mh), HY(S.mh) - 30, S.m + 1); S.eat = -0.35; } if (S.eat > 0.3 && !h.ca) S.up = 0; } else S.mu = Math.max(0, S.mu - dt * 5);
+      this.dig(S, S, dt, 5);
       for (const h of S.H) if (!h.ca) { h.t -= dt; if (h.t <= 0) h.ca = 1; }
       S.nt -= dt; if (S.nt <= 0 && S.N.length < 3) { S.nt = 0.9 + Math.random() * 0.8; const k = Math.floor(Math.random() * 12); if (k !== S.mh && !S.N.some(n => n.h === k)) S.N.push({ id: S.uid(), h: k, up: 0, st: 0, t: 0 }); }
       for (const n of S.N) { n.t += dt; if (n.st > 0) { n.st -= dt; if (n.st <= 0) n.dead = 1; } else { n.up = n.t < 1.4 ? Math.min(1, n.up + dt * 4) : n.up - dt * 4; if (n.up <= 0 && n.t > 1) n.dead = 1; } } S.N = S.N.filter(n => !n.dead);
+      S.hy.push({ t: S.t, mh: S.mh, mu: S.mu, ms: S.ms, N: S.N.map(n => [n.h, n.up, n.st, n.id]) }); if (S.hy.length > 60) S.hy.shift();
       for (const p of S.P) if (p.ht > 0) {
-        const a = p.ht; p.ht -= dt; if (a > 0.36 && p.ht <= 0.36) { const x = HX(p.hh), y = HY(p.hh) - 30; const n = S.N.find(q => q.h === p.hh && q.up > 0.3 && q.st <= 0); if (n) { n.st = 0.6; p.score += 1; S.ev('hit', x, y); S.ev('coin', x, y, p.i + 1); } if (S.mh === p.hh && S.mu > 0.3 && S.ms <= 0) { S.ms = 1.6; S.up = 0; S.mt = 0; p.score += 2; S.ev('hit', x, y); S.ev('star', x, y); } else if (!n) S.ev('drum', x, y); }
+        const a = p.ht; p.ht -= dt; if (a > 0.36 && p.ht <= 0.36) { const x = HX(p.hh), y = HY(p.hh) - 30; const { n, hit, m } = this.struck(S, p); if (n) n.st = 0.6; if (hit) { p.score += 1; S.ev('hit', x, y); S.ev('coin', x, y, p.i + 1); } if (m) { S.ms = 1.6; S.up = 0; S.mt = 0; p.score += 2; S.ev('hit', x, y); S.ev('star', x, y); } else if (!hit) S.ev('drum', x, y); }
       }
     },
+    own: {
+      init(S, M, p) { M.hh = p.hh; M.ht = 0; M.Q = { mh: S._mh, mu: S.mu, mt: 0, ms: 0, up: 0, eat: 0, go: -1 }; M.bad = 0; S.hc = {}; },
+      tap(S, M, x, y, p) { const k = near(x, y), Q = M.Q; if (k < 0) return; if (p.i === S.m) { if (Q.ms <= 0 && Q.mt <= 0 && (k !== Q.mh || Q.mu < 0.1)) { Q.go = k; Q.mt = 0.3; Q.eat = 0; return; } return false; } if (M.ht > 0) return false; M.hh = k; M.ht = 0.54; S.ev('whoosh', HX(k), HY(k)); },
+      step(S, M, dt, p) {
+        const now = performance.now() / 1000, Q = M.Q; for (const k in S.hc) if (S.hc[k] > now) S.H[k].ca = 0;
+        if (p.i === S.m) {
+          if (S._ms > 0) { Q.ms = S._ms; Q.mh = S._mh; Q.mu = S.mu; Q.mt = 0; Q.up = 0; } else { if (Q.ms > 0) Q.ms = 0; const was = S.H.map(h => h.ca); Party.G.dig(S, Q, dt, 0); S.H.forEach((h, k) => { if (was[k] && !h.ca) S.hc[k] = now + 0.8; }); M.bad = S._mh !== Q.mh && Q.mt <= 0 && S._mt <= 0 ? M.bad + dt : 0; if (M.bad > 0.9) { M.bad = 0; Q.mh = S._mh; Q.mu = S._mu; Q.up = 0; } }
+          S.mh = Q.mh; S.mu = Q.mu; S.mt = Q.mt; return;
+        }
+        if (M.ht > 0) {
+          const a = M.ht; M.ht -= dt; if (a > 0.4 && M.ht <= 0.4) { const x = HX(M.hh), y = HY(M.hh) - 30, n = S.N.find(q => q.h === M.hh && q.up > 0.3 && q.st <= 0 && !Party.hid(S, 'n' + q.id)); if (n) { Party.hide(S, 'n' + n.id, 0.6); S.ev('hit', x, y); S.ev('coin', x, y, p.i + 1); } if (S.mh === M.hh && S.mu > 0.3 && S.ms <= 0) { Party.hide(S, 'mole', 0.5); S.ev('hit', x, y); S.ev('star', x, y); } else if (!n) S.ev('drum', x, y); }
+        }
+      },
+    },
+    after(S, dt, p, M) { if (p.i !== S.m) { p.hh = M.hh; p.ht = Math.max(0, M.ht - 0.04); if (Party.hid(S, 'mole') && S.ms <= 0) S.ms = 0.5; } for (const n of S.N) if (Party.hid(S, 'n' + n.id)) n.st = Math.max(n.st, 0.3); },
     bot(S, p, dt) {
       p.th = (p.th === undefined ? 0.6 + Math.random() : p.th) - dt; if (p.th > 0) return;
       if (p.i === S.m) { if (S.ms > 0 || S.mt > 0 || (S.up && S.eat > 0 && S.H[S.mh].ca)) { p.th = 0.1; return; } p.th = 0.35 + (1 - S.skill) * 0.9 * Math.random(); const L = S.H.map((h, k) => k).filter(k => S.H[k].ca && !S.N.some(n => n.h === k)); const k = L[Math.floor(Math.random() * L.length)]; if (k !== undefined) this.tap(S, p, HX(k), HY(k) - 30); return; }

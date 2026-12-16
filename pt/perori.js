@@ -5,11 +5,22 @@ Party.add((() => {
   const hx = (S, i) => 600 + (i - (S.n - 1) / 2) * Math.min(250, 980 / S.n);
   const E = ['🪰', '🦋', '🐝', '🌟'], PT = [1, 2, 0, 5];
   return {
-    emoji: '👅', hint: 'tap', time: 45, goal: 14, pl: 'x~ tn*50 tx ty st*50', lists: { F: 'id x~ y~ k' },
+    emoji: '👅', hint: 'tap', time: 45, goal: 14, pl: 'x~ tn+50 tx ty st-50', lists: { F: 'id x~ y~ k' }, lead: 0.5,
     init(S) { S.v = S.r % 3; S.P.forEach((p, i) => { p.x = hx(S, i); p.y = 640; p.tn = 0; p.tx = 0; p.ty = 0; p.st = 0; }); S.F = []; S.sp = 0.2; for (let i = 0; i < 6; i++) this.spawn(S, S.rng); },
     spawn(S, R) { const q = R(), k = q < 0.5 ? 0 : q < 0.76 ? 1 : q < 0.94 ? 2 : 3, l = R() < 0.5; S.F.push({ id: S.uid(), k, x: S.t ? (l ? -40 : 1240) : 150 + R() * 900, y: 130 + R() * 330, vx: (l ? 1 : -1) * (60 + R() * 80) * (k === 3 ? 1.8 : 1) * (S.v === 1 ? 1.25 : 1), ph: R() * 6, by: 130 + R() * 330 }); },
-    tap(S, p, x, y) { if (p.tn > 0 || p.st > 0) return; const a = Math.atan2(y - 580, x - p.x), d = clamp(Math.hypot(x - p.x, y - 580), 60, 620); p.tx = p.x + Math.cos(a) * d; p.ty = 580 + Math.sin(a) * d; if (p.ty > 560) p.ty = 560; p.tn = 0.001; p.got = 0; S.ev('whoosh', p.x, 580); },
+    tap(S, p, x, y) { if (p.tn > 0 || p.st > 0) return; this.aim(p, x, y); S.ev('whoosh', p.x, 580); },
+    aim(p, x, y) { const a = Math.atan2(y - 580, x - p.x), d = clamp(Math.hypot(x - p.x, y - 580), 60, 620); p.tx = p.x + Math.cos(a) * d; p.ty = 580 + Math.sin(a) * d; if (p.ty > 560) p.ty = 560; p.tn = 0.001; p.got = 0; },
     ext: (p) => p.tn <= 0 ? 0 : p.tn < 0.16 ? p.tn / 0.16 : Math.max(0, 1 - (p.tn - 0.16) / 0.24),
+    before(S) { if (S.v === 1) for (const p of S.P) p.x = hx(S, p.i) + Math.sin(S.t * 0.7 + p.i * 2) * 55; },
+    own: {
+      on: (S, p) => !(p.st > 0), init(S, M) { M.tn = 0; M.lk = 0; },
+      tap(S, M, x, y) { if (M.tn > 0 || M.lk > 0) return false; M.lk = 0.45; Party.G.aim(M, x, y); S.ev('whoosh', M.x, 580); },
+      step(S, M, dt, p) {
+        M.x = p.x; if (M.lk > 0) M.lk -= dt; if (M.tn <= 0) return; M.tn += dt; const e = Party.G.ext(M), x = M.x + (M.tx - M.x) * e, y = 580 + (M.ty - 580) * e;
+        if (M.tn < 0.24) for (const f of S.F) if (!Party.hid(S, f.id) && Math.hypot(f.x - x, f.y - y) < 50 && M.got < 2) { Party.hide(S, f.id); M.got++; if (f.k === 2) S.ev('hit', x, y); else S.ev(f.k === 3 ? 'star' : 'eat', f.x, f.y, p.i + 1); } if (M.tn > 0.4) M.tn = 0;
+      },
+    },
+    after(S, dt, p, M) { S.F = S.F.filter(f => !Party.hid(S, f.id)); if (M) { p.tn = M.tn; p.tx = M.tx; p.ty = M.ty; } },
     step(S, dt) {
       S.sp -= dt; if (S.sp <= 0 && S.F.length < 13) { S.sp = 0.55; this.spawn(S, Math.random); }
       for (const f of S.F) { f.x += f.vx * dt; f.y = f.by + Math.sin(S.t * 2.2 + f.ph) * 46; } S.F = S.F.filter(f => f.x > -80 && f.x < 1280);

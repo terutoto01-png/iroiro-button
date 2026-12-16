@@ -5,22 +5,35 @@ Party.add((() => {
   const CX = 600, CY = 400, KY = 0.62, RB = 23;
   const PO = [[0, 0], [-190, 0], [190, 0]];
   return {
-    emoji: '🐼', hint: 'tap', time: 70, hearts: 3, pl: 'x~ y~ bg*50 st*50 dn*50 z~ ds*50', net: 'R~', lists: { O: 'id x y', M: 'b*50' },
+    emoji: '🐼', hint: 'tap', time: 70, hearts: 3, pl: 'x~ y~ bg-50 st-50 dn-50 z~ ds-50 vx vy', net: 'R~', lead: 2, lists: { O: 'id x y', M: 'b*50' },
     init(S) { S.v = S.r % 3; S.R = 345; S.O = []; S.M = S.v === 1 ? PO.map(() => ({ b: 0 })) : []; S.ot = 3; S.P.forEach((p, i) => { const a = i / S.n * TAU + 0.5; p.x = Math.cos(a) * 215; p.y = Math.sin(a) * 215; p.vx = p.vy = 0; p.bg = p.st = p.dn = p.z = p.ds = 0; p.iv = 1; }); for (const p of S.P) { p.wx = p.x; } this.out(S); },
     // ぶたいの なかは まるい ざひょう（u,v）で かんがえて、がめんには つぶして だす
     out(S) { for (const p of S.P) { p.u = p.x; p.w = p.y; p.x = CX + p.u; p.y = CY + p.w * KY; } },
     tap(S, p, x, y) { if (p.dn > 0 || p.ds > 0 || p.st > 0) return; const dx = x - CX - p.u, dy = (y - CY) / KY - p.w, d = Math.hypot(dx, dy) || 1; p.ds = 0.55; p.vx += dx / d * 430; p.vy += dy / d * 430; S.ev('whoosh', p.x, p.y); },
     mass: (p) => (p.bg > 0 ? 2.6 : 1) * (p.ds > 0.25 ? 1.35 : 1), rad: (p) => RB * (p.bg > 0 ? 1.55 : 1),
+    run(S, p, dt) {
+        const fr = S.v === 2 ? 0.75 : 3.4, ac = S.v === 2 ? 340 : 900; const dx = p.in.x - CX - p.u, dy = (p.in.y - CY) / KY - p.w, d = Math.hypot(dx, dy), on = (p.in.d || p.go) && d > 14; if (!on && !p.in.d) p.go = 0; if (on && p.st <= 0) { const k = Math.min(1, d / 70) * ac * (p.bg > 0 ? 0.8 : 1) * (p.cpu ? 0.75 + S.skill * 0.2 : 1); p.vx += dx / d * k * dt; p.vy += dy / d * k * dt; } const f = Math.exp(-fr * dt); p.vx *= f; p.vy *= f; const v = Math.hypot(p.vx, p.vy); if (v > 620) { p.vx *= 620 / v; p.vy *= 620 / v; } p.u += p.vx * dt; p.w += p.vy * dt;
+        S.M.forEach((m, i) => { if (m.b > 0) m.b -= dt / S.n; const [mx, my] = PO[i], ex = p.u - mx, ey = p.w - my * 1, e = Math.hypot(ex, ey) || 1, r = this.rad(p) + 36; if (e < r) { p.u = mx + ex / e * r; p.w = my + ey / e * r; p.vx = ex / e * 430; p.vy = ey / e * 430; p.st = Math.max(p.st, 0.25); m.b = 0.3; S.ev('jump', p.x, p.y); } });
+    },
+    bump(S, a, b) { const dx = b.u - a.u, dy = b.w - a.w, d = Math.hypot(dx, dy) || 1, o = this.rad(a) + this.rad(b) - d; if (o <= 0) return; const ma = this.mass(a), mb = this.mass(b), nx = dx / d, ny = dy / d, k = mb / (ma + mb); a.u -= nx * o * k; a.w -= ny * o * k; b.u += nx * o * (1 - k); b.w += ny * o * (1 - k); const rv = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny; if (rv > 0) { const J = (1.75 * rv + 70) / (1 / ma + 1 / mb), ga = a.iv > 0 ? 0.3 : 1, gb = b.iv > 0 ? 0.3 : 1; a.vx -= J / ma * nx * ga; a.vy -= J / ma * ny * ga; b.vx += J / mb * nx * gb; b.vy += J / mb * ny * gb; if (rv > 130) { if (a.ds <= 0.1 || ma < mb) a.st = Math.max(a.st, 0.22); if (b.ds <= 0.1 || mb < ma) b.st = Math.max(b.st, 0.22); S.ev(rv > 300 ? 'hit' : 'pop', (a.x + b.x) / 2, (a.y + b.y) / 2 - 30); } a.lh = b.i; b.lh = a.i; a.lt2 = b.lt2 = S.t; } },
+    own: {
+      gain: 0.35, fix: { x: 5, y: 5, vx: 20, vy: 20 }, on: (S, p) => !p.out && !(p._dn > 0), init(S, M, p) { M.x = p._x; M.y = p._y; for (const f of ['x', 'y']) M.off[f] = Math.abs(p[f] - M[f]) < 90 ? p[f] - M[f] : 0; M.vx = p._vx || 0; M.vy = p._vy || 0; M.ds = 0; M.st = 0; M.iv = 0; },
+      tap(S, M, x, y) { if (M.ds > 0 || M.st > 0) return false; M.u = M.x - CX; M.w = (M.y - CY) / KY; const dx = x - CX - M.u, dy = (y - CY) / KY - M.w, d = Math.hypot(dx, dy) || 1; M.ds = 0.6; M.vx += dx / d * 430; M.vy += dy / d * 430; S.ev('whoosh', M.x, M.y); },
+      step(S, M, dt, p) {
+        M.bg = p.bg; M.st = Math.max(M.st - dt, p.st); if (M.ds > 0) M.ds -= dt; M.u = M.x - CX; M.w = (M.y - CY) / KY; Party.G.run(S, M, dt);
+        for (const q of S.P) if (q !== p && !q.out && !(q.dn > 0)) Party.G.bump(S, M, { ...q, u: q.x - CX, w: (q.y - CY) / KY, vx: q._vx || 0, vy: q._vy || 0, iv: 0 }); M.x = CX + M.u; M.y = CY + M.w * KY;
+      },
+    },
+    after(S, dt, p, M) { if (M) { p.ds = Math.max(0, M.ds); p.st = M.st; } },
     step(S, dt) {
-      S.R = 345 - clamp((S.t - 12) / 38, 0, 1) * 185; S.ot -= dt; if (S.ot <= 0 && S.O.length < 2) { S.ot = 5 + Math.random() * 3; const a = Math.random() * TAU, r = Math.random() * S.R * 0.75; S.O.push({ id: S.uid(), x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r * KY }); } const fr = S.v === 2 ? 0.75 : 3.4, ac = S.v === 2 ? 340 : 900;
+      S.R = 345 - clamp((S.t - 12) / 38, 0, 1) * 185; S.ot -= dt; if (S.ot <= 0 && S.O.length < 2) { S.ot = 5 + Math.random() * 3; const a = Math.random() * TAU, r = Math.random() * S.R * 0.75; S.O.push({ id: S.uid(), x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r * KY }); } 
       for (const p of S.P) {
         if (p.out) continue; for (const k of ['bg', 'st', 'ds', 'iv']) if (p[k] > 0) p[k] -= dt; if (p.dn > 0) { p.dn -= dt; if (p.dn > 0.9) { p.z -= 620 * dt; p.u += p.vx * dt * 0.5; p.w += p.vy * dt * 0.5; } else if (p.hp <= 0) { p.out = 1; p.ot = S.t; p.dn = 0; } else if (!p.bk) { p.bk = 1; const a = Math.random() * TAU; p.u = Math.cos(a) * S.R * 0.3; p.w = Math.sin(a) * S.R * 0.3; p.z = 420; p.vx = p.vy = 0; } if (p.bk) { p.z = Math.max(0, p.z - 480 * dt); if (p.z <= 0) { p.dn = 0; p.bk = 0; p.iv = 1.6; S.ev('poof', p.x, p.y); } else p.dn = Math.max(p.dn, 0.05); } p.x = CX + p.u; p.y = CY + p.w * KY; continue; }
-        const dx = p.in.x - CX - p.u, dy = (p.in.y - CY) / KY - p.w, d = Math.hypot(dx, dy), on = (p.in.d || p.go) && d > 14; if (!on && !p.in.d) p.go = 0; if (on && p.st <= 0) { const k = Math.min(1, d / 70) * ac * (p.bg > 0 ? 0.8 : 1) * (p.cpu ? 0.75 + S.skill * 0.2 : 1); p.vx += dx / d * k * dt; p.vy += dy / d * k * dt; } const f = Math.exp(-fr * dt); p.vx *= f; p.vy *= f; const v = Math.hypot(p.vx, p.vy); if (v > 620) { p.vx *= 620 / v; p.vy *= 620 / v; } p.u += p.vx * dt; p.w += p.vy * dt;
-        S.M.forEach((m, i) => { if (m.b > 0) m.b -= dt / S.n; const [mx, my] = PO[i], ex = p.u - mx, ey = p.w - my * 1, e = Math.hypot(ex, ey) || 1, r = this.rad(p) + 36; if (e < r) { p.u = mx + ex / e * r; p.w = my + ey / e * r; p.vx = ex / e * 430; p.vy = ey / e * 430; p.st = Math.max(p.st, 0.25); m.b = 0.3; S.ev('jump', p.x, p.y); } });
+        this.run(S, p, dt);
         if (Math.hypot(p.u, p.w) > S.R + 6) { p.hp--; p.dn = 1.9; p.z = 0; p.bk = 0; p.bg = 0; p.go = 0; S.ev('splash', p.x, p.y); S.ev('bad', p.x, p.y - 40); if (p.lh !== undefined && S.t - p.lt2 < 2.5) S.ev('heart', S.P[p.lh].x, S.P[p.lh].y - 80); }
         p.x = CX + p.u; p.y = CY + p.w * KY; for (const o of S.O) if (!o.g && Math.hypot(o.x - p.x, (o.y - p.y) / KY) < this.rad(p) + 24) { o.g = 1; p.bg = 8; S.ev('eat', o.x, o.y, p.i + 1); S.ev('ding', p.x, p.y, 300); }
       } S.O = S.O.filter(o => !o.g && Math.hypot(o.x - CX, (o.y - CY) / KY) < S.R - 8);
-      const A = S.P.filter(p => !p.out && p.dn <= 0); for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const a = A[i], b = A[j], dx = b.u - a.u, dy = b.w - a.w, d = Math.hypot(dx, dy) || 1, o = this.rad(a) + this.rad(b) - d; if (o <= 0) continue; const ma = this.mass(a), mb = this.mass(b), nx = dx / d, ny = dy / d, k = mb / (ma + mb); a.u -= nx * o * k; a.w -= ny * o * k; b.u += nx * o * (1 - k); b.w += ny * o * (1 - k); const rv = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny; if (rv > 0) { const J = (1.75 * rv + 70) / (1 / ma + 1 / mb), ga = a.iv > 0 ? 0.3 : 1, gb = b.iv > 0 ? 0.3 : 1; a.vx -= J / ma * nx * ga; a.vy -= J / ma * ny * ga; b.vx += J / mb * nx * gb; b.vy += J / mb * ny * gb; if (rv > 130) { if (a.ds <= 0.1 || ma < mb) a.st = Math.max(a.st, 0.22); if (b.ds <= 0.1 || mb < ma) b.st = Math.max(b.st, 0.22); S.ev(rv > 300 ? 'hit' : 'pop', (a.x + b.x) / 2, (a.y + b.y) / 2 - 30); } a.lh = b.i; b.lh = a.i; a.lt2 = b.lt2 = S.t; } }
+      const A = S.P.filter(p => !p.out && p.dn <= 0); for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { this.bump(S, A[i], A[j]); }
       const al = S.P.filter(p => !p.out); for (const p of S.P) p.score = p.hp; if (al.length <= 1) S.done = true;
     },
     value: (S, p) => p.out ? p.ot : 1000 + p.hp,

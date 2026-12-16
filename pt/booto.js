@@ -5,7 +5,7 @@ Party.add((() => {
   const LEN = [4600, 5200, 6000], BY = 520;
   const cxAt = (S, d) => 600 + Math.sin(d / 430 + S.o1) * 150 * Math.min(1, d / 600) + Math.sin(d / 190 + S.o2) * 46 * Math.min(1, d / 600), WD = 235;
   return {
-    emoji: '🛶', hint: 'lr', time: 75, coop: true, pl: 'ro*50 sd', net: 'd~ x~ a@100 sp~ hit*50 got', lists: { T: 'g' },
+    emoji: '🛶', hint: 'lr', time: 75, coop: true, pl: 'ro-50 sd', net: 'd~ x~ a@100 sp~ sx hit-50 got', lists: { T: 'g' }, lead: 2,
     init(S) {
       S.v = S.r % 3; S.L = LEN[S.v]; S.o1 = S.rnd(0, 6); S.o2 = S.rnd(0, 6); S.d = 0; S.x = cxAt(S, 0); S.a = 0; S.sp = 0; S.hit = 0; S.got = 0; S.sx = 0; S.P.forEach((p, i) => { p.ro = 0; p.sd = i % 2; p.cd = 0; });
       S.K = []; for (let d = 620; d < S.L - 300; d += S.rnd(210, 330) - S.v * 34) { const s = S.rng() < 0.5 ? -1 : 1; S.K.push({ d, x: cxAt(S, d) + s * S.rnd(50, 170), r: S.rnd(30, 44), k: S.v === 1 && S.rng() < 0.35 ? 1 : 0, ph: S.rnd(0, 6) }); }
@@ -14,10 +14,20 @@ Party.add((() => {
     rx: (S, k) => k.k ? k.x + Math.sin(S.t * 0.9 + k.ph) * 70 : k.x,
     row(S, p, sd) { if (p.cd > 0) return; p.cd = 0.16; p.sd = sd; p.ro = 0.4; const f = p.cpu ? 0.62 : 1.5; S.sp += 23 * f; S.sx += (sd ? -1 : 1) * 30 * f; S.ev('splash', S.x + (sd ? 70 : -70), BY + 20); },
     tap(S, p, x) { this.row(S, p, x < 600 ? 0 : 1); },
+    // ふねの うごき（子は B = S、ゲストは B = さきよみ）
+    sail(S, B, dt) {
+      const flow = [48, 55, 88][S.v]; B.sp *= 1 - dt * 0.95; B.sp = Math.min(B.sp, 170); B.sx *= 1 - dt * 1.5; B.a += (clamp(B.sx / 150, -0.7, 0.7) - B.a) * Math.min(1, dt * 5); if (B.hit > 0) B.hit -= dt;
+      B.d += (B.sp * Math.cos(B.a) + flow) * dt * (B.hit > 0.8 ? -0.25 : 1); B.d = Math.max(0, B.d); B.x += (B.sx * 1.25 + (cxAt(S, B.d + 20) - cxAt(S, B.d)) / 20 * flow * 0.55) * dt; const c = cxAt(S, B.d), lim = WD - 62; if (B.x > c + lim) { B.x = c + lim; B.sx = -Math.abs(B.sx) * 0.5 - 22; } if (B.x < c - lim) { B.x = c - lim; B.sx = Math.abs(B.sx) * 0.5 + 22; }
+      for (const k of S.K) { const dx = B.x - this.rx(S, k), dy = (B.d - k.d); if (B.hit <= 0 && Math.abs(dy) < k.r + 42 && Math.hypot(dx, dy * 0.8) < k.r + 40) { B.hit = 1.1; B.sp = 0; B.sx = (dx >= 0 ? 1 : -1) * 150; S.ev('hit', B.x, BY - 50); S.ev('bad', B.x, BY - 60); } }
+    },
+    own: {
+      team: 1, fix: { d: 5, x: 5, a: 0.05, sp: 7, sx: 9 }, init(S, M) { M.hit = 0; M.cd = 0; M.ro = 0; M.sd = 0; },
+      tap(S, M, x, y, p) { if (M.cd > 0) return false; M.cd = 0.19; M.sd = x < 600 ? 0 : 1; M.ro = 0.4; M.sp += 23 * 1.5; M.sx += (M.sd ? -1 : 1) * 30 * 1.5; S.ev('splash', M.x + (M.sd ? 70 : -70), BY + 20); },
+      step(S, M, dt, p) { if (M.cd > 0) M.cd -= dt; if (M.ro > 0) M.ro -= dt; Party.G.sail(S, M, dt); S.I.forEach((it, i) => { if (!S.T[i]._g && !Party.hid(S, i) && Math.abs(M.d - it.d + 10) < 52 && Math.abs(M.x - it.x) < 62) { Party.hide(S, i, 1.2); S.ev('coin', M.x, BY - 60); } if (Party.hid(S, i)) S.T[i].g = 1; }); },
+    },
+    after(S, dt, p, M) { if (M) { p.ro = Math.max(0, M.ro); if (M.ro > 0) p.sd = M.sd; S.hit = Math.max(M.hit, S._hit > 0 ? S.hit : 0); } },
     step(S, dt) {
-      for (const p of S.P) { if (p.cd > 0) p.cd -= dt; if (p.ro > 0) p.ro -= dt; } const flow = [48, 55, 88][S.v]; S.sp *= 1 - dt * 0.95; S.sp = Math.min(S.sp, 170); S.sx *= 1 - dt * 1.5; S.a += (clamp(S.sx / 150, -0.7, 0.7) - S.a) * Math.min(1, dt * 5); if (S.hit > 0) S.hit -= dt;
-      S.d += (S.sp * Math.cos(S.a) + flow) * dt * (S.hit > 0.8 ? -0.25 : 1); S.d = Math.max(0, S.d); S.x += (S.sx * 1.25 + (cxAt(S, S.d + 20) - cxAt(S, S.d)) / 20 * flow * 0.55) * dt; const c = cxAt(S, S.d), lim = WD - 62; if (S.x > c + lim) { S.x = c + lim; S.sx = -Math.abs(S.sx) * 0.5 - 22; } if (S.x < c - lim) { S.x = c - lim; S.sx = Math.abs(S.sx) * 0.5 + 22; }
-      for (const k of S.K) { const dx = S.x - this.rx(S, k), dy = (S.d - k.d); if (S.hit <= 0 && Math.abs(dy) < k.r + 42 && Math.hypot(dx, dy * 0.8) < k.r + 40) { S.hit = 1.1; S.sp = 0; S.sx = (dx >= 0 ? 1 : -1) * 150; S.ev('hit', S.x, BY - 50); S.ev('bad', S.x, BY - 60); } }
+      for (const p of S.P) { if (p.cd > 0) p.cd -= dt; if (p.ro > 0) p.ro -= dt; } this.sail(S, S, dt);
       S.I.forEach((it, i) => { if (!S.T[i].g && Math.abs(S.d - it.d + 10) < 52 && Math.abs(S.x - it.x) < 62) { S.T[i].g = 1; S.got++; S.ev('coin', S.x, BY - 60); } }); for (const p of S.P) p.score = Math.round(S.d / S.L * 100); if (S.d >= S.L) { S.win = 1; S.done = true; S.ev('star', S.x, BY); }
     },
     bot(S, p, dt) {

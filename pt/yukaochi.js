@@ -6,15 +6,17 @@ Party.add((() => {
   const at = (S, x, y) => { const i = Math.floor((x - X0) / TW), j = Math.floor((y - Y0) / TH); return i < 0 || j < 0 || i >= C || j >= RW ? -1 : j * C + i; };
   const mid = (k) => [X0 + (k % C + 0.5) * TW, Y0 + (Math.floor(k / C) + 0.5) * TH];
   return {
-    emoji: '🧊', hint: 'drag', time: 55, hearts: 3, pl: 'x~ y~ dn*50 iv*50', lists: { T: 'k' }, net: 'bx~ by~ bv',
+    emoji: '🧊', hint: 'drag', time: 55, hearts: 3, pl: 'x~ y~ dn+50 iv-50', lists: { T: 'k' }, net: 'bx~ by~ bv', lead: 2,
     init(S) {
       S.v = S.r % 3; S.T = []; for (let i = 0; i < C * RW; i++) S.T.push({ k: 0, t: 0 });
       if (S.v === 1) for (const k of [12, 17, 22, 27, 32, 37, 4, 45]) S.T[k] = { k: 3, t: -1e9 };
       S.P.forEach((p, i) => { const [x, y] = mid([11, 18, 31, 38, 14, 35][i]); p.x = x; p.y = y; p.dn = 0; p.iv = 1; p.vx = p.vy = 0; });
       S.bx = -200; S.by = 0; S.bv = 0; S.bt = 5;
     },
+    go(p, dt) { walk(p, dt, 245); box(p, X0 + 12, Y0 + 12, X0 + C * TW - 12, Y0 + RW * TH - 8); },
+    fast: (S) => (1 - Math.min(0.45, S.t / 90)) * (0.4 + S.n * 0.15),
     step(S, dt) {
-      const fast = (1 - Math.min(0.45, S.t / 90)) * (0.4 + S.n * 0.15);
+      const fast = this.fast(S);
       for (const t of S.T) {
         if (t.k === 1 || t.k === 2) { t.t += dt; if (t.k === 1 && t.t > 0.8 * fast) t.k = 2; if (t.t > 1.8 * fast) { t.k = 3; t.t = 0; } }
         else if (t.k === 3) { t.t += dt; if (t.t > 4.5) { t.k = 0; t.t = 0; } }
@@ -31,7 +33,7 @@ Party.add((() => {
           continue;
         }
         if (p.iv > 0) p.iv -= dt;
-        walk(p, dt, 245); box(p, X0 + 12, Y0 + 12, X0 + C * TW - 12, Y0 + RW * TH - 8);
+        this.go(p, dt);
         const k = at(S, p.x, p.y), t = S.T[k]; if (!t) continue;
         if (t.k === 0 && p.iv <= 0) { t.k = 1; t.t = 0; S.ev('crack', p.x, p.y); }
         if (t.k === 3 && p.iv <= 0) { p.dn = 0.01; p.hp--; S.ev(S.v === 1 ? 'bad' : 'splash', p.x, p.y); }
@@ -46,6 +48,19 @@ Party.add((() => {
       }
       if (S.P.filter(p => !p.out).length <= 1) S.done = true;
     },
+    // ゲストの さきよみ: ゆかの われる じかんも じぶんで すすめる。あなに のったら すぐ おちて みせる（子が ちがうと いえば もどる）
+    before(S, dt) {
+      const fast = this.fast(S); if (!S.tk) S.tk = S.T.map(t => ({ k: t._k, t: 0, o: 0 })); const L = performance.now() / 1000 - S.snA + Math.min(0.6, Party.rtt + 0.03), nw = S.tsn !== S.sn; S.tsn = S.sn;
+      S.T.forEach((t, i) => { const a = S.tk[i]; if (!a) return; if (nw && t._k !== a.k) { a.t = (t._k === 2 ? 0.8 * fast : 0) + L; a.k = t._k; a.o = 0; } else { a.t += dt; if (a.o > 0) a.o = a.o > 1 ? 0 : a.o + dt; } let k = a.k, u = a.t; if (!k && a.o > 0) { k = 1; u = a.o; } if (k === 1 && u > 0.8 * fast) k = 2; if (k === 2 && u > 1.8 * fast) k = 3; t.k = k; });
+    },
+    own: {
+      fix: { x: 4, y: 4 }, on: (S, p) => !p.out && !(p._dn > 0), init(S, M, p) { M.x = p._x; M.y = p._y; M.off.x = Math.abs(p.x - M.x) < 90 ? p.x - M.x : 0; M.off.y = Math.abs(p.y - M.y) < 90 ? p.y - M.y : 0; M.vx = M.vy = 0; M.fall = 0; },
+      step(S, M, dt, p) {
+        if (M.fall > 0) { M.fall += dt; if (M.fall > 0.8) M.fall = 0; else return; } Party.G.go(M, dt); const k = at(S, M.x, M.y), t = S.T[k], a = S.tk && S.tk[k]; if (!t || !a || p.iv > 0) return;
+        if (t.k === 0 && !a.o) { a.o = 0.001; S.ev('crack', M.x, M.y); } else if (t.k === 3 && M.fall === 0) { M.fall = 0.01; S.ev(S.v === 1 ? 'bad' : 'splash', M.x, M.y); }
+      },
+    },
+    after(S, dt, p, M) { if (M && M.fall > 0) p.dn = M.fall; },
     value: (S, p) => p.out ? p.ot : 1000 + p.hp,
     bot(S, p, dt) {
       p.th = (p.th || 0) - dt; const k = at(S, p.x, p.y), cur = S.T[k]; if (p.th > 0 && !(cur && cur.k === 2 && p.th < 0.25)) return;

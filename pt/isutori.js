@@ -4,11 +4,25 @@ Party.add((() => {
   const { TAU, walk, sep, box, kid, emo, dot, oval, rr, Art, aimBot, dist } = Party;
   const CX = 600, CY = 395;
   return {
-    emoji: '🪑', hint: 'drag', time: 100, goal: 1, pl: 'x~ y~ si ox', lists: { C: 'x~ y~ o a@50' }, net: 'q mute',
+    emoji: '🪑', hint: 'drag', time: 100, goal: 1, pl: 'x~ y~ si ox', lists: { C: 'x~ y~ o a@50' }, net: 'q mute qt-50', lead: 2,
     init(S) { S.v = S.r % 3; S.P.forEach((p, i) => { p.an = i / S.n * TAU; p.x = CX + Math.cos(p.an) * 330; p.y = CY + Math.sin(p.an) * 215; p.si = -1; p.vx = p.vy = 0; p.ox = 0; }); S.no = 0; this.seats(S, S.rng); S.q = 0; S.qt = S.rnd(3, 5.5); S.mute = 0; },
     seats(S, R) {
       const n = S.P.filter(p => !p.out).length - 1; S.C = []; const L = []; for (let i = 0; i < n; i++) { let x, y, a = i / n * TAU + R() * 0.4; if (S.v === 2) { let t = 0; do { x = 330 + R() * 540; y = 270 + R() * 250; } while (t++ < 60 && L.some(q => Math.hypot(q.x - x, q.y - y) < 110)); } else { const r = n === 1 ? 0 : 92; x = CX + Math.cos(a) * r * 1.35; y = CY + Math.sin(a) * r; } L.push({ x, y, o: -1, a, h: R() * TAU }); } S.C = L;
     },
+    go(S, p, dt) { walk(p, dt, 300 * (p.cpu ? 0.8 + S.skill * 0.2 : 1)); box(p, 60, 130, 1140, 660); },
+    // ゲスト: おんがくの とまる ときは さきに しらせて あるので（qt）、みんなと おなじ しゅんかんに とまる
+    before(S, dt, p, lt) {
+      if (S._q === 0) { const g = Math.max(0, Math.min(lt, S._qt)) * 0.95, k = 1 - Math.exp(-dt * 15); for (const q of S.P) if (!q.out) { const u = (q._x - CX) / 330, v = (q._y - CY) / 215, r = Math.hypot(u, v), a = Math.atan2(v, u) + g; if (q.rx === undefined) { q.rx = q.x; q.ry = q.y; } q.rx += (CX + Math.cos(a) * 330 * r - q.rx) * k; q.ry += (CY + Math.sin(a) * 215 * r - q.ry) * k; q.x = q.rx; q.y = q.ry; } } else for (const q of S.P) q.rx = undefined;
+      if (S._q === 0) { if (S._qt - lt <= 0) { S.q = 1; S.mute = 1; if (!S.wh) { S.wh = 1; Party.early('whistle', CX, CY, 0); } } else { S.q = 0; S.wh = 0; p.go = 0; S.ban = -1; } }
+    },
+    own: {
+      fix: { x: 4, y: 4 }, on: (S, p) => S.q === 1 && !p.out && !(p._si >= 0), init(S, M) { M.vx = M.vy = 0; M.si = -1; M.sq = 0; },
+      step(S, M, dt, p) {
+        if (M.si >= 0) { const c = S.C[M.si]; M.sq += dt; if (!c || M.sq > 0.9 || (c._o >= 0 && c._o !== p.i)) { S.ban = M.si; M.si = -1; } else { M.x = c.x; M.y = c.y; return; } }
+        Party.G.go(S, M, dt); for (let i = 0; i < S.C.length; i++) { const c = S.C[i]; if (c._o < 0 && i !== S.ban && Math.hypot(M.x - c.x, M.y - c.y) < 46) { M.si = i; M.sq = 0; S.ev('coin', c.x, c.y - 40, p.i + 1); break; } }
+      },
+    },
+    after(S, dt, p, M) { if (M && M.si >= 0) { p.si = M.si; if (S.C[M.si]) S.C[M.si].o = p.i; } else if (M) p.si = -1; },
     step(S, dt) {
       const A = S.P.filter(p => !p.out); S.qt -= dt;
       if (S.v === 1 && S.q < 2) for (const c of S.C) { c.h += Math.sin(S.t * 1.3 + c.a * 5) * dt * 1.6; c.x += Math.cos(c.h) * 42 * dt; c.y += Math.sin(c.h) * 34 * dt; if (Math.hypot(c.x - CX, (c.y - CY) * 1.4) > 190) c.h = Math.atan2(CY - c.y, CX - c.x); c.a = c.h; for (const b of S.C) if (b !== c && dist(b, c) < 90) { const d = dist(b, c) || 1; c.x += (c.x - b.x) / d * 60 * dt; c.y += (c.y - b.y) / d * 60 * dt; } }
@@ -17,7 +31,7 @@ Party.add((() => {
         if (S.qt <= 0) { S.q = 1; S.mute = 1; S.qt = 9; S.ev('whistle', CX, CY); for (const p of A) { p.vx = p.vy = 0; if (p.cpu) p.in.d = 0; } }
       } else if (S.q === 1) {
         for (const p of A) {
-          if (p.si >= 0) { const c = S.C[p.si]; p.x = c.x; p.y = c.y; continue; } walk(p, dt, 300 * (p.cpu ? 0.8 + S.skill * 0.2 : 1)); box(p, 60, 130, 1140, 660);
+          if (p.si >= 0) { const c = S.C[p.si]; p.x = c.x; p.y = c.y; continue; } this.go(S, p, dt);
           for (let i = 0; i < S.C.length; i++) { const c = S.C[i]; if (c.o < 0 && Math.hypot(p.x - c.x, p.y - c.y) < 46) { c.o = p.i; p.si = i; S.ev('coin', c.x, c.y - 40, p.i + 1); break; } }
         }
         sep(A.filter(p => p.si < 0), 23); if (S.C.every(c => c.o >= 0) || S.qt <= 0) { S.q = 2; S.qt = 1.6; for (const p of A) if (p.si < 0) { p.out = 1; p.ot = S.t; p.score = S.no; S.ev('bad', p.x, p.y - 50); } S.no++; }

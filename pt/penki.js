@@ -6,17 +6,22 @@ Party.add((() => {
   let pc = null, px = null;
   const BOX = [[300, 260, 150, 90], [750, 260, 150, 90], [525, 470, 150, 90]];
   return {
-    emoji: '🖌️', hint: 'drag', time: 45, goal: 30, pl: 'x~ y~ pw*20', lists: { K: 'v', I: 'id x y' }, net: 'rx~ ry~ ra@100',
+    emoji: '🖌️', hint: 'drag', time: 45, goal: 30, pl: 'x~ y~ pw*20', lists: { K: 'v', I: 'id x y' }, net: 'rx~ ry~ ra@100', lead: 2,
     init(S) {
       S.v = S.r % 3; S.c = new Uint8Array(N); S.dr = new Uint8Array(N); S.K = Array.from({ length: Math.ceil(N / 4) }, () => ({ v: 0 })); S.I = []; S.it = 4; S.bx = S.v === 1 ? BOX : [];
       const st = [[130, 200], [1070, 610], [1070, 200], [130, 610], [600, 640], [600, 180]]; S.P.forEach((p, i) => { [p.x, p.y] = st[i]; p.pw = 0; p.vx = p.vy = 0; });
       S.rx = 600; S.ry = 390; S.ra = 0; if (!pc) { pc = document.createElement('canvas'); pc.width = 1200; pc.height = 700; px = pc.getContext('2d'); } px.clearRect(0, 0, 1200, 700); S.pid = Math.random();
     },
+    go(S, p, dt) {
+      walk(p, dt, 285 * (p.cpu ? 0.78 + S.skill * 0.22 : 1)); box(p, 50, 130, 1150, 665);
+        for (const [x, y, w, h] of S.bx) if (p.x > x - 20 && p.x < x + w + 20 && p.y > y - 8 && p.y < y + h + 18) { const a = [p.x - x + 20, x + w + 20 - p.x, p.y - y + 8, y + h + 18 - p.y], m = Math.min(...a), k = a.indexOf(m); if (k === 0) p.x = x - 20; else if (k === 1) p.x = x + w + 20; else if (k === 2) p.y = y - 8; else p.y = y + h + 18; }
+    },
+    // ゲスト: じぶんの ふでの あとは すぐ ぬって みせる（S.lp = いつまで みせるか）
+    own: { fix: { x: 4, y: 4 }, step(S, M, dt, p) { Party.G.go(S, M, dt); if (!S.lp) S.lp = new Float64Array(N); const r = p.pw > 0 ? 92 : 46, t = performance.now() + 900; for (let i = 0; i < N; i++) if (Math.hypot(X0 + (i % C + 0.5) * Q - M.x, Y0 + (Math.floor(i / C) + 0.5) * Q - M.y) < r) S.lp[i] = t; S.lv = p.i + 1; } },
     step(S, dt) {
       const cell = (x, y, r, v) => { for (let j = Math.max(0, Math.floor((y - r - Y0) / Q)); j <= Math.min(R0 - 1, (y + r - Y0) / Q); j++) for (let i = Math.max(0, Math.floor((x - r - X0) / Q)); i <= Math.min(C - 1, (x + r - X0) / Q); i++) if (Math.hypot(X0 + (i + 0.5) * Q - x, Y0 + (j + 0.5) * Q - y) < r) S.c[j * C + i] = v; };
       for (const p of S.P) {
-        if (p.pw > 0) p.pw -= dt; walk(p, dt, 285 * (p.cpu ? 0.78 + S.skill * 0.22 : 1)); box(p, 50, 130, 1150, 665);
-        for (const [x, y, w, h] of S.bx) if (p.x > x - 20 && p.x < x + w + 20 && p.y > y - 8 && p.y < y + h + 18) { const a = [p.x - x + 20, x + w + 20 - p.x, p.y - y + 8, y + h + 18 - p.y], m = Math.min(...a), k = a.indexOf(m); if (k === 0) p.x = x - 20; else if (k === 1) p.x = x + w + 20; else if (k === 2) p.y = y - 8; else p.y = y + h + 18; }
+        if (p.pw > 0) p.pw -= dt; this.go(S, p, dt);
         cell(p.x, p.y, p.pw > 0 ? 92 : 46, p.i + 1);
       }
       sep(S.P, 24);
@@ -28,6 +33,7 @@ Party.add((() => {
     },
     anim(S) { // ぬられた ところに まるい しみを かく
       if (!S.host) for (let i = 0; i < S.K.length; i++) { let v = S.K[i].v; for (let k = 0; k < 4; k++) { if (i * 4 + k < N) S.c[i * 4 + k] = v % 7; v = Math.floor(v / 7); } }
+      if (!S.host && S.lp) { const t = performance.now(); for (let i = 0; i < N; i++) if (S.lp[i] > t) S.c[i] = S.lv; }
       for (let i = 0; i < N; i++) if (S.c[i] !== S.dr[i]) { S.dr[i] = S.c[i]; const x = X0 + (i % C + 0.5) * Q, y = Y0 + (Math.floor(i / C) + 0.5) * Q, h = (i * 37) % 11; if (!S.c[i]) { px.globalCompositeOperation = 'destination-out'; dot(px, x, y, 31, '#000'); px.globalCompositeOperation = 'source-over'; } else { const col = Party.COL[S.c[i] - 1]; dot(px, x + h % 5 - 2, y + h % 3 - 1, 28 + h % 4, col); if (h > 8) dot(px, x + 24 - h * 4, y - 22 + h * 2, 7, col); } }
     },
     bot(S, p, dt) {

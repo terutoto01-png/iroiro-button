@@ -6,27 +6,38 @@ Party.add((() => {
   const WP = [[300, 585], [700, 585], [1060, 570], [1080, 395], [800, 395], [300, 395], [125, 380], [125, 205], [500, 205], [900, 205], [1120, 205]];
   const prog = (p) => p.y > 490 ? clamp(p.x, 60, 1080) : p.y > 300 ? 1080 + (1140 - clamp(p.x, 60, 1140)) : 2160 + clamp(p.x, 60, 1140);
   return {
-    emoji: '🦆', hint: 'tap', time: 60, goal: 100, pl: 'x~ y~ a@100 fin*50', lists: { W: 'id x y r~ o', L: 'id x~ y~ k' },
+    emoji: '🦆', hint: 'tap', time: 60, goal: 100, pl: 'x~ y~ a@100 fin*50 vx vy', lists: { W: 'id x y r~ o', L: 'id x~ y~ k' }, lead: 2,
     init(S) {
       S.v = S.r % 3; S.P.forEach((p, i) => { p.x = 90 + (i % 2) * 62; p.y = 545 + Math.floor(i / 2) * 50; p.vx = p.vy = 0; p.a = 0; p.fin = 0; p.cd = 0; p.wp = 0; }); S.W = []; S.fn = 0;
       S.O = S.v === 1 ? [[470, 548, 32], [770, 628, 32], [840, 362, 34], [470, 432, 34], [560, 246, 32], [840, 168, 32]].map(([x, y, r]) => ({ x, y, r })) : [];
       S.Z = S.v === 2 ? [[620, 590, 74], [600, 395, 74], [620, 205, 74]].map(([x, y, r]) => ({ x, y, r })) : []; S.L = []; for (let i = 0; i < 5; i++) S.L.push({ id: i, x: S.rnd(200, 1000), y: LAN[i % 3] + S.rnd(-40, 40), k: i % 2, vx: 0, vy: 0 });
     },
     tap(S, p, x, y) { if (p.cd > 0) return; p.cd = 0.4; S.W.push({ id: S.uid(), x, y, r: 6, o: p.i }); S.ev('splash', x, y); },
-    step(S, dt) {
-      for (const w of S.W) {
-        const r0 = w.r; w.r += 420 * dt;
-        for (const q of [...S.P, ...S.L]) { const dx = q.x - w.x, dy = q.y - w.y, d = Math.hypot(dx, dy) || 1; if (q.fin || d < (r0 > 6 ? r0 : 0) || d >= w.r || d > 175) continue; if (WAL.some(([, wy]) => (q.y - wy) * (w.y - wy) < 0)) continue; const f = (q.id !== undefined && q.k !== undefined ? 90 : q.i === w.o ? 105 : 45) * (1 - d / 230); q.vx += dx / d * f; q.vy += dy / d * f; }
-      }
-      S.W = S.W.filter(w => w.r < 190);
-      for (const q of [...S.P, ...S.L]) {
-        if (q.cd > 0) q.cd -= dt; if (q.fin) { q.x += (1120 - q.x) * dt * 2; q.y += (205 + (q.i - 1.5) * 42 - q.y) * dt * 2; continue; }
+    wave(w, q, r0) { const dx = q.x - w.x, dy = q.y - w.y, d = Math.hypot(dx, dy) || 1; if (q.fin || d < (r0 > 6 ? r0 : 0) || d >= w.r || d > 175) return; if (WAL.some(([, wy]) => (q.y - wy) * (w.y - wy) < 0)) return; const f = (q.id !== undefined && q.k !== undefined ? 90 : q.i === w.o ? 105 : 45) * (1 - d / 230); q.vx += dx / d * f; q.vy += dy / d * f; },
+    swim(S, q, dt) {
         const lane = q.y > 490 ? 0 : q.y > 300 ? 1 : 2, dir = lane === 1 ? -1 : 1; q.vx += dir * 16 * dt; q.vx *= 1 - dt * 1.15; q.vy *= 1 - dt * 1.5;
         for (const z of S.Z) { const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy); if (d < z.r * 1.35 && d > 4) { q.vx += (-dy / d * 190 - dx / d * 60) * dt; q.vy += (dx / d * 190 - dy / d * 60) * dt; } }
         q.x += q.vx * dt; q.y += q.vy * dt; const r = q.i === undefined ? 14 : 24;
         if (q.x < 45 + r) { q.x = 45 + r; q.vx = Math.abs(q.vx) * 0.5; } if (q.x > 1155 - r) { q.x = 1155 - r; q.vx = -Math.abs(q.vx) * 0.5; } if (q.y < 115 + r) { q.y = 115 + r; q.vy = Math.abs(q.vy) * 0.5; } if (q.y > 672 - r) { q.y = 672 - r; q.vy = -Math.abs(q.vy) * 0.5; }
         for (const [x0, wy, x1] of WAL) { const cx = clamp(q.x, x0, x1), dx = q.x - cx, dy = q.y - wy, d = Math.hypot(dx, dy) || 1; if (d < r + 12) { const nx = dx / d, ny = dy / d; q.x = cx + nx * (r + 12); q.y = wy + ny * (r + 12); const vn = q.vx * nx + q.vy * ny; if (vn < 0) { q.vx -= nx * vn * 1.5; q.vy -= ny * vn * 1.5; } } }
         for (const o of S.O) { const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy) || 1; if (d < r + o.r) { const nx = dx / d, ny = dy / d; q.x = o.x + nx * (r + o.r); q.y = o.y + ny * (r + o.r); const vn = q.vx * nx + q.vy * ny; if (vn < 0) { q.vx -= nx * vn * 1.6; q.vy -= ny * vn * 1.6; } } }
+    },
+    // ゲスト: じぶんの なみは すぐ ひろげて、じぶんの あひるを おす
+    own: {
+      gain: 0.4, fix: { x: 5, y: 5, vx: 14, vy: 14 }, on: (S, p) => !p.fin, init(S, M, p) { M.vx = p._vx || 0; M.vy = p._vy || 0; M.cd = 0; M.k = undefined; S.lw = []; },
+      tap(S, M, x, y, p) { if (M.cd > 0) return false; M.cd = 0.45; S.lw.push({ id: -S.uid(), x, y, r: 6, o: p.i }); S.ev('splash', x, y); },
+      step(S, M, dt, p) { if (M.cd > 0) M.cd -= dt; for (const w of S.lw) { const r0 = w.r; w.r += 420 * dt; Party.G.wave(w, M, r0); } S.lw = S.lw.filter(w => w.r < 190); for (const w of S.W) if (w.o !== p.i) { const r0 = w.q === undefined ? 6 : w.q; if (w.r > r0) { Party.G.wave(w, M, r0); w.q = w.r; } } Party.G.swim(S, M, dt); if (Math.hypot(M.vx, M.vy) > 12) p.a = Math.atan2(M.vy, M.vx); },
+    },
+    after(S, dt, p, M) { if (M) S.W = S.W.filter(w => w.o !== p.i).concat(S.lw); },
+    step(S, dt) {
+      for (const w of S.W) {
+        const r0 = w.r; w.r += 420 * dt;
+        for (const q of [...S.P, ...S.L]) { this.wave(w, q, r0); }
+      }
+      S.W = S.W.filter(w => w.r < 190);
+      for (const q of [...S.P, ...S.L]) {
+        if (q.cd > 0) q.cd -= dt; if (q.fin) { q.x += (1120 - q.x) * dt * 2; q.y += (205 + (q.i - 1.5) * 42 - q.y) * dt * 2; continue; }
+        this.swim(S, q, dt);
         if (q.i === undefined) continue; if (Math.hypot(q.vx, q.vy) > 12) q.a = Math.atan2(q.vy, q.vx); q.score = Math.round(prog(q) / 33); if (q.y < 300 && q.x > 1075) { q.fin = S.t; S.fn++; q.score = 106 - S.fn; S.ev('star', q.x, q.y); }
       }
       Party.sep(S.P.filter(p => !p.fin), 23); if (S.fn >= S.n - 1) { S.dl = (S.dl || 0) + dt; if (S.dl > 1.2) S.done = true; }

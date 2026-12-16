@@ -7,16 +7,28 @@ Party.add((() => {
   const K = [[1, 24, 60, 1, '#ff5f3a', '#ff9a6b'], [2, 28, 85, 1, '#33333d', '#6a6a7a'], [4, 38, 70, 2, '#ffc21f', '#fff0a0'], [3, 34, 34, 2, '#3f9a5a', '#8ad08f']];
   const C = [[0, 0, 0, 1, 0, 1, 2], [3, 0, 1, 1, 3, 0, 2], [0, 1, 2, 1, 0, 2, 1]];
   return {
-    emoji: '🐟', hint: 'drag', time: 45, goal: 12, pl: 'x~ y~ w br*50 dp*50', lists: { F: 'id x~ y~ a@100 k' },
+    emoji: '🐟', hint: 'drag', time: 45, goal: 12, pl: 'x~ y~ w br-50 dp-50', lists: { F: 'id x~ y~ a@100 k' }, lead: 4,
     init(S) { S.v = S.r % 3; S.F = []; for (let i = 0; i < 15; i++) S.F.push(this.fish(S, S.rng, i < 12)); S.P.forEach((p, i) => { p.x = 260 + i * 680 / (S.n - 1); p.y = 470; p.w = 0; p.br = 0; p.dp = 0; }); S.ft = 1; },
     fish(S, R, inn) { const k = C[S.v][Math.floor(R() * 7)], s = R() < 0.5 ? 0 : 1; return { id: S.uid(), x: inn ? X0 + 60 + R() * (X1 - X0 - 120) : s ? X1 + 30 : X0 - 30, y: Y0 + 50 + R() * (Y1 - Y0 - 100), a: inn ? R() * TAU : s ? Math.PI : 0, k, w: R() * 9, fl: 0 }; },
     flick(S, p, x0, y0, x1, y1) { this.scoop(p, x1, y1); },
     scoop(p, x, y) { if (p.br > 0 || p.dp > 0 || p.sc) return; p.sc = 1; p.in.x = x; p.in.y = y; p.sct = 0; },
+    // ポイの うごき。すくう しゅんかんに true
+    poi(S, p, dt) {
+        if (p.br > 0) { p.br -= dt; if (p.br <= 0) { p.w = 0; p.sc = 0; S.ev('pop', p.x, p.y, p.i + 1); } } const on = p.in.d || p.sc; const dx = p.in.x - p.x, dy = p.in.y - p.y, d = Math.hypot(dx, dy); p.sp = 0; if (on && d > 2 && p.dp <= 0) { const m = Math.min(d, 620 * dt); p.x += dx / d * m; p.y += dy / d * m; p.sp = m / dt; } p.x = clamp(p.x, X0 + 20, X1 - 20); p.y = clamp(p.y, Y0 + 10, Y1 - 10);
+        if (p.dp > 0) { p.dp -= dt; return false; } if (!p.sc) return false; p.sct += dt; if (Math.hypot(clamp(p.in.x, X0 + 20, X1 - 20) - p.x, clamp(p.in.y, Y0 + 10, Y1 - 10) - p.y) > 8 && p.sct < 1.2) return false;
+        p.sc = 0; return true;
+    },
+    under: (S, p) => S.F.filter(f => !f.g && !Party.hid(S, f.id) && Math.hypot(f.x - p.x, f.y - p.y) < 40 + K[f.k][1] * 0.35).sort((a, b) => dist(a, p) - dist(b, p)).slice(0, 2),
+    own: {
+      fix: { x: 4, y: 4 }, init(S, M) { M.sc = 0; M.dp = 0; M.sct = 0; },
+      step(S, M, dt, p) { M.br = p.br; if (Party.G.poi(S, M, dt)) { M.dp = 0.45; S.ev('splash', M.x, M.y); for (const f of Party.G.under(S, M)) { Party.hide(S, f.id, 0.9); S.ev('coin', f.x, f.y, p.i + 1); } } },
+      flick(S, M, f) { if (M.br > 0 || M.dp > 0 || M.sc) return false; Party.G.scoop(M, f[2], f[3]); },
+    },
+    after(S, dt, p, M) { S.F = S.F.filter(f => !Party.hid(S, f.id)); if (M) p.dp = M.dp > 0 ? M.dp : 0; },
     step(S, dt) {
       for (const p of S.P) {
-        if (p.br > 0) { p.br -= dt; if (p.br <= 0) { p.w = 0; p.sc = 0; S.ev('pop', p.x, p.y, p.i + 1); } } const on = p.in.d || p.sc; const dx = p.in.x - p.x, dy = p.in.y - p.y, d = Math.hypot(dx, dy); p.sp = 0; if (on && d > 2 && p.dp <= 0) { const m = Math.min(d, 620 * dt); p.x += dx / d * m; p.y += dy / d * m; p.sp = m / dt; } p.x = clamp(p.x, X0 + 20, X1 - 20); p.y = clamp(p.y, Y0 + 10, Y1 - 10);
-        if (p.dp > 0) { p.dp -= dt; continue; } if (!p.sc) continue; p.sct += dt; if (Math.hypot(clamp(p.in.x, X0 + 20, X1 - 20) - p.x, clamp(p.in.y, Y0 + 10, Y1 - 10) - p.y) > 8 && p.sct < 1.2) continue;
-        p.sc = 0; p.dp = 0.45; const G = S.F.filter(f => !f.g && Math.hypot(f.x - p.x, f.y - p.y) < 40 + K[f.k][1] * 0.35).sort((a, b) => dist(a, p) - dist(b, p)).slice(0, 2); S.ev('splash', p.x, p.y); p.w += 0.5; for (const f of G) { p.w += K[f.k][3]; f.g = 1; p.score += K[f.k][0]; S.ev('coin', f.x, f.y, p.i + 1); } if (p.w >= 5) { p.br = 2.4; p.w = 0; S.ev('bad', p.x, p.y); S.ev('crack', p.x, p.y); }
+        if (!this.poi(S, p, dt)) continue;
+        p.sc = 0; p.dp = 0.45; const G = this.under(S, p); S.ev('splash', p.x, p.y); p.w += 0.5; for (const f of G) { p.w += K[f.k][3]; f.g = 1; p.score += K[f.k][0]; S.ev('coin', f.x, f.y, p.i + 1); } if (p.w >= 5) { p.br = 2.4; p.w = 0; S.ev('bad', p.x, p.y); S.ev('crack', p.x, p.y); }
       }
       S.F = S.F.filter(f => !f.g); S.ft -= dt; if (S.F.length < 15 && S.ft <= 0) { S.ft = 0.45; S.F.push(this.fish(S, Math.random, false)); }
       for (const f of S.F) {

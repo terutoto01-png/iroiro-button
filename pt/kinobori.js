@@ -14,8 +14,20 @@ Party.add((() => {
       if (S.H[p.k] === p.sd + 1) { p.st = 0.85; p.k = Math.max(0, p.k - 1); p.er = 1; S.ev('hit', this.cx(S, p), 380); }
       else if (p.k >= TOP) { p.fin = S.t; S.fn++; p.score = TOP + 20 - S.fn * 3; S.ev('star', this.cx(S, p), 260); } else S.ev('ding', this.cx(S, p), -50, p.k * 14);
     },
+    slip(S, p, dt) { if (S.v === 1 && !p.fin && p.k > 0) { p.sl += dt; if (p.sl > 0.8) { p.k = Math.max(0, p.k - dt * 2.2); } } },
+    // ゲスト: すぐ のぼる。木の とげは みんな おなじ なので こたえも おなじ。ずれが つづいた ときだけ 子に あわせる
+    own: {
+      fix: { k: 1 }, on: (S, p) => !p.fin, init(S, M, p) { M.k = p._k || 0; M.st = 0; M.cd = 0; M.sl = 0; S.kb = 0; },
+      sync(S, M, was, p, add) { const e = p._k - was.k; S.kb = Math.abs(e) > 0.7 ? S.kb + 1 : 0; if (S.kb >= 5) { add('k', e); S.kb = 0; M.st = 0; } },
+      tap(S, M, x, y, p) {
+        if (M.st > 0 || M.cd > 0 || M.k >= TOP) return false; M.cd = 0.12; M.sl = 0; M.sd = x < 600 ? 0 : 1; M.k = Math.floor(M.k) + 1; const X = Party.G.cx(S, p);
+        if (S.H[M.k] === M.sd + 1) { M.st = 0.9; M.k = Math.max(0, M.k - 1); S.ev('hit', X, 380); } else if (M.k >= TOP) S.ev('star', X, 260); else S.ev('ding', X, -50, M.k * 14);
+      },
+      step(S, M, dt, p) { if (M.st > 0) M.st -= dt; if (M.cd > 0) M.cd -= dt; if (M.k < TOP) Party.G.slip(S, M, dt); },
+    },
+    after(S, dt, p, M) { if (M) { p.sd = M.sd; p.st = Math.max(0, M.st); } },
     step(S, dt) {
-      for (const p of S.P) { if (p.st > 0) p.st -= dt; if (p.cd > 0) p.cd -= dt; if (S.v === 1 && !p.fin && p.k > 0) { p.sl += dt; if (p.sl > 0.8) { p.k = Math.max(0, p.k - dt * 2.2); } } if (!p.fin) p.score = Math.floor(p.k); }
+      for (const p of S.P) { if (p.st > 0) p.st -= dt; if (p.cd > 0) p.cd -= dt; this.slip(S, p, dt); if (!p.fin) p.score = Math.floor(p.k); }
       if (S.fn >= S.n - 1) { S.dl = (S.dl || 0) + dt; if (S.dl > 1.2) S.done = true; }
     },
     value: (S, p) => p.fin ? 1000 - p.fin : p.k,

@@ -6,20 +6,30 @@ Party.add((() => {
   const WID = [92, 92, 80], NEED = 3;
   const seg = (P, x, y) => { let b = null; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1), X = ax + dx * t, Y = ay + dy * t, d = Math.hypot(x - X, y - Y); if (!b || d < b.d - 0.01) b = { d, X, Y, i, t }; } return b; };
   return {
-    emoji: '🍰', hint: 'drag', time: 80, coop: true, pl: 'x~ y~', net: 'bx~ by~ cx~ cy~ ok nd dr*50 wx*100 kx~ ky~',
+    emoji: '🍰', hint: 'drag', time: 80, coop: true, pl: 'x~ y~ hx*100 hy*100 hw*10', net: 'bx~ by~ cx~ cy~ ok nd dr-50 wx*100 kx~ ky~', lead: 2,
     init(S) { S.v = S.r % 3; S.R = ROAD[S.v]; S.ok = 0; S.nd = Math.max(1, NEED - Party.ease); [S.bx, S.by] = S.R[0]; S.vx = S.vy = 0; S.cx = S.cy = 0; S.cu = S.cw = 0; S.dr = 0; S.ck = 0; S.wx = 0; S.kx = 485; S.ky = 270; S.lv = [0, 0]; this.hold(S); },
     hold(S) { S.P.forEach((p, i) => { const a = i / S.n * TAU + Math.PI / 4; p.x = S.bx + Math.cos(a) * 96; p.y = S.by + Math.sin(a) * 46 + 12; }); },
+    // ひとりの おす ちから（hw = おもみ）
+    push(S, p, B) { const dx = p.in.x - B.bx, dy = p.in.y - B.by, d = Math.hypot(dx, dy), on = p.in.d || p.go; p.hx = p.hy = p.hw = 0; if (!p.in.d && d < 30) p.go = 0; if (on && d > 14) { const w = p.cpu ? 0.5 : 1.6, k = Math.min(1, d / 120); p.hx = dx / d * k * w; p.hy = dy / d * k * w; p.hw = w; } else if (!p.cpu) p.hw = 0.8; },
+    // おぼんと ケーキの うごき。かえりち: みちの どこか
+    tray(S, B, dt) {
+      let sx = 0, sy = 0, n = 0; for (const p of S.P) { sx += p.hx || 0; sy += p.hy || 0; n += p.hw || 0; }
+      const tx = n ? sx / n * 175 : 0, ty = n ? sy / n * 175 : 0, ox = B.vx, oy = B.vy, k = Math.min(1, dt * 4); B.vx += (tx - B.vx) * k; B.vy += (ty - B.vy) * k; S.wx = S.v === 1 ? Math.max(0, Math.sin(S.t * 0.8)) * Math.sin(S.t * 0.31 + 1) * 1.6 : 0;
+      B.bx += B.vx * dt; B.by += B.vy * dt; const q = seg(S.R, B.bx, B.by), lim = WID[S.v] - 46; if (q.d > lim) { const nx = (B.bx - q.X) / q.d, ny = (B.by - q.Y) / q.d; B.bx = q.X + nx * lim; B.by = q.Y + ny * lim; const vn = B.vx * nx + B.vy * ny; if (vn > 40 && !(S.dr > 0)) { B.cu += nx * vn * 0.35; B.cw += ny * vn * 0.35; } if (vn > 0) { B.vx -= nx * vn; B.vy -= ny * vn; } }
+      if (S.v === 2) { S.kx = 485; S.ky = 270 + Math.sin(S.t * 0.8) * 165; if (!(S.dr > 0) && Math.hypot(S.kx - B.bx, S.ky - B.by) < 66 && !(B.hit > 0)) { B.hit = 1.2; B.cu += (B.bx > S.kx ? 1 : -1) * 78; B.cw += 40; S.ev('hit', S.kx, S.ky); } } if (B.hit > 0) B.hit -= dt;
+      if (S.dr > 0) return q; const ax = (B.vx - ox) / dt, ay = (B.vy - oy) / dt; B.cu += (-ax * 0.5 - B.cx * 3.6 + S.wx * 150 + Math.sin(S.t * 2.3) * 10) * dt; B.cw += (-ay * 0.5 - B.cy * 3.6) * dt; B.cu *= 1 - dt * 1.3; B.cw *= 1 - dt * 1.3; B.cx += B.cu * dt; B.cy += B.cw * dt; return q;
+    },
     step(S, dt) {
-      const sm = { x: 0, y: 0, n: 0 }; for (const p of S.P) { const dx = p.in.x - S.bx, dy = p.in.y - S.by, d = Math.hypot(dx, dy), on = p.in.d || p.go; if (!p.in.d && d < 30) p.go = 0; if (on && d > 14) { const w = p.cpu ? 0.5 : 1.6, k = Math.min(1, d / 120); sm.x += dx / d * k * w; sm.y += dy / d * k * w; sm.n += w; } else if (!p.cpu) sm.n += 0.8; }
-      const tx = sm.n ? sm.x / sm.n * 175 : 0, ty = sm.n ? sm.y / sm.n * 175 : 0, ox = S.vx, oy = S.vy, k = Math.min(1, dt * 4); S.vx += (tx - S.vx) * k; S.vy += (ty - S.vy) * k; S.wx = S.v === 1 ? Math.max(0, Math.sin(S.t * 0.8)) * Math.sin(S.t * 0.31 + 1) * 1.6 : 0;
-      S.bx += S.vx * dt; S.by += S.vy * dt; const q = seg(S.R, S.bx, S.by), lim = WID[S.v] - 46; if (q.d > lim) { const nx = (S.bx - q.X) / q.d, ny = (S.by - q.Y) / q.d; S.bx = q.X + nx * lim; S.by = q.Y + ny * lim; const vn = S.vx * nx + S.vy * ny; if (vn > 40 && S.dr <= 0) { S.cu += nx * vn * 0.35; S.cw += ny * vn * 0.35; } if (vn > 0) { S.vx -= nx * vn; S.vy -= ny * vn; } }
-      if (S.v === 2) { S.kx = 485; S.ky = 270 + Math.sin(S.t * 0.8) * 165; if (S.dr <= 0 && Math.hypot(S.kx - S.bx, S.ky - S.by) < 66 && !(S.hit > 0)) { S.hit = 1.2; S.cu += (S.bx > S.kx ? 1 : -1) * 78; S.cw += 40; S.ev('hit', S.kx, S.ky); } } if (S.hit > 0) S.hit -= dt;
-      this.hold(S);
+      for (const p of S.P) this.push(S, p, S); const q = this.tray(S, S, dt), lim = WID[S.v] - 46; this.hold(S);
       if (S.dr > 0) { S.dr -= dt; if (S.dr <= 0) { S.cx = S.cy = S.cu = S.cw = 0; const i = S.ck; [S.bx, S.by] = S.R[i]; S.vx = S.vy = 0; S.ev('pop', S.bx, S.by); for (const p of S.P) p.go = 0; } return; }
-      const ax = (S.vx - ox) / dt, ay = (S.vy - oy) / dt; S.cu += (-ax * 0.5 - S.cx * 3.6 + S.wx * 150 + Math.sin(S.t * 2.3) * 10) * dt; S.cw += (-ay * 0.5 - S.cy * 3.6) * dt; S.cu *= 1 - dt * 1.3; S.cw *= 1 - dt * 1.3; S.cx += S.cu * dt; S.cy += S.cw * dt;
       const cd = Math.hypot(S.cx, S.cy * 1.35); if (cd > 56 + Party.ease * 10) { S.dr = 1.5; S.ev('splash', S.bx + S.cx, S.by + S.cy); S.ev('aww', S.bx, S.by); return; }
       if (q.i > S.ck && q.d < lim + 2) S.ck = q.i; const e = S.R[S.R.length - 1]; if (Math.hypot(S.bx - e[0], S.by - e[1]) < 60) { S.ok++; for (const p of S.P) { p.score = S.ok; p.go = 0; } S.ev('star', e[0], e[1] - 60); S.ck = 0; if (S.ok >= S.nd) { S.win = 1; S.done = true; } else { [S.bx, S.by] = S.R[0]; S.vx = S.vy = S.cx = S.cy = S.cu = S.cw = 0; this.hold(S); } }
     },
+    own: {
+      team: 1, far: 260, fix: { bx: 4, by: 4, cx: 3, cy: 3 }, on: (S) => !(S._dr > 0), init(S, M) { M.vx = M.vy = M.cu = M.cw = M.hit = 0; for (const f of ['bx', 'by', 'cx', 'cy']) M[f] = S['_' + f]; },
+      step(S, M, dt, p) { p.go = M.go; Party.G.push(S, p, M); M.go = p.go; Party.G.tray(S, M, dt); },
+    },
+    after(S) { this.hold(S); },
     bot(S, p) { // ひとが うごいて いる ほうへ ついて いく（ひとが いない ときは じぶんで はこぶ）
       const H = S.P.filter(q => !q.cpu && q !== p && (q.in.d || q.go)); if (p.cpu && S.P.some(q => !q.cpu) && !(window.__pt && __pt.autoOn)) { if (!H.length) { p.in.d = 0; p.go = 0; return; } const h = H[0]; aimBot(p, h.in.x, h.in.y); return; }
       const q = seg(S.R, S.bx, S.by); let i = q.i + 1; const [x, y] = S.R[i]; const d = Math.hypot(x - S.bx, y - S.by); if (d < 34 && i < S.R.length - 1) i++; const [X, Y] = S.R[i], D = Math.hypot(X - S.bx, Y - S.by) || 1, f = 62 + S.skill * 50; const slow = S.v === 2 && Math.hypot(S.kx - S.bx - (X - S.bx) / D * 70, S.ky - S.by - (Y - S.by) / D * 70) < 95; aimBot(p, S.bx + (X - S.bx) / D * (slow ? -20 : f), S.by + (Y - S.by) / D * (slow ? -20 : f));

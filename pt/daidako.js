@@ -4,8 +4,11 @@ Party.add((() => {
   const { TAU, clamp, walk, sep, box, kid, emo, dot, oval, rr, Art, aimBot, dist } = Party;
   const BC = [['#9a6be0', '#7347b8', '#c9aaf5'], ['#f0604f', '#bd3a30', '#ffb1a2'], ['#f2b632', '#c08212', '#ffe39a']];
   return {
-    emoji: '🐙', hint: 'drag', time: 75, coop: true, pl: 'x~ y~ st*50 ho', net: 'hp mx hu*50', lists: { C: 'id x y', A: 'id x y t*50 k', B: 'id x~ y~ z~' },
+    emoji: '🐙', hint: 'drag', time: 75, coop: true, pl: 'x~ y~ st-50 ho', net: 'hp mx hu*50', lists: { C: 'id x y', A: 'id x y t+50 k', B: 'id x~ y~ z~' }, lead: 2,
     init(S) { S.v = S.r % 3; S.mx = Math.round((28 + S.n * 5 + S.v * 7) * (1 - Math.min(0.5, Party.ease * 0.2))); S.hp = S.mx; S.hu = 0; S.C = []; S.A = []; S.B = []; S.ct = 0; S.at = 2.4; S.P.forEach((p, i) => { p.x = 600 + (i - (S.n - 1) / 2) * 170; p.y = 560; p.st = 0; p.ho = 0; p.vx = p.vy = 0; }); for (let i = 0; i < 4; i++) S.C.push({ id: S.uid(), x: S.rnd(120, 1080), y: S.rnd(440, 640) }); },
+    go(S, p, dt) { walk(p, dt, 285 * (p.cpu ? 0.8 + S.skill * 0.15 : 1)); box(p, 60, 400, 1140, 665); },
+    own: { fix: { x: 4, y: 4 }, on: (S, p) => !(p.st > 0), step(S, M, dt, p) { Party.G.go(S, M, dt); M.hq = Math.max(0, (M.hq || 0) - dt); if (!(p._ho > 0) && !M.hq) for (const c of S.C) if (!Party.hid(S, c.id) && Math.hypot(c.x - M.x, c.y - M.y) < 48) { Party.hide(S, c.id); M.hq = 0.8; S.ev('pop', c.x, c.y); break; } } },
+    after(S, dt, p, M) { S.C = S.C.filter(c => !Party.hid(S, c.id)); if (M && M.hq > 0) p.ho = 1; },
     step(S, dt) {
       if (S.hu > 0) S.hu -= dt; S.ct -= dt; if (S.ct <= 0 && S.C.length < 4 + S.n / 2) { S.ct = 0.75; S.C.push({ id: S.uid(), x: 110 + Math.random() * 980, y: 420 + Math.random() * 225 }); }
       const rage = 1 + (1 - S.hp / S.mx) * 0.7; S.at -= dt * rage; if (S.at <= 0 && S.hp > 0) {
@@ -13,7 +16,7 @@ Party.add((() => {
       }
       for (const a of S.A) { const t0 = a.t; a.t += dt; const W = a.k ? 1.3 : 1.15; if (t0 < W && a.t >= W) { S.ev(a.k ? 'splash' : 'boom', a.x, a.k ? a.y : 600); } if (a.t >= W && a.t < W + (a.k ? 1.8 : 0.28)) for (const p of S.P) if (p.st <= 0 && !(p.iv > 0) && (a.k ? Math.hypot(p.x - a.x, (p.y - a.y) * 1.5) < 74 : Math.abs(p.x - a.x) < 62)) { p.st = 1.5; p.iv = 2.6; p.ho = 0; S.ev('bad', p.x, p.y - 60); } } S.A = S.A.filter(a => a.t < (a.k ? 3.1 : 1.9));
       for (const p of S.P) {
-        if (p.iv > 0) p.iv -= dt; if (p.st > 0) { p.st -= dt; continue; } walk(p, dt, 285 * (p.cpu ? 0.8 + S.skill * 0.15 : 1)); box(p, 60, 400, 1140, 665); if (p.ho > 0) { p.ho += dt; if (p.ho > 1.3) { p.ho = 0; S.B.push({ id: S.uid(), x: p.x, y: p.y - 70, z: 0, t: 0, sx: p.x, sy: p.y - 70, tx: 600 + (Math.random() - 0.5) * 150, o: p.i }); S.ev('whoosh', p.x, p.y); } }
+        if (p.iv > 0) p.iv -= dt; if (p.st > 0) { p.st -= dt; continue; } this.go(S, p, dt); if (p.ho > 0) { p.ho += dt; if (p.ho > 1.3) { p.ho = 0; S.B.push({ id: S.uid(), x: p.x, y: p.y - 70, z: 0, t: 0, sx: p.x, sy: p.y - 70, tx: 600 + (Math.random() - 0.5) * 150, o: p.i }); S.ev('whoosh', p.x, p.y); } }
         else for (const c of S.C) if (!c.g && Math.hypot(c.x - p.x, c.y - p.y) < 48) { c.g = 1; p.ho = 1; S.ev('pop', c.x, c.y); break; }
       } S.C = S.C.filter(c => !c.g); sep(S.P, 24);
       for (const b of S.B) { b.t += dt; const u = Math.min(1, b.t / 0.55); b.x = b.sx + (b.tx - b.sx) * u; b.y = b.sy + (225 - b.sy) * u; b.z = Math.sin(u * Math.PI) * 110; if (u >= 1) { b.g = 1; if (S.hp <= 0) continue; S.hp--; S.hu = 0.35; S.P[b.o].score++; S.ev('hit', b.x, 225); if (S.hp <= 0) { S.win = 1; S.ev('boom', 600, 230); S.ev('star', 600, 200); } } } S.B = S.B.filter(b => !b.g); if (S.hp <= 0) { S.dl = (S.dl || 0) + dt; S.A = []; if (S.dl > 1.2) S.done = true; }
