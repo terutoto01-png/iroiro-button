@@ -174,6 +174,7 @@ const Party = (() => {
     } };
     for (const p of S.P) { p.h = get(); p.av = AVS[get()] || '🧒'; p.stars = get(); p.score = get(); p.rank = get(); p.cpu = get(); p.hp = get(); p.out = get(); obj(p, spec(G.pl), fresh); }
     obj(S, spec(G.net), fresh);
+    S.sn = (S.sn || 0) + 1; S.snA = performance.now() / 1000;
     for (const k in G.lists || {}) {
       const len = get(), sp = spec(G.lists[k]), idq = sp.findIndex(q => q.f === 'id'), old = S[k] || [], out = [];
       const byId = idq >= 0 ? new Map(old.map(o => [o.id, o])) : null;
@@ -192,7 +193,15 @@ const Party = (() => {
     for (const p of S.P) ease(p, spec(G.pl), k);
     ease(S, spec(G.net), k);
     for (const n in G.lists || {}) for (const o of S[n]) ease(o, spec(G.lists[n]), k);
+    if (G.guest && S.ph === 'play' && S.sn && me()) G.guest(S, dt, me(), Math.min(0.6, rtt + 0.03));
   }
+  // おうふくの じかん（G.guest = ゲストが さきよみ する ゲームだけ はかる）
+  let rtt = 0.25, rtts = [], pingT = 0;
+  const clock = () => Math.round(performance.now()) % 90000;
+  function pong(t) { const d = (clock() - t + 90000) % 90000; if (d > 3000) return; rtts.push(d / 1000); if (rtts.length > 7) rtts.shift(); rtt = rtts.slice().sort((a, b) => a - b)[rtts.length >> 1]; }
+  // さきに ならした おとは、あとから とどいても ならさない
+  function early(k, x, y, v) { if (muteFx) return; (S.sup = S.sup || {})[k + v] = performance.now() + 1200; play(k, x, y, v); }
+  function late(k, x, y, v) { const q = S && S.sup && S.sup[k + v]; if (q && q > performance.now()) { S.sup[k + v] = 0; return; } play(k, x, y, v); }
 
   // ---- できごと（おと と つぶつぶ）。子が だして みんなに くばる ----
   const EV = ['pop', 'coin', 'boom', 'splash', 'poof', 'hit', 'jump', 'ding', 'bad', 'whoosh', 'heart', 'star', 'go', 'whistle', 'fan', 'aww', 'cup', 'tick', 'crack', 'drum', 'eat'];
@@ -459,6 +468,7 @@ const Party = (() => {
   }
   function net(dt) {
     if (role === 'ko' && S.host) { snapT -= dt; if (snapT <= 0) { snapT = S.ph === 'play' ? 0.085 : 0.2; sendSnap(); if (evQ.length) Multi.send({ a: 'g', i: 3, m: evQ.splice(0, 96) }, 0); } }
+    if (role === 'oya' && G.guest && (pingT -= dt) <= 0) { pingT = rtts.length < 5 ? 0.3 : 1.5; const p = me(); if (p) Multi.send({ a: 'g', i: 4, m: [p.i, clock()] }, 0); }
     if (role === 'oya') { inT += dt; if ((inDirty && inT > 0.07) || inT > 0.5) sendIn(false); }
   }
   let last = 0;
@@ -482,14 +492,16 @@ const Party = (() => {
         if (d.a !== 'g' || !Array.isArray(d.m)) return;
         if (d.i >= 10 && d.i < 20) { if (role === 'oya') recvSnap(d.m); }
         else if (d.i === 2) recvIn(d.from, d.m);
-        else if (d.i === 3 && role === 'oya') for (let i = 0; i + 3 < d.m.length; i += 4) play(EV[d.m[i]], d.m[i + 1], d.m[i + 2], d.m[i + 3]);
+        else if (d.i === 4) { if (role === 'ko') Multi.send({ a: 'g', i: 5, m: d.m }, 0); }
+        else if (d.i === 5) { const p = me(); if (role === 'oya' && p && p.i === d.m[0]) pong(d.m[1]); }
+        else if (d.i === 3 && role === 'oya') for (let i = 0; i + 3 < d.m.length; i += 4) late(EV[d.m[i]], d.m[i + 1], d.m[i + 2], d.m[i + 3]);
       } });
     requestAnimationFrame(loop);
   }
   window.__pt = {
-    get S() { return S; }, get G() { return G; }, get role() { return role; }, list, me, newRound, pack, unpack, drawNow: () => draw(performance.now()), finish,
+    get S() { return S; }, get G() { return G; }, get role() { return role; }, get rtt() { return rtt; }, list, me, newRound, pack, unpack, drawNow: () => draw(performance.now()), finish,
     set auto(v) { auto = v; }, set skill(v) { skill = v; }, set minN(v) { minN = v; }, get V() { return V; }, toScreen: (x, y) => ROT ? [SX + (H - y) * SK, SY + x * SK] : [SX + x * SK, SY + y * SK],
     sim(sec) { const m = muteFx; muteFx = true; for (let i = 0; i < sec * 60; i++) { stepHost(1 / 60); anim(1 / 60); } muteFx = m; },
   };
-  return { W, H, TAU, COL, DARK, AVS, add: (g) => { list.push(g); return g; }, run, me, clamp, lerp, dist, walk, sep, box, outCircle, aimBot, kid, arrow, emo, dot, oval, rr, grad, Art, get V() { return V; }, get role() { return role; }, get ease() { return preEase; }, mulberry };
+  return { early, W, H, TAU, COL, DARK, AVS, add: (g) => { list.push(g); return g; }, run, me, clamp, lerp, dist, walk, sep, box, outCircle, aimBot, kid, arrow, emo, dot, oval, rr, grad, Art, get V() { return V; }, get role() { return role; }, get ease() { return preEase; }, mulberry };
 })();
