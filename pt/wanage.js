@@ -1,12 +1,12 @@
 // 🦩 わなげ: フラミンゴの くびに わっかを なげる。シュッと はじくか、ねらった ところを タップ
-// 0: ゆっくり / 1: レールで うごく / 2: メリーゴーランド。きんいろは 3てん
+// 0: ゆっくり（きりんは みぎ ひだりへ あるいて、どの せきの まえにも おなじだけ くる） / 1: レールで うごく / 2: メリーゴーランド。きんいろは 3てん
 Party.add((() => {
   const { TAU, clamp, kid, emo, dot, oval, rr, Art } = Party;
   const px = (S, i) => 600 + (i - (S.n - 1) / 2) * Math.min(230, 920 / S.n);
   return {
     emoji: '🦩', hint: 'flick', time: 45, goal: 12, pl: 'cd-50', lists: { G: 'id x~ y~ k w-50', O: 'id x~ y~ z~ o st g' }, lead: 4,
-    init(S) { S.v = S.r % 3; S.P.forEach((p, i) => { p.x = px(S, i); p.y = 652; p.cd = 0; }); S.G = []; const n = 8; for (let i = 0; i < n; i++) S.G.push({ id: i, x: 600, y: 300, k: i === 2 || (S.v && i === 6) ? 1 : 0, w: 0, ph: i / n * TAU }); S.O = []; this.move(S, 0); },
-    move(S, t) { S.G.forEach((g, i) => { if (S.v === 2) { const a = g.ph + t * 0.34; g.x = 600 + Math.cos(a) * 390; g.y = 310 + Math.sin(a) * 135; } else if (S.v === 1) { const row = i % 2, k = Math.floor(i / 2), u = ((k * 300 + (row ? -1 : 1) * t * 74) % 1200 + 1200) % 1200; g.x = u; g.y = row ? 400 : 235; } else { g.x = [210, 470, 600, 730, 990, 340, 860, 600][i] + Math.sin(t * 0.8 + i * 2) * 34; g.y = [250, 220, 350, 220, 250, 420, 420, 470][i]; } }); },
+    init(S) { S.v = S.r % 3; S.P.forEach((p, i) => { p.x = px(S, i); p.y = 652; p.cd = 0; }); S.G = []; const n = 8; for (let i = 0; i < n; i++) S.G.push({ id: i, x: 600, y: 300, k: i === 2 || (S.v && i === 6) ? 1 : 0, w: 0, ph: i / n * TAU, ph0: S.r * 0.37 % 1 }); S.O = []; this.move(S, 0); },
+    move(S, t) { S.G.forEach((g, i) => { if (S.v === 2) { const a = g.ph + t * 0.34; g.x = 600 + Math.cos(a) * 390; g.y = 310 + Math.sin(a) * 135; } else if (S.v === 1) { const row = i % 2, k = Math.floor(i / 2), u = ((k * 300 + (row ? -1 : 1) * t * 74) % 1200 + 1200) % 1200; g.x = u; g.y = row ? 400 : 235; } else if (i === 2) { const u = (t / 16 + g.ph0) % 1; g.x = 190 + (u < 0.5 ? u : 1 - u) * 2 * 820; g.y = 335; } else { g.x = [210, 470, 600, 730, 990, 340, 860, 600][i] + Math.sin(t * 0.8 + i * 2) * 34; g.y = [250, 220, 350, 220, 250, 420, 420, 470][i]; } }); },
     throwTo(S, p, x, y, O = S.O) { if (p.cd > 0) return; p.cd = O === S.O ? 0.55 : 0.6; x = clamp(x, 60, 1140); y = clamp(y, 130, 570); O.push({ id: S.uid(), x: p.x, y: 610, z: 40, o: p.i, st: 0, g: -1, sx: p.x, sy: 610, tx: x, ty: y, t: 0 }); S.ev('whoosh', p.x, 600); },
     flick(S, p, x0, y0, x1, y1, dt, O) {
       x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1); const L = Math.hypot(x1 - x0, y1 - y0), sh = (q) => (Math.sin(q * 12.9898) * 43758.5453 % 1) * 17; if (L < 34) { this.throwTo(S, p, x1 + sh(x1 + y1 * 1.7), y1 + sh(x1 * 2.3 + y1), O); return; } // ばらつきは ばしょで きまる（どの がめんでも おなじ）

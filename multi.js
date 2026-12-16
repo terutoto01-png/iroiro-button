@@ -250,6 +250,22 @@ const Multi = (() => {
   let here = '';            // いま ひらいている ページ（'' は メニュー）
   let frame = null;         // { win, key, port } … いま ひらいている ページが join したら
   let pendingState = null;  // join より さきに とどいた そのページの 共有状態（JSON もじれつ）
+  // じぶんの いどう（go）で、まだ サーバーの へんじが ない もの。
+  // サーバーは だれかが メニューへ もどった ちょくごの go を 2〜4びょう ことわる（メニューへ の go が かえってくる）。
+  // メニューに もどって すぐ ボタンを おすと 1かいめが きかないので、ことわられたら すこし まって おくりなおす
+  let asked = null, askTm = 0, lastN = 0;
+  function ask() { asked = { p: here, at: asked && asked.p === here ? asked.at : Date.now() }; raw({ t: 'go', p: here, s: hereSeed }); }
+  // この go は ことわられた へんじか（あたらしい いどうなら n が ふえている）
+  function refused(msg) {
+    const n = Number.isInteger(msg.n) ? msg.n : 0, old = n <= lastN; lastN = Math.max(lastN, n);
+    if (!asked) return false;
+    if (msg.p === '' && asked.p !== '' && asked.p === here && Date.now() - asked.at < 5000) {
+      // n が あたらしい なら、おす まえの「メニューへ」が おくれて とどいた だけ。じぶんの へんじを まつ
+      if (old) { clearTimeout(askTm); askTm = setTimeout(() => { if (asked && asked.p === here && isOpen()) ask(); }, 350); }
+      return true;
+    }
+    asked = null; return false;
+  }
   let dirty = false;        // つながっていない あいだに じぶんで いどうした
   let members = [];         // [{ id, av, hu, p }]
   let ko = '', koP = null; // ゲームの ページの 子（その ページを ひらいた 人 → いれかえで かわる）
@@ -436,6 +452,7 @@ const Multi = (() => {
     clearTimeout(connTm); connTm = 0;
     clearTimeout(screenTm); screenTm = 0;
     knownHerePeers = ''; lastScreenSig = ''; peerScreens.clear();
+    if (asked) { dirty = true; asked = null; } // へんじの ない いどうは、つなぎなおしてから もういちど つたえる
     if (ws) { try { ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null; ws.close(); } catch (e) {} ws = null; }
     peersN = 1;
   }
@@ -488,7 +505,7 @@ const Multi = (() => {
         myId = String(msg.id || ''); myAvatar = safeAvatar(msg.avatar); myHue = msg.hue ?? 200;
         peersN = msg.n || 1;
         members = Array.isArray(msg.members) ? msg.members : [];
-        roleKey = '';
+        roleKey = ''; lastN = Number.isInteger(msg.pn) ? msg.pn : 0;
         if (group) {
           const place = typeof msg.place === 'string' ? msg.place : null;
           const others = members.filter(m => m.id !== myId);
@@ -498,7 +515,7 @@ const Multi = (() => {
           if (dirty || !placeActive || place === here) {
             // じぶんが うごいていた / place に だれも いない / おなじ ところ → いまの ばしょを つたえる
             const healStale = !dirty && place !== null && !placeActive && place !== here && others.length === 0;
-            raw((dirty || healStale) ? { t: 'go', p: here, s: hereSeed } : { t: 'at', p: here });
+            if (dirty || healStale) ask(); else raw({ t: 'at', p: here });
           } else {
             // みんなが いる ところへ いく（シェルが うごかして、あとで setHere → at が おくられる）
             raw({ t: 'at', p: here });
@@ -533,7 +550,7 @@ const Multi = (() => {
         const s = JSON.stringify(msg.s || {});
         if (frame) frame.port.state(s); else pendingState = s;
       } else if (msg.t === 'go') {
-        if (group && typeof msg.p === 'string') {
+        if (group && typeof msg.p === 'string' && !refused(msg)) {
           if (typeof msg.from === 'string') { ko = typeof msg.ko === 'string' ? msg.ko : msg.from; koP = msg.p; }
           if (hooks.onGo) hooks.onGo(msg.p, msg);
           renderPill();
@@ -571,7 +588,8 @@ const Multi = (() => {
     hereSeed = s || 0;
     renderPill();
     if (group) {
-      if (isOpen()) raw(announce ? { t: 'go', p, s: hereSeed } : { t: 'at', p });
+      if (!announce) asked = null;
+      if (isOpen()) { if (announce) ask(); else raw({ t: 'at', p }); }
       else if (announce && enabled) dirty = true;
       knownHerePeers = '';
       scheduleScreenInfo(true, 250);
