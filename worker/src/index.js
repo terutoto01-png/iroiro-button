@@ -225,7 +225,8 @@ export class Room extends DurableObject {
         try { place = (await this.ctx.storage.get('place')) || null; } catch {}
         const sameHome = place && place.id === att.id && p === '';
         const nobodyAtPlace = place && this.inPage(place.p, ws).length === 0 && att.p !== place.p;
-        if (place && place.p !== p && !sameHome && !nobodyAtPlace && (now - place.t < GO_LOCK_MS || (place.w && now - place.t < WAIT_LOCK_MS))) {
+        // メニューへ もどった ちょくごは ことわらない（もどって すぐ おした ボタンが きかなく なるため）。ボタンどうしの とりあい だけ さきの 人を ゆうせん
+        if (place && place.p && place.p !== p && !sameHome && !nobodyAtPlace && (now - place.t < GO_LOCK_MS || (place.w && now - place.t < WAIT_LOCK_MS))) {
           // ほかの人が さっき 移動させたばかり → その場所へ もどってもらう
           try { ws.send(JSON.stringify({ t: 'go', p: place.p, s: place.s || 0, n: place.n || 0, w: place.w ? 1 : 0, av: place.av, hu: place.hu, from: place.id, ko: place.ko || place.id })); } catch {}
           return;
