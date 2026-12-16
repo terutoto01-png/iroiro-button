@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
 <title>いろいろボタン</title>
-<link rel="stylesheet" href="common.css?v=32">
+<link rel="stylesheet" href="common.css?v=33">
 <link rel="stylesheet" href="park.css?v=6">
 <style>
   /* がめん ぜんたいで スクロールする（body の なかだけで スクロールさせない） */
@@ -185,6 +185,13 @@ const PAGES = [
   ['hakobu', '🍰', '#ffb3c7', '#cc7590'], ['booto', '🛶', '#3fae8f', '#1f7a60'], ['daidako', '🐙', '#9a6be0', '#6a3fb0'],
   ['mochitsuki', '🍡', '#8fcf7a', '#5a9a48'], ['kingyo', '🐟', '#3f9fe0', '#1f6aa5'], ['hebi', '🐍', '#55b04a', '#2f7a2a'],
   ['rakka', '🪂', '#5ab0ff', '#2a78c4'], ['biichi', '🏐', '#ffc94d', '#c48f14'], ['oshikura', '🐼', '#8a94a8', '#586070'],
+  ['shippo', '🦝', '#8f9a6a', '#5f6a40'], ['kabe', '🪟', '#5ab8d8', '#2f7f9f'], ['raito', '🔦', '#4a4580', '#2b2756'],
+  ['same', '🦈', '#3a9fd0', '#1f6a94'], ['donguri', '🐿️', '#c98a4a', '#8f5a24'], ['kokohore', '🦴', '#d9a860', '#a0742f'],
+  ['kicchin', '🍛', '#f0a040', '#b86a14'], ['baransu', '🤹', '#ff8fb8', '#c4567f'], ['doronko', '🐷', '#f29ab0', '#bb6179'],
+  ['watari', '🐔', '#7fb85a', '#4f8230'], ['koumori', '🦇', '#6a5a9a', '#3f3368'], ['tsumami', '🍪', '#d9a066', '#a06a30'],
+  ['tawaa', '🗼', '#ff7a5a', '#c24a2c'], ['torokko', '🛒', '#c97a48', '#8a4a22'], ['tobira', '🚪', '#8a6ad0', '#5a3fa0'],
+  ['kutsu', '🥾', '#6fb8e8', '#3a82b0'], ['ohajiki', '🥌', '#5fb4dc', '#2f7ca2'], ['tamaire', '🥎', '#f2b53f', '#b87f10'],
+  ['hiyoko', '🐣', '#ffd25a', '#c79a1c'], ['toranporin', '🤸', '#4fc3b0', '#25897a'],
   ['hanabi', '🎆', '#ff8a00', '#b85d00', 'gpu'], ['niji', '🌈', '#7b5cff', '#4b2fc4', 'gpu'],
   ['purupuru', '💧', '#33cc88', '#1f8a5a', 'gpu'], ['uchuu', '🪐', '#2b3fbf', '#141f6b', 'gpu'],
   ['kamifubuki', '🎉', '#ff4f7b', '#c22a52'],
@@ -281,7 +288,7 @@ const GROUPS = [
   { e: '👆', bg: '#e2f7d9', bd: '#8fce73', items: ['fukifuki', 'nijipen', 'katachi', 'mizuyari', 'biyoon', 'awaawa', 'domino', 'sentaku', 'hamigaki', 'tako', 'sutanpu', 'karakuri', 'aiueo', 'nendo', 'ouchi'] },
   { e: '🎵', bg: '#eadfff', bd: '#ae8ff0', items: ['ongaku', 'taiko', 'onara', 'kao', 'kusuguri', 'beru', 'korokoro'] },
   { e: '🎮', bg: '#d9f5f2', bd: '#6fcfc4', items: ['pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'pyonpyon', 'tsumiki', 'inseki', 'gattai', 'booringu', 'sakkaa', 'robobatoru', 'koma', 'daibouken', 'doukutsu', 'bokujou', 'koujou', 'zakobako', 'kuzushi', 'jiorama', 'yukigassen', 'kaijuu', 'oshiro', 'fune', 'gorufu'] },
-  { e: '🎪', bg: '#ffe3d0', bd: '#ff9a62', items: ['omatsuri', 'yukaochi', 'nawatobi', 'bakudan', 'hitsuji', 'penki', 'kinobori', 'ahiru', 'wanage', 'perori', 'mogura', 'isutori', 'hakobu', 'booto', 'daidako', 'mochitsuki', 'kingyo', 'hebi', 'rakka', 'biichi', 'oshikura'] },
+  { e: '🎪', bg: '#ffe3d0', bd: '#ff9a62', items: ['omatsuri', 'yukaochi', 'nawatobi', 'bakudan', 'hitsuji', 'penki', 'kinobori', 'ahiru', 'wanage', 'perori', 'mogura', 'isutori', 'hakobu', 'booto', 'daidako', 'mochitsuki', 'kingyo', 'hebi', 'rakka', 'biichi', 'oshikura', 'shippo', 'kabe', 'raito', 'same', 'donguri', 'kokohore', 'kicchin', 'baransu', 'doronko', 'watari', 'koumori', 'tsumami', 'tawaa', 'torokko', 'tobira', 'kutsu', 'ohajiki', 'tamaire', 'hiyoko', 'toranporin'] },
   { e: '💕', bg: '#ffe0f0', bd: '#ff7ab8', duoOnly: true, items: ['kakurenbo', 'tsunahiki', 'rarii'] },
 ];
 const grid = document.getElementById('grid'), jump = document.getElementById('jump');
@@ -296,7 +303,7 @@ async function hasWebGPU() {
 const can = { gpu: await hasWebGPU(), hic: HIC.supported, mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder), duo: true };
 // ---- ひらいた ことの ある ボタン（この ブラウザに おぼえておく） ----
 // はじめて この しくみが うごく ときは、ふるい ボタンは「ひらいた こと あり」に しておき、さいきん ふえた ぶんだけ ✨ に する
-const NEWEST = ['omatsuri', 'yukaochi', 'nawatobi', 'bakudan', 'hitsuji', 'penki', 'kinobori', 'ahiru', 'wanage', 'perori', 'mogura', 'isutori', 'hakobu', 'booto', 'daidako', 'mochitsuki', 'kingyo', 'hebi', 'rakka', 'biichi', 'oshikura', 'kujira', 'gorufu', 'fune', 'ouchi', 'oshiro', 'kaijuu', 'yukigassen', 'nendo', 'santa', 'koma', 'robobatoru', 'kuzushi', 'koujou', 'bokujou', 'zakobako', 'doukutsu', 'jiorama', 'kankan', 'pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
+const NEWEST = ['shippo', 'kabe', 'raito', 'same', 'donguri', 'kokohore', 'kicchin', 'baransu', 'doronko', 'watari', 'koumori', 'tsumami', 'tawaa', 'torokko', 'tobira', 'kutsu', 'ohajiki', 'tamaire', 'hiyoko', 'toranporin', 'omatsuri', 'yukaochi', 'nawatobi', 'bakudan', 'hitsuji', 'penki', 'kinobori', 'ahiru', 'wanage', 'perori', 'mogura', 'isutori', 'hakobu', 'booto', 'daidako', 'mochitsuki', 'kingyo', 'hebi', 'rakka', 'biichi', 'oshikura', 'kujira', 'gorufu', 'fune', 'ouchi', 'oshiro', 'kaijuu', 'yukigassen', 'nendo', 'santa', 'koma', 'robobatoru', 'kuzushi', 'koujou', 'bokujou', 'zakobako', 'doukutsu', 'jiorama', 'kankan', 'pinball', 'meiro', 'katahame', 'kenkenpa', 'daruma', 'oisha', 'yukidaruma', 'hakushon', 'tsurii', 'awaawa', 'gacha', 'domino', 'toire', 'shinkai', 'shoberu', 'gattai', 'hikouki', 'doonatsu', 'iruka', 'beru', 'ufo', 'korokoro', 'mahounoki', 'karakuri', 'daibouken', 'aiueo', 'kakurenbo', 'tsunahiki', 'rarii'];
 let seen;
 try { seen = JSON.parse(localStorage.getItem('iroiro-seen')); } catch (e) {}
 if (!Array.isArray(seen)) { seen = PAGES.map(p => p[0]).filter(f => !NEWEST.includes(f)); saveSeen(); }

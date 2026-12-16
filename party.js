@@ -6,6 +6,7 @@
 //
 // ゲームの かたち:
 //   emoji, hint: 'drag'|'tap'|'lr'|'flick', time（びょう）, coop, hearts, goal（てんすうの めやす）
+//   lv: ステージの かず（S.r % lv。ないときは 3）
 //   pl:  プレイヤーの おくる もの  'x~ y~ a@100 st'（~ なめらかに / @ かくど / うしろの すうじは ばいりつ）
 //   net: S の おくる もの / lists: { なまえ: 'id x~ y~ k' }
 //   init(S) … S.rnd だけを つかう（なかまの がめんでも おなじに なる）/ step(S,dt)・bot(S,p,dt)・tap(S,p,x,y,tt)・flick(S,p,x0,y0,x1,y1,びょう) … 子だけ
@@ -119,7 +120,7 @@ const Party = (() => {
       }
     } else if (S.ph === 'cup') {
       if (S.pt > 6.5) { for (const p of S.P) p.stars = 0; S.mn = -1; if (medley) wheel(); else newRound(S.gi, S.r + 1); }
-    } else if (S.ph === 'wheel') { if (S.pt > 3.8) newRound(S.next, Math.floor(Math.random() * 3)); }
+    } else if (S.ph === 'wheel') { if (S.pt > 3.8) newRound(S.next, Math.floor(Math.random() * (list[S.next].lv || 3))); }
   }
   let recent = [];
   function wheel() {
@@ -471,10 +472,10 @@ const Party = (() => {
     rest.forEach((p, i) => { const side = i % 2 ? 1 : -1, x = W / 2 + side * (400 + Math.floor(i / 2) * 110); kid(ctx, p, x, H * 0.93, { s: 1.2, z: Math.abs(Math.sin(t * 4 + i)) * 12 }); emo(ctx, '👏', x - side * 44, H * 0.93 - 60 + Math.sin(t * 15) * 5, 34); });
   }
   function wheelDraw(now) {
-    const t = now / 1000; Art.sky(ctx, '#ff6fa3', '#ffb347');
+    const t = now / 1000; Art.sky(ctx, '#ff6fa3', '#ffb347'); // たくさん あるので はんぶん（つぎの ゲームが いる ほう）だけ ならべる
     for (let i = 0; i < 24; i += 2) { ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.moveTo(W / 2, H * 0.5); ctx.arc(W / 2, H * 0.5, 1200, i / 24 * TAU + t * 0.1, (i + 1) / 24 * TAU + t * 0.1); ctx.fill(); }
-    const n = list.length, R = 248, k = clamp(S.pt / 2.5, 0, 1), e = 1 - Math.pow(1 - k, 3), rot = -(S.next / n) * TAU - TAU * 3 * (1 - e) - Math.PI / 2, cy = H * 0.51; dot(ctx, W / 2, cy, R + 48, '#fff'); dot(ctx, W / 2, cy, R + 38, '#ffe9a8');
-    for (let i = 0; i < n; i++) { const a = rot + i / n * TAU; emo(ctx, list[i].emoji, W / 2 + Math.cos(a) * R, cy + Math.sin(a) * R, 46); }
+    const L = list.map((g, i) => i).filter(i => i % 2 === S.next % 2), n = L.length, R = 248, k = clamp(S.pt / 2.5, 0, 1), e = 1 - Math.pow(1 - k, 3), rot = -(L.indexOf(S.next) / n) * TAU - TAU * 3 * (1 - e) - Math.PI / 2, cy = H * 0.51; dot(ctx, W / 2, cy, R + 48, '#fff'); dot(ctx, W / 2, cy, R + 38, '#ffe9a8');
+    for (let i = 0; i < n; i++) { const a = rot + i / n * TAU; emo(ctx, list[L[i]].emoji, W / 2 + Math.cos(a) * R, cy + Math.sin(a) * R, 46); }
     if (k >= 1) { dot(ctx, W / 2, cy, 140, '#fff'); emo(ctx, list[S.next].emoji, W / 2, cy, 170 + Math.sin(t * 9) * 8); } else emo(ctx, '🎪', W / 2, cy, 190);
     emo(ctx, '👇', W / 2, cy - R - 62 + Math.sin(t * 8) * 4, 60);
     for (let i = 0; i < MEDLEY; i++) dot(ctx, W / 2 + (i - (MEDLEY - 1) / 2) * 44, H - 20, i === S.mn ? 14 : 10, i <= S.mn ? '#fff' : 'rgba(255,255,255,.4)');
@@ -549,5 +550,5 @@ const Party = (() => {
     set auto(v) { auto = v; }, set skill(v) { skill = v; }, set minN(v) { minN = v; }, get V() { return V; }, toScreen: (x, y) => ROT ? [SX + (H - y) * SK, SY + x * SK] : [SX + x * SK, SY + y * SK],
     sim(sec) { const m = muteFx; muteFx = true; for (let i = 0; i < sec * 60; i++) { stepHost(1 / 60); anim(1 / 60); } muteFx = m; },
   };
-  return { early, turn, hide, hid, get G() { return G; }, get rtt() { return rtt; }, W, H, TAU, COL, DARK, AVS, add: (g) => { list.push(g); return g; }, run, me, clamp, lerp, dist, walk, sep, box, outCircle, aimBot, kid, arrow, emo, dot, oval, rr, grad, Art, get V() { return V; }, get role() { return role; }, get ease() { return preEase; }, mulberry };
+  return { early, turn, hide, hid, get G() { return G; }, get rtt() { return rtt; }, W, H, TAU, COL, DARK, AVS, add: (g) => { list.push(g); return g; }, run, me, clamp, lerp, dist, walk, sep, box, outCircle, aimBot, kid, arrow, emo, dot, oval, rr, grad, Art, get V() { return V; }, get role() { return role; }, get medley() { return medley; }, get ease() { return preEase; }, mulberry };
 })();

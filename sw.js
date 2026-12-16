@@ -3,7 +3,7 @@
 // ・HTML は network-first、バージョン付きアセットは cache-first
 
 const CACHE_PREFIX = 'iroiro';
-const CORE_CACHE = `${CACHE_PREFIX}-core-v68`;
+const CORE_CACHE = `${CACHE_PREFIX}-core-v69`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime`;
 
 // 初回インストール時に確実に持っておくアプリシェル
@@ -12,7 +12,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './common.css?v=32',
+  './common.css?v=33',
   './common.js?v=23',
   './park.css?v=6',
   './park-coaster.js?v=1',

@@ -1,0 +1,55 @@
+// 🥎 たまいれ: 2くみに わかれて たまを あつめ、じぶんの くみの かごの わに はいると どんどん なげる。ゆびを はなすと とおくからでも なげる
+// にんずうが すくない くみは 1こ 4てん（おおい くみは 3てん）なので 5にんでも おなじ くらい
+// さいごの 12びょうは きんきんタイム（てんが 2ばい）
+// 0 うんどうかい / 1 かごが みぎ ひだりへ うごく / 2 かごが ぐるぐる まわる
+// 3 たまの やま: たまは まんなかに どさっと おちる（8びょうごと）。よーい どんで とりに いく / 4 いけの かご: いけの まわりから なげる
+Party.add((() => {
+  const { TAU, clamp, walk, sep, box, kid, emo, dot, oval, rr, Art, aimBot } = Party;
+  const TC = ['#ff5a6e', '#3f8cff'], TD = ['#c22f45', '#1f5cc2'], RR = 128, MAX = 4, HZ = 190, FIN = 38, PD = 96;
+  const bk = (S, k, t) => { const s = k ? 1 : -1; if (S.v === 1) return { x: 600 + s * 290 + Math.sin(t * 0.8) * 150, y: 400 + s * Math.sin(t * 0.5) * 60 }; if (S.v === 2) { const a = t * 0.3 + (k ? 0 : Math.PI); return { x: 600 + Math.cos(a) * 330, y: 410 + Math.sin(a) * 130 }; } if (S.v === 4) return { x: 600 + s * 300, y: 400 + s * Math.sin(t * 0.35) * 90 }; return { x: 600 + s * (S.v === 3 ? 400 : 320), y: 400 }; };
+  const rnd = (q) => { const v = Math.sin(q * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  return {
+    emoji: '🥎', hint: 'drag', time: 50, lv: 5, bk, goal: 280, pl: 'x~ y~ cn', net: 'ca cb', lists: { A: 'id x y k', O: 'id x~ y~ z~ o' }, lead: 2,
+    init(S) { S.v = S.r % 5; S.wv = 0; S.bn = 0; const h = Math.ceil(S.n / 2); S.ca = S.cb = 0; S.A = []; S.O = []; S.P.forEach((p, i) => { p.tm = S.r % 2 ? (i < h ? 0 : 1) : i % 2; const m = S.P.slice(0, i).filter(q => q.tm === p.tm).length; p.x = 600 + (p.tm ? 1 : -1) * (130 + m * 70); p.y = 300 + m * 100; p.vx = p.vy = 0; p.cn = 0; p.td = 0; }); for (let i = 0; i < 10 + S.n * 2; i++) this.heap(S, S.rng); },
+    heap(S, R) { if (S.v !== 3) { this.ball(S, R); return; } const a = R() * TAU, d = 25 + Math.sqrt(R()) * 130; this.ball(S, R, 600 + Math.cos(a) * d, 400 + Math.sin(a) * d * 0.8); },
+    ball(S, R, x0, y0) { let x, y, g = 0; do { x = x0 === undefined ? 90 + R() * 1020 : x0; y = y0 === undefined ? 165 + R() * 480 : y0; } while (x0 === undefined && g++ < 20 && [0, 1].some(k => { const b = bk(S, k, S.t); return Math.hypot(b.x - x, b.y - y) < RR + 20; })); S.A.push({ id: S.uid(), x: clamp(x, 60, 1140), y: clamp(y, 150, 660), k: S.A.length % 2 }); },
+    go(S, p, dt) { walk(p, dt, 300 * (p.cpu ? 0.82 + S.skill * 0.16 : 1)); box(p, 50, 140, 1150, 664); if (S.v === 4) for (const k of [0, 1]) { const b = bk(S, k, S.t), dx = p.x - b.x, dy = (p.y - b.y) * 1.3, d = Math.hypot(dx, dy) || 1; if (d < PD) { p.x = b.x + dx / d * PD; p.y = b.y + dy / d * PD / 1.3; } } },
+    // なげる。はいるか どうかは ばしょと かずで きまる
+    toss(S, p, O, sd) { const b = bk(S, p.tm, S.t), d = Math.hypot(p.x - b.x, p.y - b.y), far = Math.max(0, d - RR), q = sd + p.cn * 7.3, off = far * 0.32 * Math.sqrt(rnd(q)), a = rnd(q + 3) * TAU, ok = d < 440 && off < 30; p.cn--; const tx = ok ? b.x : b.x + Math.cos(a) * (off + 30), ty = ok ? b.y : b.y + Math.sin(a) * (off + 30); O.push({ id: S.uid(), x: p.x, y: p.y, z: 60, o: p.i, t: 0, T: 0.42 + d / 1100, sx: p.x, sy: p.y, tx, ty, ok, tm: p.tm }); S.ev('whoosh', p.x, p.y - 60); },
+    fly(S, o, dt) { o.t += dt; const u = Math.min(1, o.t / o.T); let tx = o.tx, ty = o.ty; if (o.ok) { const b = bk(S, o.tm, S.t); tx = b.x; ty = b.y; } o.x = o.sx + (tx - o.sx) * u; o.y = o.sy + (ty - o.sy) * u; o.z = 60 + (o.ok ? HZ - 60 : -60) * u + Math.sin(u * Math.PI) * 120; return u >= 1; },
+    // わの なかに いると じどうで なげる
+    ring(S, p, dt, O) { if (p.td > 0) { p.td -= dt; return; } if (p.cn <= 0) return; const b = bk(S, p.tm, S.t); if (Math.hypot(p.x - b.x, (p.y - b.y) * 1.3) < RR) { p.td = 0.2; this.toss(S, p, O, 1); } },
+    flick(S, p, x0, y0, x1, y1, sec, O) { if (sec < 0.12 && Math.hypot(x1 - x0, y1 - y0) < 20) return; const L = O || S.O; let k = 0; while (p.cn > 0) { this.toss(S, p, L, x1 * 1.7 + y1 * 0.9 + k * 3.1); L[L.length - 1].t = -k * 0.09; k++; } },
+    own: {
+      fix: { x: 4, y: 4 }, init(S, M, p) { M.vx = M.vy = 0; M.cn = p._cn === undefined ? p.cn : p._cn; M.tm = p.tm; M.i = p.i; M.td = 0; S.lo = []; S.kt = 0; },
+      step(S, M, dt, p) {
+        const G = Party.G; G.go(S, M, dt); if (M.cn < MAX) for (const o of S.A) if (!Party.hid(S, o.id) && Math.hypot(o.x - M.x, o.y - M.y) < 46) { Party.hide(S, o.id); M.cn++; S.ev('pop', o.x, o.y, p.i + 1); break; }
+        G.ring(S, M, dt, S.lo); S.lo = S.lo.filter(o => !(o.t < 0 ? (o.t += dt, false) : G.fly(S, o, dt))); S.kt = M.cn === p._cn ? 0 : (S.kt || 0) + dt; if (S.kt > Party.rtt + 0.5) { M.cn = p._cn; S.kt = 0; }
+      },
+      flick(S, M, f) { if (M.cn <= 0) return; Party.G.flick(S, M, ...f, S.lo); },
+    },
+    after(S, dt, p, M) { S.A = S.A.filter(o => !Party.hid(S, o.id)); if (M) { p.cn = M.cn; S.O = S.O.filter(o => o.o !== p.i).concat(S.lo.filter(o => o.t >= 0)); } },
+    step(S, dt) {
+      for (const p of S.P) { this.go(S, p, dt); if (p.cn < MAX) { const o = S.A.find(q => !q.g && Math.hypot(q.x - p.x, q.y - p.y) < 46); if (o) { o.g = 1; p.cn++; S.ev('pop', o.x, o.y, p.i + 1); } } this.ring(S, p, dt, S.O); } S.A = S.A.filter(o => !o.g); sep(S.P, 22);
+      const N = [0, 1].map(k => S.P.filter(p => p.tm === k).length), E = []; for (const o of S.O) { if (o.t < 0) { o.t += dt; continue; } if (!this.fly(S, o, dt)) continue; o.g = 1; if (o.ok) { const v = (N[o.tm] < N[1 - o.tm] ? 4 : 3) * (S.t > FIN ? 2 : 1); if (o.tm) S.cb += v; else S.ca += v; S.ev('coin', o.x, o.y - HZ, o.tm ? 2 : 1); E.push(0); } else { S.ev('poof', o.x, o.y); E.push(o); } } S.O = S.O.filter(o => !o.g); for (const o of E) if (o) this.ball(S, Math.random, o.x, o.y); else if (S.v === 3) S.bn++; else this.ball(S, Math.random);
+      if (S.v === 3 && Math.floor(S.t / 8) !== S.wv) { S.wv = Math.floor(S.t / 8); for (let i = 0; i < S.bn; i++) this.heap(S, Math.random); if (S.bn) { S.ev('boom', 600, 400); S.ev('ding', 600, 400, 300); } S.bn = 0; } if (!S.fz && S.t > FIN) { S.fz = 1; S.ev('star', 600, 300); }
+      for (const p of S.P) p.score = p.tm ? S.cb : S.ca;
+    },
+    bot(S, p, dt) {
+      p.th = (p.th || 0) - dt; if (p.th > 0) return; p.th = 0.2 + (1 - S.skill) * 0.3; const b = bk(S, p.tm, S.t + 0.4), left = this.time - S.t; if (p.cn >= (S.skill > 0.45 ? 4 : 3) || (p.cn > 0 && (p.hm || left < 4))) { p.hm = p.cn > 0; const a = p.i * 2.3; if (S.v === 4) { const e = Math.atan2((p.y - b.y) * 1.3, p.x - b.x); aimBot(p, b.x + Math.cos(e) * 112, b.y + Math.sin(e) * 86); } else aimBot(p, b.x + Math.cos(a) * 84, b.y + Math.sin(a) * 58); return; } p.hm = false;
+      const w = (o) => Math.hypot(o.x - p.x, o.y - p.y) + Math.hypot(o.x - b.x, o.y - b.y) * 0.25 + (o.id * 13 + p.i * 37) % 90, o = S.A.slice().sort((a, c) => w(a) - w(c))[0]; if (o) aimBot(p, o.x, o.y); else if (p.cn) p.hm = true; else aimBot(p, 600 + (p.tm ? 1 : -1) * (150 + p.i * 12), 340 + p.i * 40);
+    },
+    bg(c, S, R) {
+      const V = Party.V; Art.sky(c, ...[['#e8c48a', '#d9ac68'], ['#b8e08a', '#8cc464'], ['#8f86d8', '#6a60b4'], ['#f5b28a', '#e0906a'], ['#a8dca0', '#78bc7c']][S.v]); c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(V.x0, V.y0, V.x1 - V.x0, 118 - V.y0); Art.crowd(c, R, 104, 20); for (let i = 0; i < 26; i++) { const x = V.x0 + i * 56; c.fillStyle = ['#ff6b6b', '#ffd23f', '#4fc3f7', '#7ed957'][i % 4]; c.beginPath(); c.moveTo(x, 62); c.lineTo(x + 40, 62); c.lineTo(x + 20, 92); c.fill(); } rr(c, 30, 132, 1140, 548, 60); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 7; c.stroke(); if (S.v === 1 || S.v === 4) Art.tufts(c, R, 120, 'rgba(40,110,30,.4)', 40, 140, 1160, 670); c.setLineDash([22, 18]); c.beginPath(); c.moveTo(600, 136); c.lineTo(600, 676); if (S.v === 0) c.stroke(); c.setLineDash([]); if (S.v === 3) { oval(c, 600, 400, 190, 150, 'rgba(255,255,255,.3)'); oval(c, 600, 400, 150, 118, 'rgba(255,255,255,.25)'); }
+    },
+    draw(c, S, now, me) {
+      const t = S.ph === 'intro' ? 0 : S.t, B = [bk(S, 0, t), bk(S, 1, t)], L = []; B.forEach((b, k) => { const mine = me && me.tm === k; oval(c, b.x, b.y, RR + (mine ? Math.sin(now / 180) * 4 : 0), RR / 1.3, k ? 'rgba(63,140,255,.28)' : 'rgba(255,90,110,.28)'); c.strokeStyle = mine ? '#fff' : TC[k]; c.lineWidth = mine ? 10 : 5; c.setLineDash([20, 14]); c.beginPath(); c.ellipse(b.x, b.y, RR, RR / 1.3, 0, 0, TAU); c.stroke(); if (mine) { c.strokeStyle = TC[k]; c.lineWidth = 5; c.stroke(); } c.setLineDash([]); if (S.v === 4) { oval(c, b.x, b.y + 3, PD - 14, (PD - 14) / 1.3, '#3f9fd8'); oval(c, b.x, b.y + 6, PD - 22, (PD - 22) / 1.3, '#6cc4ee'); emo(c, '🐸', b.x + 44, b.y + 18, 30); } });
+      if (S.v === 3 && S.ph === 'play' && 8 - t % 8 < 1.4) { const z = 120 + Math.sin(now / 80) * 8; c.strokeStyle = '#fff6a0'; c.lineWidth = 8; c.setLineDash([18, 12]); c.beginPath(); c.ellipse(600, 400, z, z * 0.8, 0, 0, TAU); c.stroke(); c.setLineDash([]); emo(c, '❗', 600, 330, 60); }
+      for (const o of S.A) L.push({ y: o.y, f: () => { oval(c, o.x, o.y + 12, 14, 5, 'rgba(0,0,0,.22)'); dot(c, o.x, o.y, 15, '#d9d2c4'); dot(c, o.x, o.y - 1, 14, ['#fff8e0', '#ffe27a'][o.k ? 1 : 0]); c.strokeStyle = '#ff7a7a'; c.lineWidth = 2; c.beginPath(); c.arc(o.x - 11, o.y, 10, -0.9, 0.9); c.arc(o.x + 11, o.y, 10, Math.PI - 0.9, Math.PI + 0.9); c.stroke(); } });
+      B.forEach((b, k) => L.push({ y: b.y, f: () => { oval(c, b.x, b.y + 4, 34, 12, 'rgba(0,0,0,.25)'); c.strokeStyle = TD[k]; c.lineWidth = 12; c.lineCap = 'round'; c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(b.x, b.y - HZ + 46); c.stroke(); const y = b.y - HZ, n = Math.min(9, Math.ceil((k ? S.cb : S.ca) / 27)); oval(c, b.x, y, 52, 18, TD[k]); for (let i = 0; i < n; i++) dot(c, b.x + (i % 5 - 2) * 18, y + 4 - Math.floor(i / 5) * 13, 12, i % 2 ? '#fff8e0' : '#ffe27a'); c.fillStyle = TC[k]; c.beginPath(); c.moveTo(b.x - 52, y + 2); c.quadraticCurveTo(b.x, y + 24, b.x + 52, y + 2); c.lineTo(b.x + 34, y + 54); c.lineTo(b.x - 34, y + 54); c.fill(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 3; for (let i = -2; i < 3; i++) { c.beginPath(); c.moveTo(b.x + i * 20, y + 12); c.lineTo(b.x + i * 14, y + 52); c.stroke(); } emo(c, k ? '🐬' : '🐞', b.x, y + 32, 34); } }));
+      for (const p of S.P) L.push({ y: p.y, f: () => { oval(c, p.x, p.y, 34, 14, TC[p.tm]); kid(c, p, p.x, p.y, { me: p === me, arms: p.cn ? 'up' : 0, noArrow: 1 }); emo(c, p.tm ? '🐬' : '🐞', p.x + 24, p.y - 30, 22); for (let k = 0; k < p.cn; k++) dot(c, p.x + (k % 2 ? 11 : -11), p.y - 92 - Math.floor(k / 2) * 20, 12, k % 2 ? '#fff8e0' : '#ffe27a'); if (p === me) Party.arrow(c, p, p.x, p.y - 108 - Math.ceil(p.cn / 2) * 16); } });
+      for (const o of S.O) L.push({ y: 900, f: () => { oval(c, o.x, o.y + 8, 11, 4, 'rgba(0,0,0,.18)'); dot(c, o.x, o.y - o.z, 14, '#ffe27a'); dot(c, o.x - 4, o.y - o.z - 4, 5, '#fff8e0'); } }); L.sort((a, b) => a.y - b.y).forEach(o => o.f());
+      const T = Math.max(1, S.ca + S.cb), f = 0.5 + (S.ca + S.cb ? (S.ca / T - 0.5) * 0.9 : 0); rr(c, 380, 76, 440, 22, 11); c.fillStyle = TC[1]; c.fill(); c.save(); rr(c, 380, 76, 440, 22, 11); c.clip(); c.fillStyle = TC[0]; c.fillRect(380, 76, 440 * f, 22); c.restore(); if (S.ph === 'play' && t > FIN) for (const b of B) emo(c, '👑', b.x, b.y - HZ - 46 + Math.sin(now / 130) * 6, 52); emo(c, '🐞', 368, 87, 34); emo(c, '🐬', 832, 87, 34);
+    },
+  };
+})());
