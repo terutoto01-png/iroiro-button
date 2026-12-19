@@ -520,8 +520,8 @@ function drawMill(T) {
   // トンネルの いりぐち
   ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.moveTo(-42, 2); ctx.lineTo(-42, -40); ctx.arc(0, -40, 42, Math.PI, 0); ctx.lineTo(42, 2); ctx.fill();
   ctx.fillStyle = '#a8703f'; ctx.fillRect(-48, -44, 6, 46); ctx.fillRect(42, -44, 6, 46);
-  // はね
-  const a0 = T * 1.3, hy = -92;
+  // はね（とけいから 2π の あまりに して float の まるめを ふせぐ）
+  const a0 = ((T * 1.3) % TAU + TAU) % TAU, hy = -92;
   for (let k = 0; k < 4; k++) {
     const a = a0 + k * Math.PI / 2;
     ctx.save(); ctx.translate(0, hy); ctx.rotate(a);
