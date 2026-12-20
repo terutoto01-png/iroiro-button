@@ -1,14 +1,14 @@
 import test from 'node:test';
 import { caveView } from '../shima/cave-ui.js';
 import assert from 'node:assert/strict';
-import { plan, modes } from '../shima/explore.js';
+import { plan, modes, pickFood } from '../shima/explore.js';
 import { dungeon, miner, play } from '../shima/mine.js';
 import { ITEMS, hash } from '../shima/rules.js';
 
 const adventurer = (id) => ({ id, miner: miner(100), hun: 100, bag: { rice: 10 } });
 for (const mode of Object.keys(modes))
   for (const count of [1, 4]) {
-    test(mode + ' × ' + count, () => {
+    test(mode + ' × ' + count + '（完全自動・自動食事込み）', () => {
       let meals = 0,
         moves = 0;
       for (let seed = 0; seed < 100; seed++) {
@@ -22,10 +22,11 @@ for (const mode of Object.keys(modes))
               const d = p.miner,
                 tiles = cave.floors[d.z];
               const peers = party.filter((q) => q !== p && q.miner.z === d.z);
-              const step = plan({ d, tiles, peers }, p, ITEMS, mode, null, p.gathered);
-              assert(step);
-              if (step.hungry) meals++;
-              return [p, { day: 100, seq: d.seq, ...(step.hungry ? { food: 'rice' } : step) }];
+              const step = plan({ d, tiles, peers }, p, ITEMS, mode, null, p.gathered, true);
+              assert(step && !step.hungry);
+              if (step.food) meals++;
+              const payload = step.food ? { food: step.food } : step.guard ? { guard: true } : { i: step.i, hp: step.hp };
+              return [p, { day: 100, seq: d.seq, ...payload }];
             });
           for (const [p, m] of pending) {
             const result = play(cave, p, m, ITEMS);
@@ -41,29 +42,49 @@ for (const mode of Object.keys(modes))
       console.log(mode, count, 'moves', moves, 'meals', meals);
     });
   }
-test('指定の鉱石まで岩を掘り、空腹では止まり、危険時は先に盾を使う', () => {
+
+test('指定の鉱石まで岩を掘り、空腹時は自動で食べ、食料ゼロで止まり、危険時は先に盾を使う', () => {
   const p = adventurer('a'),
     d = p.miner,
     tiles = Array(42).fill(null);
+  p.bag = { apple: 1, stew: 1 };
   tiles[31] = { k: 'stone', hp: 2 };
   tiles[37] = tiles[39] = { k: 'wall' };
   tiles[24] = { k: 'gold', hp: 3 };
   const choose = () => plan({ d, tiles, peers: [] }, p, ITEMS, 'adventure', 24);
-  assert.equal(choose().i, 31);
+  const firstStep = choose();
+  assert.equal(firstStep.i, 31);
+  assert.deepEqual(firstStep.path, [38, 31, 24]);
   tiles[31] = null;
   assert.equal(choose().i, 24);
   p.hun = 0;
+  // 小さめの食べ物（りんご）から自動で選ぶ
+  assert.equal(pickFood(p.bag, p.hun, ITEMS), 'apple');
+  assert.deepEqual(choose(), { food: 'apple' });
+  // 食料がなくなったら空腹で停止
+  p.bag = {};
   assert(choose().hungry);
+  // 危険時は空腹でも盾を優先
   tiles[31] = { k: 'king', hp: 3 };
   d.danger = 31;
   assert(choose().guard);
-  assert.equal(p.bag.rice, 10);
 });
-test('探検の開始・一時停止・食事・採掘中の帰還と収穫確認', (t) => {
+
+test('入洞で自動スタート・自動食事・一時停止/再開・速度切替・採掘中の帰還と収穫確認', (t) => {
   const noop = () => {};
   const ctx = new Proxy({}, { get: () => noop });
-  const element = () => ({ style: {}, dataset: {}, setAttribute: noop, replaceChildren: noop, getContext: () => ctx });
-  globalThis.document = { createElement: element };
+  const element = () => ({
+    style: {},
+    dataset: {},
+    className: '',
+    textContent: '',
+    hidden: false,
+    append: noop,
+    setAttribute: noop,
+    replaceChildren: noop,
+    getContext: () => ctx,
+  });
+  globalThis.document = { createElement: element, hidden: false };
   t.after(() => {
     delete globalThis.document;
   });
@@ -85,6 +106,7 @@ test('探検の開始・一時停止・食事・採掘中の帰還と収穫確�
       return b;
     },
     bag: () => p,
+    avatar: '🐶',
     send: (m) => sent.push(m),
     sound: { pop: noop, chime: noop },
     drawEmoji: noop,
@@ -94,22 +116,35 @@ test('探検の開始・一時停止・食事・採掘中の帰還と収穫確�
     },
   });
   const update = (result) => view.update(structuredClone({ d: p.miner, tiles: cave.floors[0], peers: [], result }));
-  const tick = () => view.paint(performance.now() + 2000);
+  let clock = performance.now();
+  const tick = (ms = 2000) => {
+    clock += ms;
+    view.paint(clock);
+  };
+
+  // 入洞しただけで自動スタートし、空腹なら自動で食べる
   update('enter');
   tick();
-  assert.equal(sent.length, 0);
-  buttons[0].onclick();
-  tick();
-  assert.equal(sent.length, 0);
-  buttons.find((b) => b.textContent.includes('🍙')).onclick();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].food, 'rice');
   update(play(cave, p, sent.shift(), ITEMS));
-  buttons[0].onclick();
+
+  // 一時停止中は動かない
+  const pauseBtn = buttons.find((b) => b.textContent.includes('一時停止'));
+  pauseBtn.onclick();
   tick();
   assert.equal(sent.length, 0);
-  buttons[0].onclick();
-  tick();
+
+  // 2倍速トグル＆再開で水晶を採掘
+  const speedBtn = buttons.find((b) => b.textContent.includes('1倍速'));
+  speedBtn.onclick();
+  assert(speedBtn.textContent.includes('2倍速'));
+  pauseBtn.onclick();
   tick();
   assert.equal(sent.length, 1);
+  assert.equal(sent[0].i, 31);
+
+  // 採掘通信中に帰還を押しても完了を待ってから収穫を返す
   back.onclick();
   assert(!loot);
   update(play(cave, p, sent.shift(), ITEMS));

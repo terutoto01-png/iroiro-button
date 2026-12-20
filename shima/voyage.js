@@ -1,7 +1,7 @@
 import * as R from './rules.js?v=13';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=1';
-import { caveView } from './cave-ui.js?v=4';
+import { caveView } from './cave-ui.js?v=5';
 import { workshops } from './workshops.js?v=4';
 import { itemIcon } from './art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';

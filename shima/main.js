@@ -3,7 +3,7 @@
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
 import {meals} from './meals.js?v=1';
 import * as R from './rules.js?v=13';
-import { voyage } from './voyage.js?v=10';
+import { voyage } from './voyage.js?v=11';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=1';
 

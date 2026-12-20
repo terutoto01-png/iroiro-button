@@ -107,11 +107,33 @@
 #voyage canvas{width:100%;height:100%;border-radius:18px;display:block}
 #voyage article:has(.cavern) header{position:sticky;top:-1px;z-index:1;background:#fff6dc;font-size:16px}
 #voyage article:has(.cavern) header button{background:#ffe2a3}
-#voyage article:has(.cavern) footer:first-of-type{display:grid;grid-template-columns:1.2fr 1fr 1fr}
-#voyage article:has(.cavern) footer button{font-size:clamp(12px,3.7vw,16px);padding:5px 2px}
+#voyage .caveHud{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px;font-size:13px}
+#voyage .caveFloors,#voyage .caveGoals{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#voyage .caveFloors span,#voyage .caveGoals span{padding:3px 8px;border-radius:10px;background:#efe0ba;color:#7a5b34}
+#voyage .caveFloors span.cur{background:#5a4375;color:#fff}
+#voyage .caveFloors span.done,#voyage .caveGoals span.done{background:#d7efdf;color:#1b6e4e}
+#voyage .caveFloors span.floorName{background:none;padding:0 2px;font-weight:800;color:#634929}
+#voyage .caveGoals span.open{background:#ffd95e;color:#6b3b09;box-shadow:0 0 0 2px #fff inset}
+#voyage .caveVitals{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:14px;background:#f4e5bd;margin-bottom:6px;font-size:14px}
+#voyage .caveHun{display:flex;align-items:center;gap:6px;flex:1;min-width:110px}
+#voyage .caveMeter{flex:1;height:10px;border-radius:6px;background:#d8c494;overflow:hidden;display:block}
+#voyage .caveMeter i{display:block;height:100%;background:#24896b;transition:width .25s}
+#voyage .caveFoodCount{padding:2px 8px;border-radius:10px;background:#fff9e8;font-size:13px;white-space:nowrap}
+#voyage .caveFoodCount.empty{background:#ffe3db;color:#b44321}
+#voyage .caveBanner{background:#fff9e8;border:2px solid #e6cf98;border-radius:14px;padding:7px 10px;margin-bottom:7px;text-align:center;font-size:14px;color:#5a3e1b}
+#voyage .caveBanner.warn{background:#ffece6;border-color:#e58b73;color:#9f3216}
+#voyage .caveBanner.clear{background:#e7f9ee;border-color:#68be8d;color:#146444}
+#voyage .caveBannerActions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+#voyage .caveBannerActions:empty{display:none}
+#voyage .caveLoot{margin-top:6px;padding:5px 10px;border-radius:12px;background:#f4e5bd;font-size:13px;text-align:center;color:#5f4320}
+#voyage article:has(.cavern) footer.caveModes{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:8px}
+#voyage article:has(.cavern) footer.caveControls{display:flex;justify-content:center;gap:8px;margin-top:6px}
+#voyage article:has(.cavern) footer button{font-size:clamp(12px,3.5vw,15px);padding:6px 8px;min-height:40px}
 #voyage article:has(.cavern) footer:empty{display:none}
-#voyage canvas.cavern{height:auto;width:min(100%,49vh);margin:auto;cursor:pointer;touch-action:manipulation}
-@media(max-height:540px){#voyage canvas.cavern{float:left;width:min(50%,65vh);margin-right:10px}#voyage article:has(.cavern){width:min(96vw,690px)}}
+#voyage .caveMeta{margin:6px 0 2px;font-size:12px;opacity:.85}
+#voyage .caveClock{margin:2px 0 0;font-size:12px;opacity:.85}
+#voyage canvas.cavern{height:auto;width:min(100%,46vh);margin:auto;cursor:pointer;touch-action:manipulation}
+@media(max-height:540px){#voyage canvas.cavern{float:left;width:min(48%,62vh);margin-right:10px}#voyage article:has(.cavern){width:min(96vw,700px)}}
 #voyage .pin{position:absolute;transform:translate(-50%,-50%);font-size:22px;border-radius:50%;background:#fff9e8;padding:1px;box-shadow:0 3px #86623c80}
 #voyage .here{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;font-size:14px;width:20px;height:20px;background:white;border:2px solid #ff7054;text-align:center;line-height:20px}
 #voyage .pin.goal{background:#ffe06b;outline:3px solid #fff}
@@ -147,6 +169,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=26"></script>
+<script type="module" src="shima/main.js?v=27"></script>
 </body>
 </html>
