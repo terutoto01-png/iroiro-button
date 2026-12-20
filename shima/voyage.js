@@ -1,4 +1,5 @@
 import * as R from './rules.js?v=10';
+import { moneyText,coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=1';
 import { caveView } from './cave-ui.js?v=2';
 import { workshops } from './workshops.js?v=3';
@@ -20,7 +21,7 @@ export function voyage({ state, visible, player, bag, send, task, notice, stop, 
   const open = () => R.bridgeOpen(state().bridge);
   const near = (i, d) => Math.hypot(player.x - ((i % 96) + 0.5), player.y - (Math.floor(i / 96) + 0.5)) <= d;
   const money = (k) => (k === 'money' ? bag().money : bag().bag[k] || 0);
-  const icon = (k) => (k === 'money' ? '🪙' : R.ITEMS[k].e);
+  const icon = (k) => (k === 'money' ? coinHTML : R.ITEMS[k].e);
   function request(a, params = {}) {
     if (waiting && performance.now() - waiting < 4000) return;
     waiting = performance.now();
@@ -51,7 +52,7 @@ export function voyage({ state, visible, player, bag, send, task, notice, stop, 
   }
   function label(text) {
     const b = document.createElement('small');
-    b.textContent = text;
+    moneyText(b,text);
     sheet.append(b);
   }
   function button(parent, text, run, cls = '') {

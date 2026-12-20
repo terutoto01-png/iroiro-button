@@ -2,7 +2,8 @@
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
 import * as R from './rules.js?v=10';
-import { voyage } from './voyage.js?v=5';
+import { voyage } from './voyage.js?v=6';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=1';
 
 import {plaza,drawBench} from './plaza.js?v=2';
@@ -409,7 +410,7 @@ function draw(t) {
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) hpBar(y * V.W + x, now());
   for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life * 2.5); dot(f.x, f.y, 4, f.c); } ctx.globalAlpha = 1;
   for (const p of hearts) if (!p.room) { ctx.globalAlpha = Math.min(1, p.life * 2); drawEmoji(ctx, '💕', p.x, p.y - (1.2 - p.life) * 50, 22); } ctx.globalAlpha = 1;
-  for (const p of pop) { ctx.globalAlpha = Math.min(1, p.life * 2); drawEmoji(ctx, p.e, p.x - 10, p.y - (1.4 - p.life) * 40, 26); ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); ctx.fillStyle = '#fff'; ctx.fillText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); } ctx.globalAlpha = 1;
+  for (const p of pop) { ctx.globalAlpha = Math.min(1, p.life * 2); const py=p.y-(1.4-p.life)*40; if(p.e==='🪙')drawCoin(ctx,p.x-10,py,26);else drawEmoji(ctx,p.e,p.x-10,py,26); ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); ctx.fillStyle = '#fff'; ctx.fillText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); } ctx.globalAlpha = 1;
   hud(t);
 }
 function lerpBuf(o, t) { // ほかの ひとは 0.15びょう まえの いちを なめらかに
@@ -424,7 +425,7 @@ function hud(t) {
   const { s, y } = hudGeo();
   const money = String(Vme.money), w = (150 + money.length * 14) * s, x = SW < 620 ? 12 : SW / 2 - (w + 164 * s) / 2; // せまい ときは ひだりに よせる（みぎうえは かぞくの しるし）
   ctx.fillStyle = 'rgba(255,250,235,.88)'; ctx.beginPath(); ctx.roundRect(x, y - 24 * s, w, 48 * s, 24 * s); ctx.fill();
-  drawEmoji(ctx, '🪙', x + 26 * s, y, 28 * s); ctx.font = `900 ${26 * s}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#6b4a12'; ctx.fillText(money, x + 48 * s, y + 1);
+  drawCoin(ctx, x + 26 * s, y, 28 * s); ctx.font = `900 ${26 * s}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#6b4a12'; ctx.fillText(money, x + 48 * s, y + 1);
   // おなか
   const hx = x + w + 14 * s, hw = 150 * s; ctx.fillStyle = 'rgba(255,250,235,.88)'; ctx.beginPath(); ctx.roundRect(hx, y - 24 * s, hw, 48 * s, 24 * s); ctx.fill();
   drawEmoji(ctx, '🍙', hx + 25 * s, y, 26 * s); const f = Vme.hun / 100, bw = hw - 62 * s;
@@ -439,7 +440,7 @@ let ghost = null;
 const tip=document.querySelector('#tip'),project=document.querySelector('#project'),confirmBar=document.querySelector('#confirm');
 let tipTimer, plan=null, lots=[], lot=0, focus=null, pendingFurniture=null;
 function notice(text){
-  tip.textContent=text;tip.hidden=false;clearTimeout(tipTimer);tipTimer=setTimeout(()=>tip.hidden=true,2600);
+  moneyText(tip,text);tip.hidden=false;clearTimeout(tipTimer);tipTimer=setTimeout(()=>tip.hidden=true,2600);
 }
 function announceBench(){
   if(!bench||!R.complete(bench))return;
@@ -500,7 +501,7 @@ function suggestLot(){
 }
 function tradeItem(k,p,buy,run){
   const panel=shopEl.querySelector('.trade'),it=R.ITEMS[k],before=Vme.money;
-  panel.hidden=false;panel.innerHTML='<section><div></div>🪙 '+before+' → '+(before+(buy?-p:p))+'<br><button>×</button><button class="go">'+(buy?'かう':'うる')+'</button></section>';
+  panel.hidden=false;panel.innerHTML='<section><div></div>'+coinHTML+' '+before+' → '+(before+(buy?-p:p))+'<br><button>×</button><button class="go">'+(buy?'かう':'うる')+'</button></section>';
   const pic=panel.querySelector('div');pic.append(it.fur||it.deco?A.itemIcon(k,it):it.e);
   panel.querySelector('button').onclick=()=>panel.hidden=true;
   const yes=panel.querySelector('.go');yes.disabled=buy&&p>before;
@@ -583,7 +584,7 @@ function drawShop(i, t) {
   ctx.fillStyle = '#8a5a34'; ctx.beginPath(); ctx.roundRect(cx - 24, wb - 66, 48, 62, [10, 10, 0, 0]); ctx.fill();
   ctx.fillStyle = n > 0.3 ? '#ffe9a0' : '#bfe6ff'; ctx.fillRect(cx - 18, wb - 58, 15, 26); ctx.fillRect(cx + 3, wb - 58, 15, 26); dot(cx + 16, wb - 24, 3, '#ffd23f');
   // かんばん
-  dot(cx, Y - 30, 24, '#fff'); ctx.strokeStyle = '#d9544a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, Y - 30, 24, 0, TAU); ctx.stroke(); drawEmoji(ctx, '🪙', cx, Y - 30, 32);
+  dot(cx, Y - 30, 24, '#fff'); ctx.strokeStyle = '#d9544a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, Y - 30, 24, 0, TAU); ctx.stroke(); drawCoin(ctx, cx, Y - 30, 32);
   // みせさきの たる
   for (const bx of [X + 4, X + SW_ - 4]) { ctx.fillStyle = '#a0683a'; ctx.beginPath(); ctx.roundRect(bx - 14, wb - 30, 28, 32, 6); ctx.fill(); ctx.fillStyle = '#6b4428'; ctx.fillRect(bx - 14, wb - 22, 28, 3); ctx.fillRect(bx - 14, wb - 8, 28, 3); for (let k = 0; k < 3; k++) dot(bx - 8 + k * 8, wb - 32, 6, bx < cx ? '#ffb030' : '#e8453c'); }
 }
@@ -882,8 +883,9 @@ function openShopKey() { return R.ITEM_KEYS.map(k => (Vme.bag[k] || 0) + ':' + R
 function shopUi() {
   if (shopEl.hidden) return;
   const key = openShopKey(); if (key === shopKey) return; shopKey = key; // かわった ときだけ つくりなおす（おしている とちゅうの ボタンを けさない）
-  sellEl.textContent = ''; buyEl.textContent = '';
-  const card = (el, k, n, p, down, on, off) => { const it = R.ITEMS[k], b = document.createElement('button'); b.className = 'it' + (off ? ' no' : ''); b.innerHTML = `${it.fur || it.deco ? '' : it.e}<span class="n">${n === '' ? '' : '×' + n}</span><span class="p${down ? ' down' : ''}">🪙${p}${down ? '⬇' : ''}</span>`; if (it.fur || it.deco) b.prepend(A.itemIcon(k, it)); b.onclick = () => tradeItem(k,p,el===buyEl,on); el.append(b); };
+  sellEl.innerHTML = `<header>🎒 → ${coinHTML}　うる</header>`;
+  buyEl.innerHTML = `<header>${coinHTML} → 🎒　かう</header>`;
+  const card = (el, k, n, p, down, on, off) => { const it = R.ITEMS[k], b = document.createElement('button'); b.className = 'it' + (off ? ' no' : ''); b.innerHTML = `${it.fur || it.deco ? '' : it.e}<span class="n">${n === '' ? '' : '×' + n}</span><span class="p${down ? ' down' : ''}">${coinHTML}${p}${down ? '⬇' : ''}</span>`; if (it.fur || it.deco) b.prepend(A.itemIcon(k, it)); b.onclick = () => tradeItem(k,p,el===buyEl,on); el.append(b); };
   for (const k of R.ITEM_KEYS) if (Vme.bag[k] > 0 && !R.ITEMS[k].kit && !R.ITEMS[k].slot) { const p = R.price(V, k); card(sellEl, k, Vme.bag[k], p, p < R.ITEMS[k].p, () => { const r = act({ a: 'sell', k, c: 1 }); if (!r.ok) bump(); shopUi(); }); }
   for (const k of R.SHOP_SELLS) { const it = R.ITEMS[k]; card(buyEl, k, '', it.buy, false, () => { const r = act({ a: 'buy', k, c: 1 }); if (!r.ok) bump(); shopUi(); }, Vme.money < it.buy); }
 }

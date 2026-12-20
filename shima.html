@@ -75,9 +75,8 @@
   #project i.filled {background:#bd7138;box-shadow:inset 0 -4px #8f492b}
   #project .stone i.filled {background:#8799a1;box-shadow:inset 0 -4px #526672}
   #tip {top:max(112px,16vh);bottom:auto;pointer-events:none;font-size:16px}
-  #shop .col::before {grid-column:1/-1;font:bold 17px system-ui;text-align:center;color:#745331}
-  #shop .sell::before {content:"🎒 → 🪙　うる"}
-  #shop .buy::before {content:"🪙 → 🎒　かう"}
+  .goldCoin {width:1.12em;height:1.12em;vertical-align:-.18em;pointer-events:none}
+  #shop .col header {grid-column:1/-1;font:bold 17px system-ui;text-align:center;color:#745331}
   #shop .trade {position:absolute;inset:0;background:#31271966;border-radius:28px;display:flex;align-items:center;justify-content:center}
   #shop .trade section {background:#fffae8;padding:15px 24px;border-radius:26px;text-align:center;color:#734420;font:800 18px system-ui;box-shadow:0 6px #a67846}
   #shop .trade canvas {width:60px;height:60px;display:block;margin:auto}
@@ -127,6 +126,6 @@
 <button class="camb" id="zoomOut"><canvas></canvas></button>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=19"></script>
+<script type="module" src="shima/main.js?v=20"></script>
 </body>
 </html>
