@@ -504,3 +504,38 @@ test('食べ物を一個だけ渡す。重複・遠距離・別の家・別の�
   assert.equal(saved.players.get(a.p.id).bag.rice, 2);
   assert.equal(saved.players.get(b.p.id).bag.rice, 3);
 });
+
+test('新築のベッドで毎秒2回復し、起床後や撤去後は回復しない',t=>{
+ const {load,join}=fixture(t),w=load(),{s,p}=join(w,'aaaaaaaaaaaaaaaa');
+ const h=Array.from(w.S.g.keys()).find(i=>R.canBuild(w.S,i));
+ p.x=h%96+2;p.y=Math.floor(h/96)+3.5;
+ w.act(s,p,{n:1,a:'build',k:'house',i:h},Date.now());
+ assert.deepEqual(w.S.house.get(h).f,[['bed',1,1]]);
+ w.move(s,p,{h,x:p.x,y:p.y},Date.now());
+ const sleep=()=>{
+   w.social.move(s,p,{h,x:1.5,y:2.5,a:1,b:1,use:true});
+   return s.deserializeAttachment().pose.restAt;
+ };
+ p.hun=10;
+ const start=sleep();
+ w.social.rest(s,p,start+499);assert.equal(p.hun,10);
+ w.social.rest(s,p,start+2000);assert.equal(p.hun,14);
+ w.social.rest(s,p,start+2000);assert.equal(p.hun,14);
+ w.social.move(s,p,{h,x:1.5,y:2.5});
+ w.social.rest(s,p,start+40000);assert.equal(p.hun,14);
+ w.social.rest(s,p,sleep()+60000);assert.equal(p.hun,100);
+ p.hun=15;
+ w.act(s,p,{n:2,a:'take',i:h,x:1,y:1},Date.now());
+ w.social.rest(s,p,start+120000);assert.equal(p.hun,15);
+ w.flush();
+ const saved=load();assert.equal(saved.S.house.get(h).f.length,0);
+ assert.equal(saved.players.get(p.id).bag.bed,1);
+});
+test('既存家具を残して一度だけベッドを補い、空きがなければ持ち物へ',()=>{
+ const owner={bag:{}},room={f:[['sofa',1,1]]};
+ assert(R.furnishBed(room,owner));assert(!R.furnishBed(room,owner));
+ assert.deepEqual(room.f,[['sofa',1,1],['bed',6,1]]);
+ const full={f:[]};
+ for(let x=0;x<9;x++)for(let y=1;y<=5;y++)if(x!==4)full.f.push(['chair',x,y]);
+ R.furnishBed(full,owner);R.furnishBed(full,owner);assert.equal(owner.bag.bed,1);
+});

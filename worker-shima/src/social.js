@@ -50,6 +50,19 @@ export class Social {
     w.send(ws, { t: 'food', k: m.k, to: q.av, me: w.mine(p) });
     w.send(peer, { t: 'food', k: m.k, from: p.av, me: w.mine(q) });
   }
+  rest(ws,p,now){
+    const a=ws.deserializeAttachment(),pose=a?.pose;
+    if(!p||pose?.seat?.k!=='sleep'||p.in!==a.h||!Number.isFinite(pose.restAt))return;
+    const elapsed=Math.floor((now-pose.restAt)/R.REST_MS);
+    if(elapsed<=0)return;
+    pose.restAt+=elapsed*R.REST_MS;
+    ws.serializeAttachment(a);
+    if(p.hun>=100)return;
+    p.hun=Math.min(100,p.hun+elapsed);
+    this.world.dirty.p.add(p.id);
+    this.world.later();
+    this.world.send(ws,{t:'me',me:this.world.mine(p)});
+  }
   emit(ws) {
     const { pid, h, pose } = ws.deserializeAttachment();
     for (const other of this.peers(h)) this.world.send(other, { t: 'pose', id: pid, h, p: pose });
@@ -118,6 +131,7 @@ export class Social {
       Object.assign(pose, { key, slot });
       if (pose.seat) pose.seat.slot = slot;
     }
+    if(pose.seat?.k==='sleep')pose.restAt=Date.now();
     ws.serializeAttachment({ ...a, pose });
     this.emit(ws);
   }

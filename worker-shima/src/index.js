@@ -71,6 +71,13 @@ export class Island extends DurableObject {
       for (const r of q('SELECT i, v FROM house')) this.S.house.set(r.i, JSON.parse(r.v));
     }
     for (const r of q('SELECT id, v FROM player')) this.players.set(r.id, JSON.parse(r.v));
+    for(const [i,room] of this.S.house){
+      const owner=this.players.get(room.own);
+      if(owner&&R.furnishBed(room,owner)){
+        this.dirty.h.add(i);this.dirty.p.add(owner.id);
+      }
+    }
+    if(this.dirty.h.size)this.ctx.storage.transactionSync(()=>this.flush());
     initCoast(this,meta && JSON.parse(meta.v).coast);
     this.use('wake');
   }
@@ -124,7 +131,8 @@ export class Island extends DurableObject {
     if (m.t === 'hi') return this.hello(ws, m, now);
     const P = att.pid && this.players.get(att.pid); if (!P) return;
     this.advanceDay(now);
-    if(m.t==='day')return;
+    if(att.pose?.seat?.k==='sleep')this.social.rest(ws,P,now);
+    if(m.t==='rest'||m.t==='day')return;
     if(m.t==='food')return this.social.food(ws,P,m);
     if (m.t === 'wave') {
       if(now-(P.wave||0)>1000){P.wave=now;for(const peer of this.social.peers(P.in)) this.send(peer,{t:'wave',id:P.id});}

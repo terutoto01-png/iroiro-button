@@ -2,7 +2,7 @@
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
 import {meals} from './meals.js?v=1';
-import * as R from './rules.js?v=11';
+import * as R from './rules.js?v=12';
 import { voyage } from './voyage.js?v=7';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=1';
@@ -278,6 +278,8 @@ function doTask() {
   if (k.a === 'enter') { P.task = null; if (atDoor(k.i)) enterHouse(k.i); return; }
   if (k.a === 'vill') return villTask(k);
   if (!okHere(k, k.r)) { if (!goTo(standFor(k.i, k.r, k.ex))) P.task = null; return; }
+  // 通信で前の打撃時刻が補正されたら、連続作業を解除せず次の打撃を待つ。
+  if (k.rep && (pending.some(p => p.a.a === 'hit') || now() - (Vme.lh || 0) < R.HIT_GAP)) return;
   const tt = performance.now(); if (tt - P.hitT < 420) return; P.hitT = tt;
   if(k.a==='coast'){P.task=null;sendMv();trip.arrive(k.kind,k.i);return}
   if(k.a==='bench'){P.task=null;sendMv();if(R.complete(bench))sendPose(0,0);else showProject();return;}
@@ -495,7 +497,8 @@ function hud(t) {
   ctx.fillStyle='rgba(255,250,235,.91)';ctx.beginPath();ctx.roundRect(cx-93*s,cy-14*s,186*s,28*s,14*s);ctx.fill();
   drawEmoji(ctx,nightF()>.5?'🌙':'☀️',cx-74*s,cy,19*s);
   ctx.font='800 '+16*s+'px system-ui';ctx.fillStyle='#68421e';ctx.textAlign='center';
-  ctx.fillText('あさまで '+R.untilMorning(now()),cx+10*s,cy);
+  const sleeping=P.inside>=0&&IP.pose?.k==='sleep';
+  ctx.fillText(sleeping?(Vme.hun>=100?'おなか いっぱい！':'回復中 '+Math.floor(Vme.hun)+' / 100'):'あさまで '+R.untilMorning(now()),cx+10*s,cy);
   ctx.textBaseline = 'alphabetic';
   if (!online) { dot(SW - 110, y, 20, 'rgba(255,255,255,.85)'); drawEmoji(ctx, '⏳', SW - 110, y, 24); }
 }
@@ -801,7 +804,7 @@ function stand() { if (IP.pose) { IP.x = IP.pose.sx; IP.y = IP.pose.sy; IP.pose 
 function nudge() { const h = V.house.get(P.inside); for (let r = 1; r < 6; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (roomFree(h, Math.floor(IP.x) + dx, Math.floor(IP.y) + dy)) { IP.x = Math.floor(IP.x) + dx + 0.5; IP.y = Math.floor(IP.y) + dy + 0.5; IP.path = []; return; } }
 function useFur(h, j) {
   const [k, a, b] = h.f[j], it = R.ITEMS[k], id = a + ',' + b, tt = performance.now(), { C, X0, Y0 } = roomGeo();
-  if(it.use==='sleep')notice('💤 おきるときは 床をタップ');
+  if(it.use==='sleep'){notice('💤 おなかが 回復するよ！ 床で おきる');nextRest=tt+2000}
   if(['sleep','sit','bath','tv','lamp','music'].includes(it.use))sendPose(a,b);
   IP.face = a + it.w / 2 >= IP.x ? 1 : -1; wig.set(id, tt);
   if (['sleep', 'sit', 'bath'].includes(it.use)) { IP.pose = { k: it.use, a, b, w: it.w, sx: IP.x, sy: IP.y, t: tt }; Sfx.tone(it.use === 'sleep' ? 300 : 440, 0.25, 'sine', 0.12, 0, it.use === 'sleep' ? 200 : 520); return; }
@@ -819,10 +822,13 @@ function moveRoom(dt) {
   if (moved) IP.wk += 3.4 * dt;
   if ((moved && performance.now()>=nextPose)||(!IP.path.length && moved))sendPose();
   if (!IP.path.length && IP.job) { const jb = IP.job; IP.job = null; if (jb.exit) { exitHouse(); return; } const j = h.f.findIndex(([k, a, b]) => k + ',' + a + ',' + b === jb.use); if (j >= 0) useFur(h, j); }
+  if(IP.pose?.k==='sleep'&&online&&Vme.hun<100&&performance.now()>=nextRest){
+    nextRest=performance.now()+2000;send({t:'rest'});
+  }
   // ラジオの きょく
   const tt = performance.now(); if ([...on].some(id => { const j = R.furAt(h, ...id.split(',').map(Number)); return j >= 0 && R.ITEMS[h.f[j][0]].use === 'music'; }) && tt - radioT > 330) { radioT = tt; const tune = [0, 4, 7, 4, 5, 9, 7, -1, 0, 4, 7, 12, 9, 7, 4, -1]; const s = tune[radioN++ % tune.length]; if (s >= 0) Sfx.tone(523 * 2 ** (s / 12), 0.25, 'triangle', 0.05); }
 }
-let radioT = 0, radioN = 0;
+let radioT = 0, radioN = 0, nextRest=0;
 function drawRoom(t) {
   const h = V.house.get(P.inside); if (!h) return;
   const { C, X0, Y0 } = roomGeo(), n = nightF(), d = duskF(), c = colOf(h.own), mine = h.own === devId;

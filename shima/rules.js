@@ -68,6 +68,7 @@ export const ITEM_KEYS = Object.keys(ITEMS);
 export const SHOP_SELLS = ['cseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;
+export const REST_MS=500; // ベッドで満腹度が1回復する時間
 export const ROOM_W = 9, ROOM_H = 6; // いえの なかの ます（frame は かべの 1だんめ y = 0 だけ）
 
 // さくもつ（いまは にんじん だけ）。grow = みずを やって いる あいだに そだつ じかん
@@ -306,6 +307,30 @@ export function furFree(h, k, x, y, skip = -1) {
 }
 export const furAt = (h, x, y) => h.f.findIndex(([q, a, b]) => x >= a && x < a + ITEMS[q].w && y >= b && y < b + ITEMS[q].h);
 
+// 既存の家は一度だけ補う。玄関から歩ける範囲を分断しない壁際を選ぶ。
+export function furnishBed(room,owner){
+  if(room.starterBed)return false;
+  room.starterBed=true;
+  if(room.f.some(([k])=>k==='bed'))return true;
+  function floor(bed=-1){
+    const seen=new Set([4+(ROOM_H-1)*ROOM_W]);
+    for(const i of seen)for(const j of [i-1,i+1,i-ROOM_W,i+ROOM_W]){
+      if(j<ROOM_W||j>=ROOM_W*ROOM_H||Math.abs(i%ROOM_W-j%ROOM_W)>1||seen.has(j)||j===bed||j===bed+1)continue;
+      if(furAt(room,j%ROOM_W,Math.floor(j/ROOM_W))<0)seen.add(j);
+    }
+    return seen;
+  }
+  const before=floor();
+  for(const y of [1,2,3,4,5])for(const x of [1,6,0,7]){
+    const i=y*ROOM_W+x;
+    if(!before.has(i)||!before.has(i+1)||!furFree(room,'bed',x,y))continue;
+    if(floor(i).size!==before.size-2)continue;
+    room.f.push(['bed',x,y]);return true;
+  }
+  owner.bag.bed=(owner.bag.bed||0)+1;
+  return true;
+}
+
 // ---- じゅうにん（うごきは とけいと たね から きまる。サーバーも がめんも おなじ いちを けいさんできる） ----
 export const VILL = [{ e: '🐿️' }, { e: '🦔' }, { e: '🐢' }];
 const VSEG = 9000;
@@ -408,7 +433,7 @@ export function apply(S, P, a, now) {
       if (!intIn(i, 0, N - 1) || !canBuild(S, i)) return no('target');
       const ts = houseTiles(S, i); if (!ts.some(j => near(S, P, j, REACH + 0.6))) return no('far');
       if (ts.includes(Math.floor(P.y) * S.W + Math.floor(P.x))) return no('target'); // じぶんの たって いる ところには たてない
-      add(P, 'house', -1); for (const j of ts) S.o[j] = O.HOUSE; S.house.set(i, { own: P.id, f: [] });
+      add(P, 'house', -1); for (const j of ts) S.o[j] = O.HOUSE; S.house.set(i, { own: P.id, f: [['bed',1,1]], starterBed:true });
       return { ok: true, tiles: ts, houses: [i] };
     }
     case 'place': { // いえの なかは ばしょを たしかめない（はいって いる ひとだけ そうさ できる がめん）
