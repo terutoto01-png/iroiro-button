@@ -1,7 +1,7 @@
 import * as R from './rules.js?v=12';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=1';
-import { caveView } from './cave-ui.js?v=3';
+import { caveView } from './cave-ui.js?v=4';
 import { workshops } from './workshops.js?v=4';
 import { itemIcon } from './art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
@@ -85,7 +85,7 @@ export function voyage({
   }
   sheet.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
   panel.onclick = (e) => {
-    if (e.target === panel) close();
+    if (e.target === panel && !cave) close();
   };
   function go(kind, i, r = 1.75) {
     if (kind === 'mine' && R.finished('mine', state().sites.mine)) {
@@ -259,6 +259,15 @@ export function voyage({
     if (sites.forge) button(f, '⚒️ かじや', () => go('forge', sites.forge.door, 1.15));
     if (sites.mine) button(f, '⛏️ 石だんへ', () => go('mine', sites.mine.door, 1.15), 'ok');
   }
+  function finish(loot, delayed) {
+    close();
+    frame('haul', '🎒 今回の探検');
+    const gains = Object.entries(loot).map(([k,n]) => icon(k) + ' ×' + n);
+    label(gains.length ? gains.join('　') : '今回は 収穫なし');
+    if (delayed) label('通信中の分は かばんで 確認してね');
+    label('次の朝までは 同じ階から 続けられるよ');
+    button(footer(), 'とじる', close, 'ok');
+  }
   function workshop(site) {
     current = site;
     const spec = R.FACILITIES[site],
@@ -267,7 +276,7 @@ export function voyage({
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
       frame('mine', '⛏️ 水晶どうくつ');
-      cave = caveView({ share, sheet, label, button, footer, bag, avatar, send, sound, drawEmoji, now });
+      cave = caveView({ finish, share, sheet, button, footer, bag, avatar, send, sound, drawEmoji, now });
       send({ t: 'shore', a: 'mine', enter: true });
       return;
     }

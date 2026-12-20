@@ -99,7 +99,12 @@
 #voyage button:disabled{opacity:.45}
 #voyage .chart{position:relative;width:100%;aspect-ratio:96/80}
 #voyage canvas{width:100%;height:100%;border-radius:18px;display:block}
-#voyage canvas.cavern{height:auto;width:min(100%,55vh);margin:auto;cursor:pointer;touch-action:manipulation}
+#voyage article:has(.cavern) header{position:sticky;top:-1px;z-index:1;background:#fff6dc;font-size:16px}
+#voyage article:has(.cavern) header button{background:#ffe2a3}
+#voyage article:has(.cavern) footer:first-of-type{display:grid;grid-template-columns:1.2fr 1fr 1fr}
+#voyage article:has(.cavern) footer button{font-size:clamp(12px,3.7vw,16px);padding:5px 2px}
+#voyage article:has(.cavern) footer:empty{display:none}
+#voyage canvas.cavern{height:auto;width:min(100%,49vh);margin:auto;cursor:pointer;touch-action:manipulation}
 @media(max-height:540px){#voyage canvas.cavern{float:left;width:min(50%,65vh);margin-right:10px}#voyage article:has(.cavern){width:min(96vw,690px)}}
 #voyage .pin{position:absolute;transform:translate(-50%,-50%);font-size:22px;border-radius:50%;background:#fff9e8;padding:1px;box-shadow:0 3px #86623c80}
 #voyage .here{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;font-size:14px;width:20px;height:20px;background:white;border:2px solid #ff7054;text-align:center;line-height:20px}
@@ -136,6 +141,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=24"></script>
+<script type="module" src="shima/main.js?v=25"></script>
 </body>
 </html>

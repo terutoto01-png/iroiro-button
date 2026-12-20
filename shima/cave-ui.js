@@ -1,6 +1,7 @@
 import { goals, enemy, route, EXIT, prize, loadout } from './mine.js?v=2';
+import { plan, modes } from './explore.js?v=1';
 import { drawGear } from './gear-art.js?v=1';
-import { ITEMS, untilMorning } from './rules.js?v=11';
+import { ITEMS, untilMorning } from './rules.js?v=12';
 
 const colors = { stone: '#a09ba9', iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
 const names = ['ひかりの坑道', '銀の岩場', '王さまの間'];
@@ -20,98 +21,173 @@ const messages = {
   hit: 'もうすこし！',
   invalid: 'もちものを みてみよう',
 };
-export function caveView({ share, sheet, label, button, footer, bag, avatar, send, sound, drawEmoji, now }) {
+export function caveView({ finish, share, sheet, button, footer, bag, avatar, send, sound, drawEmoji, now }) {
   const board = document.createElement('canvas');
   board.width = 700;
   board.height = 600;
   board.className = 'cavern';
-  const status = document.createElement('small'),
-    guide = document.createElement('small');
-  const gear = loadout(bag(), ITEMS);
-  const stats = document.createElement('small');
-  sheet.append(status, stats, board, guide);
+  const back = sheet.querySelector('header button');
+  back.textContent = '🏠 島に帰る';
+  back.setAttribute('aria-label', '島に帰る');
+  back.onclick = leave;
+  const small = () => document.createElement('small');
+  const status = small(),
+    guide = small(),
+    clock = small(),
+    stats = small();
+  sheet.append(status);
+  const choices = footer();
+  sheet.append(guide, board);
   const controls = footer();
-  label((bag().bag.pick ? '⛏️ 採掘力２倍　' : '') + '赤い敵には盾　×で帰る');
-  const clock = document.createElement('small');
-  sheet.append(clock);
-  let lastSecond = -1;
-  let state,
-    locked = 0,
+  sheet.append(stats, clock);
+  const gear = loadout(bag(), ITEMS);
+  const loot = {};
+  let mode,
+    state,
+    priority,
+    action,
+    returning = false,
+    hungry = false,
+    gathered = false;
+  let next = 0,
+    lastSecond = -1,
     last = '',
     time = 0,
-    from,
-    trail = [];
+    trail = [],
+    locked = 0;
+  const options = Object.entries(modes).map(([key, name]) => {
+    const el = button(choices, name, () => {
+      if (!state || returning) return;
+      mode = mode === key ? null : key;
+      priority = null;
+      last = '';
+      next = performance.now() + 550;
+      refresh();
+    });
+    return { key, name, el };
+  });
+  function leave() {
+    returning = true;
+    if (!action) return finish(loot);
+    guide.textContent = '最後の ひと仕事を 確認中…';
+  }
   function act(m) {
-    if (!state || (performance.now() - locked < 1800 && locked)) return;
+    if (!state || action || returning) return;
+    action = m;
     locked = performance.now();
     send({ t: 'shore', a: 'mine', seq: state.d.seq, day: state.d.day, ...m });
   }
   board.onclick = (e) => {
-    if (!state) return;
+    if (!state || returning) return;
     const r = board.getBoundingClientRect(),
       i = Math.floor(((e.clientX - r.left) * 7) / r.width) + 7 * Math.floor(((e.clientY - r.top) * 6) / r.height);
-    const path = route(state.tiles, state.d.pos, i);
-    if (!path) {
-      guide.textContent = '手前の 岩を こわして 道をつくろう';
+    if (i === EXIT && (goals(state.tiles) || state.d.won)) {
+      guide.textContent = state.d.won ? '今日の 宝箱は 開けたよ' : '水晶と まものが あと ' + goals(state.tiles) + 'つ';
       return;
     }
-    if (!path.length) return;
-    act({ i, hp: state.tiles[i]?.hp || 0 });
+    if (i !== EXIT && !state.tiles[i]?.hp) return;
+    priority = i;
+    next = performance.now() + 100;
+    refresh();
   };
   function update(m) {
-    const { d, tiles, peers, result } = m;
+    const { d, tiles, result } = m;
     if (state && state.d.day !== d.day) {
       trail = [];
       last = '新しい朝！ 地下１階から スタート';
-      locked = 0;
+      mode = priority = action = null;
+      gathered = false;
     } else if (result) {
-      locked = 0;
+      action = null;
       time = performance.now();
-      from = state?.d.pos ?? d.pos;
+      next = time + (result === 'down' ? 1500 : 780);
+      const from = state?.d.pos ?? d.pos;
       trail = state?.d.z === d.z && result !== 'rest' ? [from, ...(route(tiles, from, d.pos) || [])] : [];
-      last =
-        messages[result] ||
-        (result === 'down' ? ITEMS[prize[d.z - 1]].e + ' ゲット！' : colors[result] ? ores[result] + ' ＋1' : '');
+      const item = result === 'down' ? prize[d.z - 1] : result === 'won' ? prize[d.z] : colors[result] ? result : null;
+      if (item) loot[item] = (loot[item] || 0) + 1;
+      if (['iron', 'silver', 'gold'].includes(result)) gathered = true;
+      if (result === 'down' || result === 'won') {
+        priority = null;
+        gathered = false;
+      }
+      if (result === 'won') mode = null;
+      last = messages[result] || (item ? ITEMS[item].e + ' ＋1' : '');
       if (result === 'won' || result === 'down' || result === 'beat') sound.chime();
-      else sound.pop();
+      else if (result !== 'enter') sound.pop();
     }
     state = m;
-    const left = goals(tiles),
-      danger = d.danger !== null && enemy(tiles[d.danger]);
+    if (returning && !action) return finish(loot);
+    if (priority != null && priority !== EXIT && !tiles[priority]) priority = null;
+    refresh();
+  }
+  let step;
+  function refresh() {
+    const { d, tiles, peers } = state;
+    const left = goals(tiles);
+    step = mode || priority != null ? plan(state, bag(), ITEMS, mode, priority, gathered) : null;
+    hungry = !!step?.hungry;
+    if (!step && !action) mode = priority = null;
     status.textContent =
       '地下' + (d.z + 1) + '階　' + names[d.z] + '　' + '❤️'.repeat(d.hearts) + '　🍙 ' + Math.floor(bag().hun);
     stats.textContent =
-      (gear.weapon ? ITEMS[gear.weapon].e : '⚔️') +
-      ' 攻撃' +
+      (mode ? modes[mode] + '　' : '') +
+      (bag().bag.pick ? '⛏️ 採掘２倍　' : '') +
+      '⚔️ 攻撃' +
       gear.power +
-      ' (🍙−' +
-      gear.cost +
-      ')　🛡️ 反撃' +
+      '　🛡️ 反撃' +
       gear.counter +
-      (gear.armor === 'plate' ? (d.blocked ? '　防御ずみ' : '　防御１回') : '');
-    const hint = d.won
-      ? '今日の冒険はクリア！ 残った鉱石も掘れるよ'
-      : left
-        ? (d.z ? '水晶と まもの' : '光る水晶') + '　あと ' + left + '　タップで進もう！'
-        : '上の 宝箱を タップ！';
-    guide.textContent = danger ? '⚠️ つぎに 攻撃がくるよ！ 盾を おそう' : (last ? last + '　' : '') + hint;
-    guide.style.color = danger ? '#be3d27' : '';
-    controls.replaceChildren();
-    const shield = button(controls, '🛡️ 盾', () => act({ guard: true }), danger ? 'ok' : '');
-    shield.disabled = !danger;
+      '　岩や敵をタップで優先';
+    for (const { key, name, el } of options) {
+      el.className = mode === key ? 'ok' : '';
+      el.textContent = mode === key ? '⏸ とめる' : name;
+      el.setAttribute('aria-pressed', String(mode === key));
+    }
+    const target = tiles[step?.i];
+    const goal =
+      (target ? (enemy(target) ? '⚔️ 戦闘中' : '⛏️ ' + ores[target.k] + 'を採掘') : '宝箱へ！') +
+      (left ? '　水晶・まもの 残り' + left : '');
+    const hint = step?.guard
+      ? '🛡️ 盾で反撃！'
+      : priority != null
+        ? '指定した場所へ'
+        : mode
+          ? goal
+          : d.won
+            ? 'クリア！ 残った鉱石も掘れるよ'
+            : 'おまかせはバランスよく、採掘は鉱石、冒険は宝箱を優先';
+    guide.textContent = hungry ? '空腹でお休み中。食べて再開するか、島に帰ろう' : (last ? last + '　' : '') + hint;
+    guide.style.color = hungry ? '#b44321' : '';
     const food = Object.keys(bag().bag).filter((k) => ITEMS[k]?.food && bag().bag[k] > 0);
-    if (peers.length && food.length) button(controls, '🎁', () => share(peers, d));
-    if (!food.length) button(controls, '🍙 食料なし', () => {}).disabled = true;
+    const key = JSON.stringify([food.map((k) => [k, bag().bag[k]]), bag().hun >= 100, peers.map((p) => p.id)]);
+    if (controls.dataset.key === key) return;
+    controls.dataset.key = key;
+    controls.replaceChildren();
+    if (peers.length && food.length)
+      button(controls, '🎁', () => {
+        mode = priority = null;
+        refresh();
+        share(state.peers, state.d);
+      });
     for (const k of food) {
-      const b = button(controls, ITEMS[k].e + ' ×' + bag().bag[k], () => act({ food: k }));
+      const b = button(controls, ITEMS[k].e + ' ×' + bag().bag[k] + '　＋' + ITEMS[k].food, () => act({ food: k }));
       b.disabled = bag().hun >= 100;
       b.title = 'おなか ＋' + ITEMS[k].food;
     }
-    paint(time);
+  }
+  function advance(t) {
+    if (action && t - locked > 5000) {
+      if (returning) return finish(loot, true);
+      action = mode = priority = null;
+      last = '通信を確認してね';
+      refresh();
+    }
+    if (returning || document.hidden || action || !step || hungry || t < next) return;
+    act(step);
   }
   const c = board.getContext('2d');
   function paint(t) {
     if (!state) return;
+    advance(t);
     const stamp = now(),
       second = Math.floor(stamp / 1000);
     if (lastSecond !== second) {
@@ -240,6 +316,13 @@ export function caveView({ share, sheet, label, button, footer, bag, avatar, sen
           c.shadowBlur = 0;
           if (crystal) drawEmoji(c, '✨', 25, -28, 27);
         }
+      }
+      if (step?.i === i || (step?.guard && d.danger === i)) {
+        c.strokeStyle = '#fff1a2';
+        c.lineWidth = 5 + wave;
+        c.beginPath();
+        c.roundRect(-45, -45, 90, 90, 15);
+        c.stroke();
       }
       if (a?.hp) {
         rect(-33, 32, 66, 10, 5, dark);
