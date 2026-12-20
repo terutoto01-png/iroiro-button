@@ -97,6 +97,12 @@
 #voyage button{padding:8px;border:none;border-radius:16px;min-width:44px;min-height:44px;font:800 16px system-ui;color:#644526;background:#fff;box-shadow:0 3px #d9bc8d;cursor:pointer}
 #voyage button.ok{background:#188467;color:white;box-shadow:0 3px #0e5a44}
 #voyage button:disabled{opacity:.45}
+#voyage .stockDetail{background:#f4e5bd;border-radius:18px;padding:10px;text-align:center}
+#voyage .stockDetail div{display:grid;align-items:center;grid-template-columns:1.4fr repeat(3,1fr);gap:7px;margin:9px 0 3px;font-size:14px}
+#voyage .stockDetail button{padding:4px}
+#voyage .stockGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:9px;padding-bottom:6px}
+#voyage .stockGrid button{font-size:14px;overflow-wrap:anywhere}
+#voyage .stockGrid span{display:block;margin-top:4px;font-size:13px}
 #voyage .chart{position:relative;width:100%;aspect-ratio:96/80}
 #voyage canvas{width:100%;height:100%;border-radius:18px;display:block}
 #voyage article:has(.cavern) header{position:sticky;top:-1px;z-index:1;background:#fff6dc;font-size:16px}
@@ -141,6 +147,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=25"></script>
+<script type="module" src="shima/main.js?v=26"></script>
 </body>
 </html>

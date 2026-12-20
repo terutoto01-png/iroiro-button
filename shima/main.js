@@ -2,8 +2,8 @@
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
 import {meals} from './meals.js?v=1';
-import * as R from './rules.js?v=12';
-import { voyage } from './voyage.js?v=9';
+import * as R from './rules.js?v=13';
+import { voyage } from './voyage.js?v=10';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=1';
 
@@ -113,6 +113,7 @@ function onMsg(m) {
       S = R.newState({ W: f.W, H: f.H, seed: f.seed, g: un(f.g), o: un(f.o) }, m.fast);
       for (const d of f.d) R.setTile(S, d);
     } else for (const d of m.d) R.setTile(S, d);
+    S.stock = m.stock || {};
     S.day = m.day; S.sold = m.sold; me = m.me; avOf.set(devId, myAv);
     S.house = new Map(); for (const h of m.houses) setHouse(h);
     if (P.inside >= 0 && !S.house.has(P.inside)) P.inside = -1;
@@ -124,6 +125,13 @@ function onMsg(m) {
     pending = []; rebuild(); bagUi(); return;
   }
   if (!S) return;
+  if (m.t === 'stock') {
+    S.stock = m.stock;
+    if (m.me) me = { ...me, ...m.me };
+    trip.stockReply(m);
+    rebuild();
+    return;
+  }
   if(m.t==='food'){
     me={...me,...m.me};rebuild();trip.refreshFood();foodMenu.reply(m);if(!m.why)Sfx.pop();return;
   }
@@ -176,6 +184,7 @@ function rebuild() {
   V = R.cloneState(S); Vme = { id: devId, ...me, bag: { ...me.bag }, gv: { ...me.gv } };
   for (const p of pending) { Vme.x = p.x; Vme.y = p.y; R.apply(V, Vme, p.a, p.t); }
   bagUi();
+  trip.refreshStock();
 }
 
 // ---- しごと ----
@@ -925,6 +934,9 @@ function bagUi() {
   const btn = (e, n, sel, on) => { const b = document.createElement('button'); if (typeof e === 'string') b.textContent = e; else b.append(e); if (n) { const c = document.createElement('b'); c.textContent = n; b.append(c); } if (sel) b.className = 'sel'; b.onclick = () => {trip.cancel();resetPlan();project.hidden=true;if(seated!==null){seated=null;sendPose()} on(); Sfx.pop(); }; bagEl.append(b); return b; };
   btn('✋', 0, P.mode === 'hand', () => { if(P.mode==='hand')send({t:'wave'}); P.mode = 'hand'; bagUi(); });
   if (!inn) { const hoe = btn('', 0, P.mode === 'till', () => { P.mode = P.mode === 'till' ? 'hand' : 'till'; bagUi(); }); hoe.append(hoeIcon()); }
+  const stockButton = btn('🧺', 0, false, () => online ? trip.stock() : notice('つなぎなおしているよ'));
+  stockButton.title = 'みんなの倉庫';
+  stockButton.setAttribute('aria-label', stockButton.title);
   if(keys.some(k=>R.ITEMS[k].food))btn('🎁',0,false,()=>openMeals(null,true));
   if(armed)btn('⚔️',0,false,trip.equipment);
   if (mine) btn('📦', 0, P.mode === 'take', () => { P.mode = P.mode === 'take' ? 'hand' : 'take'; bagUi(); });

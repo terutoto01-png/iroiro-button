@@ -65,6 +65,12 @@ export const ITEMS = {
   fl3: { e: '❄️', p: 30, buy: 60, deco: 'fl' },
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
+// 島の倉庫に預けられる消耗品。個人の装備・家具・建築キットは含めない。
+export const STOCK = {
+  wood:'木材', stone:'石', weed:'草', cseed:'にんじんの種', iron:'鉄', silver:'銀', gold:'金', shard:'水晶', gem:'宝石',
+  apple:'りんご', carrot:'にんじん', rice:'おにぎり', soup:'スープ', juice:'ジュース', grill:'串焼き', stew:'シチュー',
+  mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ'
+};
 export const SHOP_SELLS = ['cseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;

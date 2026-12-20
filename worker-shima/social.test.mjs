@@ -555,3 +555,46 @@ test('既存家具を残して一度だけベッドを補い、空きがなけ�
  for(let x=0;x<9;x++)for(let y=1;y<=5;y++)if(x!==4)full.f.push(['chair',x,y]);
  R.furnishBed(full,owner);R.furnishBed(full,owner);assert.equal(owner.bag.bed,1);
 });
+
+test('共通倉庫は島内で同期し、再送や最後の1個の競合で増えず、朝と再起動を越えて残る', async (t) => {
+  const { load, join } = fixture(t),
+    w = load();
+  const a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  const move = async ({ s, p }, put, n, extra = {}) => {
+    await w.webSocketMessage(s, JSON.stringify({ t: 'stock', k: 'rice', put, n, rev: p.stockRev || 0, ...extra }));
+    return s.messages.at(-1);
+  };
+  a.p.bag.rice = 6;
+  assert.equal((await move(a, true, 5)).me.bag.rice, 1);
+  assert.deepEqual(b.s.messages.at(-1), { t: 'stock', stock: { rice: 5 } });
+  assert.equal((await move(a, true, 1, { rev: 0 })).ok, false);
+  assert.equal((await move(b, false, 4)).ok, true);
+  assert.equal(w.stock.rice, 1);
+  await Promise.all([move(a, false, 1), move(b, false, 1)]);
+  assert.equal(a.p.bag.rice + b.p.bag.rice, 6);
+  assert.deepEqual(w.stock, {});
+  assert.equal((await move(b, true, 2)).ok, true);
+  for (const extra of [
+    { n: 0 },
+    { n: -1 },
+    { n: 0.5 },
+    { n: 3 },
+    { k: '__proto__' },
+    { k: 'house' },
+    { k: 'bed' },
+    { k: 'sword' },
+    { k: 'money' },
+    { put: 'false' },
+  ]) {
+    assert.equal((await move(a, false, 1, extra)).ok, false);
+  }
+  w.advanceDay(Date.now() + R.DAY_MS);
+  w.flush();
+  const next = load();
+  assert.equal(next.stock.rice, 2);
+  assert.equal(next.players.get(a.p.id).bag.rice + next.players.get(b.p.id).bag.rice, 4);
+  assert.equal(next.players.get(a.p.id).stockRev, a.p.stockRev);
+  const c = join(next, 'cccccccccccccccc');
+  assert.equal(c.s.messages.find((m) => m.t === 'w').stock.rice, 2);
+});

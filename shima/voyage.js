@@ -1,4 +1,4 @@
-import * as R from './rules.js?v=12';
+import * as R from './rules.js?v=13';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=1';
 import { caveView } from './cave-ui.js?v=4';
@@ -225,6 +225,94 @@ export function voyage({
   }
   atlas.onclick = map;
   let current = '';
+  let selected,
+    moving,
+    stockTimer,
+    feedback = '';
+  function stock() {
+    stop();
+    frame('stock', '🧺 みんなの倉庫');
+    feedback = '';
+    selected = null;
+    refreshStock();
+  }
+  function stockReply(m) {
+    if (!m.me) return;
+    clearTimeout(stockTimer);
+    if (!moving) return;
+    const { k, n, put } = moving;
+    moving = null;
+    feedback = m.ok
+      ? R.STOCK[k] + ' ×' + n + (put ? ' を預けたよ' : ' を取り出したよ')
+      : '数が変わったよ。もう一度選んでね';
+    if (m.ok) sound.pop();
+  }
+  function refreshStock() {
+    if (page !== 'stock') return;
+    const shared = state().stock,
+      own = bag().bag;
+    const keys = Object.keys(R.STOCK).filter((k) => own[k] || shared[k]);
+    if (!selected) selected = keys.find((k) => shared[k]) || keys[0];
+    const scroll = sheet.scrollTop;
+    sheet.querySelectorAll(':scope > :not(header)').forEach((el) => el.remove());
+    label(moving ? '移動中…' : feedback || '同じ島のみんなで使えるよ。品物を選んでね');
+    if (!selected) return label('まだ空っぽ。木材や食べ物を集めてこよう');
+    const k = selected;
+    const detail = document.createElement('section');
+    detail.className = 'stockDetail';
+    sheet.append(detail);
+    const title = document.createElement('strong');
+    title.textContent = icon(k) + ' ' + R.STOCK[k] + '　🎒 ' + (own[k] || 0) + '　🧺 ' + (shared[k] || 0);
+    detail.append(title);
+    for (const put of [true, false]) {
+      const count = (put ? own : shared)[k] || 0;
+      const row = document.createElement('div');
+      row.append(put ? '預ける' : '取り出す');
+      detail.append(row);
+      for (const n of [1, 5, '全部']) {
+        const qty = n === '全部' ? count : n;
+        const btn = button(
+          row,
+          String(n),
+          () => {
+            if (moving) return;
+            moving = { k, n: qty, put, rev: bag().stockRev };
+            send({ t: 'stock', ...moving });
+            stockTimer = setTimeout(() => {
+              moving = null;
+              feedback = '通信を確認してね';
+              refreshStock();
+            }, 5000);
+            refreshStock();
+          },
+          put ? '' : 'ok'
+        );
+        btn.disabled = !!moving || !qty || qty > count || (n === '全部' && count === 1);
+        btn.setAttribute('aria-label', (put ? '預ける ' : '取り出す ') + n);
+      }
+    }
+    label('🎒 かばん　　🧺 倉庫');
+    const grid = document.createElement('section');
+    grid.className = 'stockGrid';
+    sheet.append(grid);
+    for (const id of keys) {
+      const cell = button(
+        grid,
+        icon(id) + ' ' + R.STOCK[id],
+        () => {
+          selected = id;
+          feedback = '';
+          refreshStock();
+          sheet.scrollTop = 0;
+        },
+        id === k ? 'ok' : ''
+      );
+      const counts = document.createElement('span');
+      counts.textContent = '🎒' + (own[id] || 0) + '  🧺' + (shared[id] || 0);
+      cell.append(counts);
+    }
+    sheet.scrollTop = scroll;
+  }
   function equipment() {
     stop();
     current = '';
@@ -262,7 +350,7 @@ export function voyage({
   function finish(loot, delayed) {
     close();
     frame('haul', '🎒 今回の探検');
-    const gains = Object.entries(loot).map(([k,n]) => icon(k) + ' ×' + n);
+    const gains = Object.entries(loot).map(([k, n]) => icon(k) + ' ×' + n);
     label(gains.length ? gains.join('　') : '今回は 収穫なし');
     if (delayed) label('通信中の分は かばんで 確認してね');
     label('次の朝までは 同じ階から 続けられるよ');
@@ -418,6 +506,8 @@ export function voyage({
     button(f, 'ちず', map);
   }
   function welcome(data) {
+    clearTimeout(stockTimer);
+    moving = null;
     waiting = false;
     cancel();
     atlas.hidden = !data?.layout;
@@ -662,7 +752,12 @@ export function voyage({
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
   return {
-    refreshMap: () => { if (page === 'map') map(); },
+    stock,
+    stockReply,
+    refreshStock,
+    refreshMap: () => {
+      if (page === 'map') map();
+    },
     refreshFood: () => cave?.refreshFood(),
     equipment,
     welcome,

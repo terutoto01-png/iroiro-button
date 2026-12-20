@@ -54,6 +54,7 @@ export class Island extends DurableObject {
     q('CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, v TEXT)');
     q('CREATE TABLE IF NOT EXISTS house (i INTEGER PRIMARY KEY, v TEXT)');
     const meta = q("SELECT v FROM meta WHERE k = 'world'").toArray()[0];
+    this.stock = {};
     this.players = new Map();
     if (!meta) {
       const seed = 1 + Math.floor(Math.random() * 2e9);
@@ -66,7 +67,7 @@ export class Island extends DurableObject {
         const c = JSON.parse(r.v), cx = r.id % (m.W / CH), cy = Math.floor(r.id / (m.W / CH));
         for (let k = 0; k < CH * CH; k++) { const i = (cy * CH + Math.floor(k / CH)) * m.W + cx * CH + (k % CH); w.g[i] = c.g.charCodeAt(k) - 48; w.o[i] = c.o.charCodeAt(k) - 48; }
       }
-      this.S = R.newState(w, this.fast); this.S.day = m.day; this.S.sold = m.sold || {}; this.ver = m.ver; this.bench = m.bench || this.bench;
+      this.S = R.newState(w, this.fast); this.stock = m.stock || {}; this.S.day = m.day; this.S.sold = m.sold || {}; this.ver = m.ver; this.bench = m.bench || this.bench;
       for (const r of q('SELECT i, v FROM crop')) this.S.crop.set(r.i, JSON.parse(r.v));
       for (const r of q('SELECT i, v FROM house')) this.S.house.set(r.i, JSON.parse(r.v));
     }
@@ -94,7 +95,7 @@ export class Island extends DurableObject {
     for (const i of this.dirty.cr) { const c = this.S.crop.get(i); if (c) q('INSERT OR REPLACE INTO crop (i, v) VALUES (?, ?)', i, JSON.stringify(c)); else q('DELETE FROM crop WHERE i = ?', i); rows++; }
     for (const i of this.dirty.h) { const h = this.S.house.get(i); if (h) q('INSERT OR REPLACE INTO house (i, v) VALUES (?, ?)', i, JSON.stringify(h)); else q('DELETE FROM house WHERE i = ?', i); rows++; }
     for (const id of this.dirty.p) { const p = this.players.get(id); if (p) { q('INSERT OR REPLACE INTO player (id, v) VALUES (?, ?)', id, JSON.stringify(p)); rows++; } }
-    if (this.dirty.meta || this.dirty.c.size) { const S = this.S; q("INSERT OR REPLACE INTO meta (k, v) VALUES ('world', ?)", JSON.stringify({ W: S.W, H: S.H, seed: S.seed, day: S.day, sold: S.sold, bench:this.bench, coast:this.coast, ver: this.ver })); rows++; }
+    if (this.dirty.meta || this.dirty.c.size) { const S = this.S; q("INSERT OR REPLACE INTO meta (k, v) VALUES ('world', ?)", JSON.stringify({ W: S.W, H: S.H, seed: S.seed, day: S.day, sold: S.sold, bench:this.bench, stock:this.stock, coast:this.coast, ver: this.ver })); rows++; }
     this.dirty = { c: new Set(), p: new Set(), cr: new Set(), h: new Set(), meta: false };
     if (rows) { this.use('rows', rows + 1); this.saveUse(); }
   }
@@ -116,7 +117,7 @@ export class Island extends DurableObject {
   send(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); this.use('out'); } catch (e) {} }
   all(o, except) { const s = JSON.stringify(o); for (const ws of this.ctx.getWebSockets()) if (ws !== except && ws.deserializeAttachment()?.pid) this.send(ws, s); }
   pub(p) { return { id: p.id, av: p.av, x: p.x, y: p.y, in: p.in ?? -1 }; }
-  mine(p) { return { giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  mine(p) { return { stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || []]; }
 
   async webSocketMessage(ws, raw) {
@@ -133,6 +134,7 @@ export class Island extends DurableObject {
     this.advanceDay(now);
     if(att.pose?.seat?.k==='sleep')this.social.rest(ws,P,now);
     if(m.t==='rest'||m.t==='day')return;
+    if(m.t==='stock')return this.transferStock(ws,P,m,att);
     if(m.t==='food')return this.social.food(ws,P,m);
     if (m.t === 'wave') {
       if(now-(P.wave||0)>1000){P.wave=now;for(const peer of this.social.peers(P.in)) this.send(peer,{t:'wave',id:P.id});}
@@ -143,6 +145,25 @@ export class Island extends DurableObject {
     if (m.t === 'donate') return this.social.donate(ws,P,m);
     if (m.t === 'mv') return this.move(ws, P, m, now);
     if (m.t === 'do') return this.act(ws, P, m, now);
+  }
+
+  transferStock(ws, p, m, att) {
+    const { k, n, put, rev } = m;
+    const reply = ok => this.send(ws, { t: 'stock', stock: this.stock, me: this.mine(p), ok });
+    if (att.mining || typeof k !== 'string' || !Object.hasOwn(R.STOCK, k) ||
+        typeof put !== 'boolean' || !Number.isSafeInteger(n) || n < 1 || rev !== (p.stockRev || 0)) return reply(false);
+    const [from, to] = put ? [p.bag, this.stock] : [this.stock, p.bag];
+    const total = (to[k] || 0) + n;
+    if (!(from[k] >= n) || !Number.isSafeInteger(total)) return reply(false);
+    from[k] -= n;
+    if (!from[k]) delete from[k];
+    to[k] = total;
+    p.stockRev = rev + 1;
+    this.dirty.p.add(p.id);
+    this.dirty.meta = true;
+    this.ctx.storage.transactionSync(() => this.flush());
+    reply(true);
+    this.all({ t: 'stock', stock: this.stock }, ws);
   }
 
   advanceDay(now) {
@@ -172,7 +193,7 @@ export class Island extends DurableObject {
     this.advanceDay(now);
     ws.serializeAttachment({ pid: P.id, h:null });
     const others = [...this.online()].filter(p => p.id !== P.id).map(p => this.pub(p));
-    const w = { t: 'w', coast:{...this.coast,cave:undefined}, bench:this.bench, epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
+    const w = { t: 'w', stock:this.stock, coast:{...this.coast,cave:undefined}, bench:this.bench, epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
     const since = m.epoch === this.epoch && this.log.length && m.v >= this.log[0].v - 1 ? m.v : -1;
     if (since >= 0) { const set = new Set(); for (const e of this.log) if (e.v > since) for (const i of e.tiles) set.add(i); w.d = [...set].map(i => R.tileInfo(this.S, i)); }
     else { const S = this.S; w.full = { W: S.W, H: S.H, seed: S.seed, g: b64(S.g), o: b64(S.o), d: [...new Set([...S.hp.keys(), ...S.crop.keys()])].map(i => R.tileInfo(S, i)) }; }
