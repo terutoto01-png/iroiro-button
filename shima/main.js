@@ -1,8 +1,9 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import * as R from './rules.js?v=10';
-import { voyage } from './voyage.js?v=6';
+import {meals} from './meals.js?v=1';
+import * as R from './rules.js?v=11';
+import { voyage } from './voyage.js?v=7';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=1';
 
@@ -54,7 +55,7 @@ function disconnect(socket, code) {
   stopProbe();
   if (socket.readyState < 2) socket.close();
   online=false;pending=[];project.hidden=true;trip.cancel();resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
-  resetInput();
+  resetInput();foodMenu.close();
   if(S)rebuild();
   if (code === 4000) {
     superseded = true;
@@ -123,6 +124,15 @@ function onMsg(m) {
     pending = []; rebuild(); bagUi(); return;
   }
   if (!S) return;
+  if(m.t==='food'){
+    me={...me,...m.me};rebuild();trip.refreshFood();foodMenu.reply(m);if(!m.why)Sfx.pop();return;
+  }
+  if(m.t==='day'){
+    foodMenu.close();
+    S.day=m.day;S.sold=m.sold;rebuild();
+    notice('☀️ あさだよ！ 浜と どうくつが 新しくなったよ');
+    return;
+  }
   if(m.t==='coast'){trip.update(m);rebuild();return}
   if(m.t==='cave'){if(m.me){me={...me,...m.me};rebuild()}trip.reply(m);return}
   if(m.t==='shore'){me={...me,...m.me};rebuild();trip.reply(m);return}
@@ -362,7 +372,7 @@ function drawObj(i, t) {
   if (o === R.O.TREE) {
     shadow(x + 6, y + 16, 26, 9); ctx.fillStyle = '#8a5a34'; ctx.fillRect(x - 6 + sh * 0.3, y - 22, 12, 36);
     const cs = ['#3d9a45', '#51b556', '#76cc6c']; for (const [dx, dy, r, c] of [[-14, -34, 20, 0], [14, -34, 20, 0], [0, -48, 24, 1], [-6, -54, 12, 2]]) dot(x + dx + sh, y + dy, r, cs[c]);
-    if (hr(i, 11) < 0.45) for (let k = 0; k < 3; k++) dot(x - 12 + k * 12 + sh, y - 36 - (k % 2) * 12, 4.5, '#e84a3a');
+    if (R.hasApple(V,i)) for (let k = 0; k < 3; k++) dot(x - 12 + k * 12 + sh, y - 36 - (k % 2) * 12, 4.5, '#e84a3a');
   } else if (o === R.O.STUMP) {
     shadow(x + 3, y + 12, 20, 7); ctx.fillStyle = '#7a4c2a'; ctx.beginPath(); ctx.ellipse(x + sh, y + 4, 17, 11, 0, 0, Math.PI); ctx.fill(); ctx.fillRect(x - 17 + sh, y - 6, 34, 10);
     ctx.fillStyle = '#d9a86a'; ctx.beginPath(); ctx.ellipse(x + sh, y - 6, 17, 9, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = 'rgba(120,70,30,.5)'; ctx.lineWidth = 2; for (const r of [11, 6]) { ctx.beginPath(); ctx.ellipse(x + sh, y - 6, r, r * 0.52, 0, 0, TAU); ctx.stroke(); }
@@ -469,6 +479,7 @@ function lerpBuf(o, t) { // ほかの ひとは 0.15びょう まえの いち�
 }
 // うえの おかね・おなか。せまい がめんでは シェルの ボタン（🏠・🔊）の したに さげる
 function hudGeo() { const s = Math.min(1.15, Math.max(0.8, SW / 900)), top = SW < 620 ? 66 : 14; return { s, y: top + 24 * s, bottom: top + 48 * s }; }
+let hungerBox;
 function hud(t) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const { s, y } = hudGeo();
@@ -476,10 +487,15 @@ function hud(t) {
   ctx.fillStyle = 'rgba(255,250,235,.88)'; ctx.beginPath(); ctx.roundRect(x, y - 24 * s, w, 48 * s, 24 * s); ctx.fill();
   drawCoin(ctx, x + 26 * s, y, 28 * s); ctx.font = `900 ${26 * s}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#6b4a12'; ctx.fillText(money, x + 48 * s, y + 1);
   // おなか
-  const hx = x + w + 14 * s, hw = 150 * s; ctx.fillStyle = 'rgba(255,250,235,.88)'; ctx.beginPath(); ctx.roundRect(hx, y - 24 * s, hw, 48 * s, 24 * s); ctx.fill();
+  const hx = x + w + 14 * s, hw = 150 * s; hungerBox={hx,hw,y,r:24*s}; ctx.fillStyle = 'rgba(255,250,235,.88)'; ctx.beginPath(); ctx.roundRect(hx, y - 24 * s, hw, 48 * s, 24 * s); ctx.fill();
   drawEmoji(ctx, '🍙', hx + 25 * s, y, 26 * s); const f = Vme.hun / 100, bw = hw - 62 * s;
   ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.roundRect(hx + 48 * s, y - 8 * s, bw, 16 * s, 8 * s); ctx.fill();
   ctx.fillStyle = f > 0.4 ? '#ffb347' : f > 0.15 ? '#ff8a4a' : (Math.sin(t / 150) > 0 ? '#ff4a4a' : '#ff9a9a'); ctx.beginPath(); ctx.roundRect(hx + 48 * s, y - 8 * s, Math.max(8 * s, bw * f), 16 * s, 8 * s); ctx.fill();
+  const cy=y+41*s, cx=x+(w+164*s)/2;
+  ctx.fillStyle='rgba(255,250,235,.91)';ctx.beginPath();ctx.roundRect(cx-93*s,cy-14*s,186*s,28*s,14*s);ctx.fill();
+  drawEmoji(ctx,nightF()>.5?'🌙':'☀️',cx-74*s,cy,19*s);
+  ctx.font='800 '+16*s+'px system-ui';ctx.fillStyle='#68421e';ctx.textAlign='center';
+  ctx.fillText('あさまで '+R.untilMorning(now()),cx+10*s,cy);
   ctx.textBaseline = 'alphabetic';
   if (!online) { dot(SW - 110, y, 20, 'rgba(255,255,255,.85)'); drawEmoji(ctx, '⏳', SW - 110, y, 24); }
 }
@@ -657,7 +673,7 @@ function built(a) {
 // ---- よる と ひる ----
 const hourQ = new URLSearchParams(location.search).get('hour');
 let hourSet = hourQ !== null ? +hourQ : null;
-function hourNow() { if (hourSet !== null) return hourSet; const d = new Date(now() + R.JST); return d.getUTCHours() + d.getUTCMinutes() / 60; }
+function hourNow() { return hourSet ?? R.islandHour(now()); }
 const ramp = (h, a, b) => Math.max(0, Math.min(1, (h - a) / (b - a)));
 function nightF() { const h = hourNow(); return h >= 12 ? ramp(h, 17.5, 19.5) : 1 - ramp(h, 4.5, 6.5); }
 function duskF() { const h = hourNow(); return Math.max(0, 1 - Math.abs(h - 17.8) / 1.4, 1 - Math.abs(h - 5.6) / 1.1); }
@@ -785,6 +801,7 @@ function stand() { if (IP.pose) { IP.x = IP.pose.sx; IP.y = IP.pose.sy; IP.pose 
 function nudge() { const h = V.house.get(P.inside); for (let r = 1; r < 6; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (roomFree(h, Math.floor(IP.x) + dx, Math.floor(IP.y) + dy)) { IP.x = Math.floor(IP.x) + dx + 0.5; IP.y = Math.floor(IP.y) + dy + 0.5; IP.path = []; return; } }
 function useFur(h, j) {
   const [k, a, b] = h.f[j], it = R.ITEMS[k], id = a + ',' + b, tt = performance.now(), { C, X0, Y0 } = roomGeo();
+  if(it.use==='sleep')notice('💤 おきるときは 床をタップ');
   if(['sleep','sit','bath','tv','lamp','music'].includes(it.use))sendPose(a,b);
   IP.face = a + it.w / 2 >= IP.x ? 1 : -1; wig.set(id, tt);
   if (['sleep', 'sit', 'bath'].includes(it.use)) { IP.pose = { k: it.use, a, b, w: it.w, sx: IP.x, sy: IP.y, t: tt }; Sfx.tone(it.use === 'sleep' ? 300 : 440, 0.25, 'sine', 0.12, 0, it.use === 'sleep' ? 200 : 520); return; }
@@ -900,6 +917,7 @@ function bagUi() {
   const btn = (e, n, sel, on) => { const b = document.createElement('button'); if (typeof e === 'string') b.textContent = e; else b.append(e); if (n) { const c = document.createElement('b'); c.textContent = n; b.append(c); } if (sel) b.className = 'sel'; b.onclick = () => {trip.cancel();resetPlan();project.hidden=true;if(seated!==null){seated=null;sendPose()} on(); Sfx.pop(); }; bagEl.append(b); return b; };
   btn('✋', 0, P.mode === 'hand', () => { if(P.mode==='hand')send({t:'wave'}); P.mode = 'hand'; bagUi(); });
   if (!inn) { const hoe = btn('', 0, P.mode === 'till', () => { P.mode = P.mode === 'till' ? 'hand' : 'till'; bagUi(); }); hoe.append(hoeIcon()); }
+  if(keys.some(k=>R.ITEMS[k].food))btn('🎁',0,false,()=>openMeals(null,true));
   if(armed)btn('⚔️',0,false,trip.equipment);
   if (mine) btn('📦', 0, P.mode === 'take', () => { P.mode = P.mode === 'take' ? 'hand' : 'take'; bagUi(); });
   if (!inn && home >= 0) btn('🏠', furN, false, () => goEnter(home)); // おうちへ（かぐは なかで だす）
@@ -907,7 +925,7 @@ function bagUi() {
   for (const k of keys) {
     const it = R.ITEMS[k];
     btn(it.fur || it.deco ? A.itemIcon(k, it) : it.e, Vme.bag[k], (R.SEED_TO_CROP[k] && P.seed === k && !inn) || (it.kit && P.mode === 'build') || (P.mode === 'item' && P.sel === k), () => {
-      if (it.food) { const r = act({ a: 'eat', k }); if (r.ok) Sfx.tone(520, 0.1, 'sine', 0.15, 0, 780); else bump(); }
+      if (it.food) eat(k);
       else if (R.SEED_TO_CROP[k]) { P.seed = k; P.mode = 'hand'; bagUi(); }
       else if (it.kit) suggestLot();
       else if (it.deco) { if (!inn) return goHome(k); const r = act({ a: 'deco', i: P.inside, k }); if (r.ok) Sfx.chime(); else bump(); }
@@ -1002,9 +1020,18 @@ cv.addEventListener('pointerdown', (e) => {
   if(!project.hidden){project.hidden=true;return}
   if(seated!==null){seated=null;sendPose()}
   if(!online)return;
+  if(hungerBox){
+    const {hx,hw,y,r}=hungerBox;
+    if(e.clientX>=hx&&e.clientX<=hx+hw&&Math.abs(e.clientY-y)<=r)return openMeals();
+  }
   if (P.inside >= 0) return roomTap(e.clientX, e.clientY);
   const [wx, wy] = toWorld(e.clientX, e.clientY), x = Math.floor(wx / T), y = Math.floor(wy / T);
   if (x < 0 || y < 0 || x >= V.W || y >= V.H) return;
+  if(P.mode==='hand'){
+    for(const [id,o] of others){
+      if(o.in<0&&Math.hypot(wx/T-o.x,wy/T-o.y+.58)<.48)return openMeals(id,true);
+    }
+  }
   if(P.mode!=='build'&&trip.tap(wx/T,wy/T,y*V.W+x))return;
   // ものは すこし うえに はみだして いるので、すぐ したの ますの ものを ゆうせん
   let i = y * V.W + x; const below = (y + 1) * V.W + x; if (!V.o[i] && y + 1 < V.H && [R.O.TREE, R.O.BIG, R.O.HOUSE, R.O.SHOP, R.O.FOUNT].includes(V.o[below]) && wy % T > T * 0.35) i = below;
@@ -1028,8 +1055,10 @@ const up = e => { if (hold?.id === e.pointerId) hold = null; };
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])addEventListener(ev,up,true);
 
 // ---- まわす ----
-let last = performance.now();
+let last = performance.now(), nextDayCheck=0;
 function loop(t) {
+  // 操作がなくても、区切りを迎えた時だけサーバーへ更新を依頼する。
+  if(online&&S&&S.day<R.dayOf(now())&&t>=nextDayCheck){send({t:'day'});nextDayCheck=t+2000;}
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   move(dt); updZoom(dt);trip.tick(t);
   for (const f of fx) { f.life -= dt; f.vy += 500 * dt; f.x += f.vx * dt; f.y += f.vy * dt; } for (let k = fx.length - 1; k >= 0; k--) if (fx[k].life <= 0) fx.splice(k, 1);
@@ -1038,7 +1067,41 @@ function loop(t) {
   if (!shopEl.hidden && Math.floor(t / 500) !== Math.floor((t - dt * 1000) / 500)) shopUi();
   draw(t); requestAnimationFrame(loop);
 }
+function eat(k){
+  const before=Vme.hun;
+  if(before>=100){notice('🍙 おなか いっぱい！');return}
+  if(act({a:'eat',k}).ok){
+    notice(R.ITEMS[k].e+'　🍙 ＋'+(Vme.hun-before));
+    Sfx.tone(520,.1,'sine',.15,0,780);
+  }else bump();
+}
+function findApple(){
+  const seen=new Set([Math.floor(P.y)*V.W+Math.floor(P.x)]);
+  for(const i of seen)for(const j of [i+1,i-1,i+V.W,i-V.W]){
+    if(j<0||j>=V.o.length||Math.abs(i%V.W-j%V.W)>1||seen.has(j))continue;
+    if(R.hasApple(V,j))return tapTile(j);
+    if(R.walkable(V,j))seen.add(j);
+  }
+  notice('🍎 木がないよ。売店で 🍙 を かおう');
+}
+const foodMenu=meals({bag:()=>Vme,send,eat,apple:findApple,notice,color:colOf});
+function openMeals(id,share=false){
+  if(!online)return;
+  trip.cancel();resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;hold=null;project.hidden=true;
+  sendMv();
+  const peers=[];
+  for(const [pid,o] of others){
+    const dx=o.x-P.x,dy=o.y-P.y;
+    if(P.inside<0?(o.in>=0||Math.hypot(dx,dy)>4):(o.h!==P.inside||!o.social))continue;
+    const where=P.inside>=0?'':Math.abs(dx)>Math.abs(dy)?(dx>0?'→':'←'):(dy>0?'↓':'↑');
+    peers.push({id:pid,av:o.av,where});
+  }
+  const chosen=peers.find(q=>q.id===id);
+  if(id&&!chosen){notice('もうすこし 近づいてね');return}
+  foodMenu.open(peers,{h:P.inside},chosen,share);
+}
 const trip=voyage({
+  share:(peers,d)=>foodMenu.open(peers,{floor:d.z,day:d.day},null,true),
   state:()=>S,visible:()=>V,player:P,bag:()=>Vme,send,notice,now,avatar:myAv,drawEmoji,sound:Sfx,
   stop(){
     if(seated!==null){seated=null;sendPose()}

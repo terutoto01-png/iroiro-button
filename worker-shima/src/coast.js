@@ -12,7 +12,13 @@ export function initCoast(world, saved) {
   world.coast = { cave: saved?.cave, sites, layout, bridge, picked: saved?.picked || {} };
   R.setCoast(s, layout, bridge);
   world.casts = new Map();
-  world.refreshMine = () => publishMine(world);
+  world.refreshMine = (day) => {
+    if (day !== undefined) {
+      if (!world.coast.cave || world.coast.cave.day === day) return;
+      resetMine(world, day);
+    }
+    publishMine(world);
+  };
   if (upgrade) {
     world.dirty.meta = true;
     world.flush();
@@ -151,7 +157,9 @@ function publishMine(w, actor, result) {
   }
   for (const { socket, p } of group) {
     const d = p.miner;
-    const peers = group.filter((o) => o.p !== p && o.p.miner.z === d.z).map(({ p }) => ({ av: p.av, pos: p.miner.pos }));
+    const peers = group
+      .filter((o) => o.p !== p && o.p.miner.z === d.z)
+      .map(({ p }) => ({ id: p.id, av: p.av, pos: p.miner.pos }));
     w.send(socket, {
       t: 'cave',
       d,
@@ -160,6 +168,20 @@ function publishMine(w, actor, result) {
       result: socket === actor ? result : undefined,
       me: socket === actor ? w.mine(p) : undefined,
     });
+  }
+}
+function resetMine(w, day) {
+  if (w.coast.cave?.day !== day) {
+    w.coast.cave = dungeon(w.S.seed, day, R.hash);
+    w.dirty.meta = true;
+    for (const socket of w.ctx.getWebSockets()) {
+      const att = socket.deserializeAttachment();
+      const other = att?.mining && w.players.get(att.pid);
+      if (other) {
+        other.miner = miner(day);
+        w.dirty.p.add(other.id);
+      }
+    }
   }
 }
 function mineAction(w, ws, p, m, now, near) {
@@ -173,18 +195,7 @@ function mineAction(w, ws, p, m, now, near) {
   }
   if (!a.mining && !m.enter) return;
   const day = R.dayOf(now);
-  if (w.coast.cave?.day !== day) {
-    w.coast.cave = dungeon(w.S.seed, day, R.hash);
-    w.dirty.meta = true;
-    for (const socket of w.ctx.getWebSockets()) {
-      const att = socket.deserializeAttachment();
-      const other = att?.mining && w.players.get(att.pid);
-      if (other) {
-        other.miner = miner(day);
-        w.dirty.p.add(other.id);
-      }
-    }
-  }
+  resetMine(w, day);
   if (p.miner?.day !== day) {
     p.miner = miner(day);
     w.dirty.p.add(p.id);

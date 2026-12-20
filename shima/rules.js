@@ -37,6 +37,7 @@ export const ITEMS = {
   iron: { e: '🔩', p: 25 },
   gem: { e: '💎', p: 120 },
   weed: { e: '🌿', p: 1 },
+  rice:{e:'🍙',p:5,buy:10,food:30},
   apple: { e: '🍎', p: 15, food: 20 },
   cseed: { e: '🌱', p: 5, buy: 10 },
   carrot: { e: '🥕', p: 30, food: 25 },
@@ -64,7 +65,7 @@ export const ITEMS = {
   fl3: { e: '❄️', p: 30, buy: 60, deco: 'fl' },
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
-export const SHOP_SELLS = ['cseed', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
+export const SHOP_SELLS = ['cseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;
 export const ROOM_W = 9, ROOM_H = 6; // いえの なかの ます（frame は かべの 1だんめ y = 0 だけ）
@@ -77,9 +78,18 @@ export const SEED_TO_CROP = { cseed: 'carrot' };
 export const benchSite = s => ({x:s.W/2+3, y:s.H/2+1.5});
 export const benchCost = {wood:6, stone:3};
 export const complete = b => b.wood===benchCost.wood && b.stone===benchCost.stone;
-export const DAY_MS = 86400e3;
-export const JST = 9 * 3600e3;
-export const dayOf = (now) => Math.floor((now + JST) / DAY_MS);
+// 全員が同じ30分を共有。朝6時から夕方まで20分、次の朝まで10分。
+export const DAY_MS = 30 * 60e3;
+export const JST = 9 * 3600e3; // 使用量集計は実際の日本時間
+export const dayOf = now => Math.floor(now / DAY_MS);
+export function islandHour(now){
+  const phase=(now%DAY_MS)/DAY_MS;
+  return phase<2/3 ? 6+18*phase : (18+36*(phase-2/3))%24;
+}
+export function untilMorning(now){
+  const seconds=Math.ceil((DAY_MS-now%DAY_MS)/1000);
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
 
 export const REACH = 1.75; // ます の まんなかから この きょり（ます）まで とどく
 export const SHOP_REACH = 2.6;
@@ -309,10 +319,11 @@ export function villPos(S, v, now) {
   return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, walk: u < 0.5 && Math.hypot(b.x - a.x, b.y - a.y) > 0.1, face: b.x >= a.x ? 1 : -1 };
 }
 const WANTS = ['apple', 'carrot', 'wood', 'stone', 'weed'];
-export const villWant = (S, v, now) => WANTS[Math.floor(hash(S.seed, v, Math.floor(now / (20 * 60e3)), 3) * WANTS.length)];
+export const villWant = (S, v, now) => WANTS[Math.floor(hash(S.seed, v, dayOf(now), 3) * WANTS.length)];
 export const giftValue = (k) => Math.round(ITEMS[k].p * 1.6) + 10;
 
 // ひにちが かわったら: うりね を もどし、くさを はやす
+export const hasApple=(s,i)=>s.o[i]===O.TREE&&hash(s.seed,i,s.day,77)<OBJ[O.TREE].drop[1][2];
 export function daily(S, now) {
   const d = dayOf(now); if (S.day === d) return [];
   const first = S.day === 0; S.day = d; S.sold = {}; if (first) return [];

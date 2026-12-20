@@ -109,7 +109,7 @@ export class Island extends DurableObject {
   send(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); this.use('out'); } catch (e) {} }
   all(o, except) { const s = JSON.stringify(o); for (const ws of this.ctx.getWebSockets()) if (ws !== except && ws.deserializeAttachment()?.pid) this.send(ws, s); }
   pub(p) { return { id: p.id, av: p.av, x: p.x, y: p.y, in: p.in ?? -1 }; }
-  mine(p) { return { gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  mine(p) { return { giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || []]; }
 
   async webSocketMessage(ws, raw) {
@@ -123,6 +123,9 @@ export class Island extends DurableObject {
     else if (++r.c > MAX_PER_SEC) { const P = att.pid && this.players.get(att.pid); if (m.t === 'do' && P && Number.isInteger(m.n)) this.send(ws, { t: 'r', n: m.n, ok: false, why: 'busy', me: this.mine(P), v: this.ver, d: [] }); return; } // しごとは かならず こたえる（がめんの さきよみが のこらない）
     if (m.t === 'hi') return this.hello(ws, m, now);
     const P = att.pid && this.players.get(att.pid); if (!P) return;
+    this.advanceDay(now);
+    if(m.t==='day')return;
+    if(m.t==='food')return this.social.food(ws,P,m);
     if (m.t === 'wave') {
       if(now-(P.wave||0)>1000){P.wave=now;for(const peer of this.social.peers(P.in)) this.send(peer,{t:'wave',id:P.id});}
       return;
@@ -134,6 +137,16 @@ export class Island extends DurableObject {
     if (m.t === 'do') return this.act(ws, P, m, now);
   }
 
+  advanceDay(now) {
+    const day=R.dayOf(now);
+    if (this.S.day===day) return;
+    const tiles=R.daily(this.S,now);
+    if(tiles.length)this.changed(tiles,null);
+    this.dirty.meta=true;
+    this.refreshMine(day);
+    this.all({t:'day',day,sold:this.S.sold});
+    this.later();
+  }
   hello(ws, m, now) {
     if (typeof m.id !== 'string' || !/^[a-z0-9]{16}$/.test(m.id)) return ws.close(1008, 'id');
     for (const o of this.ctx.getWebSockets()) if (o !== ws && o.deserializeAttachment()?.pid === m.id) { o.serializeAttachment({ pid: null }); try { o.close(4000, 'again'); } catch (e) {} }
@@ -148,8 +161,8 @@ export class Island extends DurableObject {
     if (this.bonus && !P.dev) { P.money += this.bonus; P.dev = 1; }
     if (R.houseOf(this.S, P.id) < 0 && !(P.bag.house > 0)) P.bag.house = 1; // まえに きた ひとにも いえキット
     P.mt = now; P.in = -1; this.dirty.p.add(P.id); this.later();
+    this.advanceDay(now);
     ws.serializeAttachment({ pid: P.id, h:null });
-    const tiles = R.daily(this.S, now); if (tiles.length) this.changed(tiles, null);
     const others = [...this.online()].filter(p => p.id !== P.id).map(p => this.pub(p));
     const w = { t: 'w', coast:{...this.coast,cave:undefined}, bench:this.bench, epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
     const since = m.epoch === this.epoch && this.log.length && m.v >= this.log[0].v - 1 ? m.v : -1;
@@ -180,7 +193,8 @@ export class Island extends DurableObject {
   act(ws, P, m, now) {
     if (!Number.isInteger(m.n)) return;
     const a = { a: String(m.a), i: m.i, k: typeof m.k === 'string' ? m.k : '', c: m.c, x: m.x, y: m.y, v: m.v };
-    let tiles = R.daily(this.S, now);
+    this.advanceDay(now);
+    let tiles = [];
     const occupied = a.a==='build' && Number.isInteger(a.i) && [...this.online()].some(q=>R.houseTiles(this.S,a.i).includes(Math.floor(q.y)*W+Math.floor(q.x)));
     const wrongRoom = ['place','take','deco'].includes(a.a) ? P.in!==a.i : P.in>=0 && a.a!=='eat';
     const res = occupied||wrongRoom ? {ok:false,why:'target'} : R.apply(this.S, P, a, now);

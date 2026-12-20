@@ -11,6 +11,45 @@ export class Social {
       return a?.pid && (a.h ?? -1) === h;
     });
   }
+  // 同じ場所にいる相手へ1個。両者の持ち物と送信番号を同時に保存する。
+  food(ws, p, m) {
+    const w = this.world,
+      a = ws.deserializeAttachment();
+    const reject = (why) => w.send(ws, { t: 'food', why, me: w.mine(p) });
+    if (
+      typeof m.k !== 'string' ||
+      !Object.hasOwn(R.ITEMS, m.k) ||
+      !R.ITEMS[m.k].food ||
+      !(p.bag[m.k] > 0) ||
+      m.rev !== (p.giftRev || 0)
+    )
+      return reject('item');
+    const peer = this.peers(p.in).find((s) => s !== ws && s.deserializeAttachment().pid === m.to);
+    const q = peer && w.players.get(m.to);
+    if (!q || q === p || p.in !== q.in) return reject('far');
+    const b = peer.deserializeAttachment();
+    if (!!a.mining !== !!b.mining) return reject('far');
+    if (a.mining) {
+      if (
+        !p.miner ||
+        !q.miner ||
+        p.miner.day !== m.day ||
+        q.miner.day !== m.day ||
+        p.miner.z !== m.floor ||
+        q.miner.z !== m.floor
+      )
+        return reject('far');
+    } else if (m.floor !== undefined || p.in !== m.h || (p.in === -1 && Math.hypot(p.x - q.x, p.y - q.y) > 4.5))
+      return reject('far');
+    if (!--p.bag[m.k]) delete p.bag[m.k];
+    q.bag[m.k] = (q.bag[m.k] || 0) + 1;
+    p.giftRev = (p.giftRev || 0) + 1;
+    w.dirty.p.add(p.id);
+    w.dirty.p.add(q.id);
+    w.ctx.storage.transactionSync(() => w.flush());
+    w.send(ws, { t: 'food', k: m.k, to: q.av, me: w.mine(p) });
+    w.send(peer, { t: 'food', k: m.k, from: p.av, me: w.mine(q) });
+  }
   emit(ws) {
     const { pid, h, pose } = ws.deserializeAttachment();
     for (const other of this.peers(h)) this.world.send(other, { t: 'pose', id: pid, h, p: pose });
@@ -36,7 +75,8 @@ export class Social {
     let slots = 0,
       key;
     if (room) {
-      if (!Number.isFinite(m.x) || !Number.isFinite(m.y) || m.x < 0 || m.x >= R.ROOM_W || m.y < 1 || m.y >= R.ROOM_H) return;
+      if (!Number.isFinite(m.x) || !Number.isFinite(m.y) || m.x < 0 || m.x >= R.ROOM_W || m.y < 1 || m.y >= R.ROOM_H)
+        return;
       Object.assign(pose, { x: m.x, y: m.y, face: m.face < 0 ? -1 : 1 });
       if (m.use) {
         const f = room.f.find(([, x, y]) => x === m.a && y === m.b);

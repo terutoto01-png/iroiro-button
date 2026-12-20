@@ -1,6 +1,6 @@
 import { goals, enemy, route, EXIT, prize, loadout } from './mine.js?v=2';
 import { drawGear } from './gear-art.js?v=1';
-import { ITEMS } from './rules.js?v=10';
+import { ITEMS, untilMorning } from './rules.js?v=11';
 
 const colors = { stone: '#a09ba9', iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
 const names = ['ひかりの坑道', '銀の岩場', '王さまの間'];
@@ -20,7 +20,7 @@ const messages = {
   hit: 'もうすこし！',
   invalid: 'もちものを みてみよう',
 };
-export function caveView({ sheet, label, button, footer, bag, avatar, send, sound, drawEmoji }) {
+export function caveView({ share, sheet, label, button, footer, bag, avatar, send, sound, drawEmoji, now }) {
   const board = document.createElement('canvas');
   board.width = 700;
   board.height = 600;
@@ -31,7 +31,10 @@ export function caveView({ sheet, label, button, footer, bag, avatar, send, soun
   const stats = document.createElement('small');
   sheet.append(status, stats, board, guide);
   const controls = footer();
-  label((bag().bag.pick ? '⛏️ 採掘力２倍　' : '') + '赤い敵には盾　×で帰る・続きは今日中');
+  label((bag().bag.pick ? '⛏️ 採掘力２倍　' : '') + '赤い敵には盾　×で帰る');
+  const clock = document.createElement('small');
+  sheet.append(clock);
+  let lastSecond = -1;
   let state,
     locked = 0,
     last = '',
@@ -57,7 +60,11 @@ export function caveView({ sheet, label, button, footer, bag, avatar, send, soun
   };
   function update(m) {
     const { d, tiles, peers, result } = m;
-    if (result) {
+    if (state && state.d.day !== d.day) {
+      trail = [];
+      last = '新しい朝！ 地下１階から スタート';
+      locked = 0;
+    } else if (result) {
       locked = 0;
       time = performance.now();
       from = state?.d.pos ?? d.pos;
@@ -93,6 +100,7 @@ export function caveView({ sheet, label, button, footer, bag, avatar, send, soun
     const shield = button(controls, '🛡️ 盾', () => act({ guard: true }), danger ? 'ok' : '');
     shield.disabled = !danger;
     const food = Object.keys(bag().bag).filter((k) => ITEMS[k]?.food && bag().bag[k] > 0);
+    if (peers.length && food.length) button(controls, '🎁', () => share(peers, d));
     if (!food.length) button(controls, '🍙 食料なし', () => {}).disabled = true;
     for (const k of food) {
       const b = button(controls, ITEMS[k].e + ' ×' + bag().bag[k], () => act({ food: k }));
@@ -104,6 +112,13 @@ export function caveView({ sheet, label, button, footer, bag, avatar, send, soun
   const c = board.getContext('2d');
   function paint(t) {
     if (!state) return;
+    const stamp = now(),
+      second = Math.floor(stamp / 1000);
+    if (lastSecond !== second) {
+      lastSecond = second;
+      clock.textContent = '朝の入れかえまで ' + untilMorning(stamp);
+      clock.style.color = untilMorning(stamp).startsWith('0:') ? '#b44321' : '';
+    }
     const { d, tiles, peers } = state;
     const rect = (x, y, w, h, r, color) => {
       c.beginPath();
@@ -254,5 +269,11 @@ export function caveView({ sheet, label, button, footer, bag, avatar, send, soun
       drawEmoji(c, av, a + dx, b + 26, 31);
     });
   }
-  return { update, paint };
+  return {
+    refreshFood() {
+      if (state) update({ ...state, result: undefined });
+    },
+    update,
+    paint,
+  };
 }

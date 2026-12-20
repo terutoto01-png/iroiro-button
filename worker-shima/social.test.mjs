@@ -210,7 +210,7 @@ test('共同工事・日替わり採取・釣り・売却・再起動', (t) => {
   go(b, pick.i);
   assert.equal(run(a, pick).event, 'gather');
   assert.equal(run(b, pick).event, 'gone');
-  assert.equal(run(b, pick, now + 86400000).event, 'gather');
+  assert.equal(run(b, pick, now + R.DAY_MS).event, 'gather');
   const hut = R.fishHut(w.S);
   go(a, hut);
   assert.equal(run(a, { a: 'rod' }).event, 'far');
@@ -359,7 +359,7 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
   assert.deepEqual(saved.coast.cave, cave);
   run(b, { leave: true });
   assert.equal(a.s.messages.at(-1).peers.length, 0);
-  const next = run(a, { enter: true }, now + 86400000);
+  const next = run(a, { enter: true }, now + R.DAY_MS);
   assert.equal(next.d.z, 0);
   assert.equal(next.d.won, false);
   assert.equal(next.d.day, cave.day + 1);
@@ -425,4 +425,82 @@ test('装備の消費・防御回数・反撃をサーバーの値で決める',
   assert.equal(hit({ guard: true }), 'guard');
   assert.equal(tiles[31], null);
   assert.equal(p.hun, 73);
+});
+
+test('30分の朝に二人の売値・浜・洞窟を更新し、所持品と畑は残す', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  assert.equal(R.DAY_MS, 1800000);
+  const next = (w.S.day + 1) * R.DAY_MS;
+  assert.equal(R.untilMorning(next - 100), '0:01');
+  assert.equal(R.untilMorning(next), '30:00');
+  assert.equal(R.islandHour(next), 6);
+  assert.equal(R.islandHour(next + 1200000), 18);
+  assert.equal(R.growMs({ ...w.S, fast: 1 }, 'carrot'), 600000);
+  const site = w.S.sites.mine;
+  Object.assign(site, R.FACILITIES.mine.cost);
+  R.setSites(w.S, w.S.sites);
+  for (const o of [a, b]) {
+    o.p.x = (w.S.stairs % 96) + 0.5;
+    o.p.y = Math.floor(w.S.stairs / 96) + 0.5;
+    coastAction(w, o.s, o.p, { a: 'mine', enter: true }, next - 200);
+    o.p.miner.z = 2;
+    o.p.bag.gem = 2;
+  }
+  w.S.sold.wood = 12;
+  w.coast.picked[12] = w.S.day;
+  w.advanceDay(next - 1);
+  assert.equal(w.S.sold.wood, 12);
+  w.advanceDay(next);
+  assert.deepEqual(w.S.sold, {});
+  assert.notEqual(w.coast.picked[12], w.S.day);
+  for (const o of [a, b]) {
+    assert.equal(o.p.miner.z, 0);
+    assert.equal(o.p.bag.gem, 2);
+    assert.equal(o.s.messages.at(-1).day, w.S.day);
+    assert.equal(o.s.messages.at(-2).t, 'cave');
+  }
+  const n = a.s.messages.length;
+  w.advanceDay(next + 50);
+  assert.equal(a.s.messages.length, n);
+});
+test('食べ物を一個だけ渡す。重複・遠距離・別の家・別の階・退出後を拒否', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  a.p.bag.rice = 5;
+  const share = (m = {}) => {
+    w.social.food(a.s, a.p, { to: b.p.id, k: 'rice', h: a.p.in, rev: a.p.giftRev || 0, ...m });
+    return a.s.messages.at(-1);
+  };
+  assert.equal(share({ k: 'house' }).why, 'item');
+  assert.equal(share({ to: a.p.id }).why, 'far');
+  assert.equal(share().to, b.p.av);
+  assert.equal(share({ rev: 0 }).why, 'item');
+  assert.equal(b.s.messages.at(-1).me.bag.rice, 1);
+  b.p.x += 10;
+  assert.equal(share().why, 'far');
+  b.p.in = 4;
+  w.social.enter(b.s, 4);
+  assert.equal(share().why, 'far');
+  a.p.in = 4;
+  w.social.enter(a.s, 4);
+  assert.equal(share().to, b.p.av);
+  for (const o of [a, b]) {
+    o.p.in = -1;
+    o.s.serializeAttachment({ pid: o.p.id, h: -1, mining: true });
+    o.p.miner = miner(5);
+  }
+  b.p.miner.z = 1;
+  assert.equal(share({ floor: 0, day: 5 }).why, 'far');
+  b.p.miner.z = 0;
+  assert.equal(share({ floor: 0, day: 5 }).to, b.p.av);
+  b.leave();
+  assert.equal(share({ floor: 0, day: 5 }).why, 'far');
+  const saved = load();
+  assert.equal(saved.players.get(a.p.id).bag.rice, 2);
+  assert.equal(saved.players.get(b.p.id).bag.rice, 3);
 });

@@ -1,12 +1,27 @@
-import * as R from './rules.js?v=10';
-import { moneyText,coinHTML } from './coin.js?v=1';
+import * as R from './rules.js?v=11';
+import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=1';
-import { caveView } from './cave-ui.js?v=2';
-import { workshops } from './workshops.js?v=3';
+import { caveView } from './cave-ui.js?v=3';
+import { workshops } from './workshops.js?v=4';
 import { itemIcon } from './art.js?v=1';
 import { drawTide } from './tide-art.js?v=1';
 
-export function voyage({ state, visible, player, bag, send, task, notice, stop, focus, avatar, drawEmoji, sound, now }) {
+export function voyage({
+  share,
+  state,
+  visible,
+  player,
+  bag,
+  send,
+  task,
+  notice,
+  stop,
+  focus,
+  avatar,
+  drawEmoji,
+  sound,
+  now,
+}) {
   const atlas = document.querySelector('#atlas'),
     panel = document.querySelector('#voyage'),
     sheet = panel.querySelector('article'),
@@ -52,7 +67,7 @@ export function voyage({ state, visible, player, bag, send, task, notice, stop, 
   }
   function label(text) {
     const b = document.createElement('small');
-    moneyText(b,text);
+    moneyText(b, text);
     sheet.append(b);
   }
   function button(parent, text, run, cls = '') {
@@ -192,7 +207,7 @@ export function voyage({ state, visible, player, bag, send, task, notice, stop, 
       const i = found.get(k);
       if (i !== undefined) pin(i + (k === R.O.TREE ? -6 : 6), e, title, () => go('hit', i));
     }
-    label('えを おすと あるいて いくよ');
+    label('えを おすと あるいて いくよ　•　１日30分');
     if (c)
       label(open() ? '🎣 しおだまり島　かいつう！' : '🪵 ' + b.wood + '/12　🪨 ' + b.stone + '/6　🪙 ' + b.money + '/60');
     const f = footer();
@@ -251,7 +266,7 @@ export function voyage({ state, visible, player, bag, send, task, notice, stop, 
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
       frame('mine', '⛏️ 水晶どうくつ');
-      cave = caveView({ sheet, label, button, footer, bag, avatar, send, sound, drawEmoji });
+      cave = caveView({ share, sheet, label, button, footer, bag, avatar, send, sound, drawEmoji, now });
       send({ t: 'shore', a: 'mine', enter: true });
       return;
     }
@@ -637,5 +652,17 @@ export function voyage({ state, visible, player, bag, send, task, notice, stop, 
     workshops(c, s, L, t, drawEmoji);
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
-  return { equipment, welcome, reply, update, draw, tick, arrive, tap, cancel, map };
+  return {
+    refreshFood: () => cave?.refreshFood(),
+    equipment,
+    welcome,
+    reply,
+    update,
+    draw,
+    tick,
+    arrive,
+    tap,
+    cancel,
+    map,
+  };
 }

@@ -111,6 +111,15 @@
 #voyage .meter{background:#d1b98a;margin-top:6px;display:block;height:7px;border-radius:5px;overflow:hidden}
 #voyage .meter i{display:block;height:100%;background:#24896b}
 @media(max-height:540px){#voyage article{padding:10px;max-height:94vh;width:min(80vw,570px)}#voyage .chart{width:min(64vh,58%);float:left;margin-right:10px}#voyage .offer{padding:4px;margin:5px}#voyage header{margin-bottom:4px}#voyage footer{margin-top:4px}#atlas{left:auto;right:12px;bottom:calc(var(--zb) + var(--cb)*2 + 28px)}}
+#meals{position:fixed;inset:0;z-index:55;background:#17334480;display:grid;place-items:center}
+#meals[hidden]{display:none}
+#meals section{position:relative;display:grid;gap:12px;width:min(325px,90vw);max-height:86vh;overflow-y:auto;touch-action:pan-y;padding:16px;border-radius:24px;background:#fff6dc;box-shadow:0 6px #b48451;color:#634929;font:800 17px system-ui;box-sizing:border-box}
+#meals strong{padding:8px 38px 8px 0}
+#meals button{min-height:44px;border:none;border-radius:15px;background:white;color:#634929;font:800 17px system-ui;box-shadow:0 3px #d9bc8d}
+#meals button.go{color:white;background:#188467;box-shadow:0 3px #0e5a44}
+#meals .dismiss{position:absolute;top:10px;right:10px;width:44px}
+#meals button:disabled{opacity:.48}
+#tip{z-index:56}
 </style>
 </head>
 <body>
@@ -124,8 +133,9 @@
 <div class="islandPanel" id="project" hidden></div>
 <button class="camb" id="zoomIn"><canvas></canvas></button>
 <button class="camb" id="zoomOut"><canvas></canvas></button>
+<div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=21"></script>
+<script type="module" src="shima/main.js?v=22"></script>
 </body>
 </html>
