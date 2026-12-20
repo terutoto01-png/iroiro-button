@@ -1,0 +1,212 @@
+// しまぐらし の サーバー（Cloudflare Workers + Durable Objects）
+// ・あいことば 1つ = しま 1つ = Island 1つ。しまの ほんとうの ようすは ここが もつ（SQLite に のこす）
+// ・がめんは 「おねがい」を おくり、ここが きまり（shima/rules.js）で たしかめて、かわった ますを みんなに くばる
+// ・じかんで かわる もの（さくもつ・たいきゅうの もどり）は はじまった じかんだけ もち、みる ときに けいさんする。だれも いない あいだは うごかない
+import { DurableObject } from 'cloudflare:workers';
+import { initCoast, coastAction } from './coast.js';
+import { Social } from './social.js';
+import * as R from '../../shima/rules.js';
+
+const W = 96, H = 80, CH = 16; // しまの おおきさ・ひとつの かたまり
+const MAX_MSG = 2048, MAX_PER_SEC = 30, FLUSH_MS = 3000, POS_MS = 150;
+const AVS = new Set(['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🦊', '🐧', '🐷', '🐥', '🦁', '🐨']);
+
+function okOrigin(o) {
+  if (!o) return false;
+  if (o === 'https://terutoto01-png.github.io') return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?$/.test(o);
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), m = url.pathname.match(/^\/island\/([a-zA-Z0-9_-]{1,40})(\/stats)?$/);
+    if (!m) return new Response('not found', { status: 404 });
+    const stub = env.ISLAND.get(env.ISLAND.idFromName(m[1]));
+    if (m[2]) return stub.fetch(new Request('https://x/stats'));
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
+    if (!okOrigin(req.headers.get('Origin'))) return new Response('forbidden', { status: 403 });
+    return stub.fetch(req);
+  },
+};
+
+export class Island extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql; this.fast = +(env.FAST || 1);
+    this.social = new Social(this);
+    this.bench = {wood:0,stone:0,by:{}};
+    this.bonus = Math.max(0,Number(env.START_BONUS)||0);
+    this.epoch = Math.floor(Math.random() * 1e9); // この インスタンスの しるし（つなぎなおしで さぶんを おくれるか）
+    this.log = []; this.rates = new Map(); this.posQ = new Set(); this.posT = 0; this.flushT = 0;
+    this.dirty = { c: new Set(), p: new Set(), cr: new Set(), h: new Set(), meta: false };
+    ctx.blockConcurrencyWhile(async () => this.load());
+  }
+
+  // ---- ほぞん ----
+  load() {
+    const q = (s, ...a) => this.sql.exec(s, ...a);
+    q('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
+    q('CREATE TABLE IF NOT EXISTS chunk (id INTEGER PRIMARY KEY, v TEXT)');
+    q('CREATE TABLE IF NOT EXISTS crop (i INTEGER PRIMARY KEY, v TEXT)');
+    q('CREATE TABLE IF NOT EXISTS player (id TEXT PRIMARY KEY, v TEXT)');
+    q('CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, v TEXT)');
+    q('CREATE TABLE IF NOT EXISTS house (i INTEGER PRIMARY KEY, v TEXT)');
+    const meta = q("SELECT v FROM meta WHERE k = 'world'").toArray()[0];
+    this.players = new Map();
+    if (!meta) {
+      const seed = 1 + Math.floor(Math.random() * 2e9);
+      this.S = R.newState(R.makeWorld(seed, W, H), this.fast); this.ver = 1;
+      for (let c = 0; c < (W / CH) * (H / CH); c++) this.dirty.c.add(c);
+      this.dirty.meta = true; this.flush();
+    } else {
+      const m = JSON.parse(meta.v), w = { W: m.W, H: m.H, seed: m.seed, g: new Uint8Array(m.W * m.H), o: new Uint8Array(m.W * m.H) };
+      for (const r of q('SELECT id, v FROM chunk')) {
+        const c = JSON.parse(r.v), cx = r.id % (m.W / CH), cy = Math.floor(r.id / (m.W / CH));
+        for (let k = 0; k < CH * CH; k++) { const i = (cy * CH + Math.floor(k / CH)) * m.W + cx * CH + (k % CH); w.g[i] = c.g.charCodeAt(k) - 48; w.o[i] = c.o.charCodeAt(k) - 48; }
+      }
+      this.S = R.newState(w, this.fast); this.S.day = m.day; this.S.sold = m.sold || {}; this.ver = m.ver; this.bench = m.bench || this.bench;
+      for (const r of q('SELECT i, v FROM crop')) this.S.crop.set(r.i, JSON.parse(r.v));
+      for (const r of q('SELECT i, v FROM house')) this.S.house.set(r.i, JSON.parse(r.v));
+    }
+    for (const r of q('SELECT id, v FROM player')) this.players.set(r.id, JSON.parse(r.v));
+    initCoast(this,meta && JSON.parse(meta.v).coast);
+    this.use('wake');
+  }
+  chunkOf(i) { return Math.floor(R.ty(this.S, i) / CH) * (W / CH) + Math.floor(R.tx(this.S, i) / CH); }
+  markTiles(tiles) { for (const i of tiles) { this.dirty.c.add(this.chunkOf(i)); this.dirty.cr.add(i); } }
+  later() { if (!this.flushT) this.flushT = setTimeout(() => { this.flushT = 0; this.flush(); }, FLUSH_MS); }
+  flush() {
+    const q = (s, ...a) => this.sql.exec(s, ...a); let rows = 0;
+    for (const c of this.dirty.c) {
+      const cx = c % (W / CH), cy = Math.floor(c / (W / CH)); let g = '', o = '';
+      for (let k = 0; k < CH * CH; k++) { const i = (cy * CH + Math.floor(k / CH)) * W + cx * CH + (k % CH); g += String.fromCharCode(48 + this.S.g[i]); o += String.fromCharCode(48 + this.S.o[i]); }
+      q('INSERT OR REPLACE INTO chunk (id, v) VALUES (?, ?)', c, JSON.stringify({ g, o })); rows++;
+    }
+    for (const i of this.dirty.cr) { const c = this.S.crop.get(i); if (c) q('INSERT OR REPLACE INTO crop (i, v) VALUES (?, ?)', i, JSON.stringify(c)); else q('DELETE FROM crop WHERE i = ?', i); rows++; }
+    for (const i of this.dirty.h) { const h = this.S.house.get(i); if (h) q('INSERT OR REPLACE INTO house (i, v) VALUES (?, ?)', i, JSON.stringify(h)); else q('DELETE FROM house WHERE i = ?', i); rows++; }
+    for (const id of this.dirty.p) { const p = this.players.get(id); if (p) { q('INSERT OR REPLACE INTO player (id, v) VALUES (?, ?)', id, JSON.stringify(p)); rows++; } }
+    if (this.dirty.meta || this.dirty.c.size) { const S = this.S; q("INSERT OR REPLACE INTO meta (k, v) VALUES ('world', ?)", JSON.stringify({ W: S.W, H: S.H, seed: S.seed, day: S.day, sold: S.sold, bench:this.bench, coast:this.coast, ver: this.ver })); rows++; }
+    this.dirty = { c: new Set(), p: new Set(), cr: new Set(), h: new Set(), meta: false };
+    if (rows) { this.use('rows', rows + 1); this.saveUse(); }
+  }
+  // ---- つかった りょう（むりょうわくの めやす） ----
+  use(k, n = 1) { const d = new Date(Date.now() + R.JST).toISOString().slice(0, 10); if (!this.u || this.u.day !== d) this.u = { day: d, ...(this.readUse(d) || {}) }; this.u[k] = (this.u[k] || 0) + n; }
+  readUse(d) { const r = this.sql.exec('SELECT v FROM usage WHERE day = ?', d).toArray()[0]; return r && JSON.parse(r.v); }
+  saveUse() { if (this.u) this.sql.exec('INSERT OR REPLACE INTO usage (day, v) VALUES (?, ?)', this.u.day, JSON.stringify({ ...this.u, day: undefined })); }
+
+  // ---- つなぐ ----
+  async fetch(req) {
+    if (new URL(req.url).pathname === '/stats') {
+      const days = this.sql.exec('SELECT day, v FROM usage ORDER BY day DESC LIMIT 7').toArray().map(r => ({ day: r.day, ...JSON.parse(r.v) }));
+      return Response.json({ ver: this.ver, players: this.players.size, online: this.ctx.getWebSockets().length, today: this.u, days });
+    }
+    const pair = new WebSocketPair(), [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server); server.serializeAttachment({ pid: null });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  send(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); this.use('out'); } catch (e) {} }
+  all(o, except) { const s = JSON.stringify(o); for (const ws of this.ctx.getWebSockets()) if (ws !== except && ws.deserializeAttachment()?.pid) this.send(ws, s); }
+  pub(p) { return { id: p.id, av: p.av, x: p.x, y: p.y, in: p.in ?? -1 }; }
+  mine(p) { return { gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || []]; }
+
+  async webSocketMessage(ws, raw) {
+    this.use('in');
+    if (typeof raw !== 'string' || raw.length > MAX_MSG) return;
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    const att = ws.deserializeAttachment() || {};
+    const now = Date.now(), r = this.rates.get(ws);
+    if (!r || now - r.t > 1000) this.rates.set(ws, { t: now, c: 1 });
+    else if (++r.c > MAX_PER_SEC) { const P = att.pid && this.players.get(att.pid); if (m.t === 'do' && P && Number.isInteger(m.n)) this.send(ws, { t: 'r', n: m.n, ok: false, why: 'busy', me: this.mine(P), v: this.ver, d: [] }); return; } // しごとは かならず こたえる（がめんの さきよみが のこらない）
+    if (m.t === 'hi') return this.hello(ws, m, now);
+    const P = att.pid && this.players.get(att.pid); if (!P) return;
+    if (m.t === 'wave') {
+      if(now-(P.wave||0)>1000){P.wave=now;for(const peer of this.social.peers(P.in)) this.send(peer,{t:'wave',id:P.id});}
+      return;
+    }
+    if (m.t === 'shore') return coastAction(this,ws,P,m,now);
+    if (m.t === 'pose') return this.social.move(ws,P,m);
+    if (m.t === 'donate') return this.social.donate(ws,P,m);
+    if (m.t === 'mv') return this.move(ws, P, m, now);
+    if (m.t === 'do') return this.act(ws, P, m, now);
+  }
+
+  hello(ws, m, now) {
+    if (typeof m.id !== 'string' || !/^[a-z0-9]{16}$/.test(m.id)) return ws.close(1008, 'id');
+    for (const o of this.ctx.getWebSockets()) if (o !== ws && o.deserializeAttachment()?.pid === m.id) { o.serializeAttachment({ pid: null }); try { o.close(4000, 'again'); } catch (e) {} }
+    let P = this.players.get(m.id);
+    if (!P) {
+      const spots=[[0,1.5],[-1.25,1.7],[1.25,1.7],[0,2.9],[-1.25,3.1],[1.25,3.1]];
+      const [x,y]=spots.find(([x,y])=>[...this.online()].every(q=>q.in>=0||Math.hypot(q.x-W/2-x,q.y-H/2-y)>1))||spots[0];
+      P = { id:m.id, av:'🐶', ...structuredClone(R.START), x:W/2+x, y:H/2+y, lh:0, mt:now };
+      this.players.set(m.id,P);
+    }
+    if (AVS.has(m.av)) P.av = m.av;
+    if (this.bonus && !P.dev) { P.money += this.bonus; P.dev = 1; }
+    if (R.houseOf(this.S, P.id) < 0 && !(P.bag.house > 0)) P.bag.house = 1; // まえに きた ひとにも いえキット
+    P.mt = now; P.in = -1; this.dirty.p.add(P.id); this.later();
+    ws.serializeAttachment({ pid: P.id, h:null });
+    const tiles = R.daily(this.S, now); if (tiles.length) this.changed(tiles, null);
+    const others = [...this.online()].filter(p => p.id !== P.id).map(p => this.pub(p));
+    const w = { t: 'w', coast:{...this.coast,cave:undefined}, bench:this.bench, epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
+    const since = m.epoch === this.epoch && this.log.length && m.v >= this.log[0].v - 1 ? m.v : -1;
+    if (since >= 0) { const set = new Set(); for (const e of this.log) if (e.v > since) for (const i of e.tiles) set.add(i); w.d = [...set].map(i => R.tileInfo(this.S, i)); }
+    else { const S = this.S; w.full = { W: S.W, H: S.H, seed: S.seed, g: b64(S.g), o: b64(S.o), d: [...new Set([...S.hp.keys(), ...S.crop.keys()])].map(i => R.tileInfo(S, i)) }; }
+    this.send(ws, w);
+    this.all({ t: 'pj', p: this.pub(P) }, ws);
+  }
+  *online() { for (const ws of this.ctx.getWebSockets()) { const id = ws.deserializeAttachment()?.pid, p = id && this.players.get(id); if (p) yield p; } }
+
+  move(ws, P, m, now) {
+    const x = +m.x, y = +m.y; if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const dt = Math.min(2000, now - (P.mt || now)), lim = R.SPEED * (P.hun > 0 ? 1 : R.HUNGRY_SPEED) * dt / 1000 * 1.5 + 1.2;
+    const i = Math.floor(y) * W + Math.floor(x);
+    if (x < 0 || y < 0 || x >= W || y >= H || Math.hypot(x - P.x, y - P.y) > lim || !R.walkable(this.S, i)) { this.send(ws, { t: 'pos', x: P.x, y: P.y }); P.mt = now; return; }
+    const hin = Number.isInteger(m.h) && this.S.house.has(m.h) ? m.h : -1;
+    if(hin>=0 && P.in!==hin && Math.hypot(x-(hin%W+R.HOUSE_W/2),y-(Math.floor(hin/W)+R.HOUSE_H+.5))>1.1){
+      this.send(ws,{t:'stand',h:hin,exit:true});return;
+    }
+    const prev = ws.deserializeAttachment();
+    if(hin===-1 && prev.pose?.key==='bench' && Math.hypot(x-P.x,y-P.y)>.01)this.social.move(ws,P,{h:-1});
+    this.social.enter(ws,hin);
+    P.x = x; P.y = y; P.mt = now; P.in = hin; this.dirty.p.add(P.id); this.later();
+    this.posQ.add(P.id); if (!this.posT) this.posT = setTimeout(() => this.sendPos(), POS_MS);
+  }
+  sendPos() { this.posT = 0; const p = []; for (const id of this.posQ) { const q = this.players.get(id); if (q) p.push([id, Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100, q.in ?? -1]); } this.posQ.clear(); if (p.length) this.all({ t: 'ps', p }); }
+
+  act(ws, P, m, now) {
+    if (!Number.isInteger(m.n)) return;
+    const a = { a: String(m.a), i: m.i, k: typeof m.k === 'string' ? m.k : '', c: m.c, x: m.x, y: m.y, v: m.v };
+    let tiles = R.daily(this.S, now);
+    const occupied = a.a==='build' && Number.isInteger(a.i) && [...this.online()].some(q=>R.houseTiles(this.S,a.i).includes(Math.floor(q.y)*W+Math.floor(q.x)));
+    const wrongRoom = ['place','take','deco'].includes(a.a) ? P.in!==a.i : P.in>=0 && a.a!=='eat';
+    const res = occupied||wrongRoom ? {ok:false,why:'target'} : R.apply(this.S, P, a, now);
+    if(res.ok && a.a==='take')this.social.removed(a.i,this.S.house.get(a.i));
+    if (res.ok) {
+      for (const [id, k, n] of res.gave || []) if (id !== P.id) { const q = this.players.get(id); if (q) { q.bag[k] = (q.bag[k] || 0) + n; this.dirty.p.add(id); this.giveTo(id, q); } }
+      tiles = tiles.concat(res.tiles); if (res.sold) this.dirty.meta = true;
+      for (const i of res.houses || []) { this.dirty.h.add(i); this.all({ t: 'h', h: this.hs(i) }, ws); }
+    }
+    this.dirty.p.add(P.id); this.later();
+    if (tiles.length) this.changed(tiles, ws);
+    this.send(ws, { t: 'r', n: m.n, ok: res.ok, h: res.ok && res.houses ? res.houses.map(i => this.hs(i)) : undefined, why: res.why, me: this.mine(P), v: this.ver, d: tiles.map(i => R.tileInfo(this.S, i)), sold: res.sold ? this.S.sold : undefined });
+    if (res.sold) this.all({ t: 'sold', sold: this.S.sold }, ws);
+  }
+  giveTo(id, q) { for (const ws of this.ctx.getWebSockets()) if (ws.deserializeAttachment()?.pid === id) this.send(ws, { t: 'me', me: this.mine(q) }); }
+  changed(tiles, actor) {
+    this.ver++; this.log.push({ v: this.ver, tiles }); if (this.log.length > 2000) this.log.shift();
+    this.markTiles(tiles); this.dirty.meta = true;
+    this.all({ t: 'ch', v: this.ver, d: tiles.map(i => R.tileInfo(this.S, i)) }, actor);
+  }
+
+  async webSocketClose(ws) { this.bye(ws); }
+  async webSocketError(ws) { this.bye(ws); }
+  bye(ws) {
+    const {pid:id,mining}=ws.deserializeAttachment()||{}; ws.serializeAttachment({ pid: null }); if(mining)this.refreshMine(); this.rates.delete(ws);
+    if (id) {this.casts.delete(id); this.all({ t: 'pl', id });}
+    if (![...this.online()].length) { if (this.flushT) { clearTimeout(this.flushT); this.flushT = 0; } this.flush(); }
+  }
+}
+
+function b64(a) { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); }

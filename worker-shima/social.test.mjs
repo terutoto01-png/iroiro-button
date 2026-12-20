@@ -1,0 +1,428 @@
+// node --test worker-shima/social.test.mjs
+// 実際の Island と SQLite を使い、Cloudflare の接続と時刻待ちだけを置き換える。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import * as R from '../shima/rules.js';
+import { initCoast, coastAction } from './src/coast.js';
+import { Social } from './src/social.js';
+const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8')
+  .replace(/^import .*$/gm, '')
+  .replace('export default', 'const worker =')
+  .replace('export class Island', 'class Island');
+const Island = Function(
+  'DurableObject',
+  'Social',
+  'initCoast',
+  'coastAction',
+  'R',
+  src + '\nreturn Island'
+)(
+  class {
+    constructor(ctx) {
+      this.ctx = ctx;
+    }
+  },
+  Social,
+  initCoast,
+  coastAction,
+  R
+);
+function fixture(t) {
+  const db = new DatabaseSync(':memory:');
+  const sockets = new Set();
+  t.after(() => db.close());
+  const ctx = {
+    storage: {
+      sql: {
+        exec(sql, ...args) {
+          const rows = db.prepare(sql).all(...args);
+          rows.toArray = () => rows;
+          return rows;
+        },
+      },
+      transactionSync(fn) {
+        db.exec('BEGIN');
+        try {
+          fn();
+          db.exec('COMMIT');
+        } catch (e) {
+          db.exec('ROLLBACK');
+          throw e;
+        }
+      },
+    },
+    getWebSockets: () => [...sockets],
+    blockConcurrencyWhile: (fn) => fn(),
+  };
+  function load() {
+    const w = new Island(ctx, { FAST: '30' });
+    w.later = () => {};
+    t.after(() => {
+      clearTimeout(w.posT);
+      clearTimeout(w.flushT);
+    });
+    return w;
+  }
+  function join(w, id) {
+    let a = { pid: null };
+    const s = {
+      messages: [],
+      serializeAttachment(x) {
+        a = structuredClone(x);
+      },
+      deserializeAttachment() {
+        return structuredClone(a);
+      },
+      send(x) {
+        this.messages.push(JSON.parse(x));
+      },
+    };
+    sockets.add(s);
+    w.hello(s, { id, av: '🐶' }, Date.now());
+    const p = w.players.get(id);
+    w.move(s, p, { x: p.x, y: p.y, h: -1 }, Date.now());
+    return {
+      s,
+      p,
+      leave() {
+        sockets.delete(s);
+        w.bye(s);
+      },
+    };
+  }
+  return { load, join };
+}
+test('ベンチの最終枠は一度だけ消費し、直後の再起動でも両方が残る', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  for (const { p } of [a, b]) {
+    assert.equal(p.money, 50);
+    Object.assign(p, R.benchSite(w.S));
+    p.bag = { wood: 6, stone: 3 };
+    w.dirty.p.add(p.id);
+  }
+  const give = ({ s, p }, k, slot) => w.social.donate(s, p, { k, slot });
+  for (let i = 0; i < 6; i++) give(a, 'wood', i);
+  give(b, 'stone', 0);
+  give(b, 'stone', 1);
+  give(a, 'stone', 2);
+  give(a, 'stone', 2);
+  give(b, 'stone', 2);
+  const restored = load();
+  assert(R.complete(restored.bench));
+  assert.equal(Object.keys(restored.bench.by).length, 2);
+  assert.equal(restored.players.get(a.p.id).bag.stone, 2);
+  assert.equal(restored.players.get(b.p.id).bag.stone, 1);
+  assert(!restored.players.get(a.p.id).bag.wood);
+  for (const [i, { s, p }] of [a, b].entries()) {
+    w.social.move(s, p, { h: -1, use: true });
+    assert.equal(s.deserializeAttachment().pose.slot, i);
+  }
+  assert(!R.complete(fixture(t).load().bench));
+});
+test('6人で室内外を分け、ソファの同時利用・途中入室・退席・撤去・照明を検証', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    peers = Array.from({ length: 6 }, (_, i) => join(w, String(i).repeat(16)));
+  const h = Array.from(w.S.g.keys()).find((i) => R.canBuild(w.S, i));
+  const room = {
+    own: peers[0].p.id,
+    f: [
+      ['sofa', 2, 3],
+      ['lamp', 4, 3],
+      ['radio', 5, 3],
+    ],
+  };
+  w.S.house.set(h, room);
+  const enter = ({ s, p }) => {
+    p.x = (h % 96) + 2;
+    p.y = Math.floor(h / 96) + 3.5;
+    w.move(s, p, { x: p.x, y: p.y, h }, Date.now());
+  };
+  const use = ({ s, p }, x) => w.social.move(s, p, { h, x: x + 0.5, y: 4.5, use: true, a: x, b: 3 });
+  peers.slice(0, 3).forEach(enter);
+  peers.slice(0, 3).forEach((o) => use(o, 2));
+  const [a, b, c, d, e, f] = peers;
+  assert.equal(a.s.deserializeAttachment().pose.slot, 0);
+  assert.equal(b.s.deserializeAttachment().pose.slot, 1);
+  assert.equal(c.s.messages.at(-1).t, 'stand');
+  enter(d);
+  assert.equal(d.s.messages.filter((m) => m.h === h && m.p?.seat).length, 2);
+  assert(!e.s.messages.some((m) => m.h === h));
+  assert(!f.s.messages.some((m) => m.h === h));
+  b.leave();
+  use(c, 2);
+  assert.equal(c.s.deserializeAttachment().pose.slot, 1);
+  use(d, 4);
+  use(d, 5);
+  w.flush();
+  assert.deepEqual(load().S.house.get(h).active, ['4,3', '5,3']);
+  w.act(a.s, a.p, { n: 1, a: 'take', i: h, x: 2, y: 3 }, Date.now());
+  assert(!a.s.deserializeAttachment().pose.seat);
+  assert(!c.s.deserializeAttachment().pose.seat);
+  a.leave();
+  use(c, 4);
+  assert.deepEqual(room.active, ['5,3']);
+});
+
+test('500島の橋は元の海だけを使い、開通後に広場から釣り場まで歩ける', () => {
+  for (let seed = 1; seed <= 500; seed++) {
+    const s = R.newState(R.makeWorld(seed, 96, 80));
+    const sites = R.planSites(s, []);
+    assert.deepEqual(Object.keys(sites), ['mill', 'cafe', 'mine', 'forge']);
+    const c = R.planCoast(s);
+    assert(c, 'seed ' + seed);
+    const ends = [R.fishHut(s), ...R.fishingSpots(s)];
+    for (const i of [...c.rows.flat(), ...c.island]) assert.equal(s.g[i], R.G.WATER);
+    assert(c.supplies.length === 12);
+    R.setCoast(s, c, { wood: 12, stone: 6, money: 59 });
+    for (const i of [...c.rows.flat(), ...c.island]) assert(!R.walkable(s, i));
+    R.setCoast(s, c, { ...R.BRIDGE_COST });
+    const seen = new Set([41 * s.W + 48]);
+    for (const i of seen)
+      for (const j of [i + 1, i - 1, i + s.W, i - s.W])
+        if (!seen.has(j) && Math.abs((i % s.W) - (j % s.W)) <= 1 && R.walkable(s, j)) seen.add(j);
+    for (const i of [...ends, ...c.supplies, sites.mill.door, sites.cafe.door, sites.mine.door, sites.forge.door])
+      assert(seen.has(i), 'seed ' + seed + ' goal ' + i);
+  }
+});
+test('共同工事・日替わり採取・釣り・売却・再起動', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'cccccccccccccccc'),
+    b = join(w, 'dddddddddddddddd');
+  const c = w.coast.layout;
+  const go = ({ p }, i) => {
+    p.x = (i % 96) + 0.5;
+    p.y = Math.floor(i / 96) + 0.5;
+  };
+  const now = Date.now();
+  function run({ s, p }, m, at = now) {
+    coastAction(w, s, p, m, at);
+    return s.messages.at(-1);
+  }
+  const pick = { a: 'gather', i: c.supplies[0] };
+  go(a, pick.i);
+  go(b, pick.i);
+  assert.equal(run(a, pick).event, 'gather');
+  assert.equal(run(b, pick).event, 'gone');
+  assert.equal(run(b, pick, now + 86400000).event, 'gather');
+  const hut = R.fishHut(w.S);
+  go(a, hut);
+  assert.equal(run(a, { a: 'rod' }).event, 'far');
+  go(a, c.start);
+  go(b, c.start);
+  run(a, { a: 'visit' });
+  a.p.bag.wood = 12;
+  b.p.bag.stone = 6;
+  go(a, 41 * 96 + 48);
+  const offer = (k, n, rev) => ({ a: 'give', k, n, rev });
+  run(a, offer('wood', 12, 0));
+  run(b, offer('stone', 6, 1));
+  run(a, offer('money', 50, 2));
+  assert.equal(run(a, offer('money', 50, 2)).event, 'changed');
+  assert.equal(run(b, offer('money', -1, 3)).event, 'changed');
+  assert(!R.bridgeOpen(w.coast.bridge));
+  run(b, offer('money', 10, 3));
+  run(b, offer('money', 10, 3));
+  assert.equal(b.p.money, 40);
+  assert.equal(a.p.money, 0);
+  assert(R.bridgeOpen(load().coast.bridge));
+  go(a, hut);
+  run(a, { a: 'rod' });
+  const i = R.fishingSpots(w.S)[0];
+  go(a, i);
+  const { bite } = run(a, { a: 'cast', i }),
+    reel = { a: 'reel', bite };
+  const fish = run(a, reel, bite + 500).k;
+  assert(R.FISH.includes(fish));
+  assert.equal(run(a, reel, bite + 550).event, 'miss');
+  go(a, R.shopDoor(w.S));
+  w.act(a.s, a.p, { a: 'sell', k: fish, c: 1, n: 4 }, bite + 2000);
+  w.flush();
+  assert.equal(load().players.get(a.p.id).money, R.ITEMS[fish].p);
+});
+test('橋の開通前に木工所と食堂を共同建設し、再送と再起動で材料や製品が増減しない', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  let rev = 0;
+  for (const [site, spec] of Object.entries(R.FACILITIES)) {
+    const target = w.S.sites[site],
+      i = target.door;
+    const call = ({ s, p }, m) => {
+      coastAction(w, s, p, { site, ...m }, Date.now());
+      return s.messages.at(-1).event;
+    };
+    const first = { a: 'give', k: 'wood', n: 1, rev: 0 };
+    a.p.x = a.p.y = 1;
+    assert.equal(call(a, first), 'far');
+    for (const { p } of [a, b]) {
+      p.x = (i % 96) + 0.5;
+      p.y = Math.floor(i / 96) + 0.5;
+      p.money = spec.cost.money;
+      p.bag.wood = spec.cost.wood;
+    }
+    assert(!R.walkable(w.S, i - 96));
+    if (spec.recipes.length) assert.equal(call(a, { a: 'make', k: spec.recipes[0][0], rev }), 'far');
+    assert.equal(call(a, first), 'give');
+    assert.equal(call(b, first), 'short');
+    assert.equal(b.p.bag.wood, spec.cost.wood);
+    for (const [k, total] of Object.entries(spec.cost)) {
+      const n = total - target[k];
+      if (k !== 'money') b.p.bag[k] = n;
+      assert.equal(call(b, { a: 'give', k, n, rev: target.rev }), 'give');
+    }
+    assert.equal(b.p.money, 0);
+    assert(R.finished(site, target));
+    for (const [k, , needs] of spec.recipes) {
+      const m = { a: 'make', k, rev };
+      Object.assign(a.p.bag, needs);
+      assert.equal(call(a, m), 'make');
+      for (const key of Object.keys(needs)) assert(!a.p.bag[key]);
+      Object.assign(a.p.bag, needs);
+      assert.equal(call(a, m), 'short');
+      assert.equal(a.p.bag[k], 1);
+      rev++;
+    }
+  }
+  const restored = load(),
+    p = restored.players.get(a.p.id);
+  assert.deepEqual(restored.S.sites, w.S.sites);
+  assert.equal(p.craftRev, rev);
+  assert.equal(p.bag.chair, 1);
+  assert.equal(p.bag.soup, 1);
+  assert(!R.bridgeOpen(restored.coast.bridge));
+});
+
+import { enemy, route, EXIT } from '../shima/mine.js';
+import { target } from './mine-sim.mjs';
+test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、翌日更新', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  const site = w.S.sites.mine;
+  const now = Date.now();
+  const run = (o, m, at = now) => {
+    coastAction(w, o.s, o.p, { a: 'mine', ...m }, at);
+    return o.s.messages.at(-1);
+  };
+  assert.equal(run(a, { enter: true }).event, 'far');
+  Object.assign(site, R.FACILITIES.mine.cost);
+  R.setSites(w.S, w.S.sites);
+  assert(R.walkable(w.S, w.S.stairs));
+  assert.equal(run(a, { enter: true }).event, 'far');
+  for (const o of [a, b]) {
+    o.p.x = (w.S.stairs % 96) + 0.5;
+    o.p.y = Math.floor(w.S.stairs / 96) + 0.5;
+    o.p.bag.soup = 5;
+    assert.equal(run(o, { enter: true }).result, 'enter');
+  }
+  assert.equal(a.s.messages.at(-1).peers.length, 1);
+  const cave = w.coast.cave;
+  const m = { day: cave.day, seq: 0, i: EXIT, hp: 0 };
+  assert(['locked', 'blocked'].includes(run(a, m).result));
+  const i = target(a.p.miner, cave.floors[0]),
+    hp = cave.floors[0][i].hp;
+  assert(route(cave.floors[0], 38, i));
+  const hit = { ...m, i, hp };
+  assert.equal(run(a, hit).result, 'hit');
+  assert.equal(run(a, hit).result, 'stale');
+  assert.equal(run(b, hit).result, 'stale');
+  assert.equal(b.p.hun, 100);
+  assert.equal(cave.floors[0][i].hp, hp - 1);
+  for (let j = 0; j < 150; j++) {
+    const o = j % 2 ? a : b,
+      d = o.p.miner;
+    if (d.won) continue;
+    const tiles = cave.floors[d.z],
+      i = target(d, tiles);
+    const move = { day: d.day, seq: d.seq, i, hp: tiles[i]?.hp || 0 };
+    if (d.danger !== null && enemy(tiles[d.danger])) move.guard = true;
+    else if (move.hp && o.p.hun < 3) move.food = 'soup';
+    const reply = run(o, move);
+    assert.equal(d.seq, move.seq + 1, reply.result);
+    if (reply.result === 'won') assert.equal(run(o, move).result, 'stale');
+  }
+  const saved = load();
+  for (const o of [a, b]) {
+    const p = saved.players.get(o.p.id);
+    assert(p.miner.won);
+    assert.equal(p.bag.gem, 1);
+  }
+  assert.deepEqual(saved.coast.cave, cave);
+  run(b, { leave: true });
+  assert.equal(a.s.messages.at(-1).peers.length, 0);
+  const next = run(a, { enter: true }, now + 86400000);
+  assert.equal(next.d.z, 0);
+  assert.equal(next.d.won, false);
+  assert.equal(next.d.day, cave.day + 1);
+  assert.equal(a.p.bag.gem, 1);
+});
+
+import { miner, play } from '../shima/mine.js';
+test('鍛冶屋の装備は本人だけが製作・着脱でき、再送や再起動で消費しない', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  const site = w.S.sites.forge;
+  Object.assign(site, R.FACILITIES.forge.cost);
+  const act = (o, m) => {
+    coastAction(w, o.s, o.p, m, Date.now());
+    return o.s.messages.at(-1);
+  };
+  const make = { a: 'make', site: 'forge', k: 'sword', rev: 0 };
+  const equip = { a: 'equip', k: 'sword', rev: 1, remove: true };
+  a.p.bag = { wood: 4, iron: 2 };
+  a.p.x = (site.door % 96) + 0.5;
+  a.p.y = Math.floor(site.door / 96) + 0.5;
+  assert.equal(act(a, make).me.gear.weapon, 'sword');
+  assert.equal(act(a, { ...make, rev: 1 }).event, 'short');
+  assert.deepEqual(a.p.bag, { wood: 2, iron: 1, sword: 1 });
+  assert.equal(act(b, { ...equip, rev: 0, remove: false }).event, 'gearChanged');
+  assert.equal(act(a, { ...equip, k: 'hammer', remove: false }).event, 'gearChanged');
+  assert.equal(act(a, equip).me.gear.weapon, null);
+  assert.equal(act(a, { ...equip, remove: false }).event, 'gearChanged');
+  assert.equal(act(a, { ...equip, rev: 2, remove: false }).me.gear.weapon, 'sword');
+  const restored = load().players.get(a.p.id);
+  assert.equal(restored.gear.weapon, 'sword');
+  assert.equal(restored.bag.sword, 1);
+  assert.equal(restored.craftRev, 3);
+});
+test('装備の消費・防御回数・反撃をサーバーの値で決める', () => {
+  const tiles = Array(42).fill(null),
+    cave = { day: 1, floors: [tiles] };
+  const p = {
+    miner: miner(1),
+    bag: { hammer: 1, plate: 1, sword: 1, mirror: 1 },
+    gear: { weapon: 'hammer', armor: 'plate' },
+    hun: 5,
+  };
+  const hit = (args = {}) => play(cave, p, { day: 1, seq: p.miner.seq, i: 31, hp: tiles[31]?.hp || 0, ...args }, R.ITEMS);
+  tiles[31] = { k: 'king', hp: 5 };
+  assert.equal(hit({ power: 99 }), 'hungry');
+  p.hun = 100;
+  hit();
+  assert.equal(tiles[31].hp, 2);
+  assert.equal(p.hun, 94);
+  assert.equal(hit(), 'blockedHit');
+  assert.equal(p.miner.hearts, 3);
+  tiles[31] = { k: 'king', hp: 5 };
+  hit();
+  hit();
+  assert.equal(p.miner.hearts, 2);
+  p.gear = { weapon: 'sword', armor: 'mirror' };
+  tiles[31] = { k: 'king', hp: 5 };
+  hit();
+  assert.equal(tiles[31].hp, 3);
+  assert.equal(hit({ guard: true }), 'guard');
+  assert.equal(tiles[31], null);
+  assert.equal(p.hun, 73);
+});

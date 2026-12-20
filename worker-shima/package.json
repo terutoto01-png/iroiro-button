@@ -1,0 +1,9 @@
+{
+  "name": "iroiro-shima-worker",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --port 8788 --ip 0.0.0.0 --persist-to .state",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

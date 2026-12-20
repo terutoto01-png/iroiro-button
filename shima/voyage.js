@@ -1,0 +1,640 @@
+import * as R from './rules.js?v=10';
+import { gearIcon } from './gear-art.js?v=1';
+import { caveView } from './cave-ui.js?v=2';
+import { workshops } from './workshops.js?v=3';
+import { itemIcon } from './art.js?v=1';
+import { drawTide } from './tide-art.js?v=1';
+
+export function voyage({ state, visible, player, bag, send, task, notice, stop, focus, avatar, drawEmoji, sound, now }) {
+  const atlas = document.querySelector('#atlas'),
+    panel = document.querySelector('#voyage'),
+    sheet = panel.querySelector('article'),
+    reel = document.querySelector('#reel');
+  let page = '',
+    cast = null,
+    preview = 0,
+    waiting = false,
+    seen = '',
+    done = false;
+  const home = 41 * 96 + 48;
+  const open = () => R.bridgeOpen(state().bridge);
+  const near = (i, d) => Math.hypot(player.x - ((i % 96) + 0.5), player.y - (Math.floor(i / 96) + 0.5)) <= d;
+  const money = (k) => (k === 'money' ? bag().money : bag().bag[k] || 0);
+  const icon = (k) => (k === 'money' ? '🪙' : R.ITEMS[k].e);
+  function request(a, params = {}) {
+    if (waiting && performance.now() - waiting < 4000) return;
+    waiting = performance.now();
+    send({ t: 'shore', a, ...params });
+  }
+  let cave;
+  function close() {
+    if (cave) {
+      cave = null;
+      send({ t: 'shore', a: 'mine', leave: true });
+    }
+    page = '';
+    panel.hidden = true;
+    sheet.replaceChildren();
+  }
+  function cancel() {
+    if (preview) focus(null);
+    preview = 0;
+    cast = null;
+    reel.hidden = true;
+    close();
+  }
+  function frame(key, title) {
+    page = key;
+    panel.hidden = false;
+    sheet.innerHTML = '<header>' + title + '<button aria-label="とじる">×</button></header>';
+    sheet.querySelector('button').onclick = close;
+  }
+  function label(text) {
+    const b = document.createElement('small');
+    b.textContent = text;
+    sheet.append(b);
+  }
+  function button(parent, text, run, cls = '') {
+    const el = document.createElement('button');
+    el.textContent = text;
+    el.className = cls;
+    el.onclick = run;
+    parent.append(el);
+    return el;
+  }
+  function footer() {
+    const f = document.createElement('footer');
+    sheet.append(f);
+    return f;
+  }
+  sheet.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
+  panel.onclick = (e) => {
+    if (e.target === panel) close();
+  };
+  function go(kind, i, r = 1.75) {
+    if (kind === 'mine' && R.finished('mine', state().sites.mine)) {
+      i = state().stairs;
+      r = 1;
+    }
+    cancel();
+    stop();
+    if (!task(kind, i, r)) notice('とおれないよ。木や 岩を どけよう');
+  }
+  function shore() {
+    const s = state(),
+      i = s.coast.supplies.find((i) => s.picked[i] !== R.dayOf(now()));
+    if (i === undefined) {
+      notice('あした また ひろえるよ');
+      close();
+      return;
+    }
+    go('gather', i);
+  }
+  function map() {
+    cancel();
+    stop();
+    const s = visible(),
+      b = s.bridge,
+      c = s.coast;
+    frame('map', 'しまの ちず');
+    const wrap = document.createElement('div');
+    wrap.className = 'chart';
+    sheet.append(wrap);
+    const cv = document.createElement('canvas');
+    wrap.append(cv);
+    cv.width = 576;
+    cv.height = 480;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#65c2dd';
+    ctx.fillRect(0, 0, 576, 480);
+    const tile = (i, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect((i % 96) * 6, Math.floor(i / 96) * 6, 6, 6);
+    };
+    for (let i = 0; i < s.g.length; i++) {
+      if (s.g[i]) tile(i, ['', '#f6da93', '#9ad668', '#bd804d', '#f2d6a4'][s.g[i]]);
+      if (s.o[i] === R.O.TREE) tile(i, '#449a5e');
+      if ([R.O.ROCK, R.O.BIG].includes(s.o[i])) tile(i, '#809790');
+    }
+    for (const i of c?.island || []) tile(i, '#ffe094');
+    for (const i of c?.rows.flat() || []) tile(i, open() ? '#ab6336' : '#bbe2df');
+    for (const [i, h] of s.house)
+      drawEmoji(ctx, h.own === bag().id ? '🏠' : '🏡', ((i % 96) + 2) * 6, (Math.floor(i / 96) + 1) * 6, 23);
+    // 小さい画面でも隣の行き先を指で隠さないよう、近い空き位置にピンをずらす。
+    const placed = [];
+    const size = wrap.clientWidth;
+    const pin = (i, text, title, run, main = false) => {
+      const el = button(wrap, text, run, 'pin' + (main ? ' goal' : ''));
+      el.title = title;
+      el.setAttribute('aria-label', title);
+      const x = (((i % s.W) + 0.5) * size) / s.W;
+      const y = ((Math.floor(i / s.W) + 0.5) * size) / s.W;
+      const r = Math.max(el.offsetWidth, el.offsetHeight) / 2 + 2;
+      let px = x,
+        py = y;
+      search: for (let d = 0; d < size; d += 4) {
+        for (let n = 0; n < 24; n++) {
+          const a = (n * Math.PI) / 12;
+          const u = x + d * Math.cos(a),
+            v = y + d * Math.sin(a);
+          if (u < r || v < r || u > size - r || v > (size * s.H) / s.W - r) continue;
+          if (placed.some(([cx, cy, cr]) => Math.hypot(cx - u, cy - v) < cr + r)) continue;
+          px = u;
+          py = v;
+          break search;
+        }
+      }
+      placed.push([px, py, r]);
+      el.style.left = (px / size) * 100 + '%';
+      el.style.top = (((py / size) * s.W) / s.H) * 100 + '%';
+    };
+    const px = player.x * 6,
+      py = player.y * 6;
+    const marker = document.createElement('span');
+    marker.textContent = avatar;
+    marker.style.left = px / 5.76 + '%';
+    marker.style.top = py / 4.8 + '%';
+    marker.className = 'here';
+    wrap.append(marker);
+    const approach = () => go('visit', c.start);
+    if (c)
+      pin(
+        open() ? R.fishHut(s) : c.start,
+        open() ? '🎣' : '🔨',
+        open() ? 'つりごや' : 'はしの こうじ',
+        open() ? () => go('rod', R.fishHut(s)) : approach,
+        true
+      );
+    pin(R.shopDoor(s) - 6 * s.W, '🏪', 'おみせ', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
+    pin(home + 5 * s.W, '⛲', 'ひろば', () => go('plaza', home));
+    for (const [id, site] of Object.entries(s.sites)) {
+      const spec = R.FACILITIES[id];
+      pin(site.door - s.W, spec.icon, spec.name, () => go(id, site.door, 1.15));
+    }
+    if (c) pin(c.supplies[0], '🐚', 'ながれ木と 石', shore);
+    // 採取先は広場からの直線距離より、今いる場所から歩ける道を優先する。
+    const found = new Map(),
+      seen = new Set([Math.floor(player.y) * s.W + Math.floor(player.x)]);
+    for (const j of seen) {
+      for (const i of [j - s.W, j + 1, j - 1, j + s.W]) {
+        if (i < 0 || i >= s.o.length || Math.abs((i % s.W) - (j % s.W)) > 1 || seen.has(i)) continue;
+        const k = s.o[i];
+        if (!found.has(k) && ((k === R.O.TREE && i % s.W < 34) || (k === R.O.ROCK && i % s.W > 61))) found.set(k, i);
+        if (R.walkable(s, i)) seen.add(i);
+      }
+      if (found.size === 2) break;
+    }
+    for (const [k, e, title] of [
+      [R.O.TREE, '🌳', '木を きる'],
+      [R.O.ROCK, '🪨', '石を とる'],
+    ]) {
+      const i = found.get(k);
+      if (i !== undefined) pin(i + (k === R.O.TREE ? -6 : 6), e, title, () => go('hit', i));
+    }
+    label('えを おすと あるいて いくよ');
+    if (c)
+      label(open() ? '🎣 しおだまり島　かいつう！' : '🪵 ' + b.wood + '/12　🪨 ' + b.stone + '/6　🪙 ' + b.money + '/60');
+    const f = footer();
+    if (open()) button(f, '🎣 つりに いく', () => go('rod', R.fishHut(s)), 'ok');
+    else if (c) {
+      button(f, '🔨 はしへ', approach, 'ok');
+      if (bag().visited) button(f, '⛲ きふする', () => (near(home, 8) ? build() : go('fund', home)));
+    }
+    for (const [id, p] of Object.entries(s.sites)) {
+      const spec = R.FACILITIES[id];
+      button(f, spec.icon + ' ' + spec.name, () => go(id, p.door, 1.15), R.finished(id, p) ? 'ok' : '');
+    }
+    button(f, '🏪 うりに いく', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
+  }
+  atlas.onclick = map;
+  let current = '';
+  function equipment() {
+    stop();
+    current = '';
+    frame('equipment', '⚔️ そうび');
+    label('ぶき と よろい を １つずつ えらぼう');
+    for (const [k] of R.FACILITIES.forge.recipes) {
+      const it = R.ITEMS[k],
+        active = bag().gear?.[it.slot] === k;
+      if (!money(k)) continue;
+      const row = document.createElement('div');
+      row.className = 'offer';
+      row.dataset.equip = k;
+      const desc = document.createElement('span');
+      row.append(gearIcon(k));
+      desc.textContent = it.name + (active ? ' ✓' : '');
+      const sub = document.createElement('small');
+      sub.textContent = it.effect;
+      sub.style.textAlign = 'left';
+      desc.append(sub);
+      row.append(desc);
+      button(
+        row,
+        active ? 'はずす' : 'つける',
+        () => request('equip', { k, remove: active, rev: bag().craftRev }),
+        active ? '' : 'ok'
+      );
+      sheet.append(row);
+    }
+    label('🍙 は １回の攻撃で へる おなか');
+    const f = footer(),
+      sites = state().sites;
+    if (sites.forge) button(f, '⚒️ かじや', () => go('forge', sites.forge.door, 1.15));
+    if (sites.mine) button(f, '⛏️ 石だんへ', () => go('mine', sites.mine.door, 1.15), 'ok');
+  }
+  function workshop(site) {
+    current = site;
+    const spec = R.FACILITIES[site],
+      p = state().sites[site];
+    if (!R.finished(site, p)) return build(site);
+    if (site === 'mine') {
+      if (!near(state().stairs, 0.9)) return go(site, p.door);
+      frame('mine', '⛏️ 水晶どうくつ');
+      cave = caveView({ sheet, label, button, footer, bag, avatar, send, sound, drawEmoji });
+      send({ t: 'shore', a: 'mine', enter: true });
+      return;
+    }
+    frame('recipes', spec.icon + ' ' + spec.name);
+    label(
+      site === 'forge'
+        ? 'つくると すぐ装備！ ⚔️ で きがえよう'
+        : site === 'mill'
+          ? 'つくったら おうちで かざろう'
+          : 'たべると おなかが もどるよ'
+    );
+    for (const [k, title, needs] of spec.recipes) {
+      const it = R.ITEMS[k],
+        row = document.createElement('div');
+      row.className = 'offer';
+      row.dataset.recipe = k;
+      if (it.fur) {
+        const pic = itemIcon(k, it);
+        pic.style.cssText = 'width:42px;height:42px';
+        row.append(pic);
+      } else row.append(it.slot ? gearIcon(k) : it.e);
+      const desc = document.createElement('span');
+      desc.append(title);
+      if (it.slot) {
+        const sub = document.createElement('small');
+        sub.textContent = it.effect;
+        sub.style.textAlign = 'left';
+        desc.append(sub);
+        if (money(k)) {
+          row.append(desc);
+          button(row, bag().gear?.[it.slot] === k ? '装備中' : 'もってる', equipment);
+          sheet.append(row);
+          continue;
+        }
+      }
+      const counts = document.createElement('small');
+      counts.style.textAlign = 'left';
+      counts.textContent = Object.entries(needs)
+        .map(([a, n]) => icon(a) + ' ' + money(a) + '/' + n)
+        .join('　');
+      desc.append(counts);
+      row.append(desc);
+      button(
+        row,
+        'つくる',
+        () => {
+          frame('craft', it.e + ' ' + title);
+          label(
+            Object.entries(needs)
+              .map(([a, n]) => icon(a) + ' ' + money(a) + ' → ' + (money(a) - n))
+              .join('　')
+          );
+          if (it.slot) label(it.effect + '　自動で装備するよ');
+          if (k === 'pick') label('もっていると 鉱山の岩と水晶に ２倍の力！');
+          if (it.food) label('🍙 ＋' + it.food);
+          const f = footer();
+          button(f, 'もどる', () => workshop(site));
+          button(
+            f,
+            'つくる',
+            () => {
+              close();
+              request('make', { site, k, rev: bag().craftRev });
+            },
+            'ok'
+          );
+        },
+        'ok'
+      ).disabled = Object.entries(needs).some(([a, n]) => money(a) < n);
+      sheet.append(row);
+    }
+    label('ざいりょう　もっているかず / いるかず');
+    button(footer(), 'ちず', map);
+  }
+  function build(site = '') {
+    current = site;
+    if (!site && open()) {
+      map();
+      return;
+    }
+    const b = site ? state().sites[site] : state().bridge;
+    const cost = site ? R.FACILITIES[site].cost : R.BRIDGE_COST;
+    frame('build', '🔨 ' + (site ? R.FACILITIES[site].name : 'しおだまり島への はし'));
+    label(
+      site === 'forge'
+        ? '鉱石から ぶきと よろいを つくろう'
+        : site === 'mine'
+          ? '石だんの先は 地下３階！ 食べものを もっていこう'
+          : site === 'mill'
+            ? '木から いすや ベッドを つくろう'
+            : site === 'cafe'
+              ? 'やさいや さかなを りょうりしよう'
+              : 'むこうの こやで つりざおが かりられるよ'
+    );
+    for (const k of Object.keys(cost)) {
+      const total = cost[k],
+        has = money(k),
+        max = Math.min(total - b[k], has);
+      const row = document.createElement('div');
+      row.className = 'offer';
+      row.dataset.k = k;
+      row.innerHTML =
+        '<span>' +
+        icon(k) +
+        ' ' +
+        b[k] +
+        ' / ' +
+        total +
+        '　🎒 ' +
+        has +
+        '<b class="meter"><i style="width:' +
+        (b[k] / total) * 100 +
+        '%"></i></b></span>';
+      const offer = (n) => {
+        frame('check', icon(k) + ' ' + n + ' わたす？');
+        label('てもち　' + has + ' → ' + (has - n));
+        const f = footer();
+        button(f, 'もどる', () => build(site));
+        button(
+          f,
+          'わたす',
+          () => {
+            close();
+            request('give', { n, k, rev: b.rev, site: site || undefined });
+          },
+          'ok'
+        );
+      };
+      const step = Math.min(max, k === 'money' ? 10 : 1);
+      if (step > 0) {
+        button(row, '＋' + step, () => offer(step));
+        if (max > step) button(row, '＋' + max, () => offer(max), 'ok');
+      } else row.append(b[k] === total ? '✅' : '－');
+      sheet.append(row);
+    }
+    label(Object.values(b.by).join(' ') || 'すこしずつ みんなで つくろう');
+    const f = footer();
+    button(f, '🐚 はまで ひろう', shore);
+    button(f, 'ちず', map);
+  }
+  function welcome(data) {
+    waiting = false;
+    cancel();
+    atlas.hidden = !data?.layout;
+    if (!data) return;
+    const s = state();
+    R.setSites(s, data.sites || {});
+    s.picked = data.picked;
+    R.setCoast(s, data.layout, data.bridge);
+    seen = 'shima-cross-' + s.seed;
+    done = open();
+    if (done && !localStorage.getItem(seen)) {
+      notice('🎉 はしが できたよ！ ちずを みよう');
+      localStorage.setItem(seen, '1');
+    }
+  }
+  function update(m) {
+    const s = state();
+    if (m.bridge) {
+      R.setCoast(s, s.coast, m.bridge);
+      if (!done && open()) {
+        done = true;
+        localStorage.setItem(seen, '1');
+        sound.chime();
+        notice('🎉 はしが できたよ！');
+      }
+    }
+    if (m.picked) s.picked = m.picked;
+    if (m.sites) {
+      for (const [id, p] of Object.entries(m.sites)) {
+        if (!R.finished(id, s.sites[id]) && R.finished(id, p)) {
+          notice('🎉 ' + R.FACILITIES[id].name + ' が できたよ！');
+          sound.chime();
+        }
+      }
+      R.setSites(s, m.sites);
+      R.setSites(visible(), m.sites);
+    }
+    if (page === 'build' || page === 'check') {
+      if (current) {
+        if (page === 'build' || R.finished(current, s.sites[current])) workshop(current);
+      } else if (open()) close();
+      else if (page === 'build') build();
+    } else if (page === 'map') map();
+  }
+  function reply(m) {
+    waiting = false;
+    const s = state();
+    if (m.bridge) update(m);
+    if (m.t === 'cave') {
+      cave?.update(m);
+      return;
+    }
+    if (cave && m.event === 'far') close();
+    switch (m.event) {
+      case 'visit':
+        if (open()) {
+          go('rod', R.fishHut(s));
+          break;
+        }
+        if (!localStorage.getItem(seen + '-visit')) {
+          localStorage.setItem(seen + '-visit', '1');
+          preview = performance.now();
+          notice('むこうに つりごやが あるよ！');
+        } else build();
+        break;
+      case 'short':
+        notice('てもちを たしかめよう');
+        if (current) workshop(current);
+        break;
+      case 'equip':
+      case 'gearChanged':
+        if (page === 'equipment') equipment();
+        break;
+      case 'make':
+        sound.chime();
+        if (R.ITEMS[m.k].slot) {
+          notice(R.ITEMS[m.k].name + ' を 装備したよ！');
+          equipment();
+          break;
+        }
+        notice(
+          icon(m.k) +
+            (R.ITEMS[m.k].fur
+              ? bag().bag.house
+                ? ' できたよ！ 🏠 を たてて かざろう'
+                : ' おうちで かざろう！'
+              : ' できたよ！')
+        );
+        break;
+      case 'give':
+        if (m.site) {
+          sound.pop();
+          workshop(m.site);
+          break;
+        }
+        sound.pop();
+        if (!open()) build();
+        else close();
+        break;
+      case 'gather':
+        sound.pop();
+        notice(icon(m.k) + ' ＋2');
+        break;
+      case 'rod':
+        sound.chime();
+        notice('🎣 さかなの えを タップ！');
+        break;
+      case 'cast':
+        cast = { i: m.i, bite: m.bite };
+        reel.hidden = false;
+        reel.classList.remove('bite');
+        reel.textContent = 'まってね…';
+        break;
+      case 'reel':
+        sound.chime();
+        notice(icon(m.k) + ' つれた！　🪙 ' + R.price(s, m.k));
+        break;
+      case 'miss':
+        notice('にげちゃった！ もういちど');
+        break;
+      case 'changed':
+        notice('ほかの子が わたしたよ');
+        if (!open()) build();
+        break;
+      case 'gone':
+        notice('もう ひろったよ');
+        break;
+      default:
+        notice('もうすこし ちかくへ');
+    }
+  }
+  function arrive(kind, i) {
+    if (Object.hasOwn(R.FACILITIES, kind)) {
+      workshop(kind);
+      return;
+    }
+    if (kind === 'fund') {
+      build();
+      return;
+    }
+    if (kind === 'plaza') {
+      notice('⛲ ひろば');
+      return;
+    }
+    request(kind, { i });
+  }
+  function pull() {
+    if (!cast) return;
+    const bite = cast.bite;
+    cast = null;
+    reel.hidden = true;
+    request('reel', { bite });
+  }
+  reel.onpointerdown = (e) => {
+    e.preventDefault();
+    pull();
+  };
+  function tap(x, y, i) {
+    if (preview) {
+      cancel();
+      build();
+      return true;
+    }
+    if (!state().sites) return false;
+    if (Math.abs(x - 45) < 1.1 && Math.abs(y - 41) < 1.1) {
+      map();
+      return true;
+    }
+    if (cast) {
+      pull();
+      return true;
+    }
+    const s = state(),
+      c = s.coast;
+    const hit = (j, w, h) => Math.abs((j % 96) + 0.5 - x) <= w && Math.abs(Math.floor(j / 96) + 0.5 - y) <= h;
+    for (const [id, p] of Object.entries(s.sites)) {
+      const dx = x - ((p.door % 96) + 0.5),
+        dy = y - Math.floor(p.door / 96);
+      if (Math.abs(dx) < 1.55 && dy >= -2.5 && dy < 0.45) {
+        go(id, p.door, 1.15);
+        return true;
+      }
+    }
+    if (!c) return false;
+    if (hit(c.start, 1, 1.6) && (!open() || !s.crossing.has(i))) {
+      go('visit', c.start);
+      return true;
+    }
+    const j = c.supplies.find((k) => s.picked[k] !== R.dayOf(now()) && hit(k, 0.65, 0.75));
+    if (j !== undefined) {
+      go('gather', j);
+      return true;
+    }
+    if (open()) {
+      const hut = R.fishHut(s);
+      if (x > 87.8 && x < 91.2 && y > 2.8 && y < 6.8) {
+        go('rod', hut);
+        return true;
+      }
+      const spot = R.fishingSpots(s).find((k, n) => hit(k, 0.94, 1.25) || hit(k + (n === 2 ? 192 : 2), 1.15, 1.15));
+      if (spot !== undefined) {
+        if (!bag().rod) go('rod', hut);
+        else go('cast', spot, 1.15);
+        return true;
+      }
+    }
+    return false;
+  }
+  function tick(t) {
+    if (cave) cave.paint(t);
+    const s = state();
+    atlas.hidden = !s?.sites || player.inside >= 0;
+    if (!s?.coast) return;
+    if (preview) {
+      const f = Math.min(1, (t - preview) / 3000);
+      if (f === 1) {
+        preview = 0;
+        focus(null);
+        build();
+      } else {
+        const u = Math.min(1, Math.sin(Math.PI * f) * 1.3);
+        focus({ x: player.x + (89 - player.x) * u, y: player.y + (6 - player.y) * u });
+      }
+    }
+    if (cast && now() >= cast.bite) {
+      if (!cast.hit) {
+        cast.hit = true;
+        sound.pop();
+        reel.classList.add('bite');
+        reel.textContent = 'いま！ タップ！';
+      }
+      if (now() > cast.bite + 1750) {
+        cast = null;
+        reel.hidden = true;
+        notice('にげちゃった！');
+      }
+    }
+  }
+  function draw(c, t, L) {
+    const s = state();
+    s.today = R.dayOf(now());
+    workshops(c, s, L, t, drawEmoji);
+    drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
+  }
+  return { equipment, welcome, reply, update, draw, tick, arrive, tap, cancel, map };
+}

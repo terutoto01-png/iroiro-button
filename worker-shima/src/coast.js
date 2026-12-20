@@ -1,0 +1,201 @@
+import * as R from '../../shima/rules.js';
+
+import { dungeon, miner, play } from '../../shima/mine.js';
+// 施工と釣りはサーバーで確定してから画面へ伝える。
+export function initCoast(world, saved) {
+  const s = world.S;
+  const upgrade = !saved?.sites?.forge || !saved?.sites?.mine;
+  const sites = upgrade ? R.planSites(s, world.players.values(), saved?.sites || {}) : saved.sites;
+  R.setSites(s, sites);
+  const layout = saved?.layout || R.planCoast(s);
+  const bridge = saved?.bridge || { wood: 0, stone: 0, money: 0, rev: 0, by: {} };
+  world.coast = { cave: saved?.cave, sites, layout, bridge, picked: saved?.picked || {} };
+  R.setCoast(s, layout, bridge);
+  world.casts = new Map();
+  world.refreshMine = () => publishMine(world);
+  if (upgrade) {
+    world.dirty.meta = true;
+    world.flush();
+  }
+}
+
+export function coastAction(w, ws, p, m, now) {
+  const { layout: c, bridge: b, picked } = w.coast,
+    s = w.S;
+  const answer = (event, data = {}) => w.send(ws, { t: 'shore', event, me: w.mine(p), ...data });
+  const near = (i, r = 2.15) => Math.hypot(p.x - ((i % s.W) + 0.5), p.y - (Math.floor(i / s.W) + 0.5)) <= r;
+  if (m.a === 'mine') return mineAction(w, ws, p, m, now, near);
+  if (p.in !== -1 || (!c && m.a !== 'equip' && !(m.site && (m.a === 'make' || m.a === 'give')))) return answer('far');
+  if (m.site !== undefined && typeof m.site !== 'string') return answer('far');
+  let shared = false,
+    event = m.a,
+    extra = {};
+  switch (m.a) {
+    case 'visit':
+      if (!near(c.start)) return answer('far');
+      p.visited = true;
+      break;
+    case 'equip': {
+      const item = typeof m.k === 'string' && Object.hasOwn(R.ITEMS, m.k) && R.ITEMS[m.k];
+      if (!item?.slot || !p.bag[m.k] || m.rev !== (p.craftRev || 0) || ws.deserializeAttachment()?.mining)
+        return answer('gearChanged');
+      p.gear ??= {};
+      p.gear[item.slot] = m.remove ? null : m.k;
+      p.craftRev = (p.craftRev || 0) + 1;
+      break;
+    }
+    case 'make': {
+      if (!Object.hasOwn(s.sites, m.site)) return answer('far');
+      const site = s.sites[m.site],
+        spec = R.FACILITIES[m.site];
+      if (!near(site.door) || !R.finished(m.site, site)) return answer('far');
+      const recipe = spec.recipes.find(([k]) => k === m.k);
+      if (!recipe || m.rev !== (p.craftRev || 0)) return answer('short');
+      const slot = R.ITEMS[m.k].slot;
+      if (slot && p.bag[m.k]) return answer('short');
+      const needs = Object.entries(recipe[2]);
+      if (needs.some(([k, n]) => !(p.bag[k] >= n))) return answer('short');
+      for (const [k, n] of needs) {
+        p.bag[k] -= n;
+        if (!p.bag[k]) delete p.bag[k];
+      }
+      p.bag[m.k] = (p.bag[m.k] || 0) + 1;
+      if (slot) {
+        p.gear ??= {};
+        p.gear[slot] = m.k;
+      }
+      p.craftRev = (p.craftRev || 0) + 1;
+      extra = { site: m.site, k: m.k };
+      break;
+    }
+    case 'give': {
+      const local = m.site !== undefined;
+      if (local && !Object.hasOwn(s.sites, m.site)) return answer('far');
+      const target = local ? s.sites[m.site] : b;
+      const cost = local ? R.FACILITIES[m.site].cost : R.BRIDGE_COST;
+      if (local && !near(target.door)) return answer('far');
+      if (!local && !near(c.start) && !(p.visited && near(41 * s.W + 48, 8))) return answer('far');
+      const k = m.k;
+      if (!Object.hasOwn(cost, k) || m.rev !== target.rev) return answer(local ? 'short' : 'changed', { bridge: b });
+      const left = cost[k] - target[k];
+      const has = (k === 'money' ? p.money : p.bag[k]) || 0;
+      if (!Number.isInteger(m.n) || m.n < 1 || m.n > left || m.n > has)
+        return answer(local ? 'short' : 'changed', { bridge: b });
+      if (k === 'money') p.money -= m.n;
+      else {
+        p.bag[k] -= m.n;
+        if (!p.bag[k]) delete p.bag[k];
+      }
+      target[k] += m.n;
+      target.rev++;
+      target.by[p.id] = p.av;
+      if (local) {
+        extra = { site: m.site };
+        R.setSites(s, s.sites);
+      }
+      shared = true;
+      if (!local && R.bridgeOpen(b)) R.setCoast(s, c, b);
+      break;
+    }
+    case 'gather': {
+      const j = c.supplies.indexOf(m.i);
+      if (j < 0 || !near(m.i)) return answer('far');
+      if (picked[m.i] === R.dayOf(now)) return answer('gone');
+      picked[m.i] = R.dayOf(now);
+      shared = true;
+      const k = j % 3 === 2 ? 'stone' : 'wood';
+      p.bag[k] = (p.bag[k] || 0) + 2;
+      extra = { k };
+      break;
+    }
+    case 'rod':
+      if (!R.bridgeOpen(b) || !near(R.fishHut(s))) return answer('far');
+      p.rod = true;
+      break;
+    case 'cast': {
+      if (!p.rod || !R.bridgeOpen(b) || !R.fishingSpots(s).includes(m.i) || !near(m.i)) return answer('far');
+      const cast = { i: m.i, bite: now + Math.round(1600 + Math.random() * 2000) };
+      w.casts.set(p.id, cast);
+      return answer('cast', cast);
+    }
+    case 'reel': {
+      const cast = w.casts.get(p.id);
+      if (!cast || m.bite !== cast.bite) return answer('miss');
+      w.casts.delete(p.id);
+      if (now < cast.bite || now > cast.bite + 1800 || !near(cast.i)) return answer('miss');
+      const j = R.fishingSpots(s).indexOf(cast.i),
+        u = Math.random();
+      const k = R.FISH[u < 0.55 ? j : u < 0.85 ? (j + 1) % 3 : (j + 2) % 3];
+      p.bag[k] = (p.bag[k] || 0) + 1;
+      extra = { k };
+      break;
+    }
+    default:
+      return;
+  }
+  w.dirty.p.add(p.id);
+  if (shared) w.dirty.meta = true;
+  w.ctx.storage.transactionSync(() => w.flush());
+  if (shared) w.all({ t: 'coast', bridge: b, picked, sites: s.sites });
+  answer(event, extra);
+}
+
+function publishMine(w, actor, result) {
+  const cave = w.coast.cave;
+  if (!cave) return;
+  const group = [];
+  for (const socket of w.ctx.getWebSockets()) {
+    const a = socket.deserializeAttachment();
+    const p = a?.mining && w.players.get(a.pid);
+    if (p?.miner?.day === cave.day) group.push({ socket, p });
+  }
+  for (const { socket, p } of group) {
+    const d = p.miner;
+    const peers = group.filter((o) => o.p !== p && o.p.miner.z === d.z).map(({ p }) => ({ av: p.av, pos: p.miner.pos }));
+    w.send(socket, {
+      t: 'cave',
+      d,
+      tiles: cave.floors[d.z],
+      peers,
+      result: socket === actor ? result : undefined,
+      me: socket === actor ? w.mine(p) : undefined,
+    });
+  }
+}
+function mineAction(w, ws, p, m, now, near) {
+  const site = w.S.sites.mine,
+    a = ws.deserializeAttachment();
+  if (m.leave || p.in !== -1 || !site || !R.finished('mine', site) || !near(site.door - w.S.W, 1.1)) {
+    ws.serializeAttachment({ ...a, mining: false });
+    if (a.mining) publishMine(w);
+    if (!m.leave) w.send(ws, { t: 'shore', event: 'far', me: w.mine(p) });
+    return;
+  }
+  if (!a.mining && !m.enter) return;
+  const day = R.dayOf(now);
+  if (w.coast.cave?.day !== day) {
+    w.coast.cave = dungeon(w.S.seed, day, R.hash);
+    w.dirty.meta = true;
+    for (const socket of w.ctx.getWebSockets()) {
+      const att = socket.deserializeAttachment();
+      const other = att?.mining && w.players.get(att.pid);
+      if (other) {
+        other.miner = miner(day);
+        w.dirty.p.add(other.id);
+      }
+    }
+  }
+  if (p.miner?.day !== day) {
+    p.miner = miner(day);
+    w.dirty.p.add(p.id);
+  }
+  ws.serializeAttachment({ ...a, mining: true });
+  const before = p.miner.seq;
+  const result = m.enter ? 'enter' : play(w.coast.cave, p, m, R.ITEMS);
+  if (p.miner.seq !== before) {
+    w.dirty.p.add(p.id);
+    if (m.hp || m.guard) w.dirty.meta = true;
+  }
+  if (w.dirty.meta || w.dirty.p.size) w.ctx.storage.transactionSync(() => w.flush());
+  publishMine(w, ws, result);
+}

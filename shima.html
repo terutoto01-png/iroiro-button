@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#7cc8e8">
+<title>しまぐらし</title>
+<link rel="stylesheet" href="common.css?v=33">
+<style>
+  html, body { background: #4aa8d8; touch-action: none; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  /* したの かばん */
+  #bag { position: fixed; bottom: max(10px, var(--sab)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; gap: 6px; padding: 7px;
+         border-radius: 22px; background: rgba(255,250,235,.82); box-shadow: 0 5px 18px rgba(0,0,0,.25); max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none;
+         touch-action: pan-x; -webkit-overflow-scrolling: touch; }
+  #bag::-webkit-scrollbar { display: none; }
+  #bag button { touch-action: pan-x; }
+  #bag button { position: relative; width: var(--pb); height: var(--pb); padding: 0; border: none; border-radius: 15px; background: #fffaf0;
+                box-shadow: 0 3px 0 rgba(0,0,0,.22); cursor: pointer; flex: 0 0 auto; font-size: calc(var(--pb) * 0.55); line-height: var(--pb); }
+  #bag button.sel { background: #fff; box-shadow: 0 0 0 4px #ffb703, 0 3px 0 rgba(0,0,0,.22); transform: translateY(-4px); }
+  #bag button b { position: absolute; right: 3px; bottom: 1px; font: 800 calc(var(--pb) * 0.26)/1 system-ui, sans-serif; color: #5a3a12;
+                  text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+  #bag .sep { width: 3px; border-radius: 2px; background: rgba(120,90,50,.22); flex: 0 0 auto; margin: 6px 1px; }
+  /* おみせ */
+  #shop { position: fixed; inset: 0; z-index: 45; background: rgba(20,30,40,.5); display: flex; align-items: center; justify-content: center; }
+  #shop[hidden] { display: none; }
+  #shop .box { background: linear-gradient(#fff8e4, #ffe4a8); border-radius: 28px; padding: 18px; box-shadow: 0 10px 0 #b98a2e, 0 20px 50px rgba(0,0,0,.45);
+               display: flex; gap: 18px; max-width: 94vw; max-height: 86vh; }
+  #shop .col { display: grid; grid-template-columns: repeat(3, min(22vw, 104px)); gap: 10px; align-content: start; overflow-y: auto; }
+  #shop .col { grid-template-columns: repeat(3, min(15vw, 92px)); }
+  #shop .col.buy { grid-template-columns: repeat(3, min(15vw, 92px)); padding-left: 18px; border-left: 4px dashed rgba(150,100,40,.3); }
+  #shop .it { position: relative; aspect-ratio: 1; border: none; border-radius: 20px; background: #fffdf6; box-shadow: 0 5px 0 rgba(0,0,0,.18); cursor: pointer;
+              font-size: min(9vw, 44px); padding: 0 0 18px; }
+  #shop .it .n { position: absolute; right: 8px; top: 6px; font: 800 min(4vw, 17px)/1 system-ui, sans-serif; color: #6b4a1c; }
+  #shop .it .p { position: absolute; left: 0; right: 0; bottom: 7px; font: 800 min(4vw, 17px)/1 system-ui, sans-serif; color: #2f7a2f; }
+  #shop .it .p.down { color: #b0461f; }
+  #shop .it.no { opacity: .45; }
+  #shop .it canvas { width: 72%; display: block; margin: 0 auto; pointer-events: none; }
+  #bag button canvas { width: 86%; height: 86%; margin: 7%; display: block; pointer-events: none; }
+  #shop .box { position: relative; }
+  /* みぎ: むしめがね ＋ の したに −（ざこばこ・くずしと おなじ。かばんの うえ） */
+  :root { --pb: clamp(46px, min(calc((100vw - 40px) / 10 - 6px), 9.5vh), 62px); --cb: min(54px, 8vh, 12vw); --cg: 6px; --zb: calc(max(10px, var(--sab)) + var(--pb) + 14px + 10px); }
+  .camb { position: fixed; z-index: 40; width: var(--cb); height: var(--cb); padding: 0; border: none; border-radius: 50%; cursor: pointer;
+          background: rgba(255,255,255,.78); box-shadow: 0 4px 0 rgba(0,0,0,.22); touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .camb[hidden] { display: none; }
+  .camb::after { content: ''; position: absolute; inset: -5px; }
+  .camb:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+  .camb canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #zoomIn { right: max(12px, var(--sar)); bottom: calc(var(--zb) + var(--cb) + var(--cg) * 2); }
+  #zoomOut { right: max(12px, var(--sar)); bottom: var(--zb); }
+  #shop .x { position: absolute; top: -22px; right: -18px; width: 58px; height: 58px; border: none; border-radius: 50%; background: #fff; font-size: 26px;
+             box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+  #shop .col { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  /* スマホの たて: うる（うえ）と かう（した）を かさねる */
+  @media (max-width: 620px) {
+    #shop .box { flex-direction: column; gap: 10px; padding: 14px; max-height: 80vh; }
+    #shop .col, #shop .col.buy { grid-template-columns: repeat(4, min(19vw, 84px)); }
+    #shop .col.sell { max-height: 26vh; }
+    #shop .col.buy { padding-left: 0; border-left: none; padding-top: 10px; border-top: 4px dashed rgba(150,100,40,.3); flex: 1; min-height: 0; }
+    #shop .it { font-size: min(8vw, 36px); }
+  }
+  /* スマホの よこ: ひくいので カードを ちいさく */
+  @media (max-height: 500px) {
+    #shop .box { max-height: 88vh; padding: 12px; }
+    #shop .col, #shop .col.buy { grid-template-columns: repeat(3, min(11vh * 1.6, 80px)); }
+  }
+  .islandPanel {position:fixed;z-index:42;left:50%;transform:translateX(-50%);bottom:var(--zb);display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:24px;background:#fff8df;color:#67401e;font:800 17px system-ui;box-shadow:0 5px #997041,0 8px 15px #4323;white-space:nowrap}
+  .islandPanel button,#shop .trade button {min-width:46px;min-height:46px;border:0;border-radius:16px;background:white;color:#704426;font:bold 21px system-ui;box-shadow:0 3px #dabc89;cursor:pointer}
+  .islandPanel .go,#shop .trade .go {background:#18865f;color:white}
+  .islandPanel button:disabled {opacity:.45}
+  #project {bottom:auto;top:50%;transform:translate(-50%,-50%);flex-direction:column;padding:16px 22px;gap:12px;min-width:min(265px,83vw)}
+  #project button.material {width:100%;padding:6px 12px;display:flex;align-items:center;justify-content:space-between}
+  #project small {font:700 14px system-ui}
+  #project i {display:inline-block;background:#eddfc9;border-radius:4px;width:13px;height:18px;margin:1px}
+  #project i.filled {background:#bd7138;box-shadow:inset 0 -4px #8f492b}
+  #project .stone i.filled {background:#8799a1;box-shadow:inset 0 -4px #526672}
+  #tip {top:max(112px,16vh);bottom:auto;pointer-events:none;font-size:16px}
+  #shop .col::before {grid-column:1/-1;font:bold 17px system-ui;text-align:center;color:#745331}
+  #shop .sell::before {content:"🎒 → 🪙　うる"}
+  #shop .buy::before {content:"🪙 → 🎒　かう"}
+  #shop .trade {position:absolute;inset:0;background:#31271966;border-radius:28px;display:flex;align-items:center;justify-content:center}
+  #shop .trade section {background:#fffae8;padding:15px 24px;border-radius:26px;text-align:center;color:#734420;font:800 18px system-ui;box-shadow:0 6px #a67846}
+  #shop .trade canvas {width:60px;height:60px;display:block;margin:auto}
+  #shop .trade button {padding:0 16px;margin:8px 5px 0}
+  .islandPanel[hidden],#shop .trade[hidden]{display:none}
+  @media(max-height:500px){#confirm {left:max(10px,var(--sal));transform:none;flex-direction:column;font-size:14px;bottom:auto;top:50%;translate:0 -50%;padding:8px}
+    #tip{top:74px}#project{padding:10px 16px;gap:6px}}
+#atlas,#reel {position:fixed;z-index:41;border:none;cursor:pointer;background:#fff9e6;box-shadow:0 4px #99744955;border-radius:22px;color:#63472c;font:800 16px system-ui;padding:8px 12px;min-height:46px;bottom:var(--zb)}
+#atlas{left:max(12px,var(--sal));display:flex;align-items:center;gap:5px}
+#atlas svg {width:30px;height:30px}
+#atlas[hidden],#voyage[hidden],#reel[hidden]{display:none}
+#reel{left:50%;transform:translateX(-50%);min-width:144px}
+#reel.bite{background:#ffdc52;color:#703911;box-shadow:0 4px #c06728;transform:translateX(-50%) scale(1.12)}
+#voyage{position:fixed;inset:0;background:#0c354b70;display:grid;place-items:center;z-index:49}
+#voyage article{width:min(92vw,480px);max-height:89vh;padding:14px;box-sizing:border-box;border-radius:26px;background:#fff6dc;color:#634929;box-shadow:0 6px #b48451,0 14px 50px #16334870;font:800 16px system-ui;overflow-y:auto;touch-action:pan-y}
+#voyage header,#voyage .offer,#voyage footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#voyage header{font-size:19px;padding-left:6px;margin-bottom:9px}
+#voyage button{padding:8px;border:none;border-radius:16px;min-width:44px;min-height:44px;font:800 16px system-ui;color:#644526;background:#fff;box-shadow:0 3px #d9bc8d;cursor:pointer}
+#voyage button.ok{background:#188467;color:white;box-shadow:0 3px #0e5a44}
+#voyage button:disabled{opacity:.45}
+#voyage .chart{position:relative;width:100%;aspect-ratio:96/80}
+#voyage canvas{width:100%;height:100%;border-radius:18px;display:block}
+#voyage canvas.cavern{height:auto;width:min(100%,55vh);margin:auto;cursor:pointer;touch-action:manipulation}
+@media(max-height:540px){#voyage canvas.cavern{float:left;width:min(50%,65vh);margin-right:10px}#voyage article:has(.cavern){width:min(96vw,690px)}}
+#voyage .pin{position:absolute;transform:translate(-50%,-50%);font-size:22px;border-radius:50%;background:#fff9e8;padding:1px;box-shadow:0 3px #86623c80}
+#voyage .here{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;font-size:14px;width:20px;height:20px;background:white;border:2px solid #ff7054;text-align:center;line-height:20px}
+#voyage .pin.goal{background:#ffe06b;outline:3px solid #fff}
+#voyage .offer{margin:9px 0;padding:8px;background:#f0e2bd;border-radius:16px}
+#voyage .offer span{flex:1;font-size:15px}
+#voyage small{display:block;margin:6px 0;text-align:center;font:700 14px system-ui}
+#voyage footer{margin-top:10px;justify-content:center;flex-wrap:wrap;padding-bottom:4px}
+#voyage .meter{background:#d1b98a;margin-top:6px;display:block;height:7px;border-radius:5px;overflow:hidden}
+#voyage .meter i{display:block;height:100%;background:#24896b}
+@media(max-height:540px){#voyage article{padding:10px;max-height:94vh;width:min(80vw,570px)}#voyage .chart{width:min(64vh,58%);float:left;margin-right:10px}#voyage .offer{padding:4px;margin:5px}#voyage header{margin-bottom:4px}#voyage footer{margin-top:4px}#atlas{left:auto;right:12px;bottom:calc(var(--zb) + var(--cb)*2 + 28px)}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="bag"></div>
+<button id="atlas" aria-label="しまの ちず" hidden><svg viewBox="0 0 36 36"><path d="M2 7 13 3 24 7 34 3V29L24 33 13 29 2 33Z" fill="#73cfe0" stroke="#80552c" stroke-width="2"/><path d="m4 16 9-8 10 4 3 10-9 6-12-4z" fill="#90cb54" stroke="#ffedac" stroke-width="2"/><path d="M13 4V28M24 8V32" stroke="#775121" opacity=".4"/><path d="M28 17Q15 4 28 2Q41 4 28 17" fill="#ec5843"/><circle cx="28" cy="7" r="2.6" fill="white"/></svg></button>
+<div id="voyage" hidden><article></article></div>
+<button id="reel" hidden></button>
+<div class="islandPanel" id="tip" role="status" hidden></div>
+<div class="islandPanel" id="confirm" hidden><button aria-label="やめる">×</button><span></span><button class="go" aria-label="きめる">✓</button></div>
+<div class="islandPanel" id="project" hidden></div>
+<button class="camb" id="zoomIn"><canvas></canvas></button>
+<button class="camb" id="zoomOut"><canvas></canvas></button>
+<div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
+<script src="common.js?v=23"></script>
+<script type="module" src="shima/main.js?v=19"></script>
+</body>
+</html>
