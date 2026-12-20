@@ -43,17 +43,66 @@ const avOf = new Map(); // いえの もちぬし → どうぶつ（いえの �
 function setHouse([i, own, f, av, wp, fl, active=[]]) { if(P.inside===i){syncLights(active);if(IP.pose&&!f.some(([,x,y])=>x===IP.pose.a&&y===IP.pose.b))IP.pose=null;} S.house.set(i, { own, f, active, wp: wp || undefined, fl: fl || undefined }); if (av) avOf.set(own, av); }
 const now = () => Date.now() + tOff; // サーバーの とけいに あわせる
 
-function connect() {
-  ws = new WebSocket(wsUrl); online = false;
-  ws.onopen = () => { retry = 0; ws.send(JSON.stringify({ t: 'hi', id: devId, av: myAv, epoch, v: ver })); };
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } onMsg(m); };
-  ws.onclose = (e) => {
-    online=false;pending=[];project.hidden=true;trip.cancel();resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
-    if(S)rebuild();
-    if(e.code===4000){notice('べつの がめんで あそんでいるよ');return}
-    setTimeout(connect,Math.min(5000,600*2**retry++));
-  };
+let reconnectTimer, probeTimer, deadline, superseded = false;
+function stopProbe() {
+  clearTimeout(probeTimer);
+  clearTimeout(deadline);
 }
+function disconnect(socket, code) {
+  if (socket !== ws) return;
+  ws = null;
+  stopProbe();
+  if (socket.readyState < 2) socket.close();
+  online=false;pending=[];project.hidden=true;trip.cancel();resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
+  resetInput();
+  if(S)rebuild();
+  if (code === 4000) {
+    superseded = true;
+    notice('べつの がめんで あそんでいるよ');
+    return;
+  }
+  if(!document.hidden) reconnectTimer=setTimeout(connect,Math.min(5000,600*2**retry++));
+}
+function probe() {
+  stopProbe();
+  const socket=ws;
+  if(!socket||document.hidden)return;
+  if(online)send({t:'ping'});
+  deadline=setTimeout(()=>disconnect(socket),online?6500:12000);
+}
+function connect() {
+  clearTimeout(reconnectTimer);
+  if (ws || superseded || document.hidden) return;
+  const socket = ws = new WebSocket(wsUrl);
+  online=false;
+  probe();
+  socket.onopen = () => {
+    if(socket===ws)send({ t: 'hi', id: devId, av: myAv, epoch, v: ver });
+  };
+  socket.onmessage = (e) => {
+    if(socket!==ws)return;
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if(m.t==='w'||m.t==='pong'){
+      retry=0;
+      stopProbe();
+      if(!document.hidden)probeTimer=setTimeout(probe,15000);
+    }
+    if(m.t!=='pong')onMsg(m);
+  };
+  socket.onclose = e => disconnect(socket,e.code);
+}
+function resumeConnection(){
+  if(document.hidden)return;
+  if(!ws)connect();
+  else probe();
+}
+document.addEventListener('visibilitychange',()=>{
+  resetInput();
+  if(document.hidden)stopProbe();
+  else resumeConnection();
+});
+addEventListener('pageshow',e=>{if(e.persisted)resumeConnection()});
+addEventListener('online',resumeConnection);
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function onMsg(m) {
   if (m.t === 'w') {
@@ -936,12 +985,20 @@ function updZoom(dt) {
 }
 cv.addEventListener('wheel', (e) => { e.preventDefault(); if (P.inside < 0) zTo = Math.max(ZMIN, Math.min(ZMAX, zTo * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
 paintZoom(); addEventListener('resize', paintZoom);
-const ptrs = new Map(); let hold = null;
+let hold = null;
+function resetInput(){
+  hold=null;
+  for(const id in zHold)delete zHold[id];
+}
+addEventListener('blur',resetInput);
+addEventListener('pagehide',resetInput);
+addEventListener('touchcancel',resetInput,{passive:true});
 cv.addEventListener('pointerdown', (e) => {
-  if (!V) return; Sfx.unlock && Sfx.unlock();
+  // 前回の pointerup が欠けても、次の主指から操作を再開する。
+  if (!V || e.isPrimary===false) return;
+  hold=null;
+  Sfx.unlock && Sfx.unlock();
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
-  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  if (ptrs.size > 1) return; // 2ほんめの ゆびは つかわない
   if(!project.hidden){project.hidden=true;return}
   if(seated!==null){seated=null;sendPose()}
   if(!online)return;
@@ -961,15 +1018,14 @@ cv.addEventListener('pointerdown', (e) => {
   if (!P.task && P.mode !== 'build') hold = { id: e.pointerId, t: performance.now(), i, at: 0 }; // おしたまま うごかすと ついて いく
 });
 cv.addEventListener('pointermove', (e) => {
-  if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (!hold || hold.id !== e.pointerId || P.inside >= 0) return;
   const tt = performance.now(); if (tt - hold.at < 120) return;
   const [wx, wy] = toWorld(e.clientX, e.clientY), x = Math.floor(wx / T), y = Math.floor(wy / T); if (x < 0 || y < 0 || x >= V.W || y >= V.H) return;
   const i = y * V.W + x; if (i === hold.i) return; hold.i = i; hold.at = tt;
   P.task = null; if (R.walkable(V, i)) { goTo([i]); mark = { i, t: tt }; }
 });
-const up = (e) => { ptrs.delete(e.pointerId); if (hold && hold.id === e.pointerId) hold = null; };
-cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+const up = e => { if (hold?.id === e.pointerId) hold = null; };
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])addEventListener(ev,up,true);
 
 // ---- まわす ----
 let last = performance.now();

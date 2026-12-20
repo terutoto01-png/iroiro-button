@@ -33,6 +33,8 @@ export class Island extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql; this.fast = +(env.FAST || 1);
+    // 休止中もアプリを起こさずに接続確認へ応答する。
+    ctx.setWebSocketAutoResponse?.(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
     this.social = new Social(this);
     this.bench = {wood:0,stone:0,by:{}};
     this.bonus = Math.max(0,Number(env.START_BONUS)||0);
