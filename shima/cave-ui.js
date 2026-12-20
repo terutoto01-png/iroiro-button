@@ -1,5 +1,5 @@
 import { goals, enemy, route, EXIT, prize, loadout } from './mine.js?v=2';
-import { plan, modes } from './explore.js?v=2';
+import { plan, modes } from './explore.js?v=3';
 import { drawGear } from './gear-art.js?v=1';
 import { ITEMS, untilMorning } from './rules.js?v=13';
 

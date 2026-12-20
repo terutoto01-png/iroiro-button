@@ -9,13 +9,19 @@ export function initCoast(world, saved) {
   R.setSites(s, sites);
   const layout = saved?.layout || R.planCoast(s);
   const bridge = saved?.bridge || { wood: 0, stone: 0, money: 0, rev: 0, by: {} };
-  world.coast = { cave: saved?.cave, sites, layout, bridge, picked: saved?.picked || {} };
+  world.coast = { sites, layout, bridge, picked: saved?.picked || {} };
   R.setCoast(s, layout, bridge);
   world.casts = new Map();
   world.refreshMine = (day) => {
     if (day !== undefined) {
-      if (!world.coast.cave || world.coast.cave.day === day) return;
-      resetMine(world, day);
+      let changed = false;
+      for (const socket of world.ctx.getWebSockets()) {
+        const att = socket.deserializeAttachment();
+        const other = att?.mining && world.players.get(att.pid);
+        if (other && ensureCave(world, other, day)) changed = true;
+      }
+      if (!changed) return;
+      world.ctx.storage.transactionSync(() => world.flush());
     }
     publishMine(world);
   };
@@ -146,42 +152,33 @@ export function coastAction(w, ws, p, m, now) {
   answer(event, extra);
 }
 
+function ensureCave(w, p, day) {
+  if (p.miner?.day === day && p.cave?.day === day) return false;
+  p.miner = miner(day);
+  p.cave = dungeon(w.S.seed, day, R.hash);
+  w.dirty.p.add(p.id);
+  return true;
+}
 function publishMine(w, actor, result) {
-  const cave = w.coast.cave;
-  if (!cave) return;
   const group = [];
   for (const socket of w.ctx.getWebSockets()) {
     const a = socket.deserializeAttachment();
     const p = a?.mining && w.players.get(a.pid);
-    if (p?.miner?.day === cave.day) group.push({ socket, p });
+    if (p?.miner && p?.cave?.day === p.miner.day) group.push({ socket, p });
   }
   for (const { socket, p } of group) {
     const d = p.miner;
     const peers = group
-      .filter((o) => o.p !== p && o.p.miner.z === d.z)
+      .filter((o) => o.p !== p && o.p.miner.day === d.day && o.p.miner.z === d.z)
       .map(({ p }) => ({ id: p.id, av: p.av, pos: p.miner.pos }));
     w.send(socket, {
       t: 'cave',
       d,
-      tiles: cave.floors[d.z],
+      tiles: p.cave.floors[d.z],
       peers,
       result: socket === actor ? result : undefined,
       me: socket === actor ? w.mine(p) : undefined,
     });
-  }
-}
-function resetMine(w, day) {
-  if (w.coast.cave?.day !== day) {
-    w.coast.cave = dungeon(w.S.seed, day, R.hash);
-    w.dirty.meta = true;
-    for (const socket of w.ctx.getWebSockets()) {
-      const att = socket.deserializeAttachment();
-      const other = att?.mining && w.players.get(att.pid);
-      if (other) {
-        other.miner = miner(day);
-        w.dirty.p.add(other.id);
-      }
-    }
   }
 }
 function mineAction(w, ws, p, m, now, near) {
@@ -195,18 +192,11 @@ function mineAction(w, ws, p, m, now, near) {
   }
   if (!a.mining && !m.enter) return;
   const day = R.dayOf(now);
-  resetMine(w, day);
-  if (p.miner?.day !== day) {
-    p.miner = miner(day);
-    w.dirty.p.add(p.id);
-  }
+  ensureCave(w, p, day);
   ws.serializeAttachment({ ...a, mining: true });
   const before = p.miner.seq;
-  const result = m.enter ? 'enter' : play(w.coast.cave, p, m, R.ITEMS);
-  if (p.miner.seq !== before) {
-    w.dirty.p.add(p.id);
-    if (m.hp || m.guard) w.dirty.meta = true;
-  }
+  const result = m.enter ? 'enter' : play(p.cave, p, m, R.ITEMS);
+  if (p.miner.seq !== before) w.dirty.p.add(p.id);
   if (w.dirty.meta || w.dirty.p.size) w.ctx.storage.transactionSync(() => w.flush());
   publishMine(w, ws, result);
 }

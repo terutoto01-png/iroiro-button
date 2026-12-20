@@ -49,18 +49,13 @@ export function plan({ d, tiles, peers }, p, items, mode, priority, gathered = f
   }
   let target = priority;
   if (target == null) {
-    const party = [p.id, ...peers.map((o) => o.id)].sort();
-    const rank = party.indexOf(p.id);
     const minerals = tiles.flatMap((a, i) => (ore(a) ? [i] : []));
     const dig = mode === 'mining' || (mode === 'balanced' && !gathered && p.hun >= 40);
     const candidates = minerals.filter((i) => dig && (mode === 'mining' || cost[i] < 12));
     const objectives = tiles.flatMap((a, i) => (enemy(a) || a?.k === 'shard' ? [i] : []));
-    // Split ore veins by stable player order. Regroup on the king.
-    const assigned = candidates.filter((_, j) => j % party.length === rank);
     const best = (list) => list.slice().sort((a, b) => cost[a] - cost[b])[0];
     const king = objectives.find((i) => tiles[i].k === 'king');
-    const duties = objectives.filter((_, j) => (j + candidates.length) % party.length === rank);
-    target = king ?? best(assigned) ?? best(duties) ?? best(objectives) ?? best(candidates) ?? (d.won ? null : EXIT);
+    target = king ?? best(candidates) ?? best(objectives) ?? (d.won ? null : EXIT);
   }
   if (target == null || !Number.isFinite(cost[target])) return null;
   const i = first[target] ?? target;

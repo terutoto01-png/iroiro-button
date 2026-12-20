@@ -341,44 +341,49 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
     assert.equal(run(o, { enter: true }).result, 'enter');
   }
   assert.equal(a.s.messages.at(-1).peers.length, 1);
-  const cave = w.coast.cave;
-  const m = { day: cave.day, seq: 0, i: EXIT, hp: 0 };
+  const caveA = a.p.cave,
+    caveB = b.p.cave;
+  const m = { day: caveA.day, seq: 0, i: EXIT, hp: 0 };
   assert(['locked', 'blocked'].includes(run(a, m).result));
-  const i = target(a.p.miner, cave.floors[0]),
-    hp = cave.floors[0][i].hp;
-  assert(route(cave.floors[0], 38, i));
+  const i = target(a.p.miner, caveA.floors[0]),
+    hp = caveA.floors[0][i].hp;
+  assert(route(caveA.floors[0], 38, i));
   const hit = { ...m, i, hp };
   assert.equal(run(a, hit).result, 'hit');
   assert.equal(run(a, hit).result, 'stale');
-  assert.equal(run(b, hit).result, 'stale');
-  assert.equal(b.p.hun, 100);
-  assert.equal(cave.floors[0][i].hp, hp - 1);
-  for (let j = 0; j < 150; j++) {
-    const o = j % 2 ? a : b,
-      d = o.p.miner;
-    if (d.won) continue;
-    const tiles = cave.floors[d.z],
-      i = target(d, tiles);
-    const move = { day: d.day, seq: d.seq, i, hp: tiles[i]?.hp || 0 };
-    if (d.danger !== null && enemy(tiles[d.danger])) move.guard = true;
-    else if (move.hp && o.p.hun < 3) move.food = 'soup';
-    const reply = run(o, move);
-    assert.equal(d.seq, move.seq + 1, reply.result);
-    if (reply.result === 'won') assert.equal(run(o, move).result, 'stale');
+  // 個人ダンジョンなのでAが叩いてもBの盤面は変わらない
+  assert.equal(caveA.floors[0][i].hp, hp - 1);
+  assert.equal(caveB.floors[0][i].hp, hp);
+  assert.equal(run(b, hit).result, 'hit');
+  assert.equal(caveB.floors[0][i].hp, hp - 1);
+  for (const o of [a, b]) {
+    for (let j = 0; j < 150 && !o.p.miner.won; j++) {
+      const d = o.p.miner,
+        tiles = o.p.cave.floors[d.z],
+        ti = target(d, tiles);
+      const move = { day: d.day, seq: d.seq, i: ti, hp: tiles[ti]?.hp || 0 };
+      if (d.danger !== null && enemy(tiles[d.danger])) move.guard = true;
+      else if (move.hp && o.p.hun < 3) move.food = 'soup';
+      const reply = run(o, move);
+      assert.equal(d.seq, move.seq + 1, reply.result);
+      if (reply.result === 'won') assert.equal(run(o, move).result, 'stale');
+    }
+    // Aがクリアした直後もBの盤面は独立して残っている
+    if (o === a) assert.equal(b.p.miner.won, false);
   }
   const saved = load();
   for (const o of [a, b]) {
     const p = saved.players.get(o.p.id);
     assert(p.miner.won);
     assert.equal(p.bag.gem, 1);
+    assert.deepEqual(p.cave, o.p.cave);
   }
-  assert.deepEqual(saved.coast.cave, cave);
   run(b, { leave: true });
   assert.equal(a.s.messages.at(-1).peers.length, 0);
   const next = run(a, { enter: true }, now + R.DAY_MS);
   assert.equal(next.d.z, 0);
   assert.equal(next.d.won, false);
-  assert.equal(next.d.day, cave.day + 1);
+  assert.equal(next.d.day, caveA.day + 1);
   assert.equal(a.p.bag.gem, 1);
 });
 

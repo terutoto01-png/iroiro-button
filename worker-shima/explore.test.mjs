@@ -12,15 +12,13 @@ for (const mode of Object.keys(modes))
       let meals = 0,
         moves = 0;
       for (let seed = 0; seed < 100; seed++) {
-        const cave = dungeon(seed, 100, hash);
-        const party = Array.from({ length: count }, (_, i) => adventurer(String(i)));
+        const party = Array.from({ length: count }, (_, i) => ({ ...adventurer(String(i)), cave: dungeon(seed, 100, hash) }));
         for (let turn = 0; turn < 120 && party.some((p) => !p.miner.won); turn++) {
-          // Simultaneous decisions: other players can change the target before execution.
           const pending = party
             .filter((p) => !p.miner.won)
             .map((p) => {
               const d = p.miner,
-                tiles = cave.floors[d.z];
+                tiles = p.cave.floors[d.z];
               const peers = party.filter((q) => q !== p && q.miner.z === d.z);
               const step = plan({ d, tiles, peers }, p, ITEMS, mode, null, p.gathered, true);
               assert(step && !step.hungry);
@@ -29,15 +27,17 @@ for (const mode of Object.keys(modes))
               return [p, { day: 100, seq: d.seq, ...payload }];
             });
           for (const [p, m] of pending) {
-            const result = play(cave, p, m, ITEMS);
+            const result = play(p.cave, p, m, ITEMS);
             moves++;
             assert(!['hungry', 'blocked', 'locked', 'invalid', 'hurt', 'rest'].includes(result), result);
             if (['iron', 'silver', 'gold'].includes(result)) p.gathered = true;
             if (result === 'down') p.gathered = false;
           }
         }
-        for (const p of party) assert.equal(p.bag.gem, 1, 'seed ' + seed);
-        if (mode === 'mining') assert(!cave.floors.flat().some((t) => ['iron', 'silver', 'gold'].includes(t?.k)));
+        for (const p of party) {
+          assert.equal(p.bag.gem, 1, 'seed ' + seed);
+          if (mode === 'mining') assert(!p.cave.floors.flat().some((t) => ['iron', 'silver', 'gold'].includes(t?.k)));
+        }
       }
       console.log(mode, count, 'moves', moves, 'meals', meals);
     });
