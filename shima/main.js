@@ -3,7 +3,7 @@
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
 import {meals} from './meals.js?v=1';
 import * as R from './rules.js?v=12';
-import { voyage } from './voyage.js?v=7';
+import { voyage } from './voyage.js?v=8';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=1';
 
@@ -129,7 +129,7 @@ function onMsg(m) {
   }
   if(m.t==='day'){
     foodMenu.close();
-    S.day=m.day;S.sold=m.sold;rebuild();
+    S.day=m.day;S.sold=m.sold;rebuild();trip.refreshMap();
     notice('☀️ あさだよ！ 浜と どうくつが 新しくなったよ');
     return;
   }
@@ -343,7 +343,7 @@ function drawGround(x0, y0, x1, y1, t) {
       if (hr(i) < 0.12) { const s = Math.sin(t / 700 + hr(i, 1) * 9); ctx.strokeStyle = `rgba(255,255,255,${0.25 + s * 0.15})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(X + 10 + s * 4, Y + 24); ctx.quadraticCurveTo(X + 24 + s * 4, Y + 18, X + 38 + s * 4, Y + 24); ctx.stroke(); }
       continue;
     }
-    if (g === R.G.SAND) { ctx.fillStyle = mix('#f4e2ad', '#ecd393', vnoise(x, y, 4, 3)); ctx.fillRect(X, Y, E, E); ctx.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + hr(i, k + 3) * (T - 4), Y + hr(i, k + 6) * (T - 4), 3, 3); if (hr(i, 20) < 0.04) drawEmoji(ctx, '🐚', X + T / 2, Y + T / 2, 18); }
+    if (g === R.G.SAND) { ctx.fillStyle = mix('#f4e2ad', '#ecd393', vnoise(x, y, 4, 3)); ctx.fillRect(X, Y, E, E); ctx.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + hr(i, k + 3) * (T - 4), Y + hr(i, k + 6) * (T - 4), 3, 3); }
     else if (g === R.G.GRASS || g === R.G.PLAZA || g === R.G.SOIL) {
       ctx.fillStyle = mix('#8fd468', '#71bd52', vnoise(x, y, 5, 1) * 0.7 + vnoise(x, y, 2, 2) * 0.3); ctx.fillRect(X, Y, E, E);
       if (g === R.G.GRASS) {
@@ -368,9 +368,11 @@ function drawGround(x0, y0, x1, y1, t) {
 }
 const shadow = (x, y, rx, ry) => { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); };
 const dot = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
-function drawObj(i, t) {
+function drawObj(i, t, serverTime) {
   const o = V.o[i], x = (i % V.W + 0.5) * T, y = (Math.floor(i / V.W) + 0.5) * T, e = V.hp.get(i);
-  const sh = e && t - e.t < 220 ? Math.sin((t - e.t) / 18) * 4 * (1 - (t - e.t) / 220) : 0; // たたいた ときの ゆれ
+  // e.t はサーバー時刻。描画フレームの時刻とは原点が異なる。
+  const age = e ? serverTime - e.t : Infinity;
+  const sh = age >= 0 && age < 220 ? Math.sin(age / 18) * 4 * (1 - age / 220) : 0; // たたいた ときの ゆれ
   if (o === R.O.TREE) {
     shadow(x + 6, y + 16, 26, 9); ctx.fillStyle = '#8a5a34'; ctx.fillRect(x - 6 + sh * 0.3, y - 22, 12, 36);
     const cs = ['#3d9a45', '#51b556', '#76cc6c']; for (const [dx, dy, r, c] of [[-14, -34, 20, 0], [14, -34, 20, 0], [0, -48, 24, 1], [-6, -54, 12, 2]]) dot(x + dx + sh, y + dy, r, cs[c]);
@@ -435,7 +437,7 @@ function draw(t) {
     if (V.house.has(i)) L.push([y + R.HOUSE_H - 0.3, () => drawHouse(i, t)]);
     else if (o === R.O.SHOP) { if (V.o[i - 1] !== R.O.SHOP && V.o[i - V.W] !== R.O.SHOP) L.push([y + R.SHOP_H - 0.4, () => drawShop(i, t)]); }
     else if (o === R.O.FOUNT) { if (V.o[i - 1] !== R.O.FOUNT && V.o[i - V.W] !== R.O.FOUNT) L.push([y + 1.6, () => drawFount(i, t)]); }
-    else if (o && o !== R.O.HOUSE && x >= x0 && y >= y0) L.push([y + (o === R.O.CROP ? 0.3 : 0.6), () => drawObj(i, t)]);
+    else if (o && o !== R.O.HOUSE && x >= x0 && y >= y0) L.push([y + (o === R.O.CROP ? 0.3 : 0.6), () => drawObj(i, t, tn)]);
   }
   const site=R.benchSite(V);
   L.push([site.y,()=>drawBench(ctx,site,T,bench,t,drawEmoji)]);
@@ -468,7 +470,7 @@ function draw(t) {
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   drawBugs(t, true);
   villagers.forEach((q, v) => drawVillBubble(v, q, t));
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) hpBar(y * V.W + x, now());
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) hpBar(y * V.W + x, tn);
   for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life * 2.5); dot(f.x, f.y, 4, f.c); } ctx.globalAlpha = 1;
   for (const p of hearts) if (!p.room) { ctx.globalAlpha = Math.min(1, p.life * 2); drawEmoji(ctx, '💕', p.x, p.y - (1.2 - p.life) * 50, 22); } ctx.globalAlpha = 1;
   for (const p of pop) { ctx.globalAlpha = Math.min(1, p.life * 2); const py=p.y-(1.4-p.life)*40; if(p.e==='🪙')drawCoin(ctx,p.x-10,py,26);else drawEmoji(ctx,p.e,p.x-10,py,26); ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); ctx.fillStyle = '#fff'; ctx.fillText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); } ctx.globalAlpha = 1;

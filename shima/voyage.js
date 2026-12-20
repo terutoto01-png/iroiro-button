@@ -1,10 +1,10 @@
-import * as R from './rules.js?v=11';
+import * as R from './rules.js?v=12';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=1';
 import { caveView } from './cave-ui.js?v=3';
 import { workshops } from './workshops.js?v=4';
 import { itemIcon } from './art.js?v=1';
-import { drawTide } from './tide-art.js?v=1';
+import { drawTide, availableSupply } from './tide-art.js?v=2';
 
 export function voyage({
   share,
@@ -98,7 +98,7 @@ export function voyage({
   }
   function shore() {
     const s = state(),
-      i = s.coast.supplies.find((i) => s.picked[i] !== R.dayOf(now()));
+      i = s.coast.supplies.find((i) => availableSupply(s, i));
     if (i === undefined) {
       notice('あした また ひろえるよ');
       close();
@@ -187,7 +187,8 @@ export function voyage({
       const spec = R.FACILITIES[id];
       pin(site.door - s.W, spec.icon, spec.name, () => go(id, site.door, 1.15));
     }
-    if (c) pin(c.supplies[0], '🐚', 'ながれ木と 石', shore);
+    const supply = c?.supplies.find((i) => availableSupply(state(), i));
+    if (supply !== undefined) pin(supply, '🐚', 'ながれ木と 石', shore);
     // 採取先は広場からの直線距離より、今いる場所から歩ける道を優先する。
     const found = new Map(),
       seen = new Set([Math.floor(player.y) * s.W + Math.floor(player.x)]);
@@ -596,7 +597,7 @@ export function voyage({
       go('visit', c.start);
       return true;
     }
-    const j = c.supplies.find((k) => s.picked[k] !== R.dayOf(now()) && hit(k, 0.65, 0.75));
+    const j = c.supplies.find((k) => availableSupply(s, k) && hit(k, 0.65, 0.75));
     if (j !== undefined) {
       go('gather', j);
       return true;
@@ -648,11 +649,11 @@ export function voyage({
   }
   function draw(c, t, L) {
     const s = state();
-    s.today = R.dayOf(now());
     workshops(c, s, L, t, drawEmoji);
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
   return {
+    refreshMap: () => { if (page === 'map') map(); },
     refreshFood: () => cave?.refreshFood(),
     equipment,
     welcome,

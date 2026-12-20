@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import * as R from '../shima/rules.js';
 import { initCoast, coastAction } from './src/coast.js';
+import { drawTide } from '../shima/tide-art.js';
 import { Social } from './src/social.js';
 const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8')
   .replace(/^import .*$/gm, '')
@@ -208,7 +209,22 @@ test('共同工事・日替わり採取・釣り・売却・再起動', (t) => {
   const pick = { a: 'gather', i: c.supplies[0] };
   go(a, pick.i);
   go(b, pick.i);
+  const rendered = (peer, day) => {
+    const msg = peer.s.messages.findLast((m) => m.t === 'coast');
+    const ctx = new Proxy({}, { get: () => () => {} });
+    const items = [];
+    drawTide(ctx, { ...w.S, picked: msg?.picked, day }, 0, [], (_, icon, x, y) => {
+      if (icon === '🪵' || icon === '🪨') items.push(Math.floor(y / 48) * w.S.W + Math.floor(x / 48));
+    }, null, peer.p, now, false);
+    return items;
+  };
+  const day = R.dayOf(now);
+  assert.deepEqual(rendered(a, day), c.supplies);
   assert.equal(run(a, pick).event, 'gather');
+  for (const peer of [a, b]) {
+    assert.deepEqual(rendered(peer, day), c.supplies.slice(1));
+    assert.deepEqual(rendered(peer, day + 1), c.supplies);
+  }
   assert.equal(run(b, pick).event, 'gone');
   assert.equal(run(b, pick, now + R.DAY_MS).event, 'gather');
   const hut = R.fishHut(w.S);

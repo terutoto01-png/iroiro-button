@@ -77,6 +77,9 @@ function hut(c, t) {
   }
   c.restore();
 }
+// 全員がサーバーから受け取った同じ島の日付で、表示とタップを判定する。
+export const availableSupply = (s, i) => s.picked?.[i] !== s.day;
+
 export function drawTide(c, s, t, layers, emoji, cast, player, now, open) {
   const coast = s.coast;
   if (!coast) return;
@@ -224,7 +227,7 @@ export function drawTide(c, s, t, layers, emoji, cast, player, now, open) {
     }
   }
   for (const [j, i] of coast.supplies.entries()) {
-    if (s.picked?.[i] === s.today) continue;
+    if (!availableSupply(s, i)) continue;
     const [X, Y] = at(i);
     oval(c, X, Y + 6, 17, 6, '#9e683e55');
     emoji(c, j % 3 === 2 ? '🪨' : '🪵', X, Y - 8, 30);
