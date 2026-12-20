@@ -813,7 +813,10 @@ const Shell = (() => {
     open: (p, opt) => show(p, opt),
     // グループ部屋のときだけ たねを わたす（ひとりの ときは いままで どおりの らんすう）
     get seed() { return Multi.group && Multi.enabled ? seed : 0; },
-    frameStart(w) { if (frameEl && frameEl.contentWindow === w && Multi.group) Multi.mirror(w); },
+    frameStart(w) {
+      // しまぐらしは専用サーバーで各プレイヤーの移動と行動を同期する。
+      if (frameEl && frameEl.contentWindow === w && frameEl.dataset.page !== 'shima' && Multi.group) Multi.mirror(w);
+    },
     get here() { return here; },
     // メニューで ボタンに ゆびを おいた / みている みだしが かわった ことを なかまへ
     look(p) { if (here === '' && Multi.group) Multi.send({ a: 'look', p }, 150); },
