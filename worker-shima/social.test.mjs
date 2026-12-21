@@ -414,17 +414,17 @@ test('装備の攻撃力・防御・反撃・がんばりをサーバーの値�
   };
   p.miner = miner(1, p, R.ITEMS);
   enterRun(cave, p, R.ITEMS);
-  assert.equal(p.miner.maxHp, 30); // base 20 + plate 10
+  assert.equal(p.miner.maxHp, 30); // base 18 + plate 12
   p.miner.node = 2;
   p.miner.target = { kind: 'enemy', k: 'golem', name: 'ゴーレム', hp: 15, max: 15, atk: 6 };
   const r1 = play(cave, p, { week: 1, seq: p.miner.seq, step: true }, R.ITEMS, 10000);
   assert.equal(r1.result, 'clash');
-  assert.equal(r1.dmg, 6); // hammer power 6
-  assert.equal(r1.edmg, 4); // atk 6 - plate def 2
+  assert.equal(r1.dmg, 7); // hammer power 7
+  assert.equal(r1.edmg, 3); // atk 6 - plate def 3
   p.gear = { weapon: 'sword', armor: 'mirror' };
   const r2 = play(cave, p, { week: 1, seq: p.miner.seq, step: true }, R.ITEMS, 11000);
   assert.equal(r2.dmg, 4); // sword power 4
-  assert.equal(r2.counter, 2); // mirror counter 2
+  assert.equal(r2.counter, 3); // mirror counter 3
 });
 
 test('30分の朝に売値・浜を更新し、1週間イベント（豊作・おトク市・グルメ）が効く', (t) => {
@@ -614,19 +614,19 @@ test('新作物・新料理・上位装備（水晶のつるぎ・金のよろ�
   assert.equal(make('forge', 'crystal_blade').k, 'crystal_blade');
   assert.equal(make('forge', 'gold_armor').k, 'gold_armor');
 
-  // 水晶のつるぎ（攻撃8）と金のよろい（HP+18・防御3・反撃3）の横スクロール戦闘検証
+  // 水晶のつるぎ（攻撃10）と金のよろい（HP+24・防御6・反撃4）の横スクロール戦闘検証
   const cave = dungeon(1, 1, R.hash);
   a.p.miner = miner(1, a.p, R.ITEMS);
   enterRun(cave, a.p, R.ITEMS);
-  assert.equal(a.p.miner.maxHp, 38);
+  assert.equal(a.p.miner.maxHp, 42);
   a.p.miner.node = 4;
-  a.p.miner.target = { kind: 'boss', k: 'dragon', name: '古代ドラゴン', hp: 16, max: 16, atk: 9, prize: 'star' };
+  a.p.miner.target = { kind: 'boss', k: 'dragon', name: '古代ドラゴン', hp: 20, max: 20, atk: 12, prize: 'star' };
   const c1 = play(cave, a.p, { week: 1, seq: a.p.miner.seq, step: true }, R.ITEMS, 10000);
   assert.equal(c1.result, 'clash');
-  assert.equal(c1.dmg, 8);
-  assert.equal(c1.counter, 3);
-  assert.equal(c1.edmg, 6); // 9 - 3
-  assert.equal(a.p.miner.target.hp, 5); // 16 - 8 - 3
+  assert.equal(c1.dmg, 10);
+  assert.equal(c1.counter, 4);
+  assert.equal(c1.edmg, 6); // 12 - 6
+  assert.equal(a.p.miner.target.hp, 6); // 20 - 10 - 4
   const c2 = play(cave, a.p, { week: 1, seq: a.p.miner.seq, step: true }, R.ITEMS, 11000);
   assert.equal(c2.result, 'down');
   assert.equal(a.p.bag.star, 1);

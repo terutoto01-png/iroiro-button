@@ -45,7 +45,7 @@ test('踏破したフロアはスキップされ、HP0でKO、がんばりクー
   enterRun(cave, p, ITEMS);
   assert.equal(p.miner.z, 2);
   assert.equal(p.miner.node, 0);
-  assert.equal(p.miner.hp, 20);
+  assert.equal(p.miner.hp, 18);
 
   // がんばりボタンは発動後5秒のクールタイム
   const now = 20000;

@@ -1,4 +1,4 @@
-import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=5';
+import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=6';
 import { drawGear } from './gear-art.js?v=3';
 import { ITEMS, untilReset } from './rules.js?v=17';
 
@@ -294,7 +294,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
         foodRow.append(empty);
       } else {
         for (const k of foods) {
-          const heal = Math.max(6, Math.round(ITEMS[k].food * 0.45));
+          const heal = Math.max(4, Math.round(ITEMS[k].food * 0.35));
           const b = button(foodRow, ITEMS[k].e + '×' + bag().bag[k] + ' +' + heal, () => {
             if (!state || returning || koAt || state.d.won) return;
             send({ t: 'shore', a: 'mine', seq: state.d.seq, week: state.d.week, food: k });

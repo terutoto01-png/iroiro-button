@@ -7,12 +7,12 @@ export const FLOOR_NAMES = ['ひかりの坑道', '銀の岩場', '水晶の泉'
 export const prize = ['iron', 'silver', 'gem', 'gold', 'gem', 'star'];
 
 const FLOOR_SPEC = [
-  { ore: 'iron', oreHp: 2, enemy: ['slime', 'スライム', 4, 2], chest: 'iron', boss: ['king', 'スライム親分', 7, 3] },
-  { ore: 'silver', oreHp: 2, enemy: ['slime', '洞窟スライム', 6, 3], chest: 'silver', boss: ['king', 'スライム王', 10, 4] },
-  { ore: 'shard', oreHp: 3, enemy: ['fire', '炎スライム', 9, 4], chest: 'shard', boss: ['fire', 'ほのおの番人', 14, 5] },
-  { ore: 'gold', oreHp: 3, enemy: ['fire', 'マグマスライム', 12, 5], chest: 'gold', boss: ['golem', 'マグマゴーレム', 18, 6] },
-  { ore: 'gold', oreHp: 4, enemy: ['golem', '石ゴーレム', 15, 6], chest: 'gem', boss: ['golem', '古代ゴーレム', 23, 7] },
-  { ore: 'gold', oreHp: 4, enemy: ['golem', '竜の番兵', 18, 7], chest: 'gem', boss: ['dragon', '古代ドラゴン', 32, 9] },
+  { ore: 'iron', oreHp: 2, enemy: ['slime', 'スライム', 3, 2], chest: 'iron', boss: ['king', 'スライム親分', 5, 3] },
+  { ore: 'silver', oreHp: 2, enemy: ['slime', '洞窟スライム', 8, 6], chest: 'silver', boss: ['king', 'スライム王', 14, 8] },
+  { ore: 'shard', oreHp: 3, enemy: ['fire', '炎スライム', 12, 8], chest: 'shard', boss: ['fire', 'ほのおの番人', 20, 10] },
+  { ore: 'gold', oreHp: 3, enemy: ['fire', 'マグマスライム', 16, 10], chest: 'gold', boss: ['golem', 'マグマゴーレム', 26, 12] },
+  { ore: 'gold', oreHp: 4, enemy: ['golem', '石ゴーレム', 22, 12], chest: 'gem', boss: ['golem', '古代ゴーレム', 34, 14] },
+  { ore: 'gold', oreHp: 4, enemy: ['golem', '竜の番兵', 28, 14], chest: 'gem', boss: ['dragon', '古代ドラゴン', 46, 17] },
 ];
 
 const EVENTS = [
@@ -43,16 +43,16 @@ export function loadout(p, items) {
   };
   const weapon = active('weapon'),
     armor = active('armor');
-  const powerMap = { sword: 4, hammer: 6, crystal_blade: 8, star_blade: 12 };
-  const hpBonus = armor === 'gold_armor' ? 18 : armor === 'plate' ? 10 : armor === 'mirror' ? 8 : 0;
-  const def = armor === 'gold_armor' ? 3 : armor === 'plate' ? 2 : armor === 'mirror' ? 1 : 0;
-  const counter = armor === 'gold_armor' ? 3 : armor === 'mirror' ? 2 : 0;
+  const powerMap = { sword: 4, hammer: 7, crystal_blade: 10, star_blade: 15 };
+  const hpBonus = armor === 'gold_armor' ? 24 : armor === 'mirror' ? 16 : armor === 'plate' ? 12 : 0;
+  const def = armor === 'gold_armor' ? 6 : armor === 'mirror' ? 4 : armor === 'plate' ? 3 : 0;
+  const counter = armor === 'gold_armor' ? 4 : armor === 'mirror' ? 3 : 0;
   return {
     weapon,
     armor,
-    power: powerMap[weapon] || 2,
+    power: powerMap[weapon] || 1,
     minePower: (p.bag?.pick ? 2 : 1) + (weapon === 'hammer' ? 1 : 0),
-    maxHp: 20 + hpBonus,
+    maxHp: 18 + hpBonus,
     def,
     counter,
   };
@@ -91,7 +91,7 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
     const food = typeof m.food === 'string' && Object.hasOwn(items, m.food) && items[m.food].food;
     if (!food || !(p.bag[m.food] > 0) || d.hp >= d.maxHp || d.hp <= 0) return { result: 'invalid' };
     if (!--p.bag[m.food]) delete p.bag[m.food];
-    const heal = Math.max(6, Math.round(food * 0.45));
+    const heal = Math.max(4, Math.round(food * 0.35));
     const before = d.hp;
     d.hp = Math.min(d.maxHp, d.hp + heal);
     d.seq++;
@@ -194,7 +194,7 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
       return { result: 'beat', dmg, boosted };
     }
     // 敵の反撃
-    const edmg = Math.max(1, t.atk - gear.def - (boosted ? 2 : 0));
+    const edmg = Math.max(1, t.atk - gear.def - (boosted ? 3 : 0));
     d.hp = Math.max(0, d.hp - edmg);
     let counter = 0;
     if (d.hp > 0 && gear.counter > 0) {
