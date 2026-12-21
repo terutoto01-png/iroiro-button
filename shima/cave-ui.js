@@ -1,4 +1,4 @@
-import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=6';
+import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=7';
 import { drawGear } from './gear-art.js?v=3';
 import { ITEMS, untilReset } from './rules.js?v=17';
 
@@ -162,6 +162,22 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
             addPopup(490, 165, '🍙 +1', '#ffe66d');
             bannerMsg = '🎒 旅人のわすれもの！ おにぎりを 拾った！';
             sound.chime();
+          } else if (outcome.ev === 'coins') {
+            addPopup(490, 165, '🪙 +' + outcome.money, '#ffe66d');
+            bannerMsg = '🪙 落ちていたコイン！ ' + outcome.money + '円を ゲット！';
+            sound.chime();
+          } else if (outcome.ev === 'campfire') {
+            addPopup(185, 155, '🔥 勇気UP！', '#ffcf56');
+            bannerMsg = '🔥 勇気のたき火！ 自動で がんばり発動！';
+            sound.chime();
+          } else if (outcome.ev === 'box') {
+            addPopup(490, 165, (ITEMS[outcome.item]?.e || '📦') + ' +1', '#ffe66d');
+            bannerMsg = '📦 ふしぎな小箱から ' + (oreNames[outcome.item] || 'お宝') + '！';
+            sound.chime();
+          } else if (outcome.ev === 'herbs') {
+            addPopup(185, 165, '🌿 HP+' + outcome.heal + ' 🍎+1', '#98f5b1');
+            bannerMsg = '🌿 薬草のしげみ！ HP回復＆りんごゲット！';
+            sound.chime();
           } else {
             if (outcome.edmg > 0) {
               hurtAt = tNow;
@@ -232,7 +248,8 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
         floorsEl.append(pill);
       }
       const fname = el('span', 'floorName');
-      fname.textContent = FLOOR_NAMES[d.z] || '';
+      const themeTag = floor?.at(-1)?.theme || '';
+      fname.textContent = (FLOOR_NAMES[d.z] || '') + (themeTag ? '　' + themeTag : '');
       floorsEl.append(fname);
     }
 
@@ -250,7 +267,8 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
         const done = d.won || idx < d.node;
         const cur = !d.won && idx === d.node;
         const pill = el('span', 'nodePill' + (done ? ' done' : cur ? ' cur' : ''));
-        pill.textContent = (done ? '✓' : NODE_ICONS[n.kind]) + ' ' + NODE_LABELS[n.kind];
+        pill.textContent = done ? '✓' : NODE_ICONS[n.kind] + (n.kind === 'boss' ? 'ボス' : '');
+        pill.title = NODE_LABELS[n.kind];
         mapEl.append(pill);
       });
     }
@@ -513,6 +531,16 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
           c.arc(13, -8, 6, 0, Math.PI * 2);
           c.fill();
           drawEmoji(c, '🐉', 0, -4, 52);
+        } else if (k === 'bat') {
+          c.fillStyle = '#6c5ce7';
+          c.beginPath();
+          c.moveTo(-46, -12); c.quadraticCurveTo(-24, -34, -10, -8); c.lineTo(-34, 14); c.closePath();
+          c.moveTo(46, -12); c.quadraticCurveTo(24, -34, 10, -8); c.lineTo(34, 14); c.closePath();
+          c.fill();
+          c.fillStyle = '#4a3d9e';
+          c.beginPath(); c.arc(0, 0, 22, 0, Math.PI * 2); c.fill();
+          c.fillStyle = '#ffe052';
+          c.beginPath(); c.arc(-8, -4, 4, 0, Math.PI * 2); c.arc(8, -4, 4, 0, Math.PI * 2); c.fill();
         } else {
           const col = k === 'fire' ? '#ff8b3d' : k === 'king' ? '#cb80ff' : '#78dcb7';
           c.fillStyle = col;

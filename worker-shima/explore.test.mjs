@@ -49,12 +49,20 @@ test('踏破したフロアはスキップされ、HP0でKO、がんばりクー
 
   // がんばりボタンは発動後5秒のクールタイム
   const now = 20000;
+  p.miner.target = { kind: 'mine', ore: 'iron', hp: 2, max: 2 };
   assert.equal(play(cave, p, { week: 5, seq: p.miner.seq, ganbari: true }, ITEMS, now).result, 'ganbari');
   assert.equal(play(cave, p, { week: 5, seq: p.miner.seq, ganbari: true }, ITEMS, now + 1000).result, 'cd');
   // 採掘でがんばりを消費しても5秒以内は再発動できない
   play(cave, p, { week: 5, seq: p.miner.seq, step: true }, ITEMS, now + 1200);
   assert.equal(play(cave, p, { week: 5, seq: p.miner.seq, ganbari: true }, ITEMS, now + 2000).result, 'cd');
   assert.equal(play(cave, p, { week: 5, seq: p.miner.seq, ganbari: true }, ITEMS, now + GANBARI_CD).result, 'ganbari');
+
+  // 週が変わるとレイアウトがランダムに変わる
+  const otherWeek = dungeon(7, 6, hash);
+  assert.notEqual(
+    JSON.stringify(cave.floors.map((f) => f.map((n) => n.kind))),
+    JSON.stringify(otherWeek.floors.map((f) => f.map((n) => n.kind)))
+  );
 
   // HPが1のときに敵と戦うとKOになる
   p.miner.node = 2;

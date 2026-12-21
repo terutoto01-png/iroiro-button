@@ -345,7 +345,7 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
   const caveA = a.p.cave,
     caveB = b.p.cave;
   const hit = { week: caveA.week, seq: 0, step: true };
-  assert.equal(run(a, hit).result, 'mineHit');
+  assert.notEqual(run(a, hit).result, 'stale');
   assert.equal(run(a, hit).result, 'stale');
   // 個人ダンジョンなのでAが叩いてもBの盤面は変わらない
   assert.equal(a.p.miner.seq, 1);
@@ -619,7 +619,7 @@ test('新作物・新料理・上位装備（水晶のつるぎ・金のよろ�
   a.p.miner = miner(1, a.p, R.ITEMS);
   enterRun(cave, a.p, R.ITEMS);
   assert.equal(a.p.miner.maxHp, 42);
-  a.p.miner.node = 4;
+  a.p.miner.node = cave.floors[0].length - 1;
   a.p.miner.target = { kind: 'boss', k: 'dragon', name: '古代ドラゴン', hp: 20, max: 20, atk: 12, prize: 'star' };
   const c1 = play(cave, a.p, { week: 1, seq: a.p.miner.seq, step: true }, R.ITEMS, 10000);
   assert.equal(c1.result, 'clash');

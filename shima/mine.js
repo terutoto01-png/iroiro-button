@@ -1,37 +1,134 @@
-// 横スクロール自動探検ダンジョン（B1〜B6・週間リセット・踏破階スキップ）
+// 横スクロール自動探検ダンジョン（B1〜B6・週間ランダム生成・7〜9ノード・踏破階スキップ）
 export const FLOORS = 6;
 export const GANBARI_CD = 5000;
 export const NODE_ICONS = { mine: '⛏️', event: '✨', enemy: '👾', chest: '🎁', boss: '👑' };
-export const NODE_LABELS = { mine: '鉱山', event: 'イベント', enemy: '敵', chest: '宝', boss: 'ボス' };
+export const NODE_LABELS = { mine: '鉱山', event: 'ｲﾍﾞﾝﾄ', enemy: '敵', chest: '宝', boss: 'ボス' };
 export const FLOOR_NAMES = ['ひかりの坑道', '銀の岩場', '水晶の泉', 'マグマの回廊', 'まほうの遺跡', 'ドラゴンのねどこ'];
 export const prize = ['iron', 'silver', 'gem', 'gold', 'gem', 'star'];
 
 const FLOOR_SPEC = [
-  { ore: 'iron', oreHp: 2, enemy: ['slime', 'スライム', 3, 2], chest: 'iron', boss: ['king', 'スライム親分', 5, 3] },
-  { ore: 'silver', oreHp: 2, enemy: ['slime', '洞窟スライム', 8, 6], chest: 'silver', boss: ['king', 'スライム王', 14, 8] },
-  { ore: 'shard', oreHp: 3, enemy: ['fire', '炎スライム', 12, 8], chest: 'shard', boss: ['fire', 'ほのおの番人', 20, 10] },
-  { ore: 'gold', oreHp: 3, enemy: ['fire', 'マグマスライム', 16, 10], chest: 'gold', boss: ['golem', 'マグマゴーレム', 26, 12] },
-  { ore: 'gold', oreHp: 4, enemy: ['golem', '石ゴーレム', 22, 12], chest: 'gem', boss: ['golem', '古代ゴーレム', 34, 14] },
-  { ore: 'gold', oreHp: 4, enemy: ['golem', '竜の番兵', 28, 14], chest: 'gem', boss: ['dragon', '古代ドラゴン', 46, 17] },
+  {
+    len: 7,
+    ores: ['iron', 'iron', 'shard'],
+    oreHp: 2,
+    enemies: [
+      ['slime', 'スライム', 3, 2],
+      ['bat', 'どうくつコウモリ', 3, 2],
+    ],
+    chests: ['iron', 'shard'],
+    boss: ['king', 'スライム親分', 5, 3],
+  },
+  {
+    len: 7,
+    ores: ['silver', 'iron', 'shard'],
+    oreHp: 2,
+    enemies: [
+      ['slime', '洞窟スライム', 7, 5],
+      ['bat', 'おおコウモリ', 6, 6],
+    ],
+    chests: ['silver', 'iron'],
+    boss: ['king', 'スライム王', 12, 7],
+  },
+  {
+    len: 8,
+    ores: ['shard', 'silver', 'gold'],
+    oreHp: 3,
+    enemies: [
+      ['fire', '炎スライム', 10, 7],
+      ['bat', 'クリスタル虫', 9, 8],
+    ],
+    chests: ['shard', 'silver'],
+    boss: ['fire', 'ほのおの番人', 17, 9],
+  },
+  {
+    len: 8,
+    ores: ['gold', 'silver', 'shard'],
+    oreHp: 3,
+    enemies: [
+      ['fire', 'マグマスライム', 14, 9],
+      ['golem', '岩ゴーレム', 16, 8],
+    ],
+    chests: ['gold', 'silver'],
+    boss: ['golem', 'マグマゴーレム', 22, 11],
+  },
+  {
+    len: 9,
+    ores: ['gold', 'shard', 'silver'],
+    oreHp: 4,
+    enemies: [
+      ['golem', '石ゴーレム', 18, 10],
+      ['fire', 'ダーク炎', 17, 11],
+    ],
+    chests: ['gem', 'gold'],
+    boss: ['golem', '古代ゴーレム', 28, 12],
+  },
+  {
+    len: 9,
+    ores: ['gold', 'gold', 'shard'],
+    oreHp: 4,
+    enemies: [
+      ['golem', '竜の番兵', 22, 12],
+      ['fire', '紅蓮スライム', 20, 13],
+    ],
+    chests: ['gem', 'gold'],
+    boss: ['dragon', '古代ドラゴン', 38, 15],
+  },
+];
+
+// 週間で各フロアにランダム割り当てされるテーマ
+const THEMES = [
+  { id: 'balanced', tag: '🧭 バランス型', weights: ['mine', 'enemy', 'event', 'mine', 'enemy', 'chest', 'event', 'enemy'] },
+  { id: 'ore', tag: '⛏️ 鉱脈ラッシュ', weights: ['mine', 'mine', 'event', 'enemy', 'mine', 'chest', 'mine', 'enemy'] },
+  { id: 'battle', tag: '⚔️ まもの多め', weights: ['enemy', 'mine', 'enemy', 'event', 'enemy', 'chest', 'event', 'enemy'] },
+  { id: 'treasure', tag: '🎁 お宝の回廊', weights: ['mine', 'event', 'chest', 'enemy', 'event', 'chest', 'mine', 'enemy'] },
+  { id: 'mystery', tag: '✨ ふしぎ空間', weights: ['event', 'mine', 'event', 'enemy', 'event', 'chest', 'mine', 'enemy'] },
 ];
 
 const EVENTS = [
   { ev: 'spring', icon: '💧', label: 'いやしの泉' },
   { ev: 'vein', icon: '🔷', label: 'キラキラ鉱脈' },
   { ev: 'pouch', icon: '🍙', label: '旅人のわすれもの' },
+  { ev: 'coins', icon: '🪙', label: '落ちていたコイン' },
   { ev: 'rockfall', icon: '🪨', label: 'パラパラ落石' },
+  { ev: 'campfire', icon: '🔥', label: '勇気のたき火' },
+  { ev: 'box', icon: '📦', label: 'ふしぎな小箱' },
+  { ev: 'herbs', icon: '🌿', label: '薬草のしげみ' },
 ];
 
 export function dungeon(seed, week, hash) {
   const floors = FLOOR_SPEC.map((spec, z) => {
-    const ev = EVENTS[Math.floor(hash(seed, week, z, 31) * EVENTS.length)];
-    return [
-      { kind: 'mine', ore: spec.ore, hp: spec.oreHp, max: spec.oreHp },
-      { kind: 'event', ...ev },
-      { kind: 'enemy', k: spec.enemy[0], name: spec.enemy[1], hp: spec.enemy[2], max: spec.enemy[2], atk: spec.enemy[3] },
-      { kind: 'chest', item: spec.chest },
-      { kind: 'boss', k: spec.boss[0], name: spec.boss[1], hp: spec.boss[2], max: spec.boss[2], atk: spec.boss[3], prize: prize[z] },
-    ];
+    let r = 0;
+    const rand = () => hash(seed, week, z, 100 + r++);
+    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+    const theme = pick(THEMES);
+    const bodyLen = spec.len - 1; // 最後の1マスは必ずボス
+    const kinds = theme.weights.slice(0, bodyLen);
+    // 週間ごとに順番をしっかりシャッフル（ただし最初と最後に変化が出るように）
+    for (let i = kinds.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+    }
+    const nodes = kinds.map((kind) => {
+      if (kind === 'mine') {
+        const ore = pick(spec.ores);
+        return { kind: 'mine', ore, hp: spec.oreHp, max: spec.oreHp };
+      }
+      if (kind === 'event') return { kind: 'event', ...pick(EVENTS) };
+      if (kind === 'chest') return { kind: 'chest', item: pick(spec.chests) };
+      const e = pick(spec.enemies);
+      return { kind: 'enemy', k: e[0], name: e[1], hp: e[2], max: e[2], atk: e[3] };
+    });
+    nodes.push({
+      kind: 'boss',
+      k: spec.boss[0],
+      name: spec.boss[1],
+      hp: spec.boss[2],
+      max: spec.boss[2],
+      atk: spec.boss[3],
+      prize: prize[z],
+      theme: theme.tag,
+    });
+    return nodes;
   });
   return { week, floors };
 }
@@ -59,7 +156,7 @@ export function loadout(p, items) {
 }
 
 export function miner(week, p, items) {
-  const maxHp = p && items ? loadout(p, items).maxHp : 20;
+  const maxHp = p && items ? loadout(p, items).maxHp : 18;
   return { week, cleared: 0, z: 0, node: 0, hp: maxHp, maxHp, seq: 0, ganbari: 0, ganbariAt: 0, won: false, target: null };
 }
 
@@ -149,7 +246,7 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
     let out;
     if (t.ev === 'spring') {
       const before = d.hp;
-      d.hp = Math.min(d.maxHp, d.hp + 8);
+      d.hp = Math.min(d.maxHp, d.hp + 10);
       out = { result: 'event', ev: 'spring', heal: d.hp - before };
     } else if (t.ev === 'vein') {
       give('shard', 1);
@@ -157,6 +254,21 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
     } else if (t.ev === 'pouch') {
       give('rice', 1);
       out = { result: 'event', ev: 'pouch', item: 'rice', qty: 1 };
+    } else if (t.ev === 'coins') {
+      p.money = (p.money || 0) + 40;
+      out = { result: 'event', ev: 'coins', money: 40 };
+    } else if (t.ev === 'campfire') {
+      d.ganbari = 1;
+      out = { result: 'event', ev: 'campfire' };
+    } else if (t.ev === 'box') {
+      const ore = ['iron', 'silver', 'gold'][Math.min(2, Math.floor(d.z / 2))];
+      give(ore, 1);
+      out = { result: 'event', ev: 'box', item: ore, qty: 1 };
+    } else if (t.ev === 'herbs') {
+      const before = d.hp;
+      d.hp = Math.min(d.maxHp, d.hp + 6);
+      give('apple', 1);
+      out = { result: 'event', ev: 'herbs', heal: d.hp - before, item: 'apple', qty: 1 };
     } else {
       const edmg = Math.max(0, 4 - gear.def - (d.ganbari ? 3 : 0));
       d.ganbari = 0;
