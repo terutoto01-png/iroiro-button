@@ -21,6 +21,28 @@ window.Park = (() => {
   const plazas = [];
   const roadEls = [], plazaEls = [];
   const props = [];
+  const christmasEnd = Date.parse('2026-12-26T00:00:00+09:00');
+  const ornaments = new Map([['🌳', '🎄'], ['🌲', '⛄'], ['🌷', '🎁'], ['🌸', '🦌']]);
+  const isChristmas = () => document.documentElement.classList.contains('park-christmas');
+  function seasonalIcon(el, icon) {
+    el.dataset.originalIcon = el.textContent;
+    el.dataset.christmasIcon = icon;
+  }
+  let christmasTimer;
+  function updateChristmas() {
+    const remaining = christmasEnd - Date.now();
+    const enabled = remaining > 0;
+    clearTimeout(christmasTimer);
+    if (enabled) christmasTimer = setTimeout(updateChristmas, Math.min(remaining, 2147483647));
+    else if (!document.documentElement.classList.contains('park-christmas')) return;
+    document.documentElement.classList.toggle('park-christmas', enabled);
+    document.querySelector('button.park-go .park-icons i').textContent = enabled ? '🎄' : '🚂';
+    if (world) {
+      for (const el of document.querySelectorAll('#world [data-christmas-icon], #park-warps [data-christmas-icon]')) {
+        el.textContent = enabled ? el.dataset.christmasIcon : el.dataset.originalIcon;
+      }
+    }
+  }
   const spots = [];
   const keys = [];
   const trains = []; // 6へんせい の ミニトレイン（おおどおり・ぐるっと1しゅう・よこシャトル）
@@ -99,6 +121,7 @@ window.Park = (() => {
   function emojiProp(e, x, y, size, cls = '') {
     const d = document.createElement('i');
     d.className = 'deco' + (SWAY.has(e) ? ' sway' : '') + (cls ? ' ' + cls : ''); d.textContent = e;
+    if (ornaments.has(e)) seasonalIcon(d, ornaments.get(e));
     d.style.setProperty('--s', size); d.style.animationDelay = (-((x * 7 + y * 3) % 3)).toFixed(2) + 's';
     return addProp(d, x, y);
   }
@@ -107,6 +130,7 @@ window.Park = (() => {
     a.className = 'arch' + (main ? ' main' : '');
     a.style.setProperty('--bg', bg); a.style.setProperty('--bd', bd);
     a.innerHTML = `<i class="post l"></i><i class="post r"></i><b><span>${e}</span></b>`;
+    if (main) seasonalIcon(a.querySelector('span'), '🎄🎅🎄');
     return addProp(a, x, y);
   }
   function lamp(x, y) {
@@ -423,7 +447,7 @@ window.Park = (() => {
     if (sp.type === 'fountain') {
       for (let i = 0; i < 10; i++) {
         const d = document.createElement('i');
-        d.className = 'drop'; d.textContent = '💧';
+        d.className = 'drop'; d.textContent = isChristmas() ? '❄️' : '💧';
         d.style.setProperty('--dx', ((Math.random() - 0.5) * 2.4).toFixed(2));
         d.style.setProperty('--dy', (-1.2 - Math.random() * 1.2).toFixed(2));
         d.style.animationDelay = (i * 0.04).toFixed(2) + 's';
@@ -440,7 +464,7 @@ window.Park = (() => {
       [784, 988, 1175].forEach((f, i) => setTimeout(() => tone(c, f, 0.25, 'sine', 0.13), i * 160));
     } else if (sp.type === 'castle') {
       for (let i = 0; i < 4; i++) setTimeout(() => {
-        burst(sp.x + (Math.random() - 0.5) * 3, sp.y - 3.2 - Math.random() * 1.2, ['#ff5a8a', '#ffd23f', '#4fc3f7', '#b388ff'][i], false);
+        burst(sp.x + (Math.random() - 0.5) * 3, sp.y - 3.2 - Math.random() * 1.2, (isChristmas() ? ['#ff2849', '#ffda54', '#15ce8c', '#ffffff'] : ['#ff5a8a', '#ffd23f', '#4fc3f7', '#b388ff'])[i], false);
         tone(c, 200 + Math.random() * 120, 0.3, 'sawtooth', 0.08, 80);
         tone(c, 1200 + Math.random() * 400, 0.25, 'sine', 0.1, 1800);
       }, i * 260);
@@ -506,7 +530,7 @@ window.Park = (() => {
         tone(c, hit.f, 0.3, 'triangle', 0.22);
         tone(c, hit.f * 2, 0.16, 'sine', 0.06);
         const n = document.createElement('i');
-        n.className = 'pnote'; n.textContent = hit.i % 2 ? '🎶' : '🎵';
+        n.className = 'pnote'; n.textContent = isChristmas() ? '🔔' : hit.i % 2 ? '🎶' : '🎵';
         place(n, hit.x, hit.y - 0.55); world.appendChild(n);
         setTimeout(() => n.remove(), 950);
       }
@@ -792,7 +816,7 @@ window.Park = (() => {
     if (window.ParkToys) {
       toyHub = ParkToys.build({
         world, zones, place, addProp, arch, lamp, tone, equip, hopChr,
-        board, dismount, canBoard, setRidePos,
+        board, dismount, canBoard, setRidePos, seasonalIcon, isChristmas,
         me: () => me, U: () => U, isNight: () => SKIES[skyIdx][0] === 'night',
         dims: () => ({ W, H, BX, XL, XR, GATE, AV, plazas, zones }),
         walk: (x, y) => go(x, y, null),
@@ -821,9 +845,11 @@ window.Park = (() => {
       b.type = 'button'; b.dataset.zone = key; b.textContent = em; b.setAttribute('aria-label', label);
       b.style.setProperty('--bg', bg); b.style.setProperty('--bd', bd);
       deps.onTap(b, () => { deps.Sfx.pop(); warpZone(key); });
+      if (key === 'left') seasonalIcon(b, '🦌');
       warpBar.appendChild(b);
     });
     document.body.appendChild(warpBar);
+    updateChristmas();
 
     for (const a of attrs.values()) {
       const p = deps.byFile[a.file];
@@ -899,7 +925,14 @@ window.Park = (() => {
   };
 
   return {
-    init(d) { deps = d; },
+    init(d) {
+      deps = d;
+      updateChristmas();
+      if (Date.now() < christmasEnd) {
+        document.addEventListener('visibilitychange', updateChristmas);
+        window.addEventListener('pageshow', updateChristmas);
+      }
+    },
     activate() {
       if (!deps) return;
       build();

@@ -421,3 +421,87 @@ html.coaster-fast .bc-speed { display: block; opacity: calc(var(--fast, .5) * .8
   -webkit-mask-image: radial-gradient(circle, transparent 38%, #000 72%); mask-image: radial-gradient(circle, transparent 38%, #000 72%);
   animation: bcspeed .14s steps(2) infinite; }
 @keyframes bcspeed { 50% { rotate: 3deg; } }
+
+/* クリスマスのゆうえんち */
+html.park-christmas .grid button.park-go {
+  background: linear-gradient(#ffffff55, transparent 55%), linear-gradient(115deg, #00835d 35%, #ffd56d 50%, #df2448 65%);
+  box-shadow: inset 0 0 0 5px #fff5cf, 0 7px 0 #9c2340;
+}
+html.park.park-christmas[data-sky="day"] body::before { background: #aacfe6; }
+html.park.park-christmas[data-sky="day"] #world {
+  background-color: #eafaff;
+  background-image: radial-gradient(circle, #ccebf8 0 9%, transparent 10%);
+  box-shadow: 0 0 0 calc(var(--u) * .25) #fff, 0 0 0 calc(var(--u) * .5) #c0e5f4;
+}
+.park-christmas .arch.main b {
+  background: linear-gradient(#168860, #00634c);
+  border: calc(var(--u) * .06) solid #ffdb74;
+}
+.park-christmas .arch.main b span { white-space: nowrap; font-size: calc(var(--u) * .74); }
+.park-christmas .arch .post {
+  background: repeating-linear-gradient(145deg, #e62445 0 calc(var(--u) * .14), white 0 calc(var(--u) * .28));
+}
+.park-christmas .booth:nth-child(odd) .roof { --c1: #d92b4b; --c2: #982339; }
+.park-christmas .booth:nth-child(even) .roof { --c1: #078661; --c2: #005946; }
+.park-christmas .bunting i {
+  clip-path: none; border-radius: 50%; width: calc(var(--u) * .2); height: calc(var(--u) * .24);
+  background: radial-gradient(circle at 35% 30%, white, currentColor 55% ) !important;
+  color: #ff3658; box-shadow: 0 0 calc(var(--u) * .14) currentColor;
+}
+.park-christmas .bunting i:nth-child(3n+2) { color: #ffc52b; }
+.park-christmas .bunting i:nth-child(3n) { color: #00bc8b; }
+.park-christmas .lamp { background: #096848; }
+.park-christmas .lamp::before { border: calc(var(--u) * .04) solid #d92848; }
+.park-christmas #view::before {
+  content: ''; position: absolute; inset: -240px -60px 0 0; z-index: 26; pointer-events: none;
+  background:
+    radial-gradient(circle at 20px 48px, #fff 2px, transparent 3px),
+    radial-gradient(circle at 132px 172px, #fffc 1px, transparent 2px),
+    radial-gradient(circle at 84px 110px, #fffd 1.5px, transparent 2.5px),
+    radial-gradient(circle at 176px 16px, #fffa 3px, transparent 4px);
+  background-size: 200px 240px;
+  animation: parkSnow 8s linear infinite;
+}
+@keyframes parkSnow {
+  50% { transform: translate(-42px, 120px); }
+  to { transform: translateY(240px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .park-christmas #view::before { animation: none; }
+}
+
+/* ゆうぐと やたい */
+.park-christmas #world {
+  --candy: repeating-linear-gradient(120deg, #d92343 0 calc(var(--u) * .24), #fff 0 calc(var(--u) * .41));
+  --holly: repeating-linear-gradient(90deg, #bd1636 0 10%, #fff5d8 10% 15%, #00805c 15% 25%, #fff5d8 25% 30%);
+}
+.park-christmas .tramp {
+  background: radial-gradient(ellipse, #087451 0 53%, transparent 55%), repeating-conic-gradient(#e82746 0 15deg, white 15deg 30deg);
+  box-shadow: 0 0 0 calc(var(--u) * .05) #ffdb68, 0 calc(var(--u) * .16) 0 #ab1a39;
+}
+.park-christmas .tramp::after, .park-christmas .gw-hub::after, .park-christmas .ccanopy::before,
+.park-christmas .sbub::after, .park-christmas .ccar.head::after {
+  content: '⭐'; position: absolute; inset: 0; display: grid; place-items: center; font: normal calc(var(--u) * .41)/1 sans-serif;
+}
+.park-christmas .kuru i::before { background: repeating-conic-gradient(#ef2442 0 30deg, white 30deg 45deg, #018963 45deg 75deg, white 75deg 90deg); }
+.park-christmas .carousel .ccanopy, .park-christmas .fstall .fs-roof { background: var(--holly); }
+.park-christmas .ccanopy::before { content: '🔔 🎀 🔔'; font-size: calc(var(--u) * .69); bottom: 12%; }
+.park-christmas .seesaw .sbeam { background: var(--candy); }
+.park-christmas .seesaw .sseat { background: #07825e; }
+.park-christmas .gwheel .gw-rim { border: calc(var(--u) * .24) dotted #ffdb64; background: radial-gradient(circle, transparent 64%, #037654 65%); }
+.park-christmas .gwheel .gw-hub { background: #087451; }
+.park-christmas .gw-hub::after { content: '🎀'; font-size: calc(var(--u) * .8); }
+.park-christmas .gw-cab .gw-box { background: linear-gradient(#fffc 42%, transparent 43%), var(--holly); }
+.park-christmas .ccar { background: #00835d; }
+.park-christmas .ccar.head { background: #da1e40; }
+.park-christmas .coaster .c-rail, .park-christmas .bigc-sky .bc-rail { stroke: #df1e40; }
+.park-christmas .coaster .c-under, .park-christmas .bigc-sky .bc-under { stroke: #007854; }
+.park-christmas .photospot .ph-arch { background: #007354; }
+.park-christmas .sbub::after { content: '❄️'; font-size: calc(var(--u) * var(--bs) * .56); }
+.park-christmas .pcar.c2 b::before {
+  content: '🎁'; position: absolute; top: -.65em; left: .25em; font-size: .65em;
+}
+.park-christmas .carousel .cfloor {
+  background: radial-gradient(ellipse, #fff8dd 0 46%, #0b8062 48% 66%, #ffd365 68%);
+  box-shadow: 0 calc(var(--u) * .2) 0 #ab1734, 0 calc(var(--u) * .32) calc(var(--u) * .3) #0003;
+}

@@ -11,7 +11,8 @@ window.ParkToys = (() => {
       const el = document.createElement('div');
       el.className = 'pzone ' + cls;
       world.appendChild(el);
-      arch(z.cx, z.y + 0.35, archEm, bg, bd, false);
+      const gate = arch(z.cx, z.y + 0.35, archEm, bg, bd, false);
+      if (z === LZ) ctx.seasonalIcon(gate.querySelector('span'), '🦌');
       for (const dy of [5, 14, 23, 32]) {
         lamp(z.x + 0.55, z.y + dy);
         lamp(z.x + z.w - 0.55, z.y + dy);
@@ -44,6 +45,7 @@ window.ParkToys = (() => {
         const h = document.createElement('i');
         h.className = 'ch';
         h.innerHTML = `<b style="animation-delay:${(-i * 0.25).toFixed(2)}s">${em}</b>`;
+        ctx.seasonalIcon(h.querySelector('b'), i % 2 ? '🛷' : '🦌');
         horsesEl.appendChild(h);
         return { el: h, a0: (i / 8) * Math.PI * 2, x: cx, y: cy };
       });
@@ -126,7 +128,7 @@ window.ParkToys = (() => {
               const hi = Math.sin(now / 340) > 0;
               tone(onL === me ? onL : onR, hi ? 659 : 523, 0.2, 'triangle', 0.17, hi ? 880 : 392);
               const sp = document.createElement('i');
-              sp.className = 'pnote'; sp.textContent = hi ? '⭐' : '💖';
+              sp.className = 'pnote'; sp.textContent = ctx.isChristmas() ? (hi ? '🔔' : '🎁') : hi ? '⭐' : '💖';
               place(sp, cx + (hi ? seatR * 0.85 : -seatR * 0.85), cy - 1.4); world.appendChild(sp);
               setTimeout(() => sp.remove(), 950);
             }
@@ -212,7 +214,7 @@ window.ParkToys = (() => {
               if (now - trailT > 320) {
                 trailT = now;
                 const sp = document.createElement('i');
-                sp.className = 'pnote'; sp.textContent = Math.random() < 0.5 ? '✨' : '⭐';
+                sp.className = 'pnote'; sp.textContent = ctx.isChristmas() ? '❄️' : Math.random() < 0.5 ? '✨' : '⭐';
                 place(sp, car.x, car.y - 0.35); world.appendChild(sp);
                 setTimeout(() => sp.remove(), 650);
               }
@@ -237,6 +239,7 @@ window.ParkToys = (() => {
       el.innerHTML = '<i class="gw-leg l"></i><i class="gw-leg r"></i><div class="gw-rim">' +
         cols.map((_, i) => `<i class="gw-spoke" style="--a:${i * 45}deg"></i>`).join('') +
         '</div><i class="gw-hub"></i><div class="gw-gate"><span>⭐</span></div>';
+      ctx.seasonalIcon(el.querySelector('.gw-gate span'), '🎅');
       const rim = el.querySelector('.gw-rim');
       addProp(el, cx, cy, 65);
       // ゴンドラ 8き は JS で まっすぐ ぶらさがる（なかの どうぶつも まっすぐ そらへ！）
@@ -285,7 +288,7 @@ window.ParkToys = (() => {
                 c.peakT = now;
                 [784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(c, f, 0.25, 'sine', 0.14), i * 100));
                 const sp = document.createElement('i');
-                sp.className = 'pnote'; sp.textContent = '🌟';
+                sp.className = 'pnote'; sp.textContent = ctx.isChristmas() ? '🎁' : '🌟';
                 place(sp, p.x, p.y - 0.8); world.appendChild(sp);
                 setTimeout(() => sp.remove(), 1100);
               }
@@ -357,6 +360,7 @@ window.ParkToys = (() => {
       const el = document.createElement('div');
       el.className = 'bmachine';
       el.innerHTML = '<i class="bm-pad"></i><i class="bm-body">🫧</i>';
+      ctx.seasonalIcon(el.querySelector('.bm-body'), '⛄');
       addProp(el, cx, cy, 100 + Math.round(cy * 10) - 2);
       const bubbles = [];
       let spawnT = 0;
@@ -394,7 +398,7 @@ window.ParkToys = (() => {
               if (poppedBy) {
                 tone(poppedBy, 900 + Math.random() * 500, 0.08, 'sine', 0.16, 1500);
                 const sp = document.createElement('i');
-                sp.className = 'pnote'; sp.textContent = '✨';
+                sp.className = 'pnote'; sp.textContent = ctx.isChristmas() ? '❄️' : '✨';
                 place(sp, b.x, b.y); world.appendChild(sp);
                 setTimeout(() => sp.remove(), 550);
               }
@@ -412,6 +416,7 @@ window.ParkToys = (() => {
       const el = document.createElement('div');
       el.className = 'photospot';
       el.innerHTML = '<i class="ph-arch"><b>💐 ✨ 💐</b></i><i class="ph-stage"></i><i class="ph-cam"><b></b><u></u></i>';
+      ctx.seasonalIcon(el.querySelector('.ph-arch b'), '🎄 🎅 🎄');
       addProp(el, cx, cy, 62);
       let snapT = 0;
       toys.push({
@@ -434,7 +439,7 @@ window.ParkToys = (() => {
             setTimeout(() => tone(lead, 1600, 0.09, 'sine', 0.16), 90);
             if (duo) [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(lead, f, 0.22, 'triangle', 0.15), 140 + i * 90));
             for (const c of onStage) hopChr(c, c === ctx.me());
-            const ems = duo ? ['💖', '🌈', '🎉', '✨', '💐', '⭐'] : ['🎉', '✨', '💐', '⭐'];
+            const ems = ctx.isChristmas() ? ['🎁', '❄️', '🔔', '✨', '🎄', '💖'] : duo ? ['💖', '🌈', '🎉', '✨', '💐', '⭐'] : ['🎉', '✨', '💐', '⭐'];
             for (let i = 0; i < (duo ? 10 : 6); i++) {
               const p = document.createElement('i');
               p.className = 'pnote'; p.textContent = ems[i % ems.length];
@@ -458,6 +463,7 @@ window.ParkToys = (() => {
         el.className = 'dpad';
         el.style.setProperty('--dc', col);
         el.textContent = ['⭐', '🎵', '✨', '🌟', '🎶', '💖'][i];
+        ctx.seasonalIcon(el, ['🎄', '🔔', '🎁', '🦌', '🎅', '⛄'][i]);
         addProp(el, cx + dx, cy + dy, 56);
         return { el, x: cx + dx, y: cy + dy, freq };
       });
