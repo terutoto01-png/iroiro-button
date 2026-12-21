@@ -1,7 +1,7 @@
 import { goals, enemy, route, EXIT, FLOORS, prize, loadout } from './mine.js?v=4';
 import { plan, modes } from './explore.js?v=5';
 import { drawGear } from './gear-art.js?v=3';
-import { ITEMS, untilMorning } from './rules.js?v=15';
+import { ITEMS, untilMorning } from './rules.js?v=16';
 
 const colors = { stone: '#a09ba9', iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
 const names = ['ひかりの坑道', '銀の岩場', '王さまの間', 'マグマの回廊', 'まほうの遺跡', 'ドラゴンのねどこ'];

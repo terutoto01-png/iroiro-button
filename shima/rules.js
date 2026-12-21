@@ -102,7 +102,34 @@ export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chai
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;
 export const REST_MS=500; // ベッドで満腹度が1回復する時間
-export const ROOM_W = 9, ROOM_H = 6; // いえの なかの ます（frame は かべの 1だんめ y = 0 だけ）
+export const ROOM_W = 9, ROOM_H = 6; // 基本の へやサイズ（Lv.1）
+export const HOUSE_LV = [
+  { w: 9, h: 6, name: 'はじめのおうち' },
+  { w: 11, h: 7, name: 'ひろいおうち', cost: { wood: 20, stone: 15, money: 300 } },
+  { w: 13, h: 8, name: 'おおきなおやしき', cost: { wood: 35, stone: 25, gold: 2, money: 800 } },
+];
+export function roomSize(h) {
+  const spec = HOUSE_LV[Math.max(0, Math.min(HOUSE_LV.length - 1, h?.lv || 0))];
+  return { w: spec.w, h: spec.h, doorX: Math.floor(spec.w / 2) };
+}
+// まいにちミッション（朝ごとに3つ選ばれる）
+export const MISSION_POOL = [
+  { id: 'gather', icon: '🪵', title: '木や岩を 3回こわそう', need: 3, money: 60, item: 'cseed', itemN: 2 },
+  { id: 'harvest', icon: '🥕', title: '畑で作物を 2回収穫しよう', need: 2, money: 80, item: 'rice', itemN: 2 },
+  { id: 'fish', icon: '🎣', title: '魚を 2匹つろう', need: 2, money: 90, item: 'sseed', itemN: 2 },
+  { id: 'cook', icon: '🍲', title: '食堂で 1回料理しよう', need: 1, money: 100, item: 'iron', itemN: 2 },
+  { id: 'mine', icon: '⛏️', title: '洞窟で 5回ほる・たおそう', need: 5, money: 120, item: 'shard', itemN: 2 },
+  { id: 'gift', icon: '🎁', title: '住人に 1回プレゼントしよう', need: 1, money: 70, item: 'apple', itemN: 2 },
+];
+export function dailyMissions(seed, day) {
+  const pool = MISSION_POOL.slice();
+  const out = [];
+  for (let k = 0; k < 3; k++) {
+    const idx = Math.floor(hash(seed, day, 901, k) * pool.length);
+    out.push(pool.splice(idx, 1)[0]);
+  }
+  return out;
+}
 
 // さくもつ。grow = みずを やって いる あいだに そだつ じかん
 export const CROPS = {
@@ -341,9 +368,10 @@ export function canBuild(S, i) {
 export const shopDoor = (S) => { const a = S.o.indexOf(O.SHOP); return a + (SHOP_H - 1) * S.W + 2; };
 export function furFree(h, k, x, y, skip = -1) {
   const it = ITEMS[k]; if (!it || !it.fur) return false;
+  const { w: RW, h: RH, doorX } = roomSize(h);
   if (it.wall ? y !== 0 : y < 1) return false; // かべの えは いちばん うえ、ほかは ゆか
-  if (x < 0 || x + it.w > ROOM_W || y + it.h > ROOM_H) return false;
-  if (!it.wall && y + it.h - 1 === ROOM_H - 1 && x <= 4 && x + it.w - 1 >= 4) return false; // げんかんは あける
+  if (x < 0 || x + it.w > RW || y + it.h > RH) return false;
+  if (!it.wall && y + it.h - 1 === RH - 1 && x <= doorX && x + it.w - 1 >= doorX) return false; // げんかんは あける
   return h.f.every(([q, a, b], j) => j === skip || !!ITEMS[q].wall !== !!it.wall || a + ITEMS[q].w <= x || x + it.w <= a || b + ITEMS[q].h <= y || y + it.h <= b);
 }
 export const furAt = (h, x, y) => h.f.findIndex(([q, a, b]) => x >= a && x < a + ITEMS[q].w && y >= b && y < b + ITEMS[q].h);
@@ -479,14 +507,32 @@ export function apply(S, P, a, now) {
     }
     case 'place': { // いえの なかは ばしょを たしかめない（はいって いる ひとだけ そうさ できる がめん）
       const h = S.house.get(i); if (!h || h.own !== P.id) return no('owner');
-      if (!(P.bag[a.k] > 0) || !intIn(a.x, 0, ROOM_W - 1) || !intIn(a.y, 0, ROOM_H - 1) || !furFree(h, a.k, a.x, a.y)) return no('target');
+      const { w: RW, h: RH } = roomSize(h);
+      if (!(P.bag[a.k] > 0) || !intIn(a.x, 0, RW - 1) || !intIn(a.y, 0, RH - 1) || !furFree(h, a.k, a.x, a.y)) return no('target');
       add(P, a.k, -1); h.f.push([a.k, a.x, a.y]);
       return { ok: true, tiles: [], houses: [i] };
     }
     case 'take': {
       const h = S.house.get(i); if (!h || h.own !== P.id) return no('owner');
-      const j = intIn(a.x, 0, ROOM_W - 1) && intIn(a.y, 0, ROOM_H - 1) ? furAt(h, a.x, a.y) : -1; if (j < 0) return no('target');
+      const { w: RW, h: RH } = roomSize(h);
+      const j = intIn(a.x, 0, RW - 1) && intIn(a.y, 0, RH - 1) ? furAt(h, a.x, a.y) : -1; if (j < 0) return no('target');
       add(P, h.f[j][0], 1); h.f.splice(j, 1);
+      return { ok: true, tiles: [], houses: [i] };
+    }
+    case 'expand': {
+      const h = S.house.get(i); if (!h || h.own !== P.id) return no('owner');
+      const nextLv = (h.lv || 0) + 1;
+      const spec = HOUSE_LV[nextLv];
+      if (!spec?.cost) return no('max');
+      for (const [k, n] of Object.entries(spec.cost)) {
+        const has = k === 'money' ? P.money : (P.bag[k] || 0);
+        if (has < n) return no('short');
+      }
+      for (const [k, n] of Object.entries(spec.cost)) {
+        if (k === 'money') P.money -= n;
+        else add(P, k, -n);
+      }
+      h.lv = nextLv;
       return { ok: true, tiles: [], houses: [i] };
     }
     case 'deco': {

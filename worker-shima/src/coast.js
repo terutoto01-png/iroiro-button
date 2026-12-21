@@ -77,6 +77,7 @@ export function coastAction(w, ws, p, m, now) {
         p.gear[slot] = m.k;
       }
       p.craftRev = (p.craftRev || 0) + 1;
+      if (m.site === 'cafe') w.progMission(p, 'cook', now);
       extra = { site: m.site, k: m.k };
       break;
     }
@@ -139,6 +140,7 @@ export function coastAction(w, ws, p, m, now) {
         u = Math.random();
       const k = R.FISH[u < 0.55 ? j : u < 0.85 ? (j + 1) % 3 : (j + 2) % 3];
       p.bag[k] = (p.bag[k] || 0) + 1;
+      w.progMission(p, 'fish', now);
       extra = { k };
       break;
     }
@@ -196,6 +198,7 @@ function mineAction(w, ws, p, m, now, near) {
   ws.serializeAttachment({ ...a, mining: true });
   const before = p.miner.seq;
   const result = m.enter ? 'enter' : play(p.cave, p, m, R.ITEMS);
+  if (['beat', 'stone', 'iron', 'silver', 'gold', 'shard'].includes(result)) w.progMission(p, 'mine', now);
   if (p.miner.seq !== before) w.dirty.p.add(p.id);
   if (w.dirty.meta || w.dirty.p.size) w.ctx.storage.transactionSync(() => w.flush());
   publishMine(w, ws, result);

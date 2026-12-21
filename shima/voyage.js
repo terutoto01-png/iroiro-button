@@ -1,8 +1,8 @@
-import * as R from './rules.js?v=15';
+import * as R from './rules.js?v=16';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=3';
-import { caveView } from './cave-ui.js?v=8';
-import { workshops } from './workshops.js?v=6';
+import { caveView } from './cave-ui.js?v=9';
+import { workshops } from './workshops.js?v=7';
 import { itemIcon } from './art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 
@@ -229,6 +229,110 @@ export function voyage({
     moving,
     stockTimer,
     feedback = '';
+  function expandHouse(houseIndex, h, onExpand) {
+    stop();
+    const curLv = h.lv || 0;
+    const cur = R.HOUSE_LV[curLv];
+    const next = R.HOUSE_LV[curLv + 1];
+    if (!next) return;
+    frame('expand', '🏠 おうち拡張');
+    label(cur.name + '（' + cur.w + '×' + cur.h + '） → ' + next.name + '（' + next.w + '×' + next.h + '）');
+    label('いま置いてある家具は そのまま残るよ');
+    let enough = true;
+    const list = document.createElement('div');
+    list.className = 'stockDetail';
+    for (const [k, n] of Object.entries(next.cost)) {
+      const has = money(k);
+      if (has < n) enough = false;
+      const line = document.createElement('div');
+      line.style.display = 'flex';
+      line.style.justifyContent = 'space-between';
+      line.style.margin = '6px 4px';
+      line.innerHTML =
+        '<span>' +
+        (k === 'money' ? coinHTML + ' お金' : icon(k) + ' ' + (R.STOCK[k] || k)) +
+        '</span><b style="color:' +
+        (has >= n ? '#188467' : '#b44321') +
+        '">' +
+        has +
+        ' / ' +
+        n +
+        '</b>';
+      list.append(line);
+    }
+    sheet.append(list);
+    const f = footer();
+    const goBtn = button(
+      f,
+      enough ? '🔨 おうちを広くする！' : '材料・お金が たりないよ',
+      () => {
+        if (onExpand()) close();
+      },
+      enough ? 'ok' : ''
+    );
+    goBtn.disabled = !enough;
+  }
+  function missions() {
+    stop();
+    frame('missions', '📋 まいにちミッション');
+    refreshMissions();
+  }
+  function refreshMissions() {
+    if (page !== 'missions') return;
+    sheet.querySelectorAll(':scope > :not(header)').forEach((el) => el.remove());
+    const s = state(),
+      me = bag();
+    const list = R.dailyMissions(s.seed, s.day);
+    const ms = me.ms?.day === s.day ? me.ms : { day: s.day, p: [0, 0, 0], c: [0, 0, 0] };
+    const total = me.rank || 0;
+    const rank = Math.floor(total / 3) + 1;
+    const summary = document.createElement('div');
+    summary.className = 'dexSummary';
+    summary.textContent = '🏅 開拓ランク ' + rank + '（クリア累計 ' + total + '回）';
+    const meter = document.createElement('span');
+    meter.className = 'meter';
+    const fill = document.createElement('i');
+    fill.style.width = ((total % 3) / 3) * 100 + '%';
+    meter.append(fill);
+    summary.append(meter);
+    sheet.append(summary);
+    list.forEach((m, idx) => {
+      const prog = Math.min(m.need, ms.p?.[idx] || 0);
+      const claimed = !!ms.c?.[idx];
+      const ready = !claimed && prog >= m.need;
+      const row = document.createElement('div');
+      row.className = 'offer';
+      const desc = document.createElement('span');
+      desc.innerHTML =
+        m.icon +
+        ' ' +
+        m.title +
+        '<br><small style="text-align:left">しんちょく ' +
+        prog +
+        ' / ' +
+        m.need +
+        '　｜　報酬 ' +
+        coinHTML +
+        m.money +
+        ' ＋ ' +
+        icon(m.item) +
+        '×' +
+        m.itemN +
+        '</small>';
+      row.append(desc);
+      if (claimed) {
+        const b = button(row, '✅ 済', () => {});
+        b.disabled = true;
+      } else if (ready) {
+        button(row, '🎁 うけとる', () => send({ t: 'claim', i: idx }), 'ok');
+      } else {
+        const b = button(row, prog + '/' + m.need, () => {});
+        b.disabled = true;
+      }
+      sheet.append(row);
+    });
+    label('朝の入れかえ（30分ごと）で 新しいミッションになるよ');
+  }
   function dex() {
     stop();
     frame('dex', '📖 しまのずかん');
@@ -798,6 +902,9 @@ export function voyage({
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
   return {
+    expandHouse,
+    missions,
+    refreshMissions,
     dex,
     stock,
     stockReply,

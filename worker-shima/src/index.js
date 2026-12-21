@@ -124,8 +124,22 @@ export class Island extends DurableObject {
     for (const k of Object.keys(p.bag)) if (p.bag[k] > 0 && !set.has(k)) { set.add(k); changed = true; }
     if (changed) p.dex = [...set];
   }
-  mine(p) { this.syncDex(p); return { dex:p.dex||[], stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
-  hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || []]; }
+  ensureMissions(p, now) {
+    const d = R.dayOf(now);
+    if (p.ms?.day === d) return p.ms;
+    p.ms = { day: d, p: [0, 0, 0], c: [0, 0, 0] };
+    return p.ms;
+  }
+  progMission(p, id, now, delta = 1) {
+    const ms = this.ensureMissions(p, now);
+    const list = R.dailyMissions(this.S.seed, ms.day);
+    const idx = list.findIndex((m) => m.id === id);
+    if (idx < 0 || ms.c[idx]) return;
+    const next = Math.min(list[idx].need, (ms.p[idx] || 0) + delta);
+    if (next !== ms.p[idx]) { ms.p[idx] = next; this.dirty.p.add(p.id); }
+  }
+  mine(p) { this.syncDex(p); return { dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || [], h.lv || 0]; }
 
   async webSocketMessage(ws, raw) {
     this.use('in');
@@ -150,6 +164,24 @@ export class Island extends DurableObject {
     if (m.t === 'shore') return coastAction(this,ws,P,m,now);
     if (m.t === 'pose') return this.social.move(ws,P,m);
     if (m.t === 'donate') return this.social.donate(ws,P,m);
+    if (m.t === 'claim') {
+      const ms = this.ensureMissions(P, now);
+      const idx = m.i;
+      const list = R.dailyMissions(this.S.seed, ms.day);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= list.length || ms.c[idx] || (ms.p[idx] || 0) < list[idx].need) {
+        this.send(ws, { t: 'claim', ok: false, me: this.mine(P) });
+        return;
+      }
+      const spec = list[idx];
+      ms.c[idx] = 1;
+      P.money += spec.money;
+      P.bag[spec.item] = (P.bag[spec.item] || 0) + spec.itemN;
+      P.rank = (P.rank || 0) + 1;
+      this.dirty.p.add(P.id);
+      this.ctx.storage.transactionSync(() => this.flush());
+      this.send(ws, { t: 'claim', ok: true, i: idx, me: this.mine(P) });
+      return;
+    }
     if (m.t === 'mv') return this.move(ws, P, m, now);
     if (m.t === 'do') return this.act(ws, P, m, now);
   }
@@ -232,10 +264,13 @@ export class Island extends DurableObject {
     this.advanceDay(now);
     let tiles = [];
     const occupied = a.a==='build' && Number.isInteger(a.i) && [...this.online()].some(q=>R.houseTiles(this.S,a.i).includes(Math.floor(q.y)*W+Math.floor(q.x)));
-    const wrongRoom = ['place','take','deco'].includes(a.a) ? P.in!==a.i : P.in>=0 && a.a!=='eat';
+    const wrongRoom = ['place','take','deco','expand'].includes(a.a) ? P.in!==a.i : P.in>=0 && a.a!=='eat';
     const res = occupied||wrongRoom ? {ok:false,why:'target'} : R.apply(this.S, P, a, now);
     if(res.ok && a.a==='take')this.social.removed(a.i,this.S.house.get(a.i));
     if (res.ok) {
+      if (res.broke && a.a === 'hit') this.progMission(P, 'gather', now);
+      if (a.a === 'harvest') this.progMission(P, 'harvest', now);
+      if (a.a === 'gift') this.progMission(P, 'gift', now);
       for (const [id, k, n] of res.gave || []) if (id !== P.id) { const q = this.players.get(id); if (q) { q.bag[k] = (q.bag[k] || 0) + n; this.dirty.p.add(id); this.giveTo(id, q); } }
       tiles = tiles.concat(res.tiles); if (res.sold) this.dirty.meta = true;
       for (const i of res.houses || []) { this.dirty.h.add(i); this.all({ t: 'h', h: this.hs(i) }, ws); }

@@ -680,3 +680,56 @@ test('新作物・新料理・上位装備（水晶のつるぎ・金のよろ�
     assert(saved.dex.includes(k), 'missing dex: ' + k);
   }
 });
+
+test('おうち拡張（Lv1→Lv2→Lv3）とまいにちミッションの進捗・報酬受取・永続化', async (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa');
+  const lot = Array.from({ length: 96 * 80 }, (_, i) => i).find((i) => R.canBuild(w.S, i));
+  a.p.x = (lot % 96) + 0.5;
+  a.p.y = Math.floor(lot / 96) + R.HOUSE_H + 0.5;
+  assert.equal(R.apply(w.S, a.p, { a: 'build', i: lot, k: 'house' }, 1000).ok, true);
+  const h = w.S.house.get(lot);
+  assert.deepEqual(R.roomSize(h), { w: 9, h: 6, doorX: 4 });
+  a.p.bag.chair = 2;
+  // Lv1では (10, 6) に置けない
+  assert.equal(R.apply(w.S, a.p, { a: 'place', i: lot, k: 'chair', x: 10, y: 6 }, 1000).ok, false);
+  // 材料不足では拡張できない
+  assert.equal(R.apply(w.S, a.p, { a: 'expand', i: lot }, 1000).why, 'short');
+  // Lv2へ拡張
+  a.p.bag.wood = 60;
+  a.p.bag.stone = 50;
+  a.p.bag.gold = 5;
+  a.p.money = 1500;
+  assert.equal(R.apply(w.S, a.p, { a: 'expand', i: lot }, 1000).ok, true);
+  assert.equal(h.lv, 1);
+  assert.deepEqual(R.roomSize(h), { w: 11, h: 7, doorX: 5 });
+  assert.equal(R.apply(w.S, a.p, { a: 'place', i: lot, k: 'chair', x: 10, y: 6 }, 1000).ok, true);
+  // Lv3へ拡張
+  assert.equal(R.apply(w.S, a.p, { a: 'expand', i: lot }, 1000).ok, true);
+  assert.equal(h.lv, 2);
+  assert.deepEqual(R.roomSize(h), { w: 13, h: 8, doorX: 6 });
+  assert.equal(R.apply(w.S, a.p, { a: 'place', i: lot, k: 'chair', x: 12, y: 7 }, 1000).ok, true);
+  assert.equal(R.apply(w.S, a.p, { a: 'expand', i: lot }, 1000).why, 'max');
+  w.dirty.h.add(lot);
+  w.dirty.p.add(a.p.id);
+  w.flush();
+
+  // まいにちミッション：進捗を進めて報酬を受け取り、二重受取を拒否
+  const now = Date.now();
+  const list = R.dailyMissions(w.S.seed, R.dayOf(now));
+  assert.equal(list.length, 3);
+  w.progMission(a.p, list[0].id, now, list[0].need);
+  const beforeMoney = a.p.money;
+  await w.webSocketMessage(a.s, JSON.stringify({ t: 'claim', i: 0 }));
+  assert.equal(a.s.messages.at(-1).ok, true);
+  assert.equal(a.p.money, beforeMoney + list[0].money);
+  assert.equal(a.p.rank, 1);
+  // 二重受取は拒否
+  await w.webSocketMessage(a.s, JSON.stringify({ t: 'claim', i: 0 }));
+  assert.equal(a.s.messages.at(-1).ok, false);
+  // 再起動後も家のレベルと開拓ランクが残る
+  const reloaded = load();
+  assert.equal(reloaded.S.house.get(lot).lv, 2);
+  assert.equal(reloaded.players.get(a.p.id).rank, 1);
+});

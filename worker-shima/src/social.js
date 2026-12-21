@@ -88,7 +88,8 @@ export class Social {
     let slots = 0,
       key;
     if (room) {
-      if (!Number.isFinite(m.x) || !Number.isFinite(m.y) || m.x < 0 || m.x >= R.ROOM_W || m.y < 1 || m.y >= R.ROOM_H)
+      const { w: RW, h: RH } = R.roomSize(room);
+      if (!Number.isFinite(m.x) || !Number.isFinite(m.y) || m.x < 0 || m.x >= RW || m.y < 1 || m.y >= RH)
         return;
       Object.assign(pose, { x: m.x, y: m.y, face: m.face < 0 ? -1 : 1 });
       if (m.use) {
