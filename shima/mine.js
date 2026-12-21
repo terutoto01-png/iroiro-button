@@ -59,7 +59,8 @@ export function loadout(p, items) {
     armor,
     cost: items[weapon]?.cost || 3,
     power: items[weapon]?.power || 1,
-    counter: armor === 'mirror' ? 3 : 1,
+    counter: armor === 'mirror' || armor === 'gold_armor' ? 3 : 1,
+    blocks: armor === 'plate' || armor === 'gold_armor',
   };
 }
 export function play(cave, p, m, items) {
@@ -94,7 +95,7 @@ export function play(cave, p, m, items) {
     if (t && p.hun < cost) return 'hungry';
     if (danger) {
       d.danger = null;
-      if (gear.armor === 'plate' && !d.blocked) {
+      if (gear.blocks && !d.blocked) {
         d.blocked = true;
         result = 'blockedHit';
       } else if (!--d.hearts) {

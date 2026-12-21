@@ -19,7 +19,7 @@ export function drawGear(c, k, x, y, size) {
       c.stroke();
     }
   }
-  if (k === 'sword' || k === 'hammer') {
+  if (k === 'sword' || k === 'hammer' || k === 'crystal_blade') {
     c.rotate(0.58);
     poly(
       [
@@ -28,28 +28,29 @@ export function drawGear(c, k, x, y, size) {
         [3, 21],
         [-3, 21],
       ],
-      '#995233'
+      k === 'crystal_blade' ? '#4a4e78' : '#995233'
     );
-    if (k === 'sword') {
+    if (k === 'sword' || k === 'crystal_blade') {
+      const crystal = k === 'crystal_blade';
       poly(
         [
-          [-5, 8],
-          [-5, -14],
-          [0, -25],
-          [5, -14],
-          [5, 8],
+          [-6, 8],
+          [-6, -15],
+          [0, -26],
+          [6, -15],
+          [6, 8],
         ],
-        '#86c7e1',
+        crystal ? '#3ae8ff' : '#86c7e1',
         2.5
       );
       poly(
         [
           [-4, 6],
           [-4, -14],
-          [0, -22],
+          [0, -23],
           [0, 6],
         ],
-        '#f2ffff',
+        crystal ? '#d8ffff' : '#f2ffff',
         0
       );
       poly(
@@ -61,7 +62,7 @@ export function drawGear(c, k, x, y, size) {
           [11, 10],
           [-11, 10],
         ],
-        gold
+        crystal ? '#c0edff' : gold
       );
       poly(
         [
@@ -70,7 +71,7 @@ export function drawGear(c, k, x, y, size) {
           [3, 24],
           [-3, 24],
         ],
-        gold
+        crystal ? '#9b5dff' : gold
       );
     } else {
       poly(
@@ -113,7 +114,8 @@ export function drawGear(c, k, x, y, size) {
       );
     }
   } else {
-    const mirror = k === 'mirror';
+    const mirror = k === 'mirror',
+      royal = k === 'gold_armor';
     poly(
       [
         [-20, -12],
@@ -128,7 +130,7 @@ export function drawGear(c, k, x, y, size) {
         [-13, 17],
         [-15, -2],
       ],
-      mirror ? '#b2f5fc' : '#8396b4',
+      royal ? '#ffd34e' : mirror ? '#b2f5fc' : '#8396b4',
       2.5
     );
     poly(
@@ -138,7 +140,7 @@ export function drawGear(c, k, x, y, size) {
         [9, 14],
         [0, 17],
       ],
-      mirror ? '#69badd' : '#556785',
+      royal ? '#df9922' : mirror ? '#69badd' : '#556785',
       0
     );
     for (const s of [-1, 1])
@@ -149,7 +151,7 @@ export function drawGear(c, k, x, y, size) {
           [s * 22, -5],
           [s * 12, -7],
         ],
-        mirror ? '#f3fffc' : '#bdcede'
+        royal ? '#fff1a2' : mirror ? '#f3fffc' : '#bdcede'
       );
     poly(
       [
@@ -158,7 +160,7 @@ export function drawGear(c, k, x, y, size) {
         [0, 12],
         [-8, 1],
       ],
-      mirror ? '#9b5dff' : gold
+      royal ? '#3ae8ff' : mirror ? '#9b5dff' : gold
     );
     poly(
       [

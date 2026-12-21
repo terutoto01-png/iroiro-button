@@ -26,21 +26,32 @@ export const HITS = [O.TREE, O.STUMP, O.ROCK, O.BIG, O.WEED];
 // しなもの。p = うる ねだん、buy = みせで かう ねだん、food = たべると おなかが もどる ぶん
 export const ITEMS = {
   soup:{e:'🥣',p:42,food:48}, juice:{e:'🧃',p:45,food:55}, grill:{e:'🍢',p:38,food:54}, stew:{e:'🍲',p:90,food:90},
+  cake:{e:'🍰',p:115,food:70}, popcorn:{e:'🍿',p:72,food:55}, salad:{e:'🥗',p:95,food:65}, pie:{e:'🥧',p:185,food:100}, curry:{e:'🍛',p:240,food:100},
   mackerel: {e:'🐟',p:18}, butterfly: {e:'🐠',p:26}, puffer: {e:'🐡',p:42},
   wood: { e: '🪵', p: 5 },
   stone: { e: '🪨', p: 6 },
   pick:{e:'⛏️',p:70},silver:{e:'◻️',p:32}, gold:{e:'🟨',p:50}, shard:{e:'🔷',p:12},
   sword:{p:0,e:'🗡️',slot:'weapon',name:'鉄のつるぎ',effect:'攻撃２　🍙３',power:2,cost:3},
   hammer:{p:0,e:'🔨',slot:'weapon',name:'金の大づち',effect:'攻撃３　🍙６',power:3,cost:6},
+  crystal_blade:{p:0,e:'⚔️',slot:'weapon',name:'水晶のつるぎ',effect:'攻撃３　🍙３',power:3,cost:3},
   plate:{p:0,e:'🛡️',slot:'armor',name:'鉄のよろい',effect:'各階で１回 ダメージを防ぐ'},
   mirror:{p:0,e:'💠',slot:'armor',name:'銀のよろい',effect:'盾の反撃が １から３に'},
+  gold_armor:{p:0,e:'👑',slot:'armor',name:'金のよろい',effect:'各階１回防御 ＋ 盾の反撃３'},
   iron: { e: '🔩', p: 25 },
   gem: { e: '💎', p: 120 },
   weed: { e: '🌿', p: 1 },
   rice:{e:'🍙',p:5,buy:10,food:30},
   apple: { e: '🍎', p: 15, food: 20 },
-  cseed: { e: '🌱', p: 5, buy: 10 },
+  cseed: { e: '🌱', p: 5, buy: 10, seed: 'carrot' },
+  sseed: { e: '🌱', p: 7, buy: 15, seed: 'strawberry' },
+  mseed: { e: '🌱', p: 10, buy: 20, seed: 'corn' },
+  tseed: { e: '🌱', p: 9, buy: 18, seed: 'tomato' },
+  pseed: { e: '🌱', p: 17, buy: 35, seed: 'pumpkin' },
   carrot: { e: '🥕', p: 30, food: 25 },
+  strawberry: { e: '🍓', p: 38, food: 22 },
+  corn: { e: '🌽', p: 58, food: 35 },
+  tomato: { e: '🍅', p: 48, food: 28 },
+  pumpkin: { e: '🎃', p: 115, food: 45 },
   house: { e: '🏠', p: 0, kit: 1 },
   // かぐ（fur = へやに おける。w,h = へやの ます、use = さわった ときの うごき）
   bed: { e: '🛏️', p: 60, buy: 120, fur: 1, w: 2, h: 1, use: 'sleep' },
@@ -56,6 +67,8 @@ export const ITEMS = {
   piano: { e: '🎹', p: 125, buy: 250, fur: 1, w: 2, h: 1, use: 'play' },
   radio: { e: '📻', p: 45, buy: 90, fur: 1, w: 1, h: 1, use: 'music' },
   vase: { e: '💐', p: 20, buy: 40, fur: 1, w: 1, h: 1 },
+  aquarium: { e: '🐠', p: 110, fur: 1, w: 2, h: 1 },
+  trophy: { e: '🏆', p: 160, fur: 1, w: 1, h: 1 },
   // かべがみ・ゆか（deco。はると まえの ものは かばんに もどる）
   wp1: { e: '🌸', p: 30, buy: 60, deco: 'wp' },
   wp2: { e: '⭐', p: 30, buy: 60, deco: 'wp' },
@@ -67,19 +80,36 @@ export const ITEMS = {
 export const ITEM_KEYS = Object.keys(ITEMS);
 // 島の倉庫に預けられる消耗品。個人の装備・家具・建築キットは含めない。
 export const STOCK = {
-  wood:'木材', stone:'石', weed:'草', cseed:'にんじんの種', iron:'鉄', silver:'銀', gold:'金', shard:'水晶', gem:'宝石',
-  apple:'りんご', carrot:'にんじん', rice:'おにぎり', soup:'スープ', juice:'ジュース', grill:'串焼き', stew:'シチュー',
+  wood:'木材', stone:'石', weed:'草',
+  cseed:'にんじんの種', sseed:'いちごの種', mseed:'とうもろこしの種', tseed:'トマトの種', pseed:'かぼちゃの種',
+  iron:'鉄', silver:'銀', gold:'金', shard:'水晶', gem:'宝石',
+  apple:'りんご', carrot:'にんじん', strawberry:'いちご', corn:'とうもろこし', tomato:'トマト', pumpkin:'かぼちゃ',
+  rice:'おにぎり', soup:'スープ', juice:'ジュース', grill:'串焼き', stew:'シチュー',
+  cake:'いちごショート', popcorn:'焼きとうもろこし', salad:'トマトサラダ', pie:'かぼちゃパイ', curry:'しまカレー',
   mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ'
 };
-export const SHOP_SELLS = ['cseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
+export const DEX = [
+  { title: '🌱 さくもつ', hint: 'はたけで そだてる', items: [['carrot','にんじん'],['strawberry','いちご'],['corn','とうもろこし'],['tomato','トマト'],['pumpkin','かぼちゃ']] },
+  { title: '🐟 さかな', hint: 'はしの さきで つる', items: [['mackerel','サバ'],['butterfly','チョウチョウウオ'],['puffer','フグ']] },
+  { title: '⛏️ こうせき・ほうせき', hint: 'どうくつ・いわば', items: [['stone','石'],['iron','鉄'],['silver','銀'],['gold','金'],['shard','水晶'],['gem','宝石']] },
+  { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
+  { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['hammer','金の大づち'],['crystal_blade','水晶のつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
+];
+export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;
 export const REST_MS=500; // ベッドで満腹度が1回復する時間
 export const ROOM_W = 9, ROOM_H = 6; // いえの なかの ます（frame は かべの 1だんめ y = 0 だけ）
 
-// さくもつ（いまは にんじん だけ）。grow = みずを やって いる あいだに そだつ じかん
-export const CROPS = { carrot: { seed: 'cseed', item: 'carrot', n: 1, grow: 10 * 60e3 } };
-export const SEED_TO_CROP = { cseed: 'carrot' };
+// さくもつ。grow = みずを やって いる あいだに そだつ じかん
+export const CROPS = {
+  carrot: { seed: 'cseed', item: 'carrot', n: 1, grow: 10 * 60e3 },
+  strawberry: { seed: 'sseed', item: 'strawberry', n: 1, grow: 6 * 60e3 },
+  tomato: { seed: 'tseed', item: 'tomato', n: 1, grow: 9 * 60e3 },
+  corn: { seed: 'mseed', item: 'corn', n: 1, grow: 12 * 60e3 },
+  pumpkin: { seed: 'pseed', item: 'pumpkin', n: 1, grow: 18 * 60e3 },
+};
+export const SEED_TO_CROP = { cseed: 'carrot', sseed: 'strawberry', tseed: 'tomato', mseed: 'corn', pseed: 'pumpkin' };
 
 // 共同工事は既存の広場の上に重ねる。島の地形データには手を加えない。
 export const benchSite = s => ({x:s.W/2+3, y:s.H/2+1.5});
@@ -163,13 +193,15 @@ export const walkable = (S, i) => i >= 0 && i < S.W * S.H && (!S.reserved?.has(i
 // 潮だまり島は元の海の上に重ねる。既存のチャンクや住宅は移動しない。
 export const FACILITIES={
  forge:{name:'かじや',icon:'⚒️',cost:{wood:12,stone:18,money:150},recipes:[
- ['sword',{iron:1,wood:2}],['plate',{iron:2,stone:3}],['hammer',{gold:1,iron:1,wood:3}],['mirror',{silver:1,shard:2}]
+ ['sword',{iron:1,wood:2}],['plate',{iron:2,stone:3}],['hammer',{gold:1,iron:1,wood:3}],['mirror',{silver:1,shard:2}],
+ ['crystal_blade',{shard:3,silver:2,iron:1}],['gold_armor',{gold:2,silver:1,gem:1}]
  ].map(([k,needs])=>[k,ITEMS[k].name,needs])},
  mine:{name:'北の石だん',icon:'⛏️',cost:{stone:24,wood:12,money:200},recipes:[]},
  mill:{name:'木こうじょ',icon:'🪵',cost:{wood:18,stone:6,money:100},recipes:[
- ['chair','いす',{wood:3}],['lamp','ランプ',{wood:3,stone:2}],['bed','ベッド',{wood:7,weed:3}],['sofa','ソファ',{wood:9,weed:5}],['clock','銀のとけい',{silver:1,wood:2}],['radio','水晶ラジオ',{shard:3,iron:1}],['pick','強いツルハシ',{iron:2,silver:1,wood:3}],['piano','金のピアノ',{gold:1,wood:8}]]},
+ ['chair','いす',{wood:3}],['lamp','ランプ',{wood:3,stone:2}],['bed','ベッド',{wood:7,weed:3}],['sofa','ソファ',{wood:9,weed:5}],['clock','銀のとけい',{silver:1,wood:2}],['radio','水晶ラジオ',{shard:3,iron:1}],['pick','強いツルハシ',{iron:2,silver:1,wood:3}],['aquarium','大きなすいそう',{wood:4,shard:2,butterfly:1}],['piano','金のピアノ',{gold:1,wood:8}],['trophy','ぼうけんトロフィー',{gold:1,gem:1,stone:2}]]},
  cafe:{name:'あおぞら食堂',icon:'🍲',cost:{wood:12,stone:12,carrot:3,money:120},recipes:[
- ['soup','にんじんスープ',{carrot:1}],['juice','りんごジュース',{apple:2}],['grill','やきざかな',{mackerel:1}],['stew','海のシチュー',{carrot:1,butterfly:1}]]}
+ ['soup','にんじんスープ',{carrot:1}],['juice','りんごジュース',{apple:2}],['grill','やきざかな',{mackerel:1}],['stew','海のシチュー',{carrot:1,butterfly:1}],
+ ['popcorn','焼きとうもろこし',{corn:1}],['salad','トマトサラダ',{tomato:1,carrot:1}],['cake','いちごショート',{strawberry:2,apple:1}],['pie','かぼちゃパイ',{pumpkin:1,strawberry:1}],['curry','しまカレー',{carrot:1,tomato:1,pumpkin:1}]]}
 };
 export const finished=(name,site)=>Object.entries(FACILITIES[name].cost).every(([k,n])=>site[k]===n);
 export function setSites(s,sites){
@@ -349,7 +381,7 @@ export function villPos(S, v, now) {
   const k = Math.floor(now / VSEG) + v * 3, u = (now % VSEG) / VSEG, a = villSpot(S, v, k), b = villSpot(S, v, k + 1), w = Math.min(1, u / 0.5), e = w * w * (3 - 2 * w);
   return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, walk: u < 0.5 && Math.hypot(b.x - a.x, b.y - a.y) > 0.1, face: b.x >= a.x ? 1 : -1 };
 }
-const WANTS = ['apple', 'carrot', 'wood', 'stone', 'weed'];
+const WANTS = ['apple', 'carrot', 'strawberry', 'tomato', 'corn', 'pumpkin', 'wood', 'stone', 'weed'];
 export const villWant = (S, v, now) => WANTS[Math.floor(hash(S.seed, v, dayOf(now), 3) * WANTS.length)];
 export const giftValue = (k) => Math.round(ITEMS[k].p * 1.6) + 10;
 

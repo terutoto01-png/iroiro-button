@@ -94,7 +94,7 @@ export class Island extends DurableObject {
     }
     for (const i of this.dirty.cr) { const c = this.S.crop.get(i); if (c) q('INSERT OR REPLACE INTO crop (i, v) VALUES (?, ?)', i, JSON.stringify(c)); else q('DELETE FROM crop WHERE i = ?', i); rows++; }
     for (const i of this.dirty.h) { const h = this.S.house.get(i); if (h) q('INSERT OR REPLACE INTO house (i, v) VALUES (?, ?)', i, JSON.stringify(h)); else q('DELETE FROM house WHERE i = ?', i); rows++; }
-    for (const id of this.dirty.p) { const p = this.players.get(id); if (p) { q('INSERT OR REPLACE INTO player (id, v) VALUES (?, ?)', id, JSON.stringify(p)); rows++; } }
+    for (const id of this.dirty.p) { const p = this.players.get(id); if (p) { this.syncDex(p); q('INSERT OR REPLACE INTO player (id, v) VALUES (?, ?)', id, JSON.stringify(p)); rows++; } }
     if (this.dirty.meta || this.dirty.c.size) { const S = this.S; q("INSERT OR REPLACE INTO meta (k, v) VALUES ('world', ?)", JSON.stringify({ W: S.W, H: S.H, seed: S.seed, day: S.day, sold: S.sold, bench:this.bench, stock:this.stock, coast:this.coast, ver: this.ver })); rows++; }
     this.dirty = { c: new Set(), p: new Set(), cr: new Set(), h: new Set(), meta: false };
     if (rows) { this.use('rows', rows + 1); this.saveUse(); }
@@ -117,7 +117,14 @@ export class Island extends DurableObject {
   send(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); this.use('out'); } catch (e) {} }
   all(o, except) { const s = JSON.stringify(o); for (const ws of this.ctx.getWebSockets()) if (ws !== except && ws.deserializeAttachment()?.pid) this.send(ws, s); }
   pub(p) { return { id: p.id, av: p.av, x: p.x, y: p.y, in: p.in ?? -1 }; }
-  mine(p) { return { stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  syncDex(p) {
+    if (!p?.bag) return;
+    const set = new Set(p.dex || []);
+    let changed = false;
+    for (const k of Object.keys(p.bag)) if (p.bag[k] > 0 && !set.has(k)) { set.add(k); changed = true; }
+    if (changed) p.dex = [...set];
+  }
+  mine(p) { this.syncDex(p); return { dex:p.dex||[], stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || []]; }
 
   async webSocketMessage(ws, raw) {

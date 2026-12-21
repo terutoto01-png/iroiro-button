@@ -103,6 +103,14 @@
 #voyage .stockGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:9px;padding-bottom:6px}
 #voyage .stockGrid button{font-size:14px;overflow-wrap:anywhere}
 #voyage .stockGrid span{display:block;margin-top:4px;font-size:13px}
+#voyage .dexSummary{background:#f4e5bd;border-radius:16px;padding:10px 12px;text-align:center;font-size:15px;margin-bottom:8px}
+#voyage .dexHead{display:flex;align-items:baseline;justify-content:space-between;margin:10px 2px 5px;font-size:14px;color:#5a3e1b}
+#voyage .dexHead small{margin:0;font-size:12px;opacity:.75}
+#voyage .dexGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:7px}
+#voyage .dexCard{background:#efe2bf;border-radius:14px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:.62;text-align:center}
+#voyage .dexCard.ok{background:#fffdf4;opacity:1;box-shadow:0 2px #d9bc8d}
+#voyage .dexIcon{font-size:28px;line-height:36px}
+#voyage .dexCard b{font-size:12px;line-height:1.2}
 #voyage .chart{position:relative;width:100%;aspect-ratio:96/80}
 #voyage canvas{width:100%;height:100%;border-radius:18px;display:block}
 #voyage article:has(.cavern) header{position:sticky;top:-1px;z-index:1;background:#fff6dc;font-size:16px}
@@ -169,6 +177,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=28"></script>
+<script type="module" src="shima/main.js?v=29"></script>
 </body>
 </html>

@@ -603,3 +603,78 @@ test('共通倉庫は島内で同期し、再送や最後の1個の競合で増�
   const c = join(next, 'cccccccccccccccc');
   assert.equal(c.s.messages.find((m) => m.t === 'w').stock.rice, 2);
 });
+
+test('新作物・新料理・上位装備（水晶のつるぎ・金のよろい）・新家具・ずかんの記録と永続化', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa');
+  // いちごの種を植えて6分で収穫できる
+  const soil = w.S.g.indexOf(R.G.SOIL);
+  a.p.x = (soil % 96) + 0.5;
+  a.p.y = Math.floor(soil / 96) + 0.5;
+  a.p.bag.sseed = 1;
+  const now = 1e12;
+  assert.equal(R.apply(w.S, a.p, { a: 'plant', i: soil, k: 'sseed' }, now).ok, true);
+  assert.equal(R.apply(w.S, a.p, { a: 'water', i: soil }, now).ok, true);
+  const need = R.growMs(w.S, 'strawberry');
+  assert.equal(R.apply(w.S, a.p, { a: 'harvest', i: soil }, now + need - 1).ok, false);
+  assert.equal(R.apply(w.S, a.p, { a: 'harvest', i: soil }, now + need).ok, true);
+  assert.equal(a.p.bag.strawberry, 1);
+
+  // 食堂でしまカレーを作り、木工所で水槽とトロフィーを作る
+  for (const [siteKey, items] of [
+    ['cafe', { carrot: 1, tomato: 1, pumpkin: 1 }],
+    ['mill', { wood: 4, shard: 2, butterfly: 1, gold: 1, gem: 1, stone: 2 }],
+    ['forge', { shard: 3, silver: 3, iron: 1, gold: 2, gem: 1 }],
+  ]) {
+    const site = w.S.sites[siteKey];
+    Object.assign(site, R.FACILITIES[siteKey].cost);
+    R.setSites(w.S, w.S.sites);
+    for (const [k, n] of Object.entries(items)) a.p.bag[k] = (a.p.bag[k] || 0) + n;
+    a.p.x = (site.door % 96) + 0.5;
+    a.p.y = Math.floor(site.door / 96) + 0.5;
+  }
+  const make = (site, k) => {
+    const door = w.S.sites[site].door;
+    a.p.x = (door % 96) + 0.5;
+    a.p.y = Math.floor(door / 96) + 0.5;
+    coastAction(w, a.s, a.p, { a: 'make', site, k, rev: a.p.craftRev || 0 }, now);
+    return a.s.messages.at(-1);
+  };
+  assert.equal(make('cafe', 'curry').k, 'curry');
+  assert.equal(make('mill', 'aquarium').k, 'aquarium');
+  assert.equal(make('mill', 'trophy').k, 'trophy');
+  assert.equal(make('forge', 'crystal_blade').k, 'crystal_blade');
+  assert.equal(make('forge', 'gold_armor').k, 'gold_armor');
+
+  // 水晶のつるぎ（攻撃3・消費3）と金のよろい（各階1回防御＋反撃3）の戦闘検証
+  const tiles = Array(42).fill(null);
+  tiles[31] = { k: 'king', hp: 6, max: 6 };
+  const cave = { day: 1, floors: [tiles] };
+  a.p.miner = miner(1);
+  a.p.hun = 20;
+  assert.equal(play(cave, a.p, { day: 1, seq: 0, i: 31, hp: 6 }, R.ITEMS), 'walk');
+  assert.equal(tiles[31].hp, 3);
+  assert.equal(a.p.hun, 17); // 消費3
+  assert.equal(a.p.miner.danger, 31);
+  // 盾で反撃すると3ダメージで撃破
+  assert.equal(play(cave, a.p, { day: 1, seq: 1, guard: true }, R.ITEMS), 'guard');
+  assert.equal(tiles[31], null);
+  // 別の敵で予告中に無防備でも金のよろいが1回防ぐ
+  tiles[31] = { k: 'slime', hp: 4, max: 4 };
+  a.p.miner.danger = 31;
+  assert.equal(play(cave, a.p, { day: 1, seq: 2, i: 31, hp: 4 }, R.ITEMS), 'blockedHit');
+  assert.equal(a.p.miner.hearts, 3);
+
+  // カレーを食べてなくなっても、ずかん（dex）には残り、再起動後も保持される
+  a.p.hun = 0;
+  assert.equal(R.apply(w.S, a.p, { a: 'eat', k: 'curry' }, now).ok, true);
+  assert.equal(a.p.hun, 100);
+  assert(!a.p.bag.curry);
+  w.dirty.p.add(a.p.id);
+  w.flush();
+  const saved = load().players.get(a.p.id);
+  for (const k of ['strawberry', 'curry', 'crystal_blade', 'gold_armor']) {
+    assert(saved.dex.includes(k), 'missing dex: ' + k);
+  }
+});

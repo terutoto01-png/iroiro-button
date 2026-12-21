@@ -1,11 +1,11 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=1';
-import * as R from './rules.js?v=13';
-import { voyage } from './voyage.js?v=12';
+import {meals} from './meals.js?v=2';
+import * as R from './rules.js?v=14';
+import { voyage } from './voyage.js?v=13';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
-import * as A from './art.js?v=1';
+import * as A from './art.js?v=2';
 
 import {plaza,drawBench} from './plaza.js?v=2';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -400,8 +400,27 @@ function drawObj(i, t, serverTime) {
     const c = V.crop.get(i); if (!c) return; const f = Math.min(1, R.cropGrown(V, c, now()) / R.growMs(V, c.k)), ripe = f >= 1;
     if (f < 0.2) { for (let k = 0; k < 3; k++) dot(x - 10 + k * 10, y + 4, 3, '#5a3a1e'); dot(x, y - 2, 4, '#7cc94e'); }
     else {
-      const h = 8 + f * 18; ctx.strokeStyle = '#4caf3a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); for (const a of [-0.5, 0, 0.5]) { ctx.moveTo(x, y + 6); ctx.lineTo(x + Math.sin(a + Math.sin(t / 600 + i) * 0.1) * h, y + 6 - Math.cos(a) * h); } ctx.stroke();
-      if (ripe) { ctx.fillStyle = '#ff8c2a'; ctx.beginPath(); ctx.ellipse(x, y + 9, 9, 6, 0, 0, TAU); ctx.fill(); if (Math.sin(t / 200 + i) > 0.2) drawEmoji(ctx, '✨', x + 16, y - 18, 16); }
+      const sway = Math.sin(t / 600 + i) * 0.1;
+      const h = (c.k === 'corn' ? 12 + f * 24 : 8 + f * 18);
+      ctx.strokeStyle = '#4caf3a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath();
+      for (const a of [-0.5, 0, 0.5]) { ctx.moveTo(x, y + 6); ctx.lineTo(x + Math.sin(a + sway) * h, y + 6 - Math.cos(a) * h); }
+      ctx.stroke();
+      if (ripe) {
+        if (c.k === 'strawberry') {
+          dot(x - 8, y + 2, 5, '#f04e68'); dot(x + 7, y + 4, 5, '#f04e68'); dot(x, y - 4, 5, '#ff6b81');
+        } else if (c.k === 'tomato') {
+          dot(x - 7, y - 5, 6, '#e64539'); dot(x + 8, y - 2, 6, '#e64539'); dot(x, y + 5, 6, '#ff5c4d');
+        } else if (c.k === 'corn') {
+          ctx.fillStyle = '#f5c83b'; ctx.beginPath(); ctx.ellipse(x + 2, y - 10, 6, 12, 0.15, 0, TAU); ctx.fill();
+        } else if (c.k === 'pumpkin') {
+          ctx.fillStyle = '#e57c23'; ctx.beginPath(); ctx.ellipse(x, y + 6, 13, 10, 0, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#f39836'; ctx.beginPath(); ctx.ellipse(x, y + 6, 7, 10, 0, 0, TAU); ctx.fill();
+          dot(x, y - 5, 3, '#4c8f36');
+        } else {
+          ctx.fillStyle = '#ff8c2a'; ctx.beginPath(); ctx.ellipse(x, y + 9, 9, 6, 0, 0, TAU); ctx.fill();
+        }
+        if (Math.sin(t / 200 + i) > 0.2) drawEmoji(ctx, '✨', x + 16, y - 18, 16);
+      }
     }
     if(ripe)drawEmoji(ctx,avOf.get(c.own)||'🌱',x+14,y-37,18);
     if (!ripe && !R.cropWet(c, now())) { const b = Math.sin(t / 250) * 3; drawEmoji(ctx, '💧', x + 15, y - 22 + b, 18); }
@@ -581,7 +600,7 @@ function suggestLot(){
 function tradeItem(k,p,buy,run){
   const panel=shopEl.querySelector('.trade'),it=R.ITEMS[k],before=Vme.money;
   panel.hidden=false;panel.innerHTML='<section><div></div>'+coinHTML+' '+before+' → '+(before+(buy?-p:p))+'<br><button>×</button><button class="go">'+(buy?'かう':'うる')+'</button></section>';
-  const pic=panel.querySelector('div');pic.append(it.fur||it.deco?A.itemIcon(k,it):it.e);
+  const pic=panel.querySelector('div');pic.append(it.fur||it.deco||it.seed?A.itemIcon(k,it):it.e);
   panel.querySelector('button').onclick=()=>panel.hidden=true;
   const yes=panel.querySelector('.go');yes.disabled=buy&&p>before;
   if(yes.disabled)yes.textContent='たりない';
@@ -589,8 +608,8 @@ function tradeItem(k,p,buy,run){
     panel.hidden=true;
     if(!online||before!==Vme.money||(!buy&&R.price(V,k)!==p)){notice('ねだんを たしかめてね');return}
     if(buy){
-      const copy=it.fur||it.deco?A.itemIcon(k,it):document.createElement('span');
-      if(!it.fur&&!it.deco)copy.textContent=it.e;
+      const copy=it.fur||it.deco||it.seed?A.itemIcon(k,it):document.createElement('span');
+      if(!it.fur&&!it.deco&&!it.seed)copy.textContent=it.e;
       copy.style.cssText='position:fixed;left:calc(50% - 25px);top:45%;width:50px;height:50px;font-size:32px;z-index:48;pointer-events:none';
       document.body.append(copy);copy.animate([{transform:'scale(1.5)'},{transform:'translateY(42vh) scale(.5)'}],450).onfinish=()=>copy.remove();
     }
@@ -937,6 +956,9 @@ function bagUi() {
   const stockButton = btn('🧺', 0, false, () => online ? trip.stock() : notice('つなぎなおしているよ'));
   stockButton.title = 'みんなの倉庫';
   stockButton.setAttribute('aria-label', stockButton.title);
+  const dexButton = btn('📖', 0, false, () => trip.dex());
+  dexButton.title = 'しまのずかん';
+  dexButton.setAttribute('aria-label', dexButton.title);
   if(keys.some(k=>R.ITEMS[k].food))btn('🎁',0,false,()=>openMeals(null,true));
   if(armed)btn('⚔️',0,false,trip.equipment);
   if (mine) btn('📦', 0, P.mode === 'take', () => { P.mode = P.mode === 'take' ? 'hand' : 'take'; bagUi(); });
@@ -944,7 +966,7 @@ function bagUi() {
   if (keys.length) { const sep = document.createElement('div'); sep.className = 'sep'; bagEl.append(sep); }
   for (const k of keys) {
     const it = R.ITEMS[k];
-    btn(it.fur || it.deco ? A.itemIcon(k, it) : it.e, Vme.bag[k], (R.SEED_TO_CROP[k] && P.seed === k && !inn) || (it.kit && P.mode === 'build') || (P.mode === 'item' && P.sel === k), () => {
+    btn(it.fur || it.deco || it.seed ? A.itemIcon(k, it) : it.e, Vme.bag[k], (R.SEED_TO_CROP[k] && P.seed === k && !inn) || (it.kit && P.mode === 'build') || (P.mode === 'item' && P.sel === k), () => {
       if (it.food) eat(k);
       else if (R.SEED_TO_CROP[k]) { P.seed = k; P.mode = 'hand'; bagUi(); }
       else if (it.kit) suggestLot();
@@ -972,7 +994,7 @@ function shopUi() {
   const key = openShopKey(); if (key === shopKey) return; shopKey = key; // かわった ときだけ つくりなおす（おしている とちゅうの ボタンを けさない）
   sellEl.innerHTML = `<header>🎒 → ${coinHTML}　うる</header>`;
   buyEl.innerHTML = `<header>${coinHTML} → 🎒　かう</header>`;
-  const card = (el, k, n, p, down, on, off) => { const it = R.ITEMS[k], b = document.createElement('button'); b.className = 'it' + (off ? ' no' : ''); b.innerHTML = `${it.fur || it.deco ? '' : it.e}<span class="n">${n === '' ? '' : '×' + n}</span><span class="p${down ? ' down' : ''}">${coinHTML}${p}${down ? '⬇' : ''}</span>`; if (it.fur || it.deco) b.prepend(A.itemIcon(k, it)); b.onclick = () => tradeItem(k,p,el===buyEl,on); el.append(b); };
+  const card = (el, k, n, p, down, on, off) => { const it = R.ITEMS[k], b = document.createElement('button'); b.className = 'it' + (off ? ' no' : ''); b.innerHTML = `${it.fur || it.deco || it.seed ? '' : it.e}<span class="n">${n === '' ? '' : '×' + n}</span><span class="p${down ? ' down' : ''}">${coinHTML}${p}${down ? '⬇' : ''}</span>`; if (it.fur || it.deco || it.seed) b.prepend(A.itemIcon(k, it)); b.onclick = () => tradeItem(k,p,el===buyEl,on); el.append(b); };
   for (const k of R.ITEM_KEYS) if (Vme.bag[k] > 0 && !R.ITEMS[k].kit && !R.ITEMS[k].slot) { const p = R.price(V, k); card(sellEl, k, Vme.bag[k], p, p < R.ITEMS[k].p, () => { const r = act({ a: 'sell', k, c: 1 }); if (!r.ok) bump(); shopUi(); }); }
   for (const k of R.SHOP_SELLS) { const it = R.ITEMS[k]; card(buyEl, k, '', it.buy, false, () => { const r = act({ a: 'buy', k, c: 1 }); if (!r.ok) bump(); shopUi(); }, Vme.money < it.buy); }
 }

@@ -1,4 +1,4 @@
-import { FACILITIES, finished } from './rules.js?v=11';
+import { FACILITIES, finished } from './rules.js?v=14';
 
 export function workshops(c, s, layers, t, emoji) {
   for (const [name, p] of Object.entries(s.sites || {})) {

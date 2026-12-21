@@ -133,8 +133,56 @@ const ART = {
     g.fillStyle = 'rgba(160,215,240,.85)'; g.beginPath(); g.moveTo(0.38 * u, -0.5 * u); g.quadraticCurveTo(0.22 * u, -0.2 * u, 0.34 * u, 0); g.lineTo(0.66 * u, 0); g.quadraticCurveTo(0.78 * u, -0.2 * u, 0.62 * u, -0.5 * u); g.closePath(); g.fill();
     box(g, 0.35 * u, -0.54 * u, 0.3 * u, 0.06 * u, 0.03 * u, 'rgba(190,230,250,.95)'); box(g, 0.33 * u, -0.38 * u, 0.05 * u, 0.24 * u, 0.025 * u, 'rgba(255,255,255,.55)');
   },
+  aquarium(g, u, o) {
+    const t = o.t || 0;
+    // 木の台とガラス水槽
+    box(g, 0.06 * u, -0.4 * u, 1.88 * u, 0.4 * u, 0.05 * u, WOOD_D);
+    box(g, 0.14 * u, -0.33 * u, 0.78 * u, 0.26 * u, 0.04 * u, WOOD);
+    box(g, 1.08 * u, -0.33 * u, 0.78 * u, 0.26 * u, 0.04 * u, WOOD);
+    box(g, 0.08 * u, -1.24 * u, 1.84 * u, 0.86 * u, 0.08 * u, '#2a4a66');
+    box(g, 0.14 * u, -1.18 * u, 1.72 * u, 0.74 * u, 0.05 * u, '#4fc3f7');
+    box(g, 0.14 * u, -0.56 * u, 1.72 * u, 0.12 * u, 0.03 * u, '#e8cf94');
+    // 水草
+    for (const wx of [0.34, 1.62]) {
+      const sway = Math.sin(t / 700 + wx) * 0.05 * u;
+      line(g, '#2e9e5b', 0.05 * u, wx * u, -0.52 * u, wx * u + sway, -0.92 * u);
+    }
+    // 泳ぐ魚 2匹
+    const fx1 = (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t / 900))) * u;
+    const fy1 = (-0.9 + Math.sin(t / 500) * 0.06) * u;
+    oval(g, fx1, fy1, 0.13 * u, 0.07 * u, '#ffb703');
+    poly(g, '#ff8800', fx1 - 0.12 * u, fy1, fx1 - 0.22 * u, fy1 - 0.07 * u, fx1 - 0.22 * u, fy1 + 0.07 * u);
+    dot(g, fx1 + 0.06 * u, fy1 - 0.01 * u, 0.02 * u, '#222');
+    const fx2 = (1.55 - 0.55 * (0.5 + 0.5 * Math.cos(t / 1100))) * u;
+    const fy2 = (-0.72 + Math.cos(t / 600) * 0.05) * u;
+    oval(g, fx2, fy2, 0.11 * u, 0.06 * u, '#ff6b9d');
+    poly(g, '#ff477e', fx2 + 0.1 * u, fy2, fx2 + 0.19 * u, fy2 - 0.06 * u, fx2 + 0.19 * u, fy2 + 0.06 * u);
+    dot(g, fx2 - 0.05 * u, fy2 - 0.01 * u, 0.018 * u, '#222');
+    // 泡
+    for (let k = 0; k < 3; k++) {
+      const p = ((t / 1400 + k * 0.33) % 1);
+      dot(g, (0.38 + k * 0.55) * u, (-0.58 - p * 0.52) * u, 0.03 * u, 'rgba(255,255,255,.72)');
+    }
+    box(g, 0.2 * u, -1.14 * u, 0.12 * u, 0.55 * u, 0.04 * u, 'rgba(255,255,255,.22)');
+  },
+  trophy(g, u) {
+    // 台座と金のトロフィー
+    box(g, 0.22 * u, -0.24 * u, 0.56 * u, 0.24 * u, 0.05 * u, '#5c3824');
+    box(g, 0.3 * u, -0.17 * u, 0.4 * u, 0.1 * u, 0.02 * u, '#ffd54f');
+    box(g, 0.43 * u, -0.5 * u, 0.14 * u, 0.28 * u, 0.04 * u, '#e8a825');
+    oval(g, 0.5 * u, -0.26 * u, 0.16 * u, 0.06 * u, '#ffd54f');
+    // 取っ手
+    g.strokeStyle = '#e8a825'; g.lineWidth = 0.07 * u;
+    g.beginPath(); g.arc(0.24 * u, -0.78 * u, 0.14 * u, Math.PI * 0.5, Math.PI * 1.5); g.stroke();
+    g.beginPath(); g.arc(0.76 * u, -0.78 * u, 0.14 * u, -Math.PI * 0.5, Math.PI * 0.5); g.stroke();
+    // カップ本体
+    poly(g, '#ffca28', 0.24 * u, -1.04 * u, 0.76 * u, -1.04 * u, 0.66 * u, -0.5 * u, 0.34 * u, -0.5 * u);
+    box(g, 0.22 * u, -1.08 * u, 0.56 * u, 0.09 * u, 0.04 * u, '#ffe082');
+    poly(g, '#fff3b0', 0.3 * u, -0.96 * u, 0.42 * u, -0.96 * u, 0.4 * u, -0.56 * u, 0.34 * u, -0.56 * u);
+    dot(g, 0.5 * u, -0.78 * u, 0.09 * u, '#45eaff');
+  },
 };
-export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15 };
+export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12 };
 export function furArt(g, k, u, o = {}) { ART[k](g, u, o); }
 
 // ---- かべがみ と ゆか ----
@@ -162,10 +210,26 @@ export function paintFloor(g, key, x, y, w, h, u) {
 
 // ---- かばん・おみせの アイコン（canvas） ----
 const icons = new Map();
+const SEED_BADGE = {
+  carrot: ['#ff8c2a', '🥕'],
+  strawberry: ['#f04e68', '🍓'],
+  tomato: ['#e64539', '🍅'],
+  corn: ['#f2c230', '🌽'],
+  pumpkin: ['#e57c23', '🎃'],
+};
 export function itemIcon(k, it) {
   if (icons.has(k)) return copy(icons.get(k));
   const c = document.createElement('canvas'); c.width = c.height = 120; const g = c.getContext('2d');
-  if (it.deco) {
+  if (it.seed && SEED_BADGE[it.seed]) {
+    const [col, em] = SEED_BADGE[it.seed];
+    box(g, 18, 12, 84, 96, 16, '#efe0be');
+    box(g, 18, 12, 84, 24, [16, 16, 0, 0], col);
+    g.strokeStyle = '#9a7545'; g.lineWidth = 5; g.beginPath(); g.roundRect(18, 12, 84, 96, 16); g.stroke();
+    g.font = '50px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(em, 60, 68);
+    g.font = '28px system-ui, sans-serif';
+    g.fillText('🌱', 88, 92);
+  } else if (it.deco) {
     g.beginPath(); g.roundRect(14, 14, 92, 92, 18); g.clip();
     if (it.deco === 'wp') paintWall(g, k, 14, 14, 92, 92, 70); else paintFloor(g, k, 14, 14, 92, 92, 46);
     g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 6; g.strokeRect(14, 14, 92, 92);

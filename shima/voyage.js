@@ -1,8 +1,8 @@
-import * as R from './rules.js?v=13';
+import * as R from './rules.js?v=14';
 import { moneyText, coinHTML } from './coin.js?v=1';
-import { gearIcon } from './gear-art.js?v=1';
-import { caveView } from './cave-ui.js?v=6';
-import { workshops } from './workshops.js?v=4';
+import { gearIcon } from './gear-art.js?v=2';
+import { caveView } from './cave-ui.js?v=7';
+import { workshops } from './workshops.js?v=5';
 import { itemIcon } from './art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 
@@ -229,6 +229,52 @@ export function voyage({
     moving,
     stockTimer,
     feedback = '';
+  function dex() {
+    stop();
+    frame('dex', '📖 しまのずかん');
+    const seen = new Set([...(bag().dex || []), ...Object.keys(bag().bag).filter((k) => bag().bag[k] > 0)]);
+    const all = R.DEX.flatMap((g) => g.items);
+    const found = all.filter(([k]) => seen.has(k)).length;
+    const summary = document.createElement('div');
+    summary.className = 'dexSummary';
+    summary.textContent = 'みつけた数：' + found + ' / ' + all.length + (found === all.length ? '　🎉 コンプリート！' : '');
+    const meter = document.createElement('span');
+    meter.className = 'meter';
+    const fill = document.createElement('i');
+    fill.style.width = (100 * found) / all.length + '%';
+    meter.append(fill);
+    summary.append(meter);
+    sheet.append(summary);
+    for (const cat of R.DEX) {
+      const catFound = cat.items.filter(([k]) => seen.has(k)).length;
+      const head = document.createElement('div');
+      head.className = 'dexHead';
+      head.textContent = cat.title + '（' + catFound + '/' + cat.items.length + '）';
+      const hint = document.createElement('small');
+      hint.textContent = cat.hint;
+      head.append(hint);
+      sheet.append(head);
+      const grid = document.createElement('div');
+      grid.className = 'dexGrid';
+      for (const [k, name] of cat.items) {
+        const ok = seen.has(k);
+        const card = document.createElement('div');
+        card.className = 'dexCard' + (ok ? ' ok' : '');
+        if (ok && R.ITEMS[k]?.slot) card.append(gearIcon(k));
+        else {
+          const ic = document.createElement('span');
+          ic.className = 'dexIcon';
+          ic.textContent = ok ? R.ITEMS[k]?.e || '✨' : '❓';
+          card.append(ic);
+        }
+        const nm = document.createElement('b');
+        nm.textContent = ok ? name : '？？？';
+        card.append(nm);
+        grid.append(card);
+      }
+      sheet.append(grid);
+    }
+  }
   function stock() {
     stop();
     frame('stock', '🧺 みんなの倉庫');
@@ -752,6 +798,7 @@ export function voyage({
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
   return {
+    dex,
     stock,
     stockReply,
     refreshStock,
