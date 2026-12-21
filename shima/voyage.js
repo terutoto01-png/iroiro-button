@@ -1,8 +1,8 @@
-import * as R from './rules.js?v=14';
+import * as R from './rules.js?v=15';
 import { moneyText, coinHTML } from './coin.js?v=1';
-import { gearIcon } from './gear-art.js?v=2';
-import { caveView } from './cave-ui.js?v=7';
-import { workshops } from './workshops.js?v=5';
+import { gearIcon } from './gear-art.js?v=3';
+import { caveView } from './cave-ui.js?v=8';
+import { workshops } from './workshops.js?v=6';
 import { itemIcon } from './art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 

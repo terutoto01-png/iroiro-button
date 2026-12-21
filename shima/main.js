@@ -1,11 +1,11 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=2';
-import * as R from './rules.js?v=14';
-import { voyage } from './voyage.js?v=13';
+import {meals} from './meals.js?v=3';
+import * as R from './rules.js?v=15';
+import { voyage } from './voyage.js?v=14';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
-import * as A from './art.js?v=2';
+import * as A from './art.js?v=3';
 
 import {plaza,drawBench} from './plaza.js?v=2';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');

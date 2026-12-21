@@ -153,7 +153,7 @@ export function coastAction(w, ws, p, m, now) {
 }
 
 function ensureCave(w, p, day) {
-  if (p.miner?.day === day && p.cave?.day === day) return false;
+  if (p.miner?.day === day && p.cave?.day === day && p.cave.floors?.length === 6) return false;
   p.miner = miner(day);
   p.cave = dungeon(w.S.seed, day, R.hash);
   w.dirty.p.add(p.id);

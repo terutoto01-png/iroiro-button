@@ -1,4 +1,4 @@
-import { around, enemy, EXIT, goals, loadout } from './mine.js?v=3';
+import { around, boss, enemy, EXIT, goals, loadout } from './mine.js?v=4';
 
 export const modes = { balanced: '✨ おまかせ', mining: '⛏️ 鉱石重視', adventure: '⚔️ 最速クリア' };
 const ore = (t) => ['iron', 'silver', 'gold'].includes(t?.k);
@@ -38,7 +38,7 @@ export function plan({ d, tiles, peers }, p, items, mode, priority, gathered = f
       if (a?.k === 'wall' || (j === EXIT && (left || d.won))) continue;
       const hits = enemy(a)
         ? Math.ceil(a.hp / (gear.power + gear.counter))
-        : Math.ceil((a?.hp || 0) / (p.bag.pick ? 2 : 1));
+        : Math.ceil((a?.hp || 0) / gear.minePower);
       const next = cost[i] + hits * (enemy(a) ? gear.cost : 3) + 0.08;
       if (next >= cost[j]) continue;
       cost[j] = next;
@@ -54,8 +54,8 @@ export function plan({ d, tiles, peers }, p, items, mode, priority, gathered = f
     const candidates = minerals.filter((i) => dig && (mode === 'mining' || cost[i] < 12));
     const objectives = tiles.flatMap((a, i) => (enemy(a) || a?.k === 'shard' ? [i] : []));
     const best = (list) => list.slice().sort((a, b) => cost[a] - cost[b])[0];
-    const king = objectives.find((i) => tiles[i].k === 'king');
-    target = king ?? best(candidates) ?? best(objectives) ?? (d.won ? null : EXIT);
+    const mainBoss = objectives.find((i) => boss(tiles[i]));
+    target = mainBoss ?? best(candidates) ?? best(objectives) ?? (d.won ? null : EXIT);
   }
   if (target == null || !Number.isFinite(cost[target])) return null;
   const i = first[target] ?? target;

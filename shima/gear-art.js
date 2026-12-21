@@ -19,7 +19,7 @@ export function drawGear(c, k, x, y, size) {
       c.stroke();
     }
   }
-  if (k === 'sword' || k === 'hammer' || k === 'crystal_blade') {
+  if (k === 'sword' || k === 'hammer' || k === 'crystal_blade' || k === 'star_blade') {
     c.rotate(0.58);
     poly(
       [
@@ -28,41 +28,42 @@ export function drawGear(c, k, x, y, size) {
         [3, 21],
         [-3, 21],
       ],
-      k === 'crystal_blade' ? '#4a4e78' : '#995233'
+      k === 'star_blade' ? '#5c3c8a' : k === 'crystal_blade' ? '#4a4e78' : '#995233'
     );
-    if (k === 'sword' || k === 'crystal_blade') {
-      const crystal = k === 'crystal_blade';
+    if (k === 'sword' || k === 'crystal_blade' || k === 'star_blade') {
+      const crystal = k === 'crystal_blade',
+        star = k === 'star_blade';
       poly(
         [
           [-6, 8],
           [-6, -15],
-          [0, -26],
+          [0, -27],
           [6, -15],
           [6, 8],
         ],
-        crystal ? '#3ae8ff' : '#86c7e1',
+        star ? '#ffe052' : crystal ? '#3ae8ff' : '#86c7e1',
         2.5
       );
       poly(
         [
           [-4, 6],
           [-4, -14],
-          [0, -23],
+          [0, -24],
           [0, 6],
         ],
-        crystal ? '#d8ffff' : '#f2ffff',
+        star ? '#fffbe0' : crystal ? '#d8ffff' : '#f2ffff',
         0
       );
       poly(
         [
-          [-12, 3],
+          [-13, 2],
           [-5, 6],
           [5, 6],
-          [12, 3],
+          [13, 2],
           [11, 10],
           [-11, 10],
         ],
-        crystal ? '#c0edff' : gold
+        star ? '#ff8a2b' : crystal ? '#c0edff' : gold
       );
       poly(
         [
@@ -71,7 +72,7 @@ export function drawGear(c, k, x, y, size) {
           [3, 24],
           [-3, 24],
         ],
-        crystal ? '#9b5dff' : gold
+        star ? '#3ae8ff' : crystal ? '#9b5dff' : gold
       );
     } else {
       poly(

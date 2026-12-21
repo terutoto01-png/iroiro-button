@@ -5,7 +5,7 @@ import { plan, modes, pickFood } from '../shima/explore.js';
 import { dungeon, miner, play } from '../shima/mine.js';
 import { ITEMS, hash } from '../shima/rules.js';
 
-const adventurer = (id) => ({ id, miner: miner(100), hun: 100, bag: { rice: 10 } });
+const adventurer = (id) => ({ id, miner: miner(100), hun: 100, bag: { rice: 25 } });
 for (const mode of Object.keys(modes))
   for (const count of [1, 4]) {
     test(mode + ' × ' + count + '（完全自動・自動食事込み）', () => {
@@ -13,7 +13,7 @@ for (const mode of Object.keys(modes))
         moves = 0;
       for (let seed = 0; seed < 100; seed++) {
         const party = Array.from({ length: count }, (_, i) => ({ ...adventurer(String(i)), cave: dungeon(seed, 100, hash) }));
-        for (let turn = 0; turn < 120 && party.some((p) => !p.miner.won); turn++) {
+        for (let turn = 0; turn < 260 && party.some((p) => !p.miner.won); turn++) {
           const pending = party
             .filter((p) => !p.miner.won)
             .map((p) => {
@@ -35,7 +35,8 @@ for (const mode of Object.keys(modes))
           }
         }
         for (const p of party) {
-          assert.equal(p.bag.gem, 1, 'seed ' + seed);
+          assert.equal(p.bag.gem, 2, 'seed ' + seed);
+          assert.equal(p.bag.star, 1, 'seed ' + seed);
           if (mode === 'mining') assert(!p.cave.floors.flat().some((t) => ['iron', 'silver', 'gold'].includes(t?.k)));
         }
       }

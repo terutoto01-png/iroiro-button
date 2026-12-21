@@ -181,8 +181,26 @@ const ART = {
     poly(g, '#fff3b0', 0.3 * u, -0.96 * u, 0.42 * u, -0.96 * u, 0.4 * u, -0.56 * u, 0.34 * u, -0.56 * u);
     dot(g, 0.5 * u, -0.78 * u, 0.09 * u, '#45eaff');
   },
+  dragon_statue(g, u) {
+    // 石の台座と黄金のドラゴン像
+    box(g, 0.1 * u, -0.32 * u, 1.8 * u, 0.32 * u, 0.06 * u, '#78808c');
+    box(g, 0.2 * u, -0.24 * u, 1.6 * u, 0.14 * u, 0.03 * u, '#9ca5b2');
+    // 翼
+    poly(g, '#e69d24', 0.95 * u, -0.82 * u, 0.25 * u, -1.28 * u, 0.48 * u, -0.66 * u);
+    poly(g, '#e69d24', 1.05 * u, -0.82 * u, 1.75 * u, -1.28 * u, 1.52 * u, -0.66 * u);
+    // 胴体と尻尾
+    oval(g, 1.0 * u, -0.58 * u, 0.32 * u, 0.28 * u, '#ffca28');
+    poly(g, '#f0a820', 0.72 * u, -0.42 * u, 0.32 * u, -0.36 * u, 0.52 * u, -0.56 * u);
+    // 頭と角
+    dot(g, 1.0 * u, -0.96 * u, 0.2 * u, '#ffd54f');
+    poly(g, '#fff3b0', 0.88 * u, -1.1 * u, 0.76 * u, -1.32 * u, 0.95 * u, -1.16 * u);
+    poly(g, '#fff3b0', 1.12 * u, -1.1 * u, 1.24 * u, -1.32 * u, 1.05 * u, -1.16 * u);
+    dot(g, 0.93 * u, -0.98 * u, 0.035 * u, '#3ae8ff');
+    dot(g, 1.07 * u, -0.98 * u, 0.035 * u, '#3ae8ff');
+    dot(g, 1.0 * u, -0.58 * u, 0.08 * u, '#3ae8ff');
+  },
 };
-export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12 };
+export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, dragon_statue: 1.36 };
 export function furArt(g, k, u, o = {}) { ART[k](g, u, o); }
 
 // ---- かべがみ と ゆか ----

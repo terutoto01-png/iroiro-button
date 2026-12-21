@@ -1,11 +1,12 @@
-// 共有の岩・魔物と、個人の位置・宝箱を分ける。手番は各自のタップで進む。
+// 個人ごとのダンジョン（B1〜B6）。深い階ほど敵が強く、武器・防具の強化が活きる。
 export const START = 38,
-  EXIT = 3;
+  EXIT = 3,
+  FLOORS = 6;
 export function around(i) {
   return [i - 7, i + 1, i - 1, i + 7].filter((j) => j >= 0 && j < 42 && Math.abs((i % 7) - (j % 7)) <= 1);
 }
 export function dungeon(seed, day, hash) {
-  const floors = Array.from({ length: 3 }, (_, z) => {
+  const floors = Array.from({ length: FLOORS }, (_, z) => {
     let n = 0;
     const rand = () => hash(seed, day, z, n++);
     const tiles = Array(42).fill(null);
@@ -16,24 +17,46 @@ export function dungeon(seed, day, hash) {
     }
     const put = (k, hp, lo = 0, hi = 41) => {
       const free = tiles.map((t, i) => i).filter((i) => !tiles[i] && i !== START && i !== EXIT && i >= lo && i <= hi);
+      if (!free.length) return;
       const i = free[Math.floor(rand() * free.length)];
       tiles[i] = { k, hp, max: hp };
     };
-    put('shard', 2, 28, 41);
-    if (z) put('shard', 2, 14, 20);
+    // 各階の目標（水晶と魔物）
+    put('shard', z >= 3 ? 3 : 2, 28, 41);
+    if (z >= 1) put('shard', z >= 3 ? 3 : 2, 14, 20);
     if (z === 2) put('shard', 3, 0, 6);
-    if (z) put('slime', 3, 14, 20);
+    if (z === 1 || z === 2) put('slime', 3, 14, 20);
     if (z === 2) put('king', 5, 0, 6);
-    for (let j = 0; j < 5; j++) put('stone', 2);
-    for (let j = 0; j < 3; j++) put(['iron', 'silver', 'gold'][z], 3);
+    if (z === 3) {
+      put('fire', 6, 14, 20);
+      put('fire', 6, 0, 6);
+    }
+    if (z === 4) {
+      put('fire', 6, 14, 20);
+      put('golem', 10, 0, 6);
+    }
+    if (z === 5) {
+      put('golem', 10, 14, 20);
+      put('dragon', 16, 0, 6);
+    }
+    // 岩と鉱石（深い階ほどレア鉱石）
+    const rockHp = z >= 4 ? 3 : 2;
+    for (let j = 0; j < (z >= 3 ? 4 : 5); j++) put('stone', rockHp);
+    const oreKind = ['iron', 'silver', 'gold', 'gold', 'gold', 'gold'][z];
+    const oreHp = z >= 4 ? 4 : 3;
+    for (let j = 0; j < 3; j++) put(oreKind, oreHp);
+    if (z >= 3) put('silver', 3);
     return tiles;
   });
   return { day, floors };
 }
-export const enemy = (t) => t?.k === 'slime' || t?.k === 'king';
+export const ENEMIES = new Set(['slime', 'king', 'fire', 'golem', 'dragon']);
+export const enemy = (t) => !!t && ENEMIES.has(t.k);
+export const boss = (t) => t?.k === 'king' || t?.k === 'golem' || t?.k === 'dragon';
 export const goals = (tiles) => tiles.filter((t) => enemy(t) || t?.k === 'shard').length;
 export const miner = (day) => ({ day, z: 0, pos: START, hearts: 3, seq: 0, danger: null, won: false });
-export const prize = ['iron', 'silver', 'gem'];
+export const prize = ['iron', 'silver', 'gem', 'gold', 'gem', 'star'];
+
 // 空いているマスだけをたどる。目的が岩なら手前まで。
 export function route(tiles, start, end) {
   if (!Number.isInteger(end) || end < 0 || end >= 42 || tiles[end]?.k === 'wall') return null;
@@ -59,6 +82,7 @@ export function loadout(p, items) {
     armor,
     cost: items[weapon]?.cost || 3,
     power: items[weapon]?.power || 1,
+    minePower: (p.bag.pick ? 2 : 1) + (weapon === 'hammer' ? 1 : 0),
     counter: armor === 'mirror' || armor === 'gold_armor' ? 3 : 1,
     blocks: armor === 'plate' || armor === 'gold_armor',
   };
@@ -68,7 +92,7 @@ export function play(cave, p, m, items) {
   const d = p.miner,
     tiles = cave.floors[d.z],
     i = m.i;
-  if (m.day !== cave.day || m.seq !== d.seq) return 'stale';
+  if (!tiles || m.day !== cave.day || m.seq !== d.seq) return 'stale';
   const give = (k) => (p.bag[k] = (p.bag[k] || 0) + 1);
   const danger = d.danger !== null && enemy(tiles[d.danger]);
   let result = 'walk';
@@ -94,11 +118,12 @@ export function play(cave, p, m, items) {
     const cost = enemy(t) ? gear.cost : 3;
     if (t && p.hun < cost) return 'hungry';
     if (danger) {
+      const dmg = tiles[d.danger]?.k === 'dragon' ? 2 : 1;
       d.danger = null;
       if (gear.blocks && !d.blocked) {
         d.blocked = true;
         result = 'blockedHit';
-      } else if (!--d.hearts) {
+      } else if ((d.hearts = Math.max(0, d.hearts - dmg)) === 0) {
         d.pos = START;
         d.hearts = 3;
         d.seq++;
@@ -110,7 +135,7 @@ export function play(cave, p, m, items) {
       d.pos = START;
       d.hearts = 3;
       d.danger = null;
-      if (d.z === 2) {
+      if (d.z === cave.floors.length - 1) {
         d.won = true;
         result = 'won';
       } else {
@@ -121,7 +146,7 @@ export function play(cave, p, m, items) {
     } else if (t) {
       d.pos = path.at(-2) ?? d.pos;
       p.hun -= cost;
-      t.hp -= enemy(t) ? gear.power : p.bag.pick ? 2 : 1;
+      t.hp -= enemy(t) ? gear.power : gear.minePower;
       if (t.hp <= 0) {
         tiles[i] = null;
         if (!enemy(t)) give(t.k);

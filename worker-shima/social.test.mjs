@@ -337,7 +337,7 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
   for (const o of [a, b]) {
     o.p.x = (w.S.stairs % 96) + 0.5;
     o.p.y = Math.floor(w.S.stairs / 96) + 0.5;
-    o.p.bag.soup = 5;
+    o.p.bag.soup = 15;
     assert.equal(run(o, { enter: true }).result, 'enter');
   }
   assert.equal(a.s.messages.at(-1).peers.length, 1);
@@ -357,7 +357,7 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
   assert.equal(run(b, hit).result, 'hit');
   assert.equal(caveB.floors[0][i].hp, hp - 1);
   for (const o of [a, b]) {
-    for (let j = 0; j < 150 && !o.p.miner.won; j++) {
+    for (let j = 0; j < 350 && !o.p.miner.won; j++) {
       const d = o.p.miner,
         tiles = o.p.cave.floors[d.z],
         ti = target(d, tiles);
@@ -375,7 +375,8 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
   for (const o of [a, b]) {
     const p = saved.players.get(o.p.id);
     assert(p.miner.won);
-    assert.equal(p.bag.gem, 1);
+    assert.equal(p.bag.gem, 2);
+    assert.equal(p.bag.star, 1);
     assert.deepEqual(p.cave, o.p.cave);
   }
   run(b, { leave: true });
@@ -384,7 +385,8 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
   assert.equal(next.d.z, 0);
   assert.equal(next.d.won, false);
   assert.equal(next.d.day, caveA.day + 1);
-  assert.equal(a.p.bag.gem, 1);
+  assert.equal(a.p.bag.gem, 2);
+  assert.equal(a.p.bag.star, 1);
 });
 
 import { miner, play } from '../shima/mine.js';
@@ -424,7 +426,7 @@ test('装備の消費・防御回数・反撃をサーバーの値で決める',
     miner: miner(1),
     bag: { hammer: 1, plate: 1, sword: 1, mirror: 1 },
     gear: { weapon: 'hammer', armor: 'plate' },
-    hun: 5,
+    hun: 4,
   };
   const hit = (args = {}) => play(cave, p, { day: 1, seq: p.miner.seq, i: 31, hp: tiles[31]?.hp || 0, ...args }, R.ITEMS);
   tiles[31] = { k: 'king', hp: 5 };
@@ -432,7 +434,7 @@ test('装備の消費・防御回数・反撃をサーバーの値で決める',
   p.hun = 100;
   hit();
   assert.equal(tiles[31].hp, 2);
-  assert.equal(p.hun, 94);
+  assert.equal(p.hun, 95);
   assert.equal(hit(), 'blockedHit');
   assert.equal(p.miner.hearts, 3);
   tiles[31] = { k: 'king', hp: 5 };
@@ -445,7 +447,7 @@ test('装備の消費・防御回数・反撃をサーバーの値で決める',
   assert.equal(tiles[31].hp, 3);
   assert.equal(hit({ guard: true }), 'guard');
   assert.equal(tiles[31], null);
-  assert.equal(p.hun, 73);
+  assert.equal(p.hun, 77);
 });
 
 test('30分の朝に二人の売値・浜・洞窟を更新し、所持品と畑は残す', (t) => {
@@ -654,7 +656,7 @@ test('新作物・新料理・上位装備（水晶のつるぎ・金のよろ�
   a.p.miner = miner(1);
   a.p.hun = 20;
   assert.equal(play(cave, a.p, { day: 1, seq: 0, i: 31, hp: 6 }, R.ITEMS), 'walk');
-  assert.equal(tiles[31].hp, 3);
+  assert.equal(tiles[31].hp, 2);
   assert.equal(a.p.hun, 17); // 消費3
   assert.equal(a.p.miner.danger, 31);
   // 盾で反撃すると3ダメージで撃破

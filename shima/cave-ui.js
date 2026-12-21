@@ -1,10 +1,19 @@
-import { goals, enemy, route, EXIT, prize, loadout } from './mine.js?v=3';
-import { plan, modes } from './explore.js?v=4';
-import { drawGear } from './gear-art.js?v=2';
-import { ITEMS, untilMorning } from './rules.js?v=14';
+import { goals, enemy, route, EXIT, FLOORS, prize, loadout } from './mine.js?v=4';
+import { plan, modes } from './explore.js?v=5';
+import { drawGear } from './gear-art.js?v=3';
+import { ITEMS, untilMorning } from './rules.js?v=15';
 
 const colors = { stone: '#a09ba9', iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
-const names = ['ひかりの坑道', '銀の岩場', '王さまの間'];
+const names = ['ひかりの坑道', '銀の岩場', '王さまの間', 'マグマの回廊', 'まほうの遺跡', 'ドラゴンのねどこ'];
+const floorPalettes = [
+  ['#51415a', '#5d4b63'],
+  ['#28566a', '#325e74'],
+  ['#563c67', '#684673'],
+  ['#6a312c', '#7c3a32'],
+  ['#33366e', '#3e4280'],
+  ['#422a3e', '#52344a'],
+];
+const enemyNames = { slime: 'スライム', king: 'スライム王', fire: '炎スライム', golem: 'ゴーレム', dragon: '古代ドラゴン' };
 const ores = { shard: '水晶', silver: '銀', iron: '鉄', gold: '金', stone: '石' };
 const messages = {
   blocked: '手前の 岩を ほるよ',
@@ -17,7 +26,7 @@ const messages = {
   hungry: '🍙 おなかが すいたよ',
   eat: '🍙 ごはんを食べて 回復！',
   locked: '💎 水晶と 👾 まものを さがそう',
-  won: '🎉 クリア！ 💎 宝石ゲット！',
+  won: '🎉 地下6階クリア！ 🌟 ほしのかけらゲット！',
   hit: 'もうすこし！',
   invalid: 'もちものを 確認中…',
 };
@@ -202,19 +211,19 @@ export function caveView({ finish, share, sheet, button, footer, bag, avatar, se
         priority = null;
         gathered = false;
         paused = true;
-        popup(d.pos, '💎 宝石ゲット！', '#ffe66d');
+        popup(d.pos, '🌟 ほしのかけら！', '#ffe66d');
       } else if (result === 'eat') {
         const fk = prevAct?.food;
         popup(d.pos, (ITEMS[fk]?.e || '🍙') + ' +' + (ITEMS[fk]?.food || ''), '#98f5b1');
       } else if (result === 'guard') {
-        popup(fxPos, '🛡️ はねかえし！', '#9ee8ff');
+        popup(fxPos, '🛡️ -' + gear.counter, '#9ee8ff');
       } else if (result === 'blockedHit') {
         popup(d.pos, '🛡️ よろい！', '#cfe4ff');
       } else if (result === 'beat') {
         popup(fxPos, '💥 たおした！', '#ffb399');
-      } else if (result === 'hit') {
+      } else if (result === 'hit' || (result === 'walk' && enemy(state?.tiles?.[fxPos]))) {
         const wasEnemy = enemy(state?.tiles?.[fxPos]);
-        popup(fxPos, wasEnemy ? '⚔️ -' + gear.power : '⛏️', wasEnemy ? '#ffb399' : '#fff0a8');
+        popup(fxPos, wasEnemy ? '⚔️ -' + gear.power : '⛏️ -' + gear.minePower, wasEnemy ? '#ffb399' : '#fff0a8');
       } else if (item && ores[item]) {
         popup(fxPos, ITEMS[item].e + ' +' + ores[item], '#ffe985');
       }
@@ -250,9 +259,9 @@ export function caveView({ finish, share, sheet, button, footer, bag, avatar, se
     if (hud.dataset.key !== floorKey) {
       hud.dataset.key = floorKey;
       floorsEl.replaceChildren();
-      for (let z = 0; z < 3; z++) {
-        const pill = el('span', z < d.z || (z === 2 && d.won) ? 'done' : z === d.z ? 'cur' : '');
-        pill.textContent = (z < d.z || (z === 2 && d.won) ? '✓ ' : '') + 'B' + (z + 1);
+      for (let z = 0; z < FLOORS; z++) {
+        const pill = el('span', z < d.z || (z === FLOORS - 1 && d.won) ? 'done' : z === d.z ? 'cur' : '');
+        pill.textContent = (z < d.z || (z === FLOORS - 1 && d.won) ? '✓' : '') + 'B' + (z + 1);
         floorsEl.append(pill);
       }
       const floorName = el('span', 'floorName');
@@ -297,21 +306,21 @@ export function caveView({ finish, share, sheet, button, footer, bag, avatar, se
       statusMsg = '🍙 ごはんがなくなったよ！ 島に帰って食べよう';
     } else if (d.won && paused) {
       statusMsg = hasRemainingOre(tiles)
-        ? '🎉 地下3階クリア！ 残りの鉱石もほれるよ'
+        ? '🎉 地下6階クリア！ 残りの鉱石もほれるよ'
         : '🎉 今日のどうくつは ぜんぶクリア！';
     } else if (paused) {
       statusMsg = '⏸ 一時停止中（▶ 再開でつづきから）';
     } else if (step?.guard) {
-      statusMsg = '🛡️ まものの攻撃！ 盾で はねかえすよ';
+      statusMsg = '🛡️ まものの攻撃！ 盾で はねかえすよ（-' + gear.counter + '）';
     } else if (step?.food) {
       statusMsg = (ITEMS[step.food]?.e || '🍙') + ' ごはんを食べて 回復中…';
     } else if (priority != null) {
       statusMsg = '👆 えらんだ場所へ むかっているよ';
     } else if (step?.i === EXIT) {
-      statusMsg = d.z === 2 ? '🎁 宝箱をあけて 💎 宝石ゲット！' : '🎁 宝箱をあけて 地下' + (d.z + 2) + '階へ！';
+      statusMsg = d.z === FLOORS - 1 ? '🎁 宝箱をあけて 🌟 ほしのかけらゲット！' : '🎁 宝箱をあけて 地下' + (d.z + 2) + '階へ！';
     } else if (targetTile) {
       statusMsg = enemy(targetTile)
-        ? '⚔️ ' + (targetTile.k === 'king' ? 'スライム王' : 'スライム') + 'と 戦っているよ'
+        ? '⚔️ ' + (enemyNames[targetTile.k] || 'まもの') + 'と 戦っているよ（攻撃' + gear.power + '）'
         : '⛏️ ' + (ores[targetTile.k] || '岩') + 'を ほっているよ';
     } else if (last) {
       statusMsg = last;
@@ -360,12 +369,13 @@ export function caveView({ finish, share, sheet, button, footer, bag, avatar, se
     shareBtn.hidden = !(peers.length && foodTotal > 0);
 
     meta.textContent =
-      (bag().bag.pick ? '⛏️ 採掘2倍　' : '') +
-      '⚔️ 攻撃' +
+      '⛏️ 採掘' +
+      gear.minePower +
+      '　⚔️ 攻撃' +
       gear.power +
       '　🛡️ 反撃' +
       gear.counter +
-      '　｜　岩や敵をタップで優先';
+      (d.z >= 3 && gear.power < 2 ? '　｜　💡 かじやで武器を作るとラクになるよ' : '　｜　岩や敵をタップで優先');
   }
 
   function advance(t) {
@@ -421,18 +431,7 @@ export function caveView({ finish, share, sheet, button, footer, bag, avatar, se
         y = Math.floor(i / 7) * 100 + 50;
       c.save();
       c.translate(x, y);
-      rect(
-        -48,
-        -48,
-        96,
-        96,
-        14,
-        [
-          ['#51415a', '#5d4b63'],
-          ['#28566a', '#325e74'],
-          ['#563c67', '#684673'],
-        ][d.z][i % 2]
-      );
+      rect(-48, -48, 96, 96, 14, (floorPalettes[d.z] || floorPalettes[0])[i % 2]);
       circle(-29, 24, 4, '#ffffff15');
       circle(-19, 29, 2, '#ffffff24');
       if (i === EXIT) {
@@ -451,15 +450,41 @@ export function caveView({ finish, share, sheet, button, footer, bag, avatar, se
         rect(-17, 24, 10, 21, 4, dark);
       } else if (enemy(a)) {
         const king = a.k === 'king',
+          fire = a.k === 'fire',
+          golem = a.k === 'golem',
+          dragon = a.k === 'dragon',
           alert = d.danger === i;
         c.translate(0, wave * 4);
-        circle(0, 1, 34, alert ? '#ff6c56' : king ? '#cb80ff' : '#78dcb7');
-        rect(-40, 4, 80, 26, 13, alert ? '#ff6c56' : king ? '#cb80ff' : '#78dcb7');
-        circle(-15, -2, 5, dark);
-        circle(15, -2, 5, dark);
-        rect(-5, 6, 10, 5, 2, dark);
-        circle(-14, -18, 6, '#ffffff99');
-        if (king) drawEmoji(c, '👑', 0, -29, 39);
+        if (golem) {
+          const body = alert ? '#ff6c56' : '#8d9cb0';
+          rect(-36, -32, 72, 60, 12, body);
+          rect(-28, -24, 56, 16, 6, alert ? '#ff9985' : '#b2c2d6');
+          circle(-14, -10, 6, '#3ae8ff');
+          circle(14, -10, 6, '#3ae8ff');
+          rect(-14, 8, 28, 6, 3, dark);
+        } else if (dragon) {
+          const body = alert ? '#ff4f42' : '#9c2c44';
+          poly([[-42, -8], [-22, -32], [-10, -4], [-34, 16]], '#d9534f');
+          poly([[42, -8], [22, -32], [10, -4], [34, 16]], '#d9534f');
+          circle(0, 2, 34, body);
+          rect(-36, 4, 72, 24, 12, body);
+          circle(-14, -4, 6, '#ffe052');
+          circle(14, -4, 6, '#ffe052');
+          circle(-14, -4, 3, dark);
+          circle(14, -4, 3, dark);
+          rect(-12, 10, 24, 6, 3, '#ffd54f');
+          drawEmoji(c, '👑', 0, -31, 36);
+        } else {
+          const body = alert ? '#ff6c56' : fire ? '#ff8b3d' : king ? '#cb80ff' : '#78dcb7';
+          circle(0, 1, 34, body);
+          rect(-40, 4, 80, 26, 13, body);
+          circle(-15, -2, 5, dark);
+          circle(15, -2, 5, dark);
+          rect(-5, 6, 10, 5, 2, dark);
+          circle(-14, -18, 6, '#ffffff99');
+          if (king) drawEmoji(c, '👑', 0, -29, 39);
+          if (fire) drawEmoji(c, '🔥', 0, -29, 32);
+        }
         if (alert) drawEmoji(c, '❗', 31, -22, 38);
       } else if (a) {
         poly(
