@@ -145,10 +145,33 @@ export const SEED_TO_CROP = { cseed: 'carrot', sseed: 'strawberry', tseed: 'toma
 export const benchSite = s => ({x:s.W/2+3, y:s.H/2+1.5});
 export const benchCost = {wood:6, stone:3};
 export const complete = b => b.wood===benchCost.wood && b.stone===benchCost.stone;
-// 全員が同じ30分を共有。朝6時から夕方まで20分、次の朝まで10分。
+// 全員が同じ30分を共有。朝6時から夕方まで20分、次の朝まで10分。7日で1週間。
 export const DAY_MS = 30 * 60e3;
+export const WEEK_MS = 7 * DAY_MS;
 export const JST = 9 * 3600e3; // 使用量集計は実際の日本時間
 export const dayOf = now => Math.floor(now / DAY_MS);
+export const weekOf = now => Math.floor(dayOf(now) / 7);
+export const weekdayOf = now => ((dayOf(now) % 7) + 7) % 7;
+export const WEEK_DAYS = ['月', '火', '水', '木', '金', '土', '日'];
+export const WEEK_EVENTS = [
+  { id: 'crop', day: '月', icon: '🌱', name: '豊作の日', desc: '畑の作物が2倍速く育つ！' },
+  { id: 'fish', day: '火', icon: '🎣', name: '大漁の日', desc: 'レアな魚が釣れやすい！' },
+  { id: 'shop', day: '水', icon: '🪙', name: 'おトク市', desc: '売店の買取価格が1.25倍！' },
+  { id: 'ore', day: '木', icon: '⛏️', name: '鉱石フィーバー', desc: '洞窟の鉱山で鉱石＋1個！' },
+  { id: 'cook', day: '金', icon: '🍲', name: 'グルメの日', desc: '食堂で料理が2個できる！' },
+  { id: 'gift', day: '土', icon: '🎁', name: '住人感謝デー', desc: '住人へのプレゼント報酬1.5倍！' },
+  { id: 'star', day: '日', icon: '🌟', name: 'ほしぞら祭', desc: '洞窟の宝箱＋1！翌朝ダンジョンリセット' },
+];
+export const weekEvent = (nowOrDay) => {
+  const d = nowOrDay > 1e9 ? dayOf(nowOrDay) : nowOrDay;
+  return WEEK_EVENTS[((d % 7) + 7) % 7];
+};
+export function untilReset(now) {
+  const rem = WEEK_MS - (now % WEEK_MS);
+  const mins = Math.ceil(rem / 60e3);
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h ? h + '時間' + m + '分' : m + '分';
+}
 export function islandHour(now){
   const phase=(now%DAY_MS)/DAY_MS;
   return phase<2/3 ? 6+18*phase : (18+36*(phase-2/3))%24;
@@ -331,17 +354,18 @@ export function hpNow(S, i, now) {
   if (idle < REGEN_WAIT) return e.h;
   return Math.min(max, e.h + (idle - REGEN_WAIT) / REGEN_FULL * max);
 }
-export const growMs = (S, k) => CROPS[k].grow / (S.fast || 1);
+export const growMs = (S, k) => CROPS[k].grow / ((S.fast || 1) * (weekEvent(S.day || 0).id === 'crop' ? 2 : 1));
 // みずを やった あいだ（u から w まで）だけ そだつ
 export function cropGrown(S, c, now) { return c.gr + Math.max(0, Math.min(now, c.w) - c.u); }
 export const cropRipe = (S, c, now) => cropGrown(S, c, now) >= growMs(S, c.k);
 export const cropWet = (c, now) => c.w > now;
 
+const shopMul = (S) => (weekEvent(S.day || 0).id === 'shop' ? 1.25 : 1);
 export function price(S, k) { // おなじ ものを きょう たくさん うると さがる（あさ もどる）
-  const p = ITEMS[k].p, n = S.sold[k] || 0;
+  const p = ITEMS[k].p * shopMul(S), n = S.sold[k] || 0;
   return Math.max(Math.ceil(p * 0.5), Math.round(p * (1 - 0.03 * n)));
 }
-export function sellValue(S, k, c) { let s = 0; for (let j = 0; j < c; j++) s += Math.max(Math.ceil(ITEMS[k].p * 0.5), Math.round(ITEMS[k].p * (1 - 0.03 * ((S.sold[k] || 0) + j)))); return s; }
+export function sellValue(S, k, c) { let s = 0, p = ITEMS[k].p * shopMul(S); for (let j = 0; j < c; j++) s += Math.max(Math.ceil(p * 0.5), Math.round(p * (1 - 0.03 * ((S.sold[k] || 0) + j)))); return s; }
 
 const near = (S, P, i, r) => Math.hypot(P.x - (tx(S, i) + 0.5), P.y - (ty(S, i) + 0.5)) <= r;
 function nearShop(S, P) { for (let i = 0; i < S.W * S.H; i++) if (S.o[i] === O.SHOP && near(S, P, i, SHOP_REACH)) return true; return false; }
@@ -414,7 +438,7 @@ export function villPos(S, v, now) {
 }
 const WANTS = ['apple', 'carrot', 'strawberry', 'tomato', 'corn', 'pumpkin', 'wood', 'stone', 'weed'];
 export const villWant = (S, v, now) => WANTS[Math.floor(hash(S.seed, v, dayOf(now), 3) * WANTS.length)];
-export const giftValue = (k) => Math.round(ITEMS[k].p * 1.6) + 10;
+export const giftValue = (k, day) => Math.round((Math.round(ITEMS[k].p * 1.6) + 10) * (day !== undefined && weekEvent(day).id === 'gift' ? 1.5 : 1));
 
 // ひにちが かわったら: うりね を もどし、くさを はやす
 export const hasApple=(s,i)=>s.o[i]===O.TREE&&hash(s.seed,i,s.day,77)<OBJ[O.TREE].drop[1][2];
@@ -545,7 +569,7 @@ export function apply(S, P, a, now) {
       const v = a.v; if (!intIn(v, 0, VILL.length - 1) || a.k !== villWant(S, v, now) || !(P.bag[a.k] > 0)) return no('item');
       const d = dayOf(now); if (P.gv && P.gv[v] === d) return no('again'); // ひとりに 1日 1かい
       const q = villPos(S, v, now); if (Math.hypot(P.x - q.x, P.y - q.y) > 2.6) return no('far');
-      add(P, a.k, -1); P.money += giftValue(a.k); P.gv = { ...P.gv, [v]: d };
+      add(P, a.k, -1); P.money += giftValue(a.k, d); P.gv = { ...P.gv, [v]: d };
       return { ok: true, tiles: [], gift: v };
     }
     case 'eat': {

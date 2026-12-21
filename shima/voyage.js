@@ -1,8 +1,8 @@
-import * as R from './rules.js?v=16';
+import * as R from './rules.js?v=17';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=3';
-import { caveView } from './cave-ui.js?v=9';
-import { workshops } from './workshops.js?v=7';
+import { caveView } from './cave-ui.js?v=10';
+import { workshops } from './workshops.js?v=8';
 import { itemIcon } from './art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 
@@ -332,6 +332,24 @@ export function voyage({
       sheet.append(row);
     });
     label('朝の入れかえ（30分ごと）で 新しいミッションになるよ');
+    // 1週間のイベント予定
+    const todayIdx = ((s.day % 7) + 7) % 7;
+    const wkHead = document.createElement('div');
+    wkHead.className = 'dexHead';
+    wkHead.textContent = '📅 1週間の島イベント';
+    const wkHint = document.createElement('small');
+    wkHint.textContent = '洞窟リセットまで ' + R.untilReset(now());
+    wkHead.append(wkHint);
+    sheet.append(wkHead);
+    const wkGrid = document.createElement('div');
+    wkGrid.className = 'weekGrid';
+    R.WEEK_EVENTS.forEach((ev, i) => {
+      const card = document.createElement('div');
+      card.className = 'weekCard' + (i === todayIdx ? ' today' : '');
+      card.innerHTML = '<b>' + ev.day + ' ' + ev.icon + ' ' + ev.name + '</b><span>' + ev.desc + '</span>';
+      wkGrid.append(card);
+    });
+    sheet.append(wkGrid);
   }
   function dex() {
     stop();
@@ -503,7 +521,7 @@ export function voyage({
     const gains = Object.entries(loot).map(([k, n]) => icon(k) + ' ×' + n);
     label(gains.length ? gains.join('　') : '今回は 収穫なし');
     if (delayed) label('通信中の分は かばんで 確認してね');
-    label('次の朝までは 同じ階から 続けられるよ');
+    label('クリアした階は 今週はスキップできるよ（月曜にリセット）');
     button(footer(), 'とじる', close, 'ok');
   }
   function workshop(site) {

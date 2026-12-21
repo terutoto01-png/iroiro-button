@@ -1,9 +1,9 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=4';
-import * as R from './rules.js?v=16';
-import { voyage } from './voyage.js?v=15';
+import {meals} from './meals.js?v=5';
+import * as R from './rules.js?v=17';
+import { voyage } from './voyage.js?v=16';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=3';
 
@@ -531,12 +531,13 @@ function hud(t) {
   drawEmoji(ctx, '🍙', hx + 25 * s, y, 26 * s); const f = Vme.hun / 100, bw = hw - 62 * s;
   ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.roundRect(hx + 48 * s, y - 8 * s, bw, 16 * s, 8 * s); ctx.fill();
   ctx.fillStyle = f > 0.4 ? '#ffb347' : f > 0.15 ? '#ff8a4a' : (Math.sin(t / 150) > 0 ? '#ff4a4a' : '#ff9a9a'); ctx.beginPath(); ctx.roundRect(hx + 48 * s, y - 8 * s, Math.max(8 * s, bw * f), 16 * s, 8 * s); ctx.fill();
-  const cy=y+41*s, cx=x+(w+164*s)/2;
-  ctx.fillStyle='rgba(255,250,235,.91)';ctx.beginPath();ctx.roundRect(cx-93*s,cy-14*s,186*s,28*s,14*s);ctx.fill();
-  drawEmoji(ctx,nightF()>.5?'🌙':'☀️',cx-74*s,cy,19*s);
-  ctx.font='800 '+16*s+'px system-ui';ctx.fillStyle='#68421e';ctx.textAlign='center';
+  const cy=y+41*s, cx=x+(w+164*s)/2, ev=R.weekEvent(now());
+  const bw2=264*s;
+  ctx.fillStyle='rgba(255,250,235,.91)';ctx.beginPath();ctx.roundRect(cx-bw2/2,cy-14*s,bw2,28*s,14*s);ctx.fill();
+  drawEmoji(ctx,nightF()>.5?'🌙':'☀️',cx-bw2/2+18*s,cy,18*s);
+  ctx.font='800 '+14.5*s+'px system-ui';ctx.fillStyle='#68421e';ctx.textAlign='center';
   const sleeping=P.inside>=0&&IP.pose?.k==='sleep';
-  ctx.fillText(sleeping?(Vme.hun>=100?'おなか いっぱい！':'回復中 '+Math.floor(Vme.hun)+' / 100'):'あさまで '+R.untilMorning(now()),cx+10*s,cy);
+  ctx.fillText(sleeping?(Vme.hun>=100?'おなか いっぱい！':'回復中 '+Math.floor(Vme.hun)+' / 100'):ev.day+'・'+ev.icon+ev.name+' '+R.untilMorning(now()),cx+12*s,cy);
   ctx.textBaseline = 'alphabetic';
   if (!online) { dot(SW - 110, y, 20, 'rgba(255,255,255,.85)'); drawEmoji(ctx, '⏳', SW - 110, y, 24); }
 }

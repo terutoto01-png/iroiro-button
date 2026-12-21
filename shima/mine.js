@@ -1,160 +1,220 @@
-// 個人ごとのダンジョン（B1〜B6）。深い階ほど敵が強く、武器・防具の強化が活きる。
-export const START = 38,
-  EXIT = 3,
-  FLOORS = 6;
-export function around(i) {
-  return [i - 7, i + 1, i - 1, i + 7].filter((j) => j >= 0 && j < 42 && Math.abs((i % 7) - (j % 7)) <= 1);
-}
-export function dungeon(seed, day, hash) {
-  const floors = Array.from({ length: FLOORS }, (_, z) => {
-    let n = 0;
-    const rand = () => hash(seed, day, z, n++);
-    const tiles = Array(42).fill(null);
-    for (const row of [1, 3]) {
-      const gap = Math.floor(rand() * 3),
-        other = 4 + Math.floor(rand() * 3);
-      for (let x = 0; x < 7; x++) if (x !== gap && x !== other) tiles[row * 7 + x] = { k: 'wall' };
-    }
-    const put = (k, hp, lo = 0, hi = 41) => {
-      const free = tiles.map((t, i) => i).filter((i) => !tiles[i] && i !== START && i !== EXIT && i >= lo && i <= hi);
-      if (!free.length) return;
-      const i = free[Math.floor(rand() * free.length)];
-      tiles[i] = { k, hp, max: hp };
-    };
-    // 各階の目標（水晶と魔物）
-    put('shard', z >= 3 ? 3 : 2, 28, 41);
-    if (z >= 1) put('shard', z >= 3 ? 3 : 2, 14, 20);
-    if (z === 2) put('shard', 3, 0, 6);
-    if (z === 1 || z === 2) put('slime', 3, 14, 20);
-    if (z === 2) put('king', 5, 0, 6);
-    if (z === 3) {
-      put('fire', 6, 14, 20);
-      put('fire', 6, 0, 6);
-    }
-    if (z === 4) {
-      put('fire', 6, 14, 20);
-      put('golem', 10, 0, 6);
-    }
-    if (z === 5) {
-      put('golem', 10, 14, 20);
-      put('dragon', 16, 0, 6);
-    }
-    // 岩と鉱石（深い階ほどレア鉱石）
-    const rockHp = z >= 4 ? 3 : 2;
-    for (let j = 0; j < (z >= 3 ? 4 : 5); j++) put('stone', rockHp);
-    const oreKind = ['iron', 'silver', 'gold', 'gold', 'gold', 'gold'][z];
-    const oreHp = z >= 4 ? 4 : 3;
-    for (let j = 0; j < 3; j++) put(oreKind, oreHp);
-    if (z >= 3) put('silver', 3);
-    return tiles;
-  });
-  return { day, floors };
-}
-export const ENEMIES = new Set(['slime', 'king', 'fire', 'golem', 'dragon']);
-export const enemy = (t) => !!t && ENEMIES.has(t.k);
-export const boss = (t) => t?.k === 'king' || t?.k === 'golem' || t?.k === 'dragon';
-export const goals = (tiles) => tiles.filter((t) => enemy(t) || t?.k === 'shard').length;
-export const miner = (day) => ({ day, z: 0, pos: START, hearts: 3, seq: 0, danger: null, won: false });
+// 横スクロール自動探検ダンジョン（B1〜B6・週間リセット・踏破階スキップ）
+export const FLOORS = 6;
+export const GANBARI_CD = 5000;
+export const NODE_ICONS = { mine: '⛏️', event: '✨', enemy: '👾', chest: '🎁', boss: '👑' };
+export const NODE_LABELS = { mine: '鉱山', event: 'イベント', enemy: '敵', chest: '宝', boss: 'ボス' };
+export const FLOOR_NAMES = ['ひかりの坑道', '銀の岩場', '水晶の泉', 'マグマの回廊', 'まほうの遺跡', 'ドラゴンのねどこ'];
 export const prize = ['iron', 'silver', 'gem', 'gold', 'gem', 'star'];
 
-// 空いているマスだけをたどる。目的が岩なら手前まで。
-export function route(tiles, start, end) {
-  if (!Number.isInteger(end) || end < 0 || end >= 42 || tiles[end]?.k === 'wall') return null;
-  const paths = new Map([[start, []]]);
-  for (const [i, path] of paths) {
-    if (i === end) return path;
-    for (const j of around(i)) {
-      if (paths.has(j) || (tiles[j] && j !== end) || (j === EXIT && j !== end)) continue;
-      paths.set(j, [...path, j]);
-    }
-  }
-  return null;
+const FLOOR_SPEC = [
+  { ore: 'iron', oreHp: 2, enemy: ['slime', 'スライム', 4, 2], chest: 'iron', boss: ['king', 'スライム親分', 7, 3] },
+  { ore: 'silver', oreHp: 2, enemy: ['slime', '洞窟スライム', 6, 3], chest: 'silver', boss: ['king', 'スライム王', 10, 4] },
+  { ore: 'shard', oreHp: 3, enemy: ['fire', '炎スライム', 9, 4], chest: 'shard', boss: ['fire', 'ほのおの番人', 14, 5] },
+  { ore: 'gold', oreHp: 3, enemy: ['fire', 'マグマスライム', 12, 5], chest: 'gold', boss: ['golem', 'マグマゴーレム', 18, 6] },
+  { ore: 'gold', oreHp: 4, enemy: ['golem', '石ゴーレム', 15, 6], chest: 'gem', boss: ['golem', '古代ゴーレム', 23, 7] },
+  { ore: 'gold', oreHp: 4, enemy: ['golem', '竜の番兵', 18, 7], chest: 'gem', boss: ['dragon', '古代ドラゴン', 32, 9] },
+];
+
+const EVENTS = [
+  { ev: 'spring', icon: '💧', label: 'いやしの泉' },
+  { ev: 'vein', icon: '🔷', label: 'キラキラ鉱脈' },
+  { ev: 'pouch', icon: '🍙', label: '旅人のわすれもの' },
+  { ev: 'rockfall', icon: '🪨', label: 'パラパラ落石' },
+];
+
+export function dungeon(seed, week, hash) {
+  const floors = FLOOR_SPEC.map((spec, z) => {
+    const ev = EVENTS[Math.floor(hash(seed, week, z, 31) * EVENTS.length)];
+    return [
+      { kind: 'mine', ore: spec.ore, hp: spec.oreHp, max: spec.oreHp },
+      { kind: 'event', ...ev },
+      { kind: 'enemy', k: spec.enemy[0], name: spec.enemy[1], hp: spec.enemy[2], max: spec.enemy[2], atk: spec.enemy[3] },
+      { kind: 'chest', item: spec.chest },
+      { kind: 'boss', k: spec.boss[0], name: spec.boss[1], hp: spec.boss[2], max: spec.boss[2], atk: spec.boss[3], prize: prize[z] },
+    ];
+  });
+  return { week, floors };
 }
+
 export function loadout(p, items) {
   const active = (slot) => {
     const k = p.gear?.[slot];
-    return p.bag[k] > 0 && items[k]?.slot === slot ? k : null;
+    return p.bag?.[k] > 0 && items[k]?.slot === slot ? k : null;
   };
   const weapon = active('weapon'),
     armor = active('armor');
+  const powerMap = { sword: 4, hammer: 6, crystal_blade: 8, star_blade: 12 };
+  const hpBonus = armor === 'gold_armor' ? 18 : armor === 'plate' ? 10 : armor === 'mirror' ? 8 : 0;
+  const def = armor === 'gold_armor' ? 3 : armor === 'plate' ? 2 : armor === 'mirror' ? 1 : 0;
+  const counter = armor === 'gold_armor' ? 3 : armor === 'mirror' ? 2 : 0;
   return {
     weapon,
     armor,
-    cost: items[weapon]?.cost || 3,
-    power: items[weapon]?.power || 1,
-    minePower: (p.bag.pick ? 2 : 1) + (weapon === 'hammer' ? 1 : 0),
-    counter: armor === 'mirror' || armor === 'gold_armor' ? 3 : 1,
-    blocks: armor === 'plate' || armor === 'gold_armor',
+    power: powerMap[weapon] || 2,
+    minePower: (p.bag?.pick ? 2 : 1) + (weapon === 'hammer' ? 1 : 0),
+    maxHp: 20 + hpBonus,
+    def,
+    counter,
   };
 }
-export function play(cave, p, m, items) {
+
+export function miner(week, p, items) {
+  const maxHp = p && items ? loadout(p, items).maxHp : 20;
+  return { week, cleared: 0, z: 0, node: 0, hp: maxHp, maxHp, seq: 0, ganbari: 0, ganbariAt: 0, won: false, target: null };
+}
+
+export function enterRun(cave, p, items) {
   const gear = loadout(p, items);
-  const d = p.miner,
-    tiles = cave.floors[d.z],
-    i = m.i;
-  if (!tiles || m.day !== cave.day || m.seq !== d.seq) return 'stale';
-  const give = (k) => (p.bag[k] = (p.bag[k] || 0) + 1);
-  const danger = d.danger !== null && enemy(tiles[d.danger]);
-  let result = 'walk';
+  const d = p.miner;
+  d.maxHp = gear.maxHp;
+  d.hp = gear.maxHp;
+  d.ganbari = 0;
+  d.ganbariAt = 0;
+  d.won = d.cleared >= FLOORS;
+  d.z = d.won ? FLOORS - 1 : Math.max(0, Math.min(d.cleared, FLOORS - 1));
+  d.node = 0;
+  d.target = d.won ? null : structuredClone(cave.floors[d.z][0]);
+  return d;
+}
+
+export function play(cave, p, m, items, now = Date.now(), eventId = '') {
+  const gear = loadout(p, items);
+  const d = p.miner;
+  if (!d || m.week !== cave.week || m.seq !== d.seq) return { result: 'stale' };
+  const give = (k, n = 1) => {
+    p.bag[k] = (p.bag[k] || 0) + n;
+  };
+  d.maxHp = gear.maxHp;
+  d.hp = Math.min(d.hp, d.maxHp);
+
   if (m.food) {
     const food = typeof m.food === 'string' && Object.hasOwn(items, m.food) && items[m.food].food;
-    if (!food || !(p.bag[m.food] > 0) || p.hun >= 100) return 'invalid';
+    if (!food || !(p.bag[m.food] > 0) || d.hp >= d.maxHp || d.hp <= 0) return { result: 'invalid' };
     if (!--p.bag[m.food]) delete p.bag[m.food];
-    p.hun = Math.min(100, p.hun + food);
-    result = 'eat';
-  } else if (m.guard) {
-    if (!danger) return 'stale';
-    const t = tiles[d.danger];
-    t.hp -= gear.counter;
-    if (t.hp <= 0) tiles[d.danger] = null;
-    d.danger = null;
-    result = 'guard';
-  } else {
-    const path = route(tiles, d.pos, i);
-    if (!path?.length) return 'blocked';
-    const t = tiles[i];
-    if ((t?.hp || 0) !== m.hp) return 'stale';
-    if (i === EXIT && (goals(tiles) || d.won)) return 'locked';
-    const cost = enemy(t) ? gear.cost : 3;
-    if (t && p.hun < cost) return 'hungry';
-    if (danger) {
-      const dmg = tiles[d.danger]?.k === 'dragon' ? 2 : 1;
-      d.danger = null;
-      if (gear.blocks && !d.blocked) {
-        d.blocked = true;
-        result = 'blockedHit';
-      } else if ((d.hearts = Math.max(0, d.hearts - dmg)) === 0) {
-        d.pos = START;
-        d.hearts = 3;
-        d.seq++;
-        return 'rest';
-      } else result = 'hurt';
-    }
-    if (i === EXIT) {
-      give(prize[d.z]);
-      d.pos = START;
-      d.hearts = 3;
-      d.danger = null;
-      if (d.z === cave.floors.length - 1) {
-        d.won = true;
-        result = 'won';
-      } else {
-        d.z++;
-        d.blocked = false;
-        result = 'down';
-      }
-    } else if (t) {
-      d.pos = path.at(-2) ?? d.pos;
-      p.hun -= cost;
-      t.hp -= enemy(t) ? gear.power : gear.minePower;
-      if (t.hp <= 0) {
-        tiles[i] = null;
-        if (!enemy(t)) give(t.k);
-        if (result === 'walk') result = enemy(t) ? 'beat' : t.k;
-      } else if (enemy(t)) d.danger = i;
-      else if (result === 'walk') result = 'hit';
-    } else d.pos = i;
+    const heal = Math.max(6, Math.round(food * 0.45));
+    const before = d.hp;
+    d.hp = Math.min(d.maxHp, d.hp + heal);
+    d.seq++;
+    return { result: 'eat', food: m.food, heal: d.hp - before };
   }
-  d.seq++;
-  return result;
+
+  if (m.ganbari) {
+    if (d.hp <= 0 || d.won || d.ganbari || now - (d.ganbariAt || 0) < GANBARI_CD) return { result: 'cd' };
+    d.ganbari = 1;
+    d.ganbariAt = now;
+    d.seq++;
+    return { result: 'ganbari' };
+  }
+
+  if (!m.step || d.won || d.hp <= 0) return { result: 'stale' };
+  const floor = cave.floors[d.z];
+  if (!floor) return { result: 'stale' };
+  if (!d.target) d.target = structuredClone(floor[d.node]);
+  const t = d.target;
+
+  const advanceNode = () => {
+    if (d.node + 1 < floor.length) {
+      d.node++;
+      d.target = structuredClone(floor[d.node]);
+      return false;
+    }
+    d.cleared = Math.max(d.cleared, d.z + 1);
+    if (d.z + 1 >= FLOORS) {
+      d.won = true;
+      d.target = null;
+      return 'won';
+    }
+    d.z++;
+    d.node = 0;
+    d.target = structuredClone(cave.floors[d.z][0]);
+    return 'down';
+  };
+
+  if (t.kind === 'mine') {
+    const dmg = gear.minePower + (d.ganbari ? 1 : 0);
+    d.ganbari = 0;
+    t.hp -= dmg;
+    d.seq++;
+    if (t.hp <= 0) {
+      const qty = eventId === 'ore' ? 2 : 1;
+      give(t.ore, qty);
+      advanceNode();
+      return { result: 'mined', item: t.ore, qty, dmg };
+    }
+    return { result: 'mineHit', dmg };
+  }
+
+  if (t.kind === 'event') {
+    d.seq++;
+    let out;
+    if (t.ev === 'spring') {
+      const before = d.hp;
+      d.hp = Math.min(d.maxHp, d.hp + 8);
+      out = { result: 'event', ev: 'spring', heal: d.hp - before };
+    } else if (t.ev === 'vein') {
+      give('shard', 1);
+      out = { result: 'event', ev: 'vein', item: 'shard', qty: 1 };
+    } else if (t.ev === 'pouch') {
+      give('rice', 1);
+      out = { result: 'event', ev: 'pouch', item: 'rice', qty: 1 };
+    } else {
+      const edmg = Math.max(0, 4 - gear.def - (d.ganbari ? 3 : 0));
+      d.ganbari = 0;
+      d.hp = Math.max(0, d.hp - edmg);
+      if (d.hp <= 0) return { result: 'ko', ev: 'rockfall', edmg };
+      out = { result: 'event', ev: 'rockfall', edmg };
+    }
+    advanceNode();
+    return out;
+  }
+
+  if (t.kind === 'chest') {
+    const qty = eventId === 'star' ? 2 : 1;
+    give(t.item, qty);
+    advanceNode();
+    d.seq++;
+    return { result: 'chest', item: t.item, qty };
+  }
+
+  if (t.kind === 'enemy' || t.kind === 'boss') {
+    const boosted = !!d.ganbari;
+    const dmg = gear.power + (boosted ? Math.max(2, Math.ceil(gear.power * 0.5)) : 0);
+    d.ganbari = 0;
+    t.hp -= dmg;
+    d.seq++;
+    if (t.hp <= 0) {
+      let item = null;
+      if (t.kind === 'boss') {
+        item = t.prize;
+        give(item, 1);
+      }
+      const next = advanceNode();
+      if (next === 'won') return { result: 'won', item, qty: 1, dmg, boosted };
+      if (next === 'down') return { result: 'down', item, qty: 1, dmg, boosted };
+      return { result: 'beat', dmg, boosted };
+    }
+    // 敵の反撃
+    const edmg = Math.max(1, t.atk - gear.def - (boosted ? 2 : 0));
+    d.hp = Math.max(0, d.hp - edmg);
+    let counter = 0;
+    if (d.hp > 0 && gear.counter > 0) {
+      counter = gear.counter;
+      t.hp -= counter;
+      if (t.hp <= 0) {
+        let item = null;
+        if (t.kind === 'boss') {
+          item = t.prize;
+          give(item, 1);
+        }
+        const next = advanceNode();
+        if (next === 'won') return { result: 'won', item, qty: 1, dmg, edmg, counter, boosted };
+        if (next === 'down') return { result: 'down', item, qty: 1, dmg, edmg, counter, boosted };
+        return { result: 'beat', dmg, edmg, counter, boosted };
+      }
+    }
+    if (d.hp <= 0) return { result: 'ko', dmg, edmg, boosted };
+    return { result: 'clash', dmg, edmg, counter, boosted };
+  }
+
+  return { result: 'stale' };
 }

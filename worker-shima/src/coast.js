@@ -1,6 +1,6 @@
 import * as R from '../../shima/rules.js';
 
-import { dungeon, miner, play } from '../../shima/mine.js';
+import { dungeon, miner, enterRun, play } from '../../shima/mine.js';
 // 施工と釣りはサーバーで確定してから画面へ伝える。
 export function initCoast(world, saved) {
   const s = world.S;
@@ -14,16 +14,20 @@ export function initCoast(world, saved) {
   world.casts = new Map();
   world.refreshMine = (day) => {
     if (day !== undefined) {
+      const week = Math.floor(day / 7);
       let changed = false;
       for (const socket of world.ctx.getWebSockets()) {
         const att = socket.deserializeAttachment();
         const other = att?.mining && world.players.get(att.pid);
-        if (other && ensureCave(world, other, day)) changed = true;
+        if (other && ensureCave(world, other, week)) {
+          enterRun(other.cave, other, R.ITEMS);
+          changed = true;
+        }
       }
       if (!changed) return;
       world.ctx.storage.transactionSync(() => world.flush());
+      publishMine(world);
     }
-    publishMine(world);
   };
   if (upgrade) {
     world.dirty.meta = true;
@@ -71,14 +75,15 @@ export function coastAction(w, ws, p, m, now) {
         p.bag[k] -= n;
         if (!p.bag[k]) delete p.bag[k];
       }
-      p.bag[m.k] = (p.bag[m.k] || 0) + 1;
+      const qty = m.site === 'cafe' && R.weekEvent(now).id === 'cook' ? 2 : 1;
+      p.bag[m.k] = (p.bag[m.k] || 0) + qty;
       if (slot) {
         p.gear ??= {};
         p.gear[slot] = m.k;
       }
       p.craftRev = (p.craftRev || 0) + 1;
       if (m.site === 'cafe') w.progMission(p, 'cook', now);
-      extra = { site: m.site, k: m.k };
+      extra = { site: m.site, k: m.k, qty };
       break;
     }
     case 'give': {
@@ -138,7 +143,10 @@ export function coastAction(w, ws, p, m, now) {
       if (now < cast.bite || now > cast.bite + 1800 || !near(cast.i)) return answer('miss');
       const j = R.fishingSpots(s).indexOf(cast.i),
         u = Math.random();
-      const k = R.FISH[u < 0.55 ? j : u < 0.85 ? (j + 1) % 3 : (j + 2) % 3];
+      const fishBonus = R.weekEvent(now).id === 'fish';
+      const k = fishBonus
+        ? R.FISH[u < 0.25 ? 0 : u < 0.65 ? 1 : 2]
+        : R.FISH[u < 0.55 ? j : u < 0.85 ? (j + 1) % 3 : (j + 2) % 3];
       p.bag[k] = (p.bag[k] || 0) + 1;
       w.progMission(p, 'fish', now);
       extra = { k };
@@ -154,32 +162,27 @@ export function coastAction(w, ws, p, m, now) {
   answer(event, extra);
 }
 
-function ensureCave(w, p, day) {
-  if (p.miner?.day === day && p.cave?.day === day && p.cave.floors?.length === 6) return false;
-  p.miner = miner(day);
-  p.cave = dungeon(w.S.seed, day, R.hash);
+function ensureCave(w, p, week) {
+  if (p.miner?.week === week && p.cave?.week === week && p.cave.floors?.[0]?.[0]?.kind) return false;
+  p.miner = miner(week, p, R.ITEMS);
+  p.cave = dungeon(w.S.seed, week, R.hash);
   w.dirty.p.add(p.id);
   return true;
 }
-function publishMine(w, actor, result) {
-  const group = [];
+function publishMine(w, actor, result, outcome) {
   for (const socket of w.ctx.getWebSockets()) {
     const a = socket.deserializeAttachment();
     const p = a?.mining && w.players.get(a.pid);
-    if (p?.miner && p?.cave?.day === p.miner.day) group.push({ socket, p });
-  }
-  for (const { socket, p } of group) {
+    if (!p?.miner || !p?.cave || p.cave.week !== p.miner.week) continue;
+    if (actor && socket !== actor) continue;
     const d = p.miner;
-    const peers = group
-      .filter((o) => o.p !== p && o.p.miner.day === d.day && o.p.miner.z === d.z)
-      .map(({ p }) => ({ id: p.id, av: p.av, pos: p.miner.pos }));
     w.send(socket, {
       t: 'cave',
       d,
-      tiles: p.cave.floors[d.z],
-      peers,
-      result: socket === actor ? result : undefined,
-      me: socket === actor ? w.mine(p) : undefined,
+      floor: p.cave.floors[d.z],
+      result: socket === actor ? result : 'reset',
+      outcome: socket === actor ? outcome : undefined,
+      me: w.mine(p),
     });
   }
 }
@@ -188,18 +191,25 @@ function mineAction(w, ws, p, m, now, near) {
     a = ws.deserializeAttachment();
   if (m.leave || p.in !== -1 || !site || !R.finished('mine', site) || !near(site.door - w.S.W, 1.1)) {
     ws.serializeAttachment({ ...a, mining: false });
-    if (a.mining) publishMine(w);
     if (!m.leave) w.send(ws, { t: 'shore', event: 'far', me: w.mine(p) });
     return;
   }
   if (!a.mining && !m.enter) return;
-  const day = R.dayOf(now);
-  ensureCave(w, p, day);
+  const week = R.weekOf(now);
+  ensureCave(w, p, week);
   ws.serializeAttachment({ ...a, mining: true });
   const before = p.miner.seq;
-  const result = m.enter ? 'enter' : play(p.cave, p, m, R.ITEMS);
-  if (['beat', 'stone', 'iron', 'silver', 'gold', 'shard'].includes(result)) w.progMission(p, 'mine', now);
+  let result = 'enter',
+    outcome;
+  if (m.enter) {
+    enterRun(p.cave, p, R.ITEMS);
+    w.dirty.p.add(p.id);
+  } else {
+    outcome = play(p.cave, p, m, R.ITEMS, now, R.weekEvent(now).id);
+    result = outcome.result;
+    if (['mined', 'beat', 'down', 'won'].includes(result)) w.progMission(p, 'mine', now);
+  }
   if (p.miner.seq !== before) w.dirty.p.add(p.id);
   if (w.dirty.meta || w.dirty.p.size) w.ctx.storage.transactionSync(() => w.flush());
-  publishMine(w, ws, result);
+  publishMine(w, ws, result, outcome);
 }

@@ -316,15 +316,14 @@ test('橋の開通前に木工所と食堂を共同建設し、再送と再起�
   assert(!R.bridgeOpen(restored.coast.bridge));
 });
 
-import { enemy, route, EXIT } from '../shima/mine.js';
-import { target } from './mine-sim.mjs';
+import { dungeon, miner, enterRun, play, FLOORS } from '../shima/mine.js';
 test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、翌日更新', (t) => {
   const { load, join } = fixture(t),
     w = load(),
     a = join(w, 'aaaaaaaaaaaaaaaa'),
     b = join(w, 'bbbbbbbbbbbbbbbb');
   const site = w.S.sites.mine;
-  const now = Date.now();
+  const now = R.WEEK_MS * 100;
   const run = (o, m, at = now) => {
     coastAction(w, o.s, o.p, { a: 'mine', ...m }, at);
     return o.s.messages.at(-1);
@@ -338,58 +337,45 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
     o.p.x = (w.S.stairs % 96) + 0.5;
     o.p.y = Math.floor(w.S.stairs / 96) + 0.5;
     o.p.bag.soup = 15;
+    o.p.bag.crystal_blade = 1;
+    o.p.bag.gold_armor = 1;
+    o.p.gear = { weapon: 'crystal_blade', armor: 'gold_armor' };
     assert.equal(run(o, { enter: true }).result, 'enter');
   }
-  assert.equal(a.s.messages.at(-1).peers.length, 1);
   const caveA = a.p.cave,
     caveB = b.p.cave;
-  const m = { day: caveA.day, seq: 0, i: EXIT, hp: 0 };
-  assert(['locked', 'blocked'].includes(run(a, m).result));
-  const i = target(a.p.miner, caveA.floors[0]),
-    hp = caveA.floors[0][i].hp;
-  assert(route(caveA.floors[0], 38, i));
-  const hit = { ...m, i, hp };
-  assert.equal(run(a, hit).result, 'hit');
+  const hit = { week: caveA.week, seq: 0, step: true };
+  assert.equal(run(a, hit).result, 'mineHit');
   assert.equal(run(a, hit).result, 'stale');
   // 個人ダンジョンなのでAが叩いてもBの盤面は変わらない
-  assert.equal(caveA.floors[0][i].hp, hp - 1);
-  assert.equal(caveB.floors[0][i].hp, hp);
-  assert.equal(run(b, hit).result, 'hit');
-  assert.equal(caveB.floors[0][i].hp, hp - 1);
+  assert.equal(a.p.miner.seq, 1);
+  assert.equal(b.p.miner.seq, 0);
   for (const o of [a, b]) {
-    for (let j = 0; j < 350 && !o.p.miner.won; j++) {
-      const d = o.p.miner,
-        tiles = o.p.cave.floors[d.z],
-        ti = target(d, tiles);
-      const move = { day: d.day, seq: d.seq, i: ti, hp: tiles[ti]?.hp || 0 };
-      if (d.danger !== null && enemy(tiles[d.danger])) move.guard = true;
-      else if (move.hp && o.p.hun < 3) move.food = 'soup';
-      const reply = run(o, move);
-      assert.equal(d.seq, move.seq + 1, reply.result);
-      if (reply.result === 'won') assert.equal(run(o, move).result, 'stale');
+    for (let j = 0; j < 200 && !o.p.miner.won; j++) {
+      const d = o.p.miner;
+      if (d.hp <= 15 && o.p.bag.soup > 0) run(o, { week: d.week, seq: d.seq, food: 'soup' });
+      const reply = run(o, { week: d.week, seq: d.seq, step: true });
+      assert.notEqual(reply.result, 'ko');
     }
-    // Aがクリアした直後もBの盤面は独立して残っている
     if (o === a) assert.equal(b.p.miner.won, false);
   }
   const saved = load();
   for (const o of [a, b]) {
     const p = saved.players.get(o.p.id);
     assert(p.miner.won);
-    assert.equal(p.bag.gem, 2);
+    assert.equal(p.miner.cleared, FLOORS);
     assert.equal(p.bag.star, 1);
-    assert.deepEqual(p.cave, o.p.cave);
   }
-  run(b, { leave: true });
-  assert.equal(a.s.messages.at(-1).peers.length, 0);
-  const next = run(a, { enter: true }, now + R.DAY_MS);
-  assert.equal(next.d.z, 0);
-  assert.equal(next.d.won, false);
-  assert.equal(next.d.day, caveA.day + 1);
-  assert.equal(a.p.bag.gem, 2);
-  assert.equal(a.p.bag.star, 1);
+  // 翌日（同じ週）はリセットされずクリアのまま。1週間後にリセット！
+  const nextDay = run(a, { enter: true }, now + R.DAY_MS);
+  assert.equal(nextDay.d.won, true);
+  const nextWeek = run(a, { enter: true }, now + R.WEEK_MS);
+  assert.equal(nextWeek.d.z, 0);
+  assert.equal(nextWeek.d.cleared, 0);
+  assert.equal(nextWeek.d.won, false);
+  assert.equal(nextWeek.d.week, caveA.week + 1);
 });
 
-import { miner, play } from '../shima/mine.js';
 test('鍛冶屋の装備は本人だけが製作・着脱でき、再送や再起動で消費しない', (t) => {
   const { load, join } = fixture(t),
     w = load(),
@@ -419,38 +405,29 @@ test('鍛冶屋の装備は本人だけが製作・着脱でき、再送や再�
   assert.equal(restored.bag.sword, 1);
   assert.equal(restored.craftRev, 3);
 });
-test('装備の消費・防御回数・反撃をサーバーの値で決める', () => {
-  const tiles = Array(42).fill(null),
-    cave = { day: 1, floors: [tiles] };
+test('装備の攻撃力・防御・反撃・がんばりをサーバーの値で決める', () => {
+  const cave = dungeon(1, 1, R.hash);
   const p = {
-    miner: miner(1),
     bag: { hammer: 1, plate: 1, sword: 1, mirror: 1 },
     gear: { weapon: 'hammer', armor: 'plate' },
-    hun: 4,
+    miner: null,
   };
-  const hit = (args = {}) => play(cave, p, { day: 1, seq: p.miner.seq, i: 31, hp: tiles[31]?.hp || 0, ...args }, R.ITEMS);
-  tiles[31] = { k: 'king', hp: 5 };
-  assert.equal(hit({ power: 99 }), 'hungry');
-  p.hun = 100;
-  hit();
-  assert.equal(tiles[31].hp, 2);
-  assert.equal(p.hun, 95);
-  assert.equal(hit(), 'blockedHit');
-  assert.equal(p.miner.hearts, 3);
-  tiles[31] = { k: 'king', hp: 5 };
-  hit();
-  hit();
-  assert.equal(p.miner.hearts, 2);
+  p.miner = miner(1, p, R.ITEMS);
+  enterRun(cave, p, R.ITEMS);
+  assert.equal(p.miner.maxHp, 30); // base 20 + plate 10
+  p.miner.node = 2;
+  p.miner.target = { kind: 'enemy', k: 'golem', name: 'ゴーレム', hp: 15, max: 15, atk: 6 };
+  const r1 = play(cave, p, { week: 1, seq: p.miner.seq, step: true }, R.ITEMS, 10000);
+  assert.equal(r1.result, 'clash');
+  assert.equal(r1.dmg, 6); // hammer power 6
+  assert.equal(r1.edmg, 4); // atk 6 - plate def 2
   p.gear = { weapon: 'sword', armor: 'mirror' };
-  tiles[31] = { k: 'king', hp: 5 };
-  hit();
-  assert.equal(tiles[31].hp, 3);
-  assert.equal(hit({ guard: true }), 'guard');
-  assert.equal(tiles[31], null);
-  assert.equal(p.hun, 77);
+  const r2 = play(cave, p, { week: 1, seq: p.miner.seq, step: true }, R.ITEMS, 11000);
+  assert.equal(r2.dmg, 4); // sword power 4
+  assert.equal(r2.counter, 2); // mirror counter 2
 });
 
-test('30分の朝に二人の売値・浜・洞窟を更新し、所持品と畑は残す', (t) => {
+test('30分の朝に売値・浜を更新し、1週間イベント（豊作・おトク市・グルメ）が効く', (t) => {
   const { load, join } = fixture(t),
     w = load(),
     a = join(w, 'aaaaaaaaaaaaaaaa'),
@@ -461,17 +438,11 @@ test('30分の朝に二人の売値・浜・洞窟を更新し、所持品と畑
   assert.equal(R.untilMorning(next), '30:00');
   assert.equal(R.islandHour(next), 6);
   assert.equal(R.islandHour(next + 1200000), 18);
-  assert.equal(R.growMs({ ...w.S, fast: 1 }, 'carrot'), 600000);
-  const site = w.S.sites.mine;
-  Object.assign(site, R.FACILITIES.mine.cost);
-  R.setSites(w.S, w.S.sites);
-  for (const o of [a, b]) {
-    o.p.x = (w.S.stairs % 96) + 0.5;
-    o.p.y = Math.floor(w.S.stairs / 96) + 0.5;
-    coastAction(w, o.s, o.p, { a: 'mine', enter: true }, next - 200);
-    o.p.miner.z = 2;
-    o.p.bag.gem = 2;
-  }
+  // 月曜（day%7===0）は豊作の日で成長2倍
+  assert.equal(R.growMs({ ...w.S, day: 0, fast: 1 }, 'carrot'), 300000);
+  assert.equal(R.growMs({ ...w.S, day: 1, fast: 1 }, 'carrot'), 600000);
+  // 水曜（day%7===2）はおトク市で売値1.25倍
+  assert.equal(R.price({ ...w.S, day: 2, sold: {} }, 'carrot'), Math.round(30 * 1.25));
   w.S.sold.wood = 12;
   w.coast.picked[12] = w.S.day;
   w.advanceDay(next - 1);
@@ -479,12 +450,6 @@ test('30分の朝に二人の売値・浜・洞窟を更新し、所持品と畑
   w.advanceDay(next);
   assert.deepEqual(w.S.sold, {});
   assert.notEqual(w.coast.picked[12], w.S.day);
-  for (const o of [a, b]) {
-    assert.equal(o.p.miner.z, 0);
-    assert.equal(o.p.bag.gem, 2);
-    assert.equal(o.s.messages.at(-1).day, w.S.day);
-    assert.equal(o.s.messages.at(-2).t, 'cave');
-  }
   const n = a.s.messages.length;
   w.advanceDay(next + 50);
   assert.equal(a.s.messages.length, n);
@@ -649,24 +614,22 @@ test('新作物・新料理・上位装備（水晶のつるぎ・金のよろ�
   assert.equal(make('forge', 'crystal_blade').k, 'crystal_blade');
   assert.equal(make('forge', 'gold_armor').k, 'gold_armor');
 
-  // 水晶のつるぎ（攻撃3・消費3）と金のよろい（各階1回防御＋反撃3）の戦闘検証
-  const tiles = Array(42).fill(null);
-  tiles[31] = { k: 'king', hp: 6, max: 6 };
-  const cave = { day: 1, floors: [tiles] };
-  a.p.miner = miner(1);
-  a.p.hun = 20;
-  assert.equal(play(cave, a.p, { day: 1, seq: 0, i: 31, hp: 6 }, R.ITEMS), 'walk');
-  assert.equal(tiles[31].hp, 2);
-  assert.equal(a.p.hun, 17); // 消費3
-  assert.equal(a.p.miner.danger, 31);
-  // 盾で反撃すると3ダメージで撃破
-  assert.equal(play(cave, a.p, { day: 1, seq: 1, guard: true }, R.ITEMS), 'guard');
-  assert.equal(tiles[31], null);
-  // 別の敵で予告中に無防備でも金のよろいが1回防ぐ
-  tiles[31] = { k: 'slime', hp: 4, max: 4 };
-  a.p.miner.danger = 31;
-  assert.equal(play(cave, a.p, { day: 1, seq: 2, i: 31, hp: 4 }, R.ITEMS), 'blockedHit');
-  assert.equal(a.p.miner.hearts, 3);
+  // 水晶のつるぎ（攻撃8）と金のよろい（HP+18・防御3・反撃3）の横スクロール戦闘検証
+  const cave = dungeon(1, 1, R.hash);
+  a.p.miner = miner(1, a.p, R.ITEMS);
+  enterRun(cave, a.p, R.ITEMS);
+  assert.equal(a.p.miner.maxHp, 38);
+  a.p.miner.node = 4;
+  a.p.miner.target = { kind: 'boss', k: 'dragon', name: '古代ドラゴン', hp: 16, max: 16, atk: 9, prize: 'star' };
+  const c1 = play(cave, a.p, { week: 1, seq: a.p.miner.seq, step: true }, R.ITEMS, 10000);
+  assert.equal(c1.result, 'clash');
+  assert.equal(c1.dmg, 8);
+  assert.equal(c1.counter, 3);
+  assert.equal(c1.edmg, 6); // 9 - 3
+  assert.equal(a.p.miner.target.hp, 5); // 16 - 8 - 3
+  const c2 = play(cave, a.p, { week: 1, seq: a.p.miner.seq, step: true }, R.ITEMS, 11000);
+  assert.equal(c2.result, 'down');
+  assert.equal(a.p.bag.star, 1);
 
   // カレーを食べてなくなっても、ずかん（dex）には残り、再起動後も保持される
   a.p.hun = 0;

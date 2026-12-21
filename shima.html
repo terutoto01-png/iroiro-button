@@ -111,6 +111,22 @@
 #voyage .dexCard.ok{background:#fffdf4;opacity:1;box-shadow:0 2px #d9bc8d}
 #voyage .dexIcon{font-size:28px;line-height:36px}
 #voyage .dexCard b{font-size:12px;line-height:1.2}
+#voyage .weekGrid{display:grid;gap:5px;margin-bottom:6px}
+#voyage .weekCard{background:#efe2bf;border-radius:12px;padding:6px 10px;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#voyage .weekCard.today{background:#fff8d6;box-shadow:0 0 0 2px #f2a93b inset}
+#voyage .weekCard span{font-size:12px;opacity:.85;text-align:right}
+#voyage .caveNodeMap{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap;margin-bottom:6px;font-size:12px}
+#voyage .nodePill{padding:3px 7px;border-radius:10px;background:#efe0ba;color:#7a5b34;white-space:nowrap}
+#voyage .nodePill.cur{background:#ffcf48;color:#5c3408;box-shadow:0 0 0 2px #fff inset}
+#voyage .nodePill.done{background:#d7efdf;color:#1b6e4e}
+#voyage .nodeArrow{font-style:normal;opacity:.55;font-weight:900}
+#voyage .caveHpText{font-size:14px;white-space:nowrap}
+#voyage canvas.cavern.side{width:100%;height:auto;cursor:default}
+#voyage article:has(.cavern) footer.caveGanbariRow{display:flex;justify-content:center;margin-top:8px}
+#voyage button.ganbari{width:100%;background:#ff8a3d;color:#fff;box-shadow:0 4px #c25517;font-size:16px;padding:10px}
+#voyage button.ganbari.active{background:#f5b727;color:#4a2b04;box-shadow:0 4px #b87c0f}
+#voyage button.ganbari:disabled{opacity:.6}
+#voyage article:has(.cavern) footer.caveFoodRow{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:6px}
 #voyage .chart{position:relative;width:100%;aspect-ratio:96/80}
 #voyage canvas{width:100%;height:100%;border-radius:18px;display:block}
 #voyage article:has(.cavern) header{position:sticky;top:-1px;z-index:1;background:#fff6dc;font-size:16px}
@@ -177,6 +193,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=31"></script>
+<script type="module" src="shima/main.js?v=32"></script>
 </body>
 </html>

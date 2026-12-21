@@ -33,8 +33,7 @@ export class Social {
       if (
         !p.miner ||
         !q.miner ||
-        p.miner.day !== m.day ||
-        q.miner.day !== m.day ||
+        p.miner.week !== q.miner.week ||
         p.miner.z !== m.floor ||
         q.miner.z !== m.floor
       )
