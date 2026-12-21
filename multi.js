@@ -61,6 +61,34 @@ const Multi = (() => {
       .multi-pill.live { box-shadow: 0 4px 0 rgba(0,0,0,.18), 0 0 0 3px #42e695; }
       .multi-pill.solo { opacity: .68; }
       .multi-pill.off  { opacity: .55; background: rgba(255,255,255,.78); }
+      .multi-pause-btn {
+        position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 98px); right: max(12px, env(safe-area-inset-right));
+        z-index: 2020; border: none; border-radius: 999px; background: rgba(255,255,255,.94); color: #333;
+        font-family: inherit; font-size: 15px; font-weight: bold; padding: 6px 12px;
+        box-shadow: 0 4px 0 rgba(0,0,0,.22); cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+        touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+      }
+      .multi-pause-btn[hidden] { display: none; }
+      .multi-pause-btn::after { content: ''; position: absolute; inset: -8px; }
+      .multi-pause-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+      .multi-pause-btn.paused { background: #ff9800; color: #fff; box-shadow: 0 4px 0 #c66900, 0 0 0 3px #fff; }
+      .multi-pause-btn.offline { opacity: .45; }
+      .multi-pause-overlay {
+        position: fixed; inset: 0; z-index: 2010; background: rgba(15, 22, 38, .86);
+        backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+        color: #fff; text-align: center; padding: 24px; touch-action: none; user-select: none;
+      }
+      .multi-pause-overlay[hidden] { display: none; }
+      .multi-pause-overlay .icon { font-size: 76px; line-height: 1; filter: drop-shadow(0 6px 18px rgba(0,0,0,.35)); }
+      .multi-pause-overlay .title { font-size: clamp(24px, 6vw, 34px); font-weight: 800; letter-spacing: .04em; }
+      .multi-pause-overlay .sub { font-size: clamp(15px, 4vw, 18px); opacity: .82; }
+      .multi-pause-overlay .resume {
+        margin-top: 10px; border: none; border-radius: 999px; background: #42e695; color: #0e3b24;
+        font-family: inherit; font-size: 20px; font-weight: 800; padding: 14px 32px;
+        box-shadow: 0 5px 0 #1f9b5e; cursor: pointer; touch-action: manipulation;
+      }
+      .multi-pause-overlay .resume:active { transform: translateY(3px); box-shadow: 0 2px 0 #1f9b5e; }
       .multi-peer-fx {
         position: fixed; z-index: 35; pointer-events: none; transform: translate(-50%, -50%);
         animation: multiPeerPop .75s ease-out forwards; font-size: 30px; line-height: 1;
@@ -224,6 +252,11 @@ const Multi = (() => {
       if (r) localStorage.setItem('iroiro-room', r);
       else localStorage.removeItem('iroiro-room');
     }
+    if (qs.has('ctrl')) {
+      const c = String(qs.get('ctrl') || '').trim().toLowerCase();
+      if (c === '1' || c === 'true' || c === 'on') localStorage.setItem('iroiro-ctrl', '1');
+      else localStorage.removeItem('iroiro-ctrl');
+    }
     if (qs.has('ws')) {
       const w = qs.get('ws').trim().replace(/\/$/, '');
       if (LOCAL_WS_RE.test(w)) sessionStorage.setItem('iroiro-ws', w);
@@ -241,12 +274,15 @@ const Multi = (() => {
   let roomCode = '';
   try { roomCode = cleanRoom(localStorage.getItem('iroiro-room') || ''); } catch (e) {}
   const group = !!roomCode;
+  let isCtrl = false;
+  try { isCtrl = localStorage.getItem('iroiro-ctrl') === '1'; } catch (e) {}
+  let paused = false, pauseBtn = null, pauseOverlay = null;
 
   let enabled = true;
   try { if (localStorage.getItem('iroiro-multi-off') === '1') enabled = false; } catch (e) {}
 
   let ws = null, pill = null, myId = '', myAvatar = '🧒', myHue = 200;
-  let retryMs = 1500, retryTm = 0, pingIv = 0, pongTm = 0, connTm = 0, destroyed = false;
+  let retryMs = 1500, retryTm = 0, pingIv = 0, pongTm = 0, connTm = 0, destroyed = document.hidden, hideTm = 0;
   let here = '';            // いま ひらいている ページ（'' は メニュー）
   let frame = null;         // { win, key, port } … いま ひらいている ページが join したら
   let pendingState = null;  // join より さきに とどいた そのページの 共有状態（JSON もじれつ）
@@ -335,6 +371,7 @@ const Multi = (() => {
   }
   function checkHerePeersChanged() {
     if (!group || !isOpen()) { knownHerePeers = ''; return; }
+    Mirror.prune(new Set(members.filter(m => m.p === here).map(m => m.id)));
     const liveIds = new Set(members.map(m => m.id));
     for (const id of peerScreens.keys()) if (!liveIds.has(id)) peerScreens.delete(id);
     const ids = members.filter(m => m.id !== myId && m.p === here).map(m => m.id).sort().join(',');
@@ -409,7 +446,30 @@ const Multi = (() => {
     roleKey = key;
     try { frame.port.role(key); } catch (e) {}
   }
-  function renderPill() { renderPill0(); pushRole(); }
+  function renderPause() {
+    if (pauseBtn) {
+      pauseBtn.hidden = !(group && isCtrl);
+      pauseBtn.textContent = paused ? '▶ 再開' : '⏸ 停止';
+      pauseBtn.className = 'multi-pause-btn' + (paused ? ' paused' : '') + (!isOpen() ? ' offline' : '');
+      pauseBtn.setAttribute('aria-pressed', String(paused));
+    }
+    if (pauseOverlay) {
+      pauseOverlay.hidden = !paused;
+      const resumeBtn = pauseOverlay.querySelector('.resume');
+      if (resumeBtn) resumeBtn.hidden = !isCtrl;
+    }
+  }
+  function setPaused(v) {
+    const next = !!v;
+    if (paused === next) { renderPause(); return; }
+    paused = next;
+    renderPause();
+  }
+  function togglePause() {
+    if (!group || !isCtrl || !isOpen()) return;
+    raw({ t: 'pause', v: paused ? 0 : 1 });
+  }
+  function renderPill() { renderPill0(); renderPause(); pushRole(); }
   function renderPill0() {
     if (!pill) return;
     pill.hidden = !(group || (frame && !frame.duo));
@@ -443,9 +503,34 @@ const Multi = (() => {
       renderPill();
     });
     document.body.appendChild(pill);
+    if (group && !pauseOverlay) {
+      pauseOverlay = document.createElement('div');
+      pauseOverlay.className = 'multi-pause-overlay';
+      pauseOverlay.hidden = true;
+      pauseOverlay.setAttribute('role', 'dialog');
+      pauseOverlay.setAttribute('aria-modal', 'true');
+      pauseOverlay.innerHTML = '<div class="icon">⏸️</div><div class="title">おやすみちゅう</div><div class="sub">ちょっと まってね</div>';
+      const resume = document.createElement('button');
+      resume.className = 'resume';
+      resume.textContent = '▶ さいかいする';
+      resume.hidden = !isCtrl;
+      resume.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (paused) togglePause(); });
+      pauseOverlay.appendChild(resume);
+      document.body.appendChild(pauseOverlay);
+    }
+    if (group && isCtrl && !pauseBtn) {
+      pauseBtn = document.createElement('button');
+      pauseBtn.className = 'multi-pause-btn';
+      pauseBtn.hidden = false;
+      pauseBtn.setAttribute('aria-label', '全員を一時停止・再開');
+      pauseBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); togglePause(); });
+      document.body.appendChild(pauseBtn);
+    }
+    renderPause();
   }
 
   function closeSocket() {
+    Mirror.prune(new Set());
     clearTimeout(retryTm); retryTm = 0;
     clearInterval(pingIv); pingIv = 0;
     clearTimeout(pongTm); pongTm = 0;
@@ -506,6 +591,7 @@ const Multi = (() => {
         peersN = msg.n || 1;
         members = Array.isArray(msg.members) ? msg.members : [];
         roleKey = ''; lastN = Number.isInteger(msg.pn) ? msg.pn : 0;
+        if (group) setPaused(!!msg.paused);
         if (group) {
           const place = typeof msg.place === 'string' ? msg.place : null;
           const others = members.filter(m => m.id !== myId);
@@ -559,6 +645,8 @@ const Multi = (() => {
         if (typeof msg.ko === 'string' && typeof msg.p === 'string') { ko = msg.ko; koP = msg.p; renderPill(); }
       } else if (msg.t === 'start') {
         if (group && hooks.onStart) hooks.onStart(msg.n);
+      } else if (msg.t === 'pause') {
+        if (group) setPaused(!!msg.v);
       } else if (msg.t === 'act') {
         if (msg.a === 'g' && msg.i === -9 && Array.isArray(msg.m)) { logPeerScreen(msg); return; }
         if (msg.a === 'g' && msg.i === -8) { sendScreenInfo(true); sendErrors(); return; }
@@ -657,6 +745,14 @@ const Multi = (() => {
       for (const st of theirs.values()) if (st.ghost) st.ghost.remove();
       mine.clear(); theirs.clear(); lanes.clear();
       win = null; doc = null;
+    }
+    // 切断で pointerup が来ないときも、押しっぱなしの指を離す。
+    function prune(ids) {
+      for (const [key, st] of theirs) {
+        if (ids.has(key.split(':')[0])) continue;
+        theirs.delete(key);
+        push(key, st, 'pointercancel', st.rx, st.ry);
+      }
     }
 
     // ---- じぶんの ゆび → なかまへ ----
@@ -809,10 +905,12 @@ const Multi = (() => {
         push(key, st, type === 2 ? 'pointerup' : 'pointercancel', ...at(msg.x, msg.y));
       }
     }
-    return { attach, reset, receive, say };
+    return { attach, reset, receive, say, prune };
   })();
 
   function wakeReconnect() {
+    if (document.hidden) return;
+    clearTimeout(hideTm);
     destroyed = false;
     if (!wanted()) return;
     if (isOpen()) { sendPing(4000); return; }
@@ -820,9 +918,22 @@ const Multi = (() => {
     retryMs = 1500;
     if (!ws || ws.readyState !== WebSocket.CONNECTING) { connectedRoom = ''; sync(); }
   }
-  window.addEventListener('pagehide', (e) => { if (!e.persisted) { destroyed = true; closeSocket(); } });
+  function suspend() {
+    clearTimeout(hideTm);
+    destroyed = true;
+    closeSocket();
+    connectedRoom = '';
+    members = [];
+    if (hooks.onMembers) hooks.onMembers([]);
+    renderPill();
+  }
+  window.addEventListener('pagehide', suspend);
   window.addEventListener('pageshow', () => { wakeReconnect(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeReconnect(); });
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(hideTm);
+    if (!document.hidden) wakeReconnect();
+    else hideTm = setTimeout(() => { if (document.hidden) suspend(); }, 8000);
+  });
   window.addEventListener('online', () => { wakeReconnect(); });
 
   function init(h) {

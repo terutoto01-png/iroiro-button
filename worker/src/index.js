@@ -19,6 +19,9 @@ const ALLOWED_ACTIONS = new Set(['fire', 'finale', 'blow', 'pop', 'bell', 'night
 const STATE_ACTIONS = new Set(['world', 'layout', 'klayout', 'night']);
 const PAGE_RE = /^[a-z]{1,20}$/; // ページ名（ファイル名）。'' はメニュー
 const MAX_PEERS = 20;
+// 全室を一度だけ退出させるときに増やす。通常の更新や休眠復帰では変えない。
+const SESSION_GENERATION = 2;
+const SILENCE_MS = 50000; // 20秒ごとの ping を2回逃しても、さらに10秒待つ
 const MAX_MSG_BYTES = 4500;
 const MAX_PER_SEC = 45; // ゆびの うごき（in）を おくるので おおめ
 const ROLE_LOCK_MS = 500; // やくの いれかえ（親・子）を つづけて なんども しない
@@ -115,12 +118,38 @@ export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.rates = new Map();
-    // つながって いるか の かくにん（25びょう ごと）は Cloudflare が かわりに へんじ する（へやを おこさない・かずに はいりにくい）
+    // ping は休眠中も Cloudflare が応答し、最後の応答時刻を保持する。
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
+    // 休眠中の接続も、次の通信・入室・アラームを処理する前に切る。
+    for (const s of this.live()) {
+      const a = this.att(s);
+      if (a?.generation === SESSION_GENERATION) continue;
+      s.serializeAttachment({ ...a, gone: true });
+      s.close(4001, 'Room reset');
+    }
   }
 
   att(ws) { try { return ws.deserializeAttachment() || null; } catch { return null; } }
-  live(exclude) { return this.ctx.getWebSockets().filter(s => s !== exclude && s.readyState !== 2 && s.readyState !== 3); }
+  live(exclude) { return this.ctx.getWebSockets().filter(s => s !== exclude && s.readyState === 1 && !this.att(s)?.gone); }
+  lastSeen(s) {
+    return Math.max(this.att(s)?.seen || 0, this.ctx.getWebSocketAutoResponseTimestamp(s)?.getTime() || 0);
+  }
+  async scheduleCheck() {
+    const sockets = this.live();
+    if (!sockets.length) return;
+    const next = Math.min(...sockets.map(s => this.lastSeen(s))) + SILENCE_MS;
+    const due = await this.ctx.storage.getAlarm();
+    if (due === null || due > next) await this.ctx.storage.setAlarm(next);
+  }
+  async expire() {
+    for (const s of this.live()) {
+      if (Date.now() - this.lastSeen(s) >= SILENCE_MS) await this.gone(s, true);
+    }
+  }
+  async alarm() {
+    await this.expire();
+    await this.scheduleCheck();
+  }
   // p にいる人（exclude をのぞく）
   inPage(p, exclude) { return this.live(exclude).filter(s => { const a = this.att(s); return a && a.p === p; }); }
 
@@ -132,6 +161,8 @@ export class Room extends DurableObject {
     const group = roomName.startsWith('group--');
     const pageRoom = group ? null : roomName.split('--')[0];
 
+    // アラームが遅れても、入室者に古いメンバーや移動先を渡さない。
+    await this.expire();
     const existing = this.live();
     if (existing.length >= MAX_PEERS) {
       return new Response('Room full', { status: 503 });
@@ -152,14 +183,20 @@ export class Room extends DurableObject {
     const id = Math.random().toString(36).slice(2, 8);
     const hue = Math.floor(Math.random() * 360);
     // グループ部屋では、どこにいるか（at）が届くまで どのページにもいない（null）
-    const me = { id, avatar, hue, g: group, p: group ? null : pageRoom };
+    const me = { id, avatar, hue, g: group, p: group ? null : pageRoom, seen: Date.now(), generation: SESSION_GENERATION };
 
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(me);
+    await this.scheduleCheck();
 
     const hello = { t: 'hello', id, avatar, hue, g: group ? 1 : 0, n: (group ? 0 : this.inPage(pageRoom, server).length) + 1, members: this.memberList(server) };
     if (group) {
-      try { const pl = await this.ctx.storage.get('place'); if (pl) { hello.place = pl.p; hello.ps = pl.s || 0; hello.pav = pl.av; hello.phu = pl.hu; hello.pn = pl.n || 0; hello.pw = pl.w ? 1 : 0; hello.pko = pl.ko || pl.id; } } catch {}
+      try {
+        const pl = await this.ctx.storage.get('place');
+        if (pl) { hello.place = pl.p; hello.ps = pl.s || 0; hello.pav = pl.av; hello.phu = pl.hu; hello.pn = pl.n || 0; hello.pw = pl.w ? 1 : 0; hello.pko = pl.ko || pl.id; }
+        const paused = await this.ctx.storage.get('paused');
+        if (paused) hello.paused = 1;
+      } catch {}
     } else if (existing.length > 0) {
       // ふるい クライアント（hello の state を待つ）向けに、同じページの共有状態も添える
       try { const st = await this.ctx.storage.get('state:' + pageRoom); if (st) hello.state = st; } catch {}
@@ -198,7 +235,7 @@ export class Room extends DurableObject {
   async webSocketMessage(ws, raw) {
     if (typeof raw !== 'string' || raw.length > MAX_MSG_BYTES) return;
     const att = this.att(ws);
-    if (!att) return;
+    if (!att || att.gone) return;
 
     // 連打・フラッド対策（1秒あたりの上限）
     const now = Date.now();
@@ -209,6 +246,11 @@ export class Room extends DurableObject {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg || typeof msg !== 'object') return;
+    // 操作中の端末も保護。毎フレームの書き込みは避ける。
+    if (now - att.seen >= 5000 || msg.t === 'ping') {
+      att.seen = now;
+      ws.serializeAttachment(att);
+    }
 
     if (msg.t === 'ping') {
       try { ws.send(JSON.stringify({ t: 'pong', n: att.p === null ? 1 : this.inPage(att.p, ws).length + 1 })); } catch {}
@@ -265,6 +307,18 @@ export class Room extends DurableObject {
       place.rt = now;
       try { await this.ctx.storage.put('place', place); } catch {}
       const out = JSON.stringify({ t: 'role', p: place.p, ko: place.ko });
+      for (const s of this.live()) { try { s.send(out); } catch {} }
+      return;
+    }
+
+    // グループ部屋の 全員一時停止（保護者コントロール用）
+    if (msg.t === 'pause' && att.g) {
+      const v = msg.v ? 1 : 0;
+      try {
+        if (v) await this.ctx.storage.put('paused', 1);
+        else await this.ctx.storage.delete('paused');
+      } catch {}
+      const out = JSON.stringify({ t: 'pause', v, av: att.avatar, from: att.id });
       for (const s of this.live()) { try { s.send(out); } catch {} }
       return;
     }
@@ -358,9 +412,14 @@ export class Room extends DurableObject {
     if (wait > 0) setTimeout(fire, wait); else await fire();
   }
 
-  async gone(ws) {
+  async gone(ws, expired = false) {
     const att = this.att(ws);
-    try { ws.close(); } catch {}
+    if (att?.gone) return;
+    if (att) {
+      this.rates.delete(att.id);
+      try { ws.serializeAttachment({ ...att, gone: true }); } catch {}
+    }
+    try { if (expired) ws.close(4000, 'Heartbeat timeout'); else ws.close(); } catch {}
     const rest = this.live(ws);
     if (rest.length === 0) {
       try { await this.ctx.storage.deleteAll(); } catch {}
