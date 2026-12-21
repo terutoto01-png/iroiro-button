@@ -108,6 +108,7 @@
   html.playing #grid, html.playing #jump, html.playing #more, html.playing #fade, html.playing body > .vol { visibility: hidden; }
   html.playing { overflow: hidden; } /* PC: うしろの メニューの スクロールバーを かくす */
   html.playing .grid a, html.playing #more { animation-play-state: paused !important; }
+  html.iro-paused *, html.iro-paused *::before, html.iro-paused *::after { animation-play-state: paused !important; }
   html.playing .grid a::after { animation: none !important; }
   #insets-probe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
                   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -155,6 +156,7 @@
 window.IroShell = {
   multi: null,                                  // multi.js を よんだら いれる
   audio: () => Sfx.ac(),                        // おとは シェルの AudioContext を かす
+  paused: () => !!(Multi && Multi.paused),      // グループ部屋で 全員一時停止ちゅうか
   home: () => Shell.open('', { announce: true }),
   go: (p) => Shell.open(p, { announce: true }),       // ページから べつの ページへ（ゆうえんちの ひろば ⇄ アトラクション）
   unlocked() {},
@@ -168,8 +170,8 @@ window.IroShell = {
   },
 };
 </script>
-<script src="common.js?v=23"></script>
-<script src="multi.js?v=24"></script>
+<script src="common.js?v=24"></script>
+<script src="multi.js?v=25"></script>
 <script src="park-coaster.js?v=1"></script>
 <script src="park-toys.js?v=3"></script>
 <script src="park.js?v=10"></script>
@@ -806,7 +808,68 @@ const Shell = (() => {
     show(p, { announce: true, push: false });
   });
 
-  Multi.init({ onGo, onStart, onMembers, onMenuAct });
+  function installPauseHook(w) {
+    if (!w || w.__iroSetPaused) return;
+    const origRAF = w.requestAnimationFrame.bind(w);
+    const origCAF = w.cancelAnimationFrame.bind(w);
+    const origNow = w.performance.now.bind(w.performance);
+    let paused = false, pauseAt = 0, pauseTotal = 0, seq = 1;
+    const active = new Map();
+    const queued = new Map();
+    function schedule(id, fn) {
+      const realId = origRAF((t) => {
+        active.delete(id);
+        if (paused) { queued.set(id, fn); return; }
+        fn(Math.max(0, t - pauseTotal));
+      });
+      active.set(id, { realId, fn });
+    }
+    w.requestAnimationFrame = (fn) => {
+      const id = seq++;
+      if (paused) queued.set(id, fn);
+      else schedule(id, fn);
+      return id;
+    };
+    w.cancelAnimationFrame = (id) => {
+      queued.delete(id);
+      const item = active.get(id);
+      if (item) { active.delete(id); origCAF(item.realId); }
+    };
+    try { w.performance.now = () => (paused ? pauseAt : origNow()) - pauseTotal; } catch (e) {}
+    try {
+      const st = w.document.createElement('style');
+      st.textContent = 'html.iro-paused *, html.iro-paused *::before, html.iro-paused *::after { animation-play-state: paused !important; }';
+      (w.document.head || w.document.documentElement).appendChild(st);
+    } catch (e) {}
+    w.__iroSetPaused = (v) => {
+      const next = !!v;
+      if (next === paused) return;
+      if (next) {
+        paused = true;
+        pauseAt = origNow();
+        try { w.document.documentElement.classList.add('iro-paused'); } catch (e) {}
+        for (const [id, item] of active) { origCAF(item.realId); queued.set(id, item.fn); }
+        active.clear();
+      } else {
+        pauseTotal += origNow() - pauseAt;
+        paused = false;
+        try { w.document.documentElement.classList.remove('iro-paused'); } catch (e) {}
+        const list = [...queued.entries()];
+        queued.clear();
+        for (const [id, fn] of list) schedule(id, fn);
+      }
+    };
+    if (Multi.paused) w.__iroSetPaused(true);
+  }
+  function onPause(v) {
+    Sfx.setPaused(v);
+    document.documentElement.classList.toggle('iro-paused', !!v);
+    if (frameEl && frameEl.contentWindow && frameEl.contentWindow.__iroSetPaused) {
+      try { frameEl.contentWindow.__iroSetPaused(v); } catch (e) {}
+    }
+  }
+
+  Multi.init({ onGo, onStart, onMembers, onMenuAct, onPause });
 
   return {
     pages,
@@ -814,6 +877,7 @@ const Shell = (() => {
     // グループ部屋のときだけ たねを わたす（ひとりの ときは いままで どおりの らんすう）
     get seed() { return Multi.group && Multi.enabled ? seed : 0; },
     frameStart(w) {
+      installPauseHook(w);
       // しまぐらしは専用サーバーで各プレイヤーの移動と行動を同期する。
       if (frameEl && frameEl.contentWindow === w && frameEl.dataset.page !== 'shima' && Multi.group) Multi.mirror(w);
     },

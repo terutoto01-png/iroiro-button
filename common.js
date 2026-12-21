@@ -62,8 +62,9 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 // ---- おと（Web Audio で合成。音声ファイル不要） ----
 const Sfx = (() => {
   let ctx = null, master = null, noiseBuf = null;
-  let level = 1;
+  let level = 1, sfxPaused = false;
   try { const v = parseFloat(localStorage.getItem('iroiro-volume')); if (!isNaN(v)) level = v; } catch (e) {}
+  const isPaused = () => sfxPaused || !!(SHELL && SHELL.paused && SHELL.paused());
   function ac() {
     if (!ctx) {
       // シェルの なかでは シェルの AudioContext を かりる（いちど タップで うごきだせば、つぎの ページでも すぐ おとが でる）
@@ -79,7 +80,7 @@ const Sfx = (() => {
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended' && !isPaused()) ctx.resume();
     return ctx;
   }
   // どうじに なる おとの かずを おさえる（れんだ たいさく）
@@ -94,6 +95,7 @@ const Sfx = (() => {
   }
   // 単音。slideTo を指定すると周波数がすべる
   function tone(freq, dur = 0.3, type = 'sine', vol = 0.25, when = 0, slideTo = null) {
+    if (isPaused()) return;
     const c = ac(), t = c.currentTime + when;
     if (!room(c, t + dur)) return;
     const o = c.createOscillator(), g = c.createGain();
@@ -108,6 +110,7 @@ const Sfx = (() => {
   }
   // ノイズ（ばーん、しゅー など）
   function noise(dur = 0.4, vol = 0.4, filterFreq = 1200, when = 0, filterType = 'lowpass') {
+    if (isPaused()) return;
     const c = ac(), t = c.currentTime + when;
     dur = Math.min(dur, 1.9);
     if (!room(c, t + dur)) return;
@@ -132,12 +135,18 @@ const Sfx = (() => {
     if (master) { try { master.disconnect(); } catch (e) {} }
     voices = [];
   }
+  function setPaused(v) {
+    sfxPaused = !!v;
+    if (sfxPaused && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch (e) {}
+    if (!ctx) return;
+    try { if (sfxPaused) ctx.suspend(); else ctx.resume(); } catch (e) {}
+  }
   // ほかの ページで かえた 音量を よみなおす
   function reloadLevel() {
     try { const v = parseFloat(localStorage.getItem('iroiro-volume')); if (!isNaN(v) && v !== level) setLevel(v); } catch (e) {}
   }
   return {
-    ac, tone, noise, setLevel, teardown, reloadLevel,
+    ac, tone, noise, setLevel, setPaused, teardown, reloadLevel,
     get level() { return level; },
     out() { ac(); return master; }, // 自前で音を作るページはここにつなぐ
     pop()   { tone(rand(500, 800), 0.12, 'sine', 0.35, 0, rand(1200, 1800)); },
@@ -151,6 +160,7 @@ const Sfx = (() => {
 // シェルの なかでは シェルの speechSynthesis を つかう（さいしょの タップで うごくように なった もの）
 const SPEECH_WIN = SHELL ? window.parent : window;
 function speak(text, rate = 1.0, pitch = 1.3) {
+  if (SHELL && SHELL.paused && SHELL.paused()) return;
   if (!('speechSynthesis' in SPEECH_WIN)) return;
   const synth = SPEECH_WIN.speechSynthesis;
   synth.cancel();

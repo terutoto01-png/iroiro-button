@@ -464,6 +464,7 @@ const Multi = (() => {
     if (paused === next) { renderPause(); return; }
     paused = next;
     renderPause();
+    if (hooks.onPause) hooks.onPause(paused);
   }
   function togglePause() {
     if (!group || !isCtrl || !isOpen()) return;
@@ -952,6 +953,7 @@ const Multi = (() => {
     swapRole(win) { if (frame && frame.win === win && frame.duo && group) raw({ t: 'role' }); }, // ゲームの ページの いれかえボタン
     send(data, minGapMs = 60) { if (data && ok(data.a || '_', minGapMs)) send(data); },
     get group() { return group; },
+    get paused() { return paused; },
     get connected() { return isOpen(); },
     get myId() { return myId; },
     get myAvatar() { return myAvatar; },
