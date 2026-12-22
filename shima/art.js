@@ -18,6 +18,13 @@ function cap(g, x, y, w, h, c, d) {
   for (const [a, b, r] of [[-0.5, 0.42, 0.13], [0.05, 0.72, 0.16], [0.54, 0.4, 0.12], [0.06, 0.24, 0.1]]) oval(g, x + a * w, y - b * h, r * w, r * w * 0.8, '#fff6ea');
 }
 
+const pixels = (g, pic, x, y, s) => { const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false; g.drawImage(pic, x, y, s, s); g.imageSmoothingEnabled = was; };
+function rugArt(g, w, h, u, o) {
+  const c = o.tint || '#e58a8a', p = 0.05 * u; for (let k = 0; k * 0.12 * u < w - 2 * p - 0.05 * u; k++) for (const y of [-h + 0.02 * u, -0.07 * u]) box(g, p + 0.04 * u + k * 0.12 * u, y, 0.05 * u, 0.06 * u, 0, '#fff3df');
+  box(g, p, -h + p, w - 2 * p, h - 2 * p, 0.1 * u, c); g.strokeStyle = '#fff3df'; g.lineWidth = 0.04 * u; g.beginPath(); g.roundRect(p + 0.08 * u, -h + p + 0.08 * u, w - 2 * p - 0.16 * u, h - 2 * p - 0.16 * u, 0.06 * u); g.stroke();
+  if (o.pic) pixels(g, o.pic, p + 0.12 * u, -h + p + 0.12 * u, w - 2 * p - 0.24 * u); else { oval(g, w / 2, -h / 2, w * 0.27, h * 0.27, lighten(c.startsWith('#') ? c : '#e58a8a', 0.45)); oval(g, w / 2, -h / 2, w * 0.16, h * 0.16, c); }
+}
+
 const WOOD = '#c58a4a', WOOD_D = '#9a6234', WOOD_L = '#ddb07a';
 
 const ART = {
@@ -87,6 +94,13 @@ const ART = {
     dot(g, 0.3 * u, -0.66 * u, 0.05 * u, '#fff'); dot(g, 0.36 * u, -0.68 * u, 0.06 * u, '#fff');
     g.restore();
   },
+  poster(g, u, o) { // マイデザインを はれる
+    box(g, 0.08 * u, -0.92 * u, 0.84 * u, 0.84 * u, 0.04 * u, o.tint || '#fffaf0'); box(g, 0.14 * u, -0.86 * u, 0.72 * u, 0.72 * u, 0, '#ffe9a8');
+    if (o.pic) pixels(g, o.pic, 0.14 * u, -0.86 * u, 0.72 * u); else { dot(g, 0.5 * u, -0.5 * u, 0.2 * u, '#ff8fb8'); dot(g, 0.5 * u, -0.5 * u, 0.09 * u, '#ffd23f'); }
+    dot(g, 0.5 * u, -0.89 * u, 0.03 * u, '#d9544a');
+  },
+  rug(g, u, o) { rugArt(g, 2 * u, 2 * u, u, o); },
+  mat(g, u, o) { rugArt(g, u, u, u, o); },
   clock(g, u, o) {
     dot(g, 0.5 * u, -0.54 * u, 0.32 * u, WOOD_D); dot(g, 0.5 * u, -0.54 * u, 0.26 * u, '#fffaf0');
     for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; dot(g, 0.5 * u + Math.sin(a) * 0.2 * u, -0.54 * u - Math.cos(a) * 0.2 * u, k % 3 ? 0.012 * u : 0.024 * u, '#6b4a2c'); }
@@ -183,6 +197,39 @@ const ART = {
     oval(g, 0.5 * u, -0.55 * u, 0.045 * u, 0.03 * u, '#ffb0a8');
     poly(g, '#ff8a6b', 0.5 * u, -0.41 * u, 0.36 * u, -0.48 * u, 0.36 * u, -0.34 * u); poly(g, '#ff8a6b', 0.5 * u, -0.41 * u, 0.64 * u, -0.48 * u, 0.64 * u, -0.34 * u); dot(g, 0.5 * u, -0.41 * u, 0.04 * u, '#ffd54f');
   },
+  flantern(g, u, o) {
+    if (o.on) dot(g, 0.5 * u, -0.72 * u, 0.62 * u, 'rgba(255,180,90,.28)');
+    oval(g, 0.5 * u, -0.05 * u, 0.3 * u, 0.06 * u, WOOD_D); box(g, 0.77 * u, -1.24 * u, 0.06 * u, 1.2 * u, 0.02 * u, WOOD_D); box(g, 0.42 * u, -1.26 * u, 0.41 * u, 0.06 * u, 0.02 * u, WOOD_D); line(g, WOOD_D, 0.05 * u, 0.5 * u, -0.05 * u, 0.8 * u, -0.05 * u);
+    box(g, 0.36 * u, -1.13 * u, 0.2 * u, 0.08 * u, 0.02 * u, '#4a3029'); oval(g, 0.46 * u, -0.74 * u, 0.3 * u, 0.34 * u, o.on ? '#ff8a5c' : '#ec5a48');
+    for (const k of [-0.2, -0.07, 0.07, 0.2]) line(g, 'rgba(90,30,20,.25)', 0.015 * u, (0.46 - 0.27 * Math.sqrt(1 - (k / 0.34) ** 2)) * u, (-0.74 + k) * u, (0.46 + 0.27 * Math.sqrt(1 - (k / 0.34) ** 2)) * u, (-0.74 + k) * u);
+    dot(g, 0.46 * u, -0.74 * u, 0.13 * u, o.on ? '#fff3b0' : '#fff3d6'); box(g, 0.36 * u, -0.43 * u, 0.2 * u, 0.07 * u, 0.02 * u, '#4a3029');
+  },
+  gbowl(g, u, o) {
+    const s = Math.sin((o.t || 0) / 500) * 0.06;
+    box(g, 0.14 * u, -0.14 * u, 0.72 * u, 0.14 * u, 0.04 * u, WOOD); dot(g, 0.5 * u, -0.5 * u, 0.4 * u, '#bfeaf7'); g.save(); g.beginPath(); g.arc(0.5 * u, -0.5 * u, 0.37 * u, 0, TAU); g.clip(); box(g, 0, -0.7 * u, u, 0.7 * u, 0, '#6fcbe6'); box(g, 0, -0.2 * u, u, 0.2 * u, 0, '#ffe0a0');
+    line(g, '#4fae5a', 0.045 * u, 0.26 * u, -0.18 * u, 0.22 * u, -0.34 * u, 0.28 * u, -0.48 * u);
+    for (const [x, y, c, d] of [[0.42 + s, 0.52, '#ff6b4a', 1], [0.64 - s, 0.36, '#ffa53d', -1]]) { poly(g, c, (x - d * 0.1) * u, -y * u, (x - d * 0.22) * u, (-y - 0.08) * u, (x - d * 0.22) * u, (-y + 0.08) * u); oval(g, x * u, -y * u, 0.12 * u, 0.075 * u, c); dot(g, (x + d * 0.06) * u, (-y - 0.015) * u, 0.016 * u, '#2a2030'); }
+    g.restore(); oval(g, 0.5 * u, -0.87 * u, 0.24 * u, 0.045 * u, '#e8f8fc'); oval(g, 0.3 * u, -0.62 * u, 0.04 * u, 0.12 * u, 'rgba(255,255,255,.7)', 0.4);
+  },
+  mask(g, u) {
+    for (const s of [-1, 1]) { poly(g, '#fffaf0', (0.5 + s * 0.1) * u, -0.74 * u, (0.5 + s * 0.34) * u, -0.95 * u, (0.5 + s * 0.36) * u, -0.55 * u); poly(g, '#ec5a48', (0.5 + s * 0.2) * u, -0.74 * u, (0.5 + s * 0.31) * u, -0.86 * u, (0.5 + s * 0.31) * u, -0.66 * u); }
+    g.fillStyle = '#fffaf0'; g.beginPath(); g.moveTo(0.13 * u, -0.6 * u); g.bezierCurveTo(0.2 * u, -0.86 * u, 0.8 * u, -0.86 * u, 0.87 * u, -0.6 * u); g.bezierCurveTo(0.82 * u, -0.34 * u, 0.62 * u, -0.26 * u, 0.5 * u, -0.14 * u); g.bezierCurveTo(0.38 * u, -0.26 * u, 0.18 * u, -0.34 * u, 0.13 * u, -0.6 * u); g.fill();
+    for (const s of [-1, 1]) { line(g, '#2f2430', 0.05 * u, (0.5 + s * 0.12) * u, -0.49 * u, (0.5 + s * 0.22) * u, -0.55 * u, (0.5 + s * 0.29) * u, -0.55 * u); line(g, '#ec5a48', 0.035 * u, (0.5 + s * 0.17) * u, -0.38 * u, (0.5 + s * 0.3) * u, -0.42 * u); }
+    oval(g, 0.5 * u, -0.7 * u, 0.045 * u, 0.08 * u, '#ec5a48'); oval(g, 0.5 * u, -0.22 * u, 0.05 * u, 0.035 * u, '#2f2430');
+  },
+  taiko(g, u) {
+    line(g, WOOD_D, 0.09 * u, 0.18 * u, -0.04 * u, 0.36 * u, -0.34 * u); line(g, WOOD_D, 0.09 * u, 0.82 * u, -0.04 * u, 0.64 * u, -0.34 * u); box(g, 0.12 * u, -0.1 * u, 0.76 * u, 0.09 * u, 0.03 * u, WOOD);
+    dot(g, 0.5 * u, -0.62 * u, 0.42 * u, '#a83f2b'); dot(g, 0.5 * u, -0.62 * u, 0.33 * u, '#fff3d6'); for (let k = 0; k < 16; k++) dot(g, (0.5 + Math.cos(k * TAU / 16) * 0.375) * u, (-0.62 + Math.sin(k * TAU / 16) * 0.375) * u, 0.02 * u, '#ffd34e');
+    for (let k = 0; k < 3; k++) { const a = k * TAU / 3; oval(g, (0.5 + Math.cos(a) * 0.1) * u, (-0.62 + Math.sin(a) * 0.1) * u, 0.09 * u, 0.06 * u, '#e8503f', a); }
+    line(g, WOOD_L, 0.05 * u, 0.1 * u, -0.98 * u, 0.42 * u, -0.72 * u); line(g, WOOD_L, 0.05 * u, 0.92 * u, -0.98 * u, 0.6 * u, -0.7 * u);
+  },
+  myagura(g, u) {
+    for (const x of [0.36, 1.54]) box(g, x * u, -0.95 * u, 0.1 * u, 0.95 * u, 0.02 * u, WOOD_D); line(g, WOOD, 0.05 * u, 0.42 * u, -0.5 * u, 1.58 * u, -0.03 * u); line(g, WOOD, 0.05 * u, 1.58 * u, -0.5 * u, 0.42 * u, -0.03 * u);
+    box(g, 0.24 * u, -0.66 * u, 1.52 * u, 0.12 * u, 0.03 * u, WOOD_L); for (let k = 0; k < 8; k++) box(g, (0.26 + k * 0.185) * u, -0.55 * u, 0.185 * u, 0.2 * u, [0, 0, 0.06 * u, 0.06 * u], k % 2 ? '#fff8ec' : '#e8503f');
+    oval(g, u, -0.82 * u, 0.23 * u, 0.2 * u, '#a83f2b'); oval(g, u, -0.82 * u, 0.17 * u, 0.145 * u, '#fff3d6'); dot(g, u, -0.82 * u, 0.05 * u, '#e8503f');
+    poly(g, '#33507e', 0.1 * u, -1.05 * u, 0.62 * u, -1.42 * u, 1.38 * u, -1.42 * u, 1.9 * u, -1.05 * u); poly(g, '#4a6ca5', 0.22 * u, -1.08 * u, 0.66 * u, -1.38 * u, 1.34 * u, -1.38 * u, 1.78 * u, -1.08 * u); box(g, 0.58 * u, -1.47 * u, 0.84 * u, 0.08 * u, 0.03 * u, '#ffcf48');
+    [0.4, 0.72, 1.28, 1.6].forEach((x, k) => { oval(g, x * u, -0.94 * u, 0.085 * u, 0.1 * u, ['#ff6b57', '#ffd05a', '#8fd9c8', '#ff9bb0'][k]); box(g, (x - 0.04) * u, -1.06 * u, 0.08 * u, 0.03 * u, 0, '#4a3029'); });
+  },
   mstool(g, u) {
     box(g, 0.36 * u, -0.5 * u, 0.28 * u, 0.5 * u, 0.1 * u, '#fff3dc'); box(g, 0.54 * u, -0.5 * u, 0.1 * u, 0.5 * u, 0.05 * u, '#e2cba6'); oval(g, 0.5 * u, -0.03 * u, 0.26 * u, 0.06 * u, '#e2cba6');
     cap(g, 0.5 * u, -0.44 * u, 0.47 * u, 0.4 * u, '#ec4b3f', '#b52f2b');
@@ -236,7 +283,7 @@ const ART = {
     dot(g, 1.0 * u, -0.58 * u, 0.08 * u, '#3ae8ff');
   },
 };
-export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, mstool: 0.86, mlamp: 1.36, bugbox: 0.94, goldshroom: 1.14, sheep: 1.04, dragon_statue: 1.36 };
+export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, poster: 0.94, rug: 2, mat: 1, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, mstool: 0.86, mlamp: 1.36, bugbox: 0.94, goldshroom: 1.14, flantern: 1.3, gbowl: 0.94, mask: 0.96, taiko: 1.08, myagura: 1.5, sheep: 1.04, dragon_statue: 1.36 };
 export function furArt(g, k, u, o = {}) { ART[k](g, u, o); }
 
 // ---- かべがみ と ゆか ----

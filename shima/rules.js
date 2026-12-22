@@ -82,8 +82,19 @@ export const ITEMS = {
   sheep: { e: '🐑', p: 230, fur: 1, w: 1, h: 1, use: 'hug' },
   mstool: { e: '🍄', p: 170, fur: 1, w: 1, h: 1, use: 'sit' },
   mlamp: { e: '🍄', p: 330, fur: 1, w: 1, h: 1, use: 'lamp' },
+  poster: { e: '🖼️', p: 30, buy: 60, fur: 1, w: 1, h: 1, wall: 1, my: 1 },
+  rug: { e: '🧶', p: 50, buy: 100, fur: 1, w: 2, h: 2, flat: 1, my: 1 },
+  mat: { e: '🧶', p: 25, buy: 50, fur: 1, w: 1, h: 1, flat: 1, my: 1 },
+  shell: { e: '🐚', p: 12 },
   bugbox: { e: '🖼️', p: 380, fur: 1, w: 1, h: 1, wall: 1 },
   goldshroom: { e: '🏆', p: 680, fur: 1, w: 1, h: 1 },
+  // おまつりの やたい（ふつうの みせには ない）
+  floss: { e: '🍭', p: 15, food: 25, fest: 60 }, kakigori: { e: '🍧', p: 12, food: 20, fest: 50 }, dango: { e: '🍡', p: 20, food: 35, fest: 80 },
+  flantern: { e: '🏮', p: 90, fur: 1, w: 1, h: 1, use: 'lamp', fest: 300 },
+  gbowl: { e: '🐠', p: 150, fur: 1, w: 1, h: 1, fest: 500 },
+  mask: { e: '🦊', p: 200, fur: 1, w: 1, h: 1, wall: 1, fest: 700 },
+  taiko: { e: '🥁', p: 360, fur: 1, w: 1, h: 1, use: 'drum', fest: 1200 },
+  myagura: { e: '🏮', p: 750, fur: 1, w: 2, h: 1, fest: 2500 },
   // かべがみ・ゆか（deco。はると まえの ものは かばんに もどる）
   wp1: { e: '🌸', p: 30, buy: 60, deco: 'wp' },
   wp2: { e: '⭐', p: 30, buy: 60, deco: 'wp' },
@@ -107,19 +118,20 @@ export const STOCK = {
   mush:'ちゃいろきのこ', redcap:'あかきのこ', glow:'ひかりきのこ', goldm:'きんのきのこ', honey:'はちみつ',
   ladybug:'てんとうむし', hopper:'ばった', bluefly:'あおいちょう', hotaru:'ほたる', kabuto:'かぶとむし', kuwa:'くわがた',
   mrice:'きのこごはん', mstew:'きのこシチュー', candy:'はちみつあめ', pizza:'きのこピザ',
-  mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ'
+  shell:'かいがら', mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ'
 };
 export const DEX = [
   { title: '🌱 さくもつ', hint: 'はたけで そだてる', items: [['carrot','にんじん'],['strawberry','いちご'],['corn','とうもろこし'],['tomato','トマト'],['pumpkin','かぼちゃ']] },
-  { title: '🐟 さかな', hint: 'はしの さきで つる', items: [['mackerel','サバ'],['butterfly','チョウチョウウオ'],['puffer','フグ']] },
+  { title: '🐟 うみ', hint: 'はしの さきで つる・すなはまで ひろう', items: [['mackerel','サバ'],['butterfly','チョウチョウウオ'],['puffer','フグ'],['shell','かいがら']] },
   { title: '🐄 どうぶつの島', hint: 'ふねで わたって せわを する', items: [['egg','たまご'],['milk','ミルク'],['wool','けいと'],['omelet','オムレツ'],['pancake','パンケーキ'],['cheese','チーズ'],['sheep','ひつじの ぬいぐるみ']] },
   { title: '🍄 きのこの森', hint: 'まいあさ かわる きのこと はちみつ', items: [['mush','ちゃいろきのこ'],['redcap','あかきのこ'],['glow','ひかりきのこ'],['goldm','きんのきのこ'],['honey','はちみつ'],['mrice','きのこごはん'],['mstew','きのこシチュー'],['candy','はちみつあめ'],['pizza','きのこピザ']] },
   { title: '🦋 むし', hint: 'きのこの森で つかまえる', items: [['ladybug','てんとうむし'],['hopper','ばった'],['bluefly','あおいちょう'],['hotaru','ほたる'],['kabuto','かぶとむし'],['kuwa','くわがた']] },
+  { title: '🏮 おまつり', hint: 'おまつりの やたいで かう', items: [['floss','わたあめ'],['kakigori','かきごおり'],['dango','おだんご'],['flantern','まつりちょうちん'],['gbowl','きんぎょばち'],['mask','きつねの おめん'],['taiko','たいこ'],['myagura','ミニやぐら']] },
   { title: '⛏️ こうせき・ほうせき', hint: 'どうくつ・いわば', items: [['stone','石'],['iron','鉄'],['silver','銀'],['gold','金'],['shard','水晶'],['gem','宝石'],['star','ほしのかけら']] },
   { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
   { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['hammer','金の大づち'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
 ];
-export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
+export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;
 export const REST_MS=500; // ベッドで満腹度が1回復する時間
@@ -142,6 +154,8 @@ export const MISSION_POOL = [
   { id: 'mine', icon: '⛏️', title: '洞窟で 5回ほる・たおそう', need: 5, money: 120, item: 'shard', itemN: 2 },
   { id: 'care', icon: '🐄', title: '動物のせわを 4回しよう', need: 4, money: 100, item: 'egg', itemN: 2 },
   { id: 'forage', icon: '🍄', title: 'きのこの森で 5こ とろう', need: 5, money: 110, item: 'honey', itemN: 1 },
+  { id: 'shell', icon: '🐚', title: 'すなはまで かいがらを 5こ ひろおう', need: 5, money: 80, item: 'rice', itemN: 1 },
+  { id: 'flower', icon: '🌷', title: '花に 5かい みずを あげよう', need: 5, money: 80, item: 'weed', itemN: 5 },
   { id: 'gift', icon: '🎁', title: '住人に 1回プレゼントしよう', need: 1, money: 70, item: 'apple', itemN: 2 },
 ];
 // いま できる ことだけ（橋・食堂・洞窟が まだ なら ださない。洞窟は 今週 ぜんぶ おわった ひとにも ださない）
@@ -150,6 +164,7 @@ export function missionOpen(S, p, id, now) {
   if (id === 'cook') return !!S.sites?.cafe && finished('cafe', S.sites.cafe);
   if (id === 'mine') return !!S.sites?.mine && finished('mine', S.sites.mine) && !(p.miner?.won && p.miner.week === weekOf(now));
   if (id === 'forage') return !!S.grove;
+  if (id === 'flower') { let n = 0; for (const c of S.garden?.d.values() || []) if (/^(tulip|cosmos|rose|pansy):/.test(c[0]) && ++n >= 5) return true; return false; }
   if (id === 'care') return !!S.farm?.herd.length;
   return true;
 }
@@ -294,9 +309,11 @@ export const FACILITIES={
  port:{name:'ふねの のりば',icon:'⛵',cost:{wood:30,stone:18,money:300},recipes:[]},
  barn:{name:'どうぶつごや',icon:'🐄',cost:{wood:24,stone:12,money:200},recipes:[]},
  pier:{name:'みなみの のりば',icon:'🛶',cost:{wood:40,stone:25,money:500},recipes:[]},
+ wharf:{name:'おおきな ふなつきば',icon:'🚢',cost:{wood:80,stone:50,money:1200},recipes:[]},
  kobo:{name:'もりの こうぼう',icon:'🍄',cost:{wood:30,stone:15,money:400},recipes:[
  ['mstool','きのこの いす',{redcap:3,wood:4}],['mlamp','きのこランプ',{glow:3,wood:3}],['bugbox','むしの ひょうほん',{kabuto:1,kuwa:1,wood:4}],['goldshroom','きんの きのこぞう',{goldm:2,stone:5}]]}
 };
+export const SEASIDE=['port','pier','wharf'];
 export const finished=(name,site)=>Object.entries(FACILITIES[name].cost).every(([k,n])=>site[k]===n);
 export function setSites(s,sites){
  s.sites=sites;s.reserved=new Set();
@@ -305,7 +322,7 @@ export function setSites(s,sites){
  s.stairs=-1;
  for(const [id,site] of Object.entries(sites)){
    const {door}=site;
-   if(id==='port'||id==='pier')continue; // さんばしは 海の うえ。みちを ふさがない
+   if(SEASIDE.includes(id))continue; // さんばしは 海の うえ。みちを ふさがない
    if(id==='mine'&&finished(id,site))s.stairs=door-s.W;
    for(let dy=-2;dy<0;dy++)for(let dx=-1;dx<=1;dx++)s.reserved.add(door+dy*s.W+dx)
  }
@@ -340,20 +357,22 @@ export const onFarm = (S, i) => S.W === 96 && FARM_TILES.has(i);
 export function planFarm(s, sites) {
   if (s.W !== 96 || s.H !== 80) return sites;
   const make = (name, door) => { sites[name] = { door, rev: 0, by: {}, ...Object.fromEntries(Object.keys(FACILITIES[name].cost).map(k => [k, 0])) }; };
-  // 西の はまで、ひだりに ふねを うかべられる ところ（tx, ty に いちばん ちかい）
-  const beach = (tx, ty, top) => {
+  // はまで、dir（-1 ひだり / 1 みぎ）に sea ますの うみが ある ところ（tx, ty に いちばん ちかい）
+  const beach = (tx, ty, top, dir = -1, sea = 4, up = 1) => {
     const W = s.W, seen = new Set([41 * W + 48]);
     for (const i of seen) for (const j of [i - 1, i + 1, i - W, i + W]) if (!seen.has(j) && Math.abs(j % W - i % W) <= 1 && s.g[j] && walkable(s, j)) seen.add(j);
     let best, score = Infinity;
     for (const i of seen) {
       const x = i % W, y = Math.floor(i / W), d = Math.hypot(x - tx, y - ty);
-      if (s.g[i] !== G.SAND || s.o[i] || x > 44 || y < top || d >= score) continue;
-      let sea = true; for (let v = -1; v <= 1; v++) for (let u = 1; u <= 4; u++) if (s.g[i + v * W - u] !== G.WATER) sea = false;
-      if (sea) { best = i; score = d; }
+      if (s.g[i] !== G.SAND || s.o[i] || (x > 44) !== (dir > 0) || x > 87 || y < top || d >= score) continue;
+      let free = true; for (let v = -up; v <= 1; v++) for (let u = 1; u <= sea; u++) if (s.g[i + v * W + dir * u] !== G.WATER) free = false;
+      if (free) { best = i; score = d; }
     }
     return best;
   };
   for (const [name, tx, ty, top] of [['port', 14, 26, 0], ['pier', 16, 60, 42]]) if (!sites[name]) { const i = beach(tx, ty, top); if (i !== undefined) make(name, i); }
+  // ひがしの はま。ひろい うみから さがし、なければ すこしずつ せまく
+  if (!sites.wharf) for (const [sea, up] of [[8, 2], [6, 2], [5, 1], [4, 1], [3, 0]]) { const i = beach(86, 42, 27, 1, sea, up); if (i !== undefined) { make('wharf', i); break; } }
   if (sites.port && !sites.barn) make('barn', BARN_DOOR);
   if (sites.pier && !sites.kobo) make('kobo', KOBO_DOOR);
   setSites(s, sites); return sites;
@@ -400,6 +419,113 @@ export function forage(S, P, kind, v, now, slack = 0) {
   if (kind === 'b' && bugPos(S, v, now).walk && bugPos(S, v, now - slack).walk) return { did: 'flew' };
   const k = kind === 'm' ? mushAt(S, day, v) : kind === 'h' ? 'honey' : bugAt(S, day, v);
   P.grove = { ...mine, [kind]: [...mine[kind], v] }; add(P, k, 1); return { did: 'got', k, n: 1 };
+}
+// ---- 広場の おまつり ----
+// やぐらに みんなで おかねや たべものを もちよる。FEST_GOAL に なると その場で「おおまつり」が はじまる（たまった ぶんは きえずに のこる）。
+// 日ようび（ほしぞら祭）は あつまり ぐあいに かかわらず やたいが でる。
+export const FEST_DOOR = at96(42, 43), FOOD_DOOR = at96(53, 43), GOODS_DOOR = at96(53, 37);
+export const FEST_GOAL = 3000, FEST_MS = 15 * 60e3;
+export const newFest = () => ({ pot: 0, by: {}, until: 0, n: 0, fame: 0 });
+export const festBig = (f, now) => !!f && now < f.until;
+export const festOpen = (f, now) => !!f && (festBig(f, now) || weekdayOf(now) === 6);
+export const festLv = (f, now) => festBig(f, now) ? 3 : f.pot >= 2000 ? 2 : f.pot >= 800 ? 1 : 0;
+export const festEnd = (f, now) => weekdayOf(now) === 6 ? Math.max(f.until, (dayOf(now) + 1) * DAY_MS) : f.until;
+export const festGift = k => k === 'money' ? 1 : Object.hasOwn(ITEMS, k) && ITEMS[k].food && !ITEMS[k].fest ? Math.round(ITEMS[k].p * 1.2) : 0; // さしいれは うるより すこし たかく かぞえる
+export const FEST_FOOD = ['floss', 'kakigori', 'dango'];
+export const FEST_GOODS = [['flantern', 0], ['gbowl', 0], ['mask', 1], ['taiko', 2], ['myagura', 3]]; // [しな, でてくる にぎやかさ]
+export const FIREWORKS = { s: { name: 'ちいさな 花火', icon: '✨', cost: 30 }, heart: { name: 'ハートの 花火', icon: '💖', cost: 80 }, big: { name: 'おおだま', icon: '🎆', cost: 200 }, star: { name: 'スターマイン', icon: '🌟', cost: 500 } };
+// もちより。とった かずを かえす（ゴールを こえる ぶんは とらない）
+export function festGive(S, P, k, c, now) {
+  const f = S.fest, v = typeof k === 'string' ? festGift(k) : 0;
+  if (!v || !Number.isInteger(c) || c < 1 || festBig(f, now)) return null;
+  c = Math.min(c, Math.ceil((FEST_GOAL - f.pot) / v), k === 'money' ? P.money : P.bag[k] || 0); if (c < 1) return null;
+  if (k === 'money') P.money -= c; else add(P, k, -c);
+  f.pot = Math.min(FEST_GOAL, f.pot + c * v); f.by[P.id] = { av: P.av, n: (f.by[P.id]?.n || 0) + c * v };
+  const start = f.pot >= FEST_GOAL;
+  addFame(f, c * v, now);
+  if (start) { f.sunLv = dayFame(f, now); addFame(f, FAME.big, now); f.bigLv = fameLv(f.fame); f.pot = 0; f.until = now + FEST_MS; f.n++; f.last = f.by; f.by = {}; }
+  return { c, v: c * v, start };
+}
+// ---- 人気度と おきゃくさん（おおきな ふなつきばから くる どうぶつ） ----
+// 人気度は へらない。もちより・花火に つかった 1円 = 1、しせつや おおまつりや あいさつでも ふえる
+export const FAME = { build: 200, big: 500, greet: 50 };
+export const FAME_LV = [0, 1500, 4000, 8000, 13000, 19000, 26000, 35000, 46000, 60000];
+export const fameLv = n => { let l = 1; while (l < FAME_LV.length && (n || 0) >= FAME_LV[l]) l++; return l; };
+// まつりの とちゅうで レベルが あがっても、きている おきゃくさんは かわらない（つぎから ふえる）
+const dayFame = (f, now) => fameLv(f.base?.day === dayOf(now) ? f.base.n : f.fame);
+export function addFame(f, n, now) { if (f.base?.day !== dayOf(now)) f.base = { day: dayOf(now), n: f.fame || 0 }; f.fame = (f.fame || 0) + n; }
+export const GUESTS = [['🐑', 'ひつじ'], ['🐐', 'やぎ'], ['🐇', 'うさぎ'], ['🐈', 'ねこ'], ['🐕', 'いぬ'], ['🦆', 'かも'], ['🐒', 'さる'], ['🐖', 'ぶた'], ['🐓', 'にわとり'], ['🦌', 'しか'], ['🐫', 'らくだ'], ['🦝', 'あらいぐま'],
+  ['🦓', 'しまうま'], ['🦘', 'カンガルー'], ['🦒', 'きりん'], ['🐘', 'ぞう'], ['🦙', 'ラマ'], ['🦩', 'フラミンゴ'], ['🦚', 'くじゃく'], ['🐊', 'わに'], ['🐅', 'とら'], ['🦏', 'さい'], ['🦄', 'ユニコーン'], ['🦖', 'きょうりゅう']];
+export const guestKinds = lv => Math.min(GUESTS.length, 4 + 2 * lv); // でてくる しゅるい
+export const guestCount = (lv, big) => big ? Math.ceil((2 + lv) * 1.5) : 2 + lv;
+export const GUEST_TIP = 30; // はじめて あった どうぶつの おみやげ
+const SHIP_MS = 7000, WALK = 3.2; // ふねが つく・でる までと、あるく はやさ
+// いま きている おきゃくさん [{ id, k, n, t0, end }]。とけいと たねから きまるので、サーバーも がめんも おなじ
+export function guests(S, now) {
+  const f = S.fest, w = S.sites?.wharf; if (!f || !w || !finished('wharf', w) || !festOpen(f, now)) return [];
+  const big = festBig(f, now), t1 = f.until - FEST_MS, day = dayOf(big ? t1 : now), out = [], sun = ((day % 7) + 7) % 7 === 6;
+  const pick = (key, n, lv, t0, end) => {
+    const max = guestKinds(lv), pool = [...Array(max).keys()].filter(k => !out.some(q => q.k === k)).sort((a, b) => hash(S.seed, key, a, 71) - hash(S.seed, key, b, 71));
+    // いちばん あたらしい なかまは かならず 1ぴき くる
+    const fresh = pool.findIndex(k => k >= max - 2); if (fresh > 0) pool.unshift(...pool.splice(fresh, 1));
+    for (const k of pool.slice(0, n)) out.push({ id: key + ':' + k, k, n: out.length, t0: t0 + SHIP_MS + (out.length % 20) * 900, end });
+  };
+  const dayEnd = (day + 1) * DAY_MS;
+  if (sun) { const lv = big ? f.sunLv || 1 : dayFame(f, now); pick(day, guestCount(lv), lv, day * DAY_MS, big ? Math.max(f.until, dayEnd) : dayEnd); }
+  if (big) { const lv = f.bigLv || 1; pick(-f.n, Math.max(0, guestCount(lv, true) - out.length), lv, t1, f.until); }
+  return out;
+}
+// ふねの いち: 0 = ついている、1 = おき。null = いない
+export function shipAt(S, now) {
+  const f = S.fest, w = S.sites?.wharf; if (!f || !w || !finished('wharf', w) || !festOpen(f, now)) return null;
+  const day = dayOf(now), t0 = festBig(f, now) ? (weekdayOf(f.until - FEST_MS) === 6 ? dayOf(f.until - FEST_MS) * DAY_MS : f.until - FEST_MS) : day * DAY_MS;
+  return Math.max(0, 1 - (now - t0) / SHIP_MS, 1 - (festEnd(f, now) - now) / SHIP_MS);
+}
+// ふなつきばから ひろばまでの みち（木や いえを よける。ふさがれたら さがしなおす）
+const FEST_IN = [[55, 41], [55, 40], [55, 42], [54, 41], [55, 39], [55, 43], [48, 45]];
+function festRoute(S) {
+  const W = S.W, from = S.sites.wharf.door, old = S.route;
+  if (old?.from === from && old.tiles.every(i => walkable(S, i))) return old;
+  const goals = new Set(FEST_IN.map(q => at96(...q)).filter(i => walkable(S, i))), prev = new Map([[from, -1]]); let hit;
+  for (const i of prev.keys()) { if (goals.has(i)) { hit = i; break; } for (const j of [i - 1, i + W, i - W, i + 1]) if (!prev.has(j) && walkable(S, j) && Math.abs(j % W - i % W) <= 1) prev.set(j, i); }
+  const tiles = []; for (let i = hit; i !== undefined && i !== -1; i = prev.get(i)) tiles.push(i); tiles.reverse();
+  const pts = [[from % W + 3.6, Math.floor(from / W) + 0.5], ...tiles.map(i => [i % W + 0.5, Math.floor(i / W) + 0.5])];
+  if (!tiles.length) pts.push([from % W + 0.5, Math.floor(from / W) + 0.5]);
+  const len = [0]; for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+  return S.route = { from, tiles, pts, len, L: len.at(-1) };
+}
+const along = (r, d) => {
+  let k = 1; while (k < r.len.length - 1 && r.len[k] < d) k++;
+  const u = Math.max(0, Math.min(1, (d - r.len[k - 1]) / (r.len[k] - r.len[k - 1]))), [a, b] = r.pts[k - 1], [x, y] = r.pts[k];
+  return { x: a + (x - a) * u, y: b + (y - b) * u, dx: x - a };
+};
+const GSEG = 10000;
+function guestSpot(S, q, k, r) {
+  const [ex, ey] = r.pts.at(-1); if (k <= 0 || !r.tiles.length) return { x: ex, y: ey }; // みちが なければ はまで まっている
+  const p = hash(S.seed, q.t0 / 1000, q.k, k, 72);
+  if (p < 0.5) { const i = [FEST_DOOR, FOOD_DOOR, GOODS_DOOR][Math.floor(p * 6)]; return { x: i % 96 + 0.5 + (hash(S.seed, q.k, k, 73) - 0.5) * 2.6, y: Math.floor(i / 96) + 1 + hash(S.seed, q.k, k, 74) * 0.7, shop: 1 }; }
+  return villSpot(S, 40 + q.k, k);
+}
+export function guestPos(S, q, now) { // ふねの なかなら null
+  const r = festRoute(S), trip = r.L / WALK * 1000, home = q.end - SHIP_MS - 1500 - q.n * 200 - trip, at = q.t0 + trip;
+  if (now < q.t0) return null;
+  const wander = t => {
+    const T = t - at, k = Math.floor(T / GSEG), u = (T % GSEG) / GSEG, a = guestSpot(S, q, k, r), b = guestSpot(S, q, k + 1, r), w = Math.min(1, u / 0.6), e = w * w * (3 - 2 * w), far = Math.hypot(b.x - a.x, b.y - a.y) > 0.1;
+    return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, walk: u < 0.6 && far, face: b.x >= a.x ? 1 : -1, shop: u >= 0.6 && b.shop };
+  };
+  if (now >= home) { const p = along(r, r.L - (now - home) / 1000 * WALK); return now >= home + trip ? null : { ...p, walk: true, face: p.dx > 0 ? -1 : 1 }; }
+  if (now < at) { const p = along(r, (now - q.t0) / 1000 * WALK); return { ...p, walk: true, face: p.dx >= 0 ? 1 : -1 }; }
+  // かえる まえの 4びょうで みちの はしへ もどる
+  const back = home - 4000; if (now > back && back > at) { const p = wander(back), [x, y] = r.pts.at(-1), u = (now - back) / 4000; return { x: p.x + (x - p.x) * u, y: p.y + (y - p.y) * u, walk: true, face: x >= p.x ? 1 : -1 }; }
+  return wander(now);
+}
+// あいさつ: 1かいの おまつりで 1ぴき 1かい。はじめての どうぶつは おみやげを くれる
+export function greet(S, P, id, now) {
+  const q = guests(S, now).find(g => g.id === id); if (!q || P.met?.includes(id)) return null;
+  P.met = [...(P.met || []).slice(-59), id]; P.pals ||= [];
+  const first = !P.pals.includes(q.k); if (first) { P.pals.push(q.k); P.money += GUEST_TIP; }
+  addFame(S.fest, FAME.greet, now);
+  return { k: q.k, first };
 }
 // どうぶつ: { k, by, at: えさの じかん, made: なんかい つくったか, got: { pid: どこまで もらったか }, love, pet: { pid: なでた ひ } }
 // みんなの もの。できた ものは ひとりずつ もらえる（3かい ぶんまで とって おける）
@@ -507,11 +633,15 @@ export const cropRipe = (S, c, now) => cropGrown(S, c, now) >= growMs(S, c.k);
 export const cropWet = (c, now) => c.w > now;
 
 const shopMul = (S) => (weekEvent(S.day || 0).id === 'shop' ? 1.25 : 1);
-export function price(S, k) { // おなじ ものを きょう たくさん うると さがる（あさ もどる）
-  const p = ITEMS[k].p * shopMul(S), n = S.sold[k] || 0;
-  return Math.max(Math.ceil(p * 0.5), Math.round(p * (1 - 0.03 * n)));
+// おなじ ものを きょう たくさん うると さがる（あさ もどる）。ふつうは はんがくまで。
+// 木と 岩から いくらでも とれる ものは、17こめから さらに さがる（かずが おおきいほど ゆっくり。30ぷんで 3000えん くらいに なるように きめた）
+const BULK = { wood: 30, stone: 30, apple: 16, iron: 12, gem: 4 };
+function unitPrice(S, k, n) {
+  const p = ITEMS[k].p * shopMul(S), b = BULK[k];
+  return b && n > 16 ? Math.max(1, Math.round(p * 0.5 * b / (b + n - 16))) : Math.max(Math.ceil(p * 0.5), Math.round(p * (1 - 0.03 * n)));
 }
-export function sellValue(S, k, c) { let s = 0, p = ITEMS[k].p * shopMul(S); for (let j = 0; j < c; j++) s += Math.max(Math.ceil(p * 0.5), Math.round(p * (1 - 0.03 * ((S.sold[k] || 0) + j)))); return s; }
+export const price = (S, k) => unitPrice(S, k, S.sold[k] || 0);
+export function sellValue(S, k, c) { let s = 0; for (let j = 0; j < c; j++) s += unitPrice(S, k, (S.sold[k] || 0) + j); return s; }
 
 const near = (S, P, i, r) => Math.hypot(P.x - (tx(S, i) + 0.5), P.y - (ty(S, i) + 0.5)) <= r;
 function nearShop(S, P) { for (let i = 0; i < S.W * S.H; i++) if (S.o[i] === O.SHOP && near(S, P, i, SHOP_REACH)) return true; return false; }
@@ -541,10 +671,14 @@ export function furFree(h, k, x, y, skip = -1) {
   const { w: RW, h: RH, doorX } = roomSize(h);
   if (it.wall ? y !== 0 : y < 1) return false; // かべの えは いちばん うえ、ほかは ゆか
   if (x < 0 || x + it.w > RW || y + it.h > RH) return false;
-  if (!it.wall && y + it.h - 1 === RH - 1 && x <= doorX && x + it.w - 1 >= doorX) return false; // げんかんは あける
-  return h.f.every(([q, a, b], j) => j === skip || !!ITEMS[q].wall !== !!it.wall || a + ITEMS[q].w <= x || x + it.w <= a || b + ITEMS[q].h <= y || y + it.h <= b);
+  if (!it.wall && !it.flat && y + it.h - 1 === RH - 1 && x <= doorX && x + it.w - 1 >= doorX) return false; // げんかんは あける
+  return h.f.every(([q, a, b], j) => j === skip || layerOf(ITEMS[q]) !== layerOf(it) || a + ITEMS[q].w <= x || x + it.w <= a || b + ITEMS[q].h <= y || y + it.h <= b);
 }
-export const furAt = (h, x, y) => h.f.findIndex(([q, a, b]) => x >= a && x < a + ITEMS[q].w && y >= b && y < b + ITEMS[q].h);
+export const layerOf = (it) => (it.wall ? 'w' : it.flat ? 'r' : 'f'); // かべ・しきもの・かぐ は かさなって よい
+export function furAt(h, x, y) { // しきものは うえに なにも ない ときだけ
+  const at = (flat) => h.f.findIndex(([q, a, b]) => !!ITEMS[q].flat === flat && x >= a && x < a + ITEMS[q].w && y >= b && y < b + ITEMS[q].h);
+  const j = at(false); return j >= 0 ? j : at(true);
+}
 
 // 既存の家は一度だけ補う。玄関から歩ける範囲を分断しない壁際を選ぶ。
 export function furnishBed(room,owner){
@@ -597,6 +731,7 @@ function regrow(S, days, people) {
   for (let i = 0; i < N; i++) if (S.o[i] === O.HOUSE || S.o[i] === O.SHOP) guard(i, YARD); else if (S.g[i] === G.SOIL) guard(i, 1);
   for (const i of S.reserved || []) guard(i, 2);
   if (S.coast) guard(S.coast.start, 2);
+  if (S.garden) for (const M of [S.garden.p, S.garden.d]) for (const i of M.keys()) keep[i] = 1; // かざった ところは そのまま
   for (const p of people) guard(Math.floor(p.y) * S.W + Math.floor(p.x), 1);
   const rate = 1 - (1 - REGROW) ** Math.min(days, REGROW_MAX);
   for (let i = 0; i < N; i++) {
@@ -613,7 +748,7 @@ export function daily(S, now, people = []) {
   const out = regrow(S, days, people);
   for (let k = 0, n = 0; k < 400 && n < 14; k++) {
     const i = Math.floor(hash(S.seed, d, k) * S.W * S.H);
-    if (!S.reserved?.has(i) && S.g[i] === G.GRASS && S.o[i] === O.NONE) { S.o[i] = O.WEED; out.push(i); n++; }
+    if (!S.reserved?.has(i) && !S.garden?.p.has(i) && !S.garden?.d.has(i) && S.g[i] === G.GRASS && S.o[i] === O.NONE) { S.o[i] = O.WEED; out.push(i); n++; }
   }
   return out;
 }
@@ -643,7 +778,7 @@ export function apply(S, P, a, now) {
       return { ok: true, tiles: [i], gave, broke: 1 };
     }
     case 'till': {
-      if (!intIn(i, 0, N - 1) || S.reserved?.has(i) || S.g[i] !== G.GRASS || S.o[i] !== O.NONE) return no('target');
+      if (!intIn(i, 0, N - 1) || S.reserved?.has(i) || S.garden?.p.has(i) || S.garden?.d.has(i) || S.g[i] !== G.GRASS || S.o[i] !== O.NONE) return no('target');
       if (!near(S, P, i, REACH)) return no('far');
       if (now - (P.lh || 0) < HIT_GAP) return no('fast');
       P.lh = now; P.hun = Math.max(0, P.hun - 0.5); S.g[i] = G.SOIL;
@@ -706,6 +841,13 @@ export function apply(S, P, a, now) {
       const { w: RW, h: RH } = roomSize(h);
       const j = intIn(a.x, 0, RW - 1) && intIn(a.y, 0, RH - 1) ? furAt(h, a.x, a.y) : -1; if (j < 0) return no('target');
       add(P, h.f[j][0], 1); h.f.splice(j, 1);
+      return { ok: true, tiles: [], houses: [i] };
+    }
+    case 'style': { // かぐの いろ（c: null もとの いろ / 0〜9 / 'm0'〜'm7' マイデザイン）と むき（m）
+      const h = S.house.get(i); if (!h || h.own !== P.id) return no('owner');
+      const { w: RW, h: RH } = roomSize(h), j = intIn(a.x, 0, RW - 1) && intIn(a.y, 0, RH - 1) ? furAt(h, a.x, a.y) : -1; if (j < 0) return no('target');
+      if (!(a.c === null || intIn(a.c, 0, 9) || (ITEMS[h.f[j][0]].my && /^m[0-7]$/.test(a.c))) || !intIn(a.m, 0, 1)) return no('item');
+      h.f[j] = [...h.f[j].slice(0, 3), ...(a.c !== null || a.m ? [a.c, a.m] : [])];
       return { ok: true, tiles: [], houses: [i] };
     }
     case 'expand': {

@@ -92,7 +92,7 @@ export class Social {
         return;
       Object.assign(pose, { x: m.x, y: m.y, face: m.face < 0 ? -1 : 1 });
       if (m.use) {
-        const f = room.f.find(([, x, y]) => x === m.a && y === m.b);
+        const f = room.f.find(([k, x, y]) => x === m.a && y === m.b && !R.ITEMS[k].flat);
         if (!f) return this.world.send(ws, { t: 'stand', h });
         const [k, x, y] = f,
           it = R.ITEMS[k];

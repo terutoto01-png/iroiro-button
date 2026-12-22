@@ -1,8 +1,8 @@
-import { FACILITIES, finished } from './rules.js?v=21';
+import { FACILITIES, finished } from './rules.js?v=23';
 
 export function workshops(c, s, layers, t, emoji) {
   for (const [name, p] of Object.entries(s.sites || {})) {
-    if (['port', 'barn', 'pier', 'kobo'].includes(name)) continue; // farm-art.js・grove-art.js
+    if (['port', 'barn', 'pier', 'kobo', 'wharf'].includes(name)) continue; // farm-art.js・grove-art.js
     const x = ((p.door % s.W) + 0.5) * 48,
       y = Math.floor(p.door / s.W) * 48;
     layers.push([

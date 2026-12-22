@@ -1,11 +1,14 @@
-import * as R from './rules.js?v=21';
+import * as R from './rules.js?v=23';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=3';
-import { caveView } from './cave-ui.js?v=16';
-import { workshops } from './workshops.js?v=12';
-import { itemIcon } from './art.js?v=6';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=3';
-import { drawGrove, groveLights } from './grove-art.js?v=3';
+import { caveView } from './cave-ui.js?v=18';
+import { workshops } from './workshops.js?v=14';
+import { itemIcon } from './art.js?v=8';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=5';
+import { drawGrove, groveLights } from './grove-art.js?v=5';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=1';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=1';
+import { gardenIcon } from './garden-art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 
 export function voyage({
@@ -93,7 +96,9 @@ export function voyage({
   };
   // しまを またぐ ときは、さきに ふねへ。のった あとで もとの ばしょへ あるく
   let ahead = null;
+  const sky = makeSky(sound);
   const hops = [],
+    hi = {},
     flew = [];
   const herePos = (s) => R.isleAt(s, Math.floor(player.y) * s.W + Math.floor(player.x));
   const siteOpen = (s, id) => (id === 'barn' ? !!s.farmland : id === 'kobo' ? !!s.grove : true);
@@ -218,6 +223,7 @@ export function voyage({
       );
     pin(R.shopDoor(s) - 6 * s.W, '🏪', 'おみせ', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
     pin(home + 5 * s.W, '⛲', 'ひろば', () => go('plaza', home));
+    if (s.fest) pin(R.FEST_DOOR, '🏮', 'おまつり', () => go('fest', R.FEST_DOOR, 1.3));
     for (const [id, site] of Object.entries(s.sites)) {
       const spec = R.FACILITIES[id];
       if (!siteOpen(s, id)) continue;
@@ -258,6 +264,7 @@ export function voyage({
       if (!siteOpen(s, id)) continue;
       button(f, spec.icon + ' ' + spec.name, () => go(id, p.door, 1.15), R.finished(id, p) ? 'ok' : '');
     }
+    if (s.fest) button(f, '🏮 おまつり', () => go('fest', R.FEST_DOOR, 1.3), R.festOpen(s.fest, now()) ? 'ok' : '');
     button(f, '🏪 うりに いく', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
   }
   atlas.onclick = map;
@@ -433,6 +440,25 @@ export function voyage({
       }
       sheet.append(grid);
     }
+    { // 花は しま みんなの ずかん
+      const got = state().garden.seen, kinds = Object.keys(FLOWERS), n = kinds.reduce((a, k) => a + PETAL_NAMES.filter((_, c) => got.includes(k + ':' + c)).length, 0);
+      const head = document.createElement('div');
+      head.className = 'dexHead';
+      head.innerHTML = '🌷 みんなで さかせた はな（' + n + '/' + kinds.length * 8 + '）<small>おなじ しゅるいを となりに うえて みずを あげよう</small>';
+      const grid = document.createElement('div');
+      grid.className = 'dexGrid flowers';
+      for (const k of kinds)
+        for (let c = 0; c < 8; c++) {
+          const ok = got.includes(k + ':' + c), card = document.createElement('div'), nm = document.createElement('b');
+          card.className = 'dexCard' + (ok ? ' ok' : '');
+          if (ok) card.append(gardenIcon(k + ':' + c));
+          else card.innerHTML = '<span class="dexIcon">❓</span>';
+          nm.textContent = ok ? PETAL_NAMES[c] + 'の ' + FLOWERS[k] : '？？？';
+          card.append(nm);
+          grid.append(card);
+        }
+      sheet.append(head, grid);
+    }
   }
   function stock() {
     stop();
@@ -561,6 +587,121 @@ export function voyage({
     label('クリアした階は 今週はスキップできるよ（月曜にリセット）');
     button(footer(), 'とじる', close, 'ok');
   }
+  function fest() {
+    const f = state().fest,
+      t = now(),
+      big = R.festBig(f, t),
+      top = sheet.scrollTop;
+    current = 'fest';
+    frame('fest', '🏮 広場の おまつり');
+    if (big) label('🎉 おおまつり！ やたいに あたらしい しなが ならんだよ');
+    else {
+      const bar = document.createElement('span');
+      bar.className = 'meter';
+      const fill = document.createElement('i');
+      fill.style.width = (100 * f.pot) / R.FEST_GOAL + '%';
+      bar.append(fill);
+      label('🪙 ' + f.pot + ' / ' + R.FEST_GOAL + '　たまると「おおまつり」が はじまるよ');
+      sheet.append(bar);
+      const who = Object.values(f.by).sort((a, b) => b.n - a.n);
+      if (who.length) label('ありがとう　' + who.map((q) => q.av + ' ' + q.n).join('　'));
+      const row = document.createElement('div');
+      row.className = 'offer';
+      const text = document.createElement('span');
+      text.innerHTML = coinHTML + ' おかねを だす';
+      row.append(text);
+      const left = R.FEST_GOAL - f.pot;
+      for (const n of [100, 500]) button(row, '＋' + n, () => request('fest', { k: 'money', c: n }), 'ok').disabled = money('money') < Math.min(n, left);
+      sheet.append(row);
+      const foods = R.ITEM_KEYS.filter((k) => money(k) > 0 && R.festGift(k));
+      foods.sort((a, b) => R.festGift(b) - R.festGift(a));
+      for (const k of foods.slice(0, 6)) {
+        const r = document.createElement('div');
+        r.className = 'offer';
+        const d = document.createElement('span');
+        d.textContent = icon(k) + ' ×' + money(k) + '　1こ ＋' + R.festGift(k);
+        r.append(d);
+        button(r, '1こ', () => request('fest', { k, c: 1 }));
+        if (money(k) > 1) button(r, 'ぜんぶ', () => request('fest', { k, c: Math.min(999, money(k)) }), 'ok');
+        sheet.append(r);
+      }
+    }
+    const ships = R.finished('wharf', state().sites.wharf);
+    label(ships ? '⭐ 人気度 ' + R.fameLv(f.fame) + '　どうぶつの おきゃくさんが ふねで くるよ' : '🚢 おおきな ふなつきばが あると、おきゃくさんが くるよ');
+    button(sheet, ships ? '⭐ おきゃくさんを みる' : '🚢 ふなつきばを つくる', ships ? fameView : () => go('wharf', state().sites.wharf.door, 1.15), 'wide');
+    label('🎆 花火は いつでも うちあげられるよ');
+    for (const [k, w] of Object.entries(R.FIREWORKS)) {
+      const r = document.createElement('div');
+      r.className = 'offer';
+      r.dataset.fire = k;
+      const d = document.createElement('span');
+      d.innerHTML = w.icon + ' ' + w.name + '　' + coinHTML + w.cost;
+      r.append(d);
+      button(r, 'うちあげる', () => { close(); request('fire', { k }); }, 'ok').disabled = money('money') < w.cost;
+      sheet.append(r);
+    }
+    sheet.scrollTop = top;
+  }
+  // 人気度と おきゃくさん
+  function fameView() {
+    const f = state().fest,
+      lv = R.fameLv(f.fame),
+      next = R.FAME_LV[lv],
+      here = R.guests(state(), now()),
+      pals = bag().pals || [];
+    current = 'fame';
+    frame('fame', '⭐ 人気度 ' + lv);
+    const bar = document.createElement('span');
+    bar.className = 'meter';
+    const fill = document.createElement('i');
+    fill.style.width = (next ? (100 * (f.fame - R.FAME_LV[lv - 1])) / (next - R.FAME_LV[lv - 1]) : 100) + '%';
+    bar.append(fill);
+    sheet.append(bar);
+    label(next ? 'あと ' + (next - f.fame) + ' で 人気度 ' + (lv + 1) + '。おきゃくさんと しゅるいが ふえるよ' : '🎉 いちばん にんきの しま！');
+    label('もちよりや 花火・しまの こうじ・👋 あいさつで あがるよ');
+    label(here.length ? '🚢 いま ' + here.length + 'ひき きているよ。ひろばで タップして あいさつしよう' : '🚢 おまつりに なると ' + R.guestCount(lv) + 'ひき くるよ（おおまつりは ' + R.guestCount(lv, true) + 'ひき）');
+    const grid = document.createElement('div');
+    grid.className = 'pals';
+    R.GUESTS.forEach(([e, name], k) => {
+      const d = document.createElement('span');
+      const met = pals.includes(k);
+      d.className = met ? 'met' : '';
+      d.append(met ? e : k < R.guestKinds(lv) ? '？' : '🔒');
+      const small = document.createElement('small');
+      small.textContent = met ? name : '⭐' + Math.max(1, Math.ceil((k - 3) / 2));
+      d.append(small);
+      grid.append(d);
+    });
+    sheet.append(grid);
+    label('あいさつした どうぶつ ' + pals.length + ' / ' + R.GUESTS.length + '　はじめての こは おみやげ 🪙' + R.GUEST_TIP);
+    button(footer(), '🏮 おまつり', () => go('fest', R.FEST_DOOR, 1.3), 'ok');
+  }
+  function stall(kind) {
+    const s = state(),
+      t = now(),
+      lv = R.festLv(s.fest, t),
+      top = sheet.scrollTop;
+    if (!R.festOpen(s.fest, t)) return close();
+    current = kind;
+    frame(kind, kind === 'sfood' ? '🍭 たべものの やたい' : '🏮 おまつりの やたい');
+    for (const [k, need] of kind === 'sfood' ? R.FEST_FOOD.map((k) => [k, 0]) : R.FEST_GOODS) {
+      const it = R.ITEMS[k],
+        row = document.createElement('div');
+      row.className = 'offer';
+      row.dataset.stall = k;
+      if (it.fur) {
+        const pic = itemIcon(k, it);
+        pic.style.cssText = 'width:46px;height:46px' + (lv < need ? ';filter:brightness(0);opacity:.35' : '');
+        row.append(pic);
+      } else row.append(it.e);
+      const d = document.createElement('span');
+      d.innerHTML = lv < need ? '？？？<small>' + (need > 2 ? 'おおまつりで でてくるよ' : 'もっと あつまると でてくるよ') + '</small>' : R.DEX.flatMap((g) => g.items).find(([q]) => q === k)[1] + '　' + coinHTML + it.fest + (it.food ? '<small>🍙 ＋' + it.food + '</small>' : '');
+      row.append(d);
+      if (lv >= need) button(row, 'かう', () => request('stall', { k }), 'ok').disabled = money('money') < it.fest;
+      sheet.append(row);
+    }
+    sheet.scrollTop = top;
+  }
   function barn() {
     const s = state(),
       farm = s.farm,
@@ -595,7 +736,7 @@ export function voyage({
   }
   // 工事の がめんを ひらいたまま できあがったとき。船は かってに 出さず、できた すがたを みせる
   function built(site) {
-    if ((site === 'port' || site === 'pier') && R.finished(site, state().sites[site])) close();
+    if (R.SEASIDE.includes(site) && R.finished(site, state().sites[site])) close();
     else workshop(site);
   }
   function workshop(site) {
@@ -604,6 +745,7 @@ export function voyage({
       p = state().sites[site];
     if (!R.finished(site, p)) return build(site);
     if (site === 'port' || site === 'pier') return request('sail', { isle: site === 'pier' ? 1 : 0 });
+    if (site === 'wharf') return fameView();
     if (site === 'barn') return barn();
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
@@ -693,7 +835,9 @@ export function voyage({
     const cost = site ? R.FACILITIES[site].cost : R.BRIDGE_COST;
     frame('build', '🔨 ' + (site ? R.FACILITIES[site].name : 'しおだまり島への はし'));
     label(
-      site === 'pier'
+      site === 'wharf'
+        ? '🚢 おまつりの 日に、どうぶつの おきゃくさんが ふねで くるよ'
+        : site === 'pier'
         ? '🍄 ふねで きのこの森へ わたれるように なるよ'
         : site === 'kobo'
         ? '🍄 きのこや むしで ふしぎな かぐを つくれるよ'
@@ -768,6 +912,7 @@ export function voyage({
     R.setSites(s, data.sites || {});
     s.picked = data.picked;
     s.farm = data.farm || R.newFarm();
+    s.fest = data.fest || R.newFest();
     R.setCoast(s, data.layout, data.bridge);
     seen = 'shima-cross-' + s.seed;
     done = open();
@@ -789,6 +934,17 @@ export function voyage({
     }
     if (m.picked) s.picked = m.picked;
     if (m.farm) s.farm = m.farm;
+    if (m.fest) {
+      const began = m.fest.until > (s.fest?.until || 0);
+      s.fest = m.fest;
+      if (began) {
+        if (['fest', 'sfood', 'sgoods'].includes(page)) close();
+        notice('🎉 おおまつりの はじまりだ！！　🏮 ひろばに あつまれ');
+        sound.yay();
+        sky.fire({ k: 'star', seed: m.fest.until % 1e9 });
+      } else if (page === 'fest') fest();
+      else if (page === 'fame') fameView();
+    }
     if (page === 'barn') barn();
     if (m.sites) {
       for (const [id, p] of Object.entries(m.sites)) {
@@ -830,7 +986,9 @@ export function voyage({
         break;
       case 'short':
         notice('てもちを たしかめよう');
-        if (current) built(current);
+        if (page === 'fest') fest();
+        else if (page === 'sfood' || page === 'sgoods') stall(page);
+        else if (current && Object.hasOwn(R.FACILITIES, current)) built(current);
         break;
       case 'equip':
       case 'gearChanged':
@@ -875,6 +1033,25 @@ export function voyage({
         if (next) go(...next);
         break;
       }
+      case 'fest':
+        sound.pop();
+        if (!m.start) notice('🏮 ありがとう！ ＋' + m.v);
+        break;
+      case 'greet':
+        hi[m.id] = performance.now();
+        if (m.k !== undefined) {
+          const [e, name] = R.GUESTS[m.k];
+          sound.chime();
+          notice(m.first ? e + ' ' + name + 'と はじめまして！　おみやげ 🪙 ＋' + R.GUEST_TIP : e + ' こんにちは！　⭐ ＋' + R.FAME.greet);
+        } else if (m.did === 'met') notice('💕');
+        break;
+      case 'fire':
+        break;
+      case 'stall':
+        sound.chime();
+        notice((R.ITEMS[m.k].fur ? '🏮 おうちで かざろう！' : icon(m.k) + ' ＋1　🍙 で たべられるよ'));
+        if (page === 'sfood' || page === 'sgoods') stall(page);
+        break;
       case 'forage':
         if (m.did === 'got') {
           if (m.k === 'goldm' || m.kind === 'b') sound.chime();
@@ -955,6 +1132,8 @@ export function voyage({
       request('sail', n >= 0 ? { isle: n, back: true } : { isle: R.ISLES.findIndex((q) => state().sites[q.port]?.door === i) });
       return;
     }
+    if (kind === 'fest') return fest();
+    if (kind === 'sfood' || kind === 'sgoods') return stall(kind);
     if (kind === 'mush' || kind === 'hive') {
       const m = kind === 'mush';
       request('forage', { k: m ? 'm' : 'h', v: (m ? R.MUSH_SPOTS : R.HIVES).indexOf(i) });
@@ -1044,6 +1223,37 @@ export function voyage({
         return true;
       }
     }
+    let who = null,
+      best = 0.75;
+    for (const g of R.guests(s, now())) {
+      const q = R.guestPos(s, g, now()),
+        d = q ? Math.hypot(x - q.x, y - q.y + 0.45) : 9;
+      if (d < best) [who, best] = [g.id, d];
+    }
+    if (who) {
+      beast(who, 'guest');
+      return true;
+    }
+    if (s.fest)
+      for (const [kind, j] of [['fest', R.FEST_DOOR], ['sfood', R.FOOD_DOOR], ['sgoods', R.GOODS_DOOR]]) {
+        if (kind !== 'fest' && !R.festOpen(s.fest, now())) continue;
+        const dy = y - Math.floor(j / 96);
+        if (Math.abs(x - ((j % 96) + 0.5)) < 1.25 && dy > -2.6 && dy < 0.6) {
+          go(kind, j, 1.3);
+          return true;
+        }
+      }
+    const pierD = s.sites.wharf?.door;
+    if (pierD !== undefined) {
+      const dx = x - (pierD % 96) - 0.5,
+        dy = y - Math.floor(pierD / 96),
+        built = R.finished('wharf', s.sites.wharf),
+        ship = R.shipAt(s, now()) === 0;
+      if (dx > -1.3 && dx < (ship ? 8 : built ? 3.4 : 1) && dy > -2.6 && dy < (built ? 1.4 : 0.7)) {
+        go('wharf', pierD, 1.15);
+        return true;
+      }
+    }
     for (const { port: id } of R.ISLES) {
       const j = s.sites[id]?.door;
       if (j !== undefined && x > (j % 96) - (R.finished(id, s.sites[id]) ? 4 : 0.4) && x < (j % 96) + 1.5 && Math.abs(y - Math.floor(j / 96)) < 1.2) {
@@ -1053,7 +1263,7 @@ export function voyage({
     }
     const hit = (j, w, h) => Math.abs((j % 96) + 0.5 - x) <= w && Math.abs(Math.floor(j / 96) + 0.5 - y) <= h;
     for (const [id, p] of Object.entries(s.sites)) {
-      if (id === 'port' || id === 'pier' || !siteOpen(s, id)) continue;
+      if (R.SEASIDE.includes(id) || !siteOpen(s, id)) continue;
       const dx = x - ((p.door % 96) + 0.5),
         dy = y - Math.floor(p.door / 96);
       if (Math.abs(dx) < 1.55 && dy >= -2.5 && dy < 0.45) {
@@ -1086,11 +1296,24 @@ export function voyage({
     }
     return false;
   }
+  let shipT = 0,
+    crewKey;
   function tick(t) {
     if (cave) cave.paint(t);
     const s = state();
     atlas.hidden = !s?.sites || player.inside >= 0;
     if (!s?.coast) return;
+    // ふねが ついた ときの おしらせ（おまつり 1かいに 1ど）
+    if (t > shipT) {
+      shipT = t + 1000;
+      const crew = R.guests(s, now()),
+        key = crew.at(-1)?.id.split(':')[0];
+      if (key !== undefined && key !== crewKey && crew.at(-1).t0 - 1500 < now() && R.shipAt(s, now()) === 0) {
+        crewKey = key;
+        notice('🚢 おきゃくさんが ' + crew.length + 'ひき ついたよ！　👋 タップで あいさつ');
+        sound.chime();
+      }
+    }
     if (preview) {
       const f = Math.min(1, (t - preview) / 3000);
       if (f === 1) {
@@ -1121,11 +1344,23 @@ export function voyage({
     workshops(c, s, L, t, drawEmoji);
     drawFarm(c, s, t, L, drawEmoji, now(), bag().id, hops);
     drawGrove(c, s, t, L, drawEmoji, now(), bag(), flew);
+    drawFest(c, s, t, L, drawEmoji, now());
+    drawGuests(c, s, t, L, drawEmoji, now(), bag().met || [], hi);
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
   return {
     care: (v) => request('care', { v }),
-    lights: (c, t, glow, n) => groveLights(c, state(), t, glow, n, now(), bag()),
+    greet: (id) => {
+      hi[id] = performance.now();
+      request('greet', { id });
+    },
+    lights: (c, t, glow, n) => {
+      groveLights(c, state(), t, glow, n, now(), bag());
+      festLights(c, state(), t, glow, n, now());
+    },
+    firework: (m) => sky.fire(m),
+    skyBusy: sky.busy,
+    sky: sky.draw,
     forage: (k, v) => request('forage', { k, v }),
     expandHouse,
     missions,

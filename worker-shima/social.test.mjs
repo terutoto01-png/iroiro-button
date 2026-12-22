@@ -8,6 +8,8 @@ import * as R from '../shima/rules.js';
 import { initCoast, coastAction } from './src/coast.js';
 import { drawTide } from '../shima/tide-art.js';
 import { Social } from './src/social.js';
+import { Garden } from './src/garden.js';
+import * as Gd from '../shima/garden.js';
 const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8')
   .replace(/^import .*$/gm, '')
   .replace('export default', 'const worker =')
@@ -18,6 +20,7 @@ const Island = Function(
   'initCoast',
   'coastAction',
   'R',
+  'Garden',
   src + '\nreturn Island'
 )(
   class {
@@ -28,7 +31,8 @@ const Island = Function(
   Social,
   initCoast,
   coastAction,
-  R
+  R,
+  Garden
 );
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
@@ -284,7 +288,7 @@ test('橋の開通前に木工所と食堂を共同建設し、再送と再起�
       p.money = spec.cost.money;
       p.bag.wood = spec.cost.wood;
     }
-    if (site !== 'port' && site !== 'pier') assert(!R.walkable(w.S, i - 96)); // さんばしは道をふさがない
+    if (!R.SEASIDE.includes(site)) assert(!R.walkable(w.S, i - 96)); // さんばしは道をふさがない
     if (spec.recipes.length) assert.equal(call(a, { a: 'make', k: spec.recipes[0][0], rev }), 'far');
     assert.equal(call(a, first), 'give');
     assert.equal(call(b, first), 'short');
@@ -701,7 +705,9 @@ test('ミッションは いま できる ことだけ。朝に決めた内容�
   const { load, join } = fixture(t),
     w = load(),
     a = join(w, 'aaaaaaaaaaaaaaaa');
-  assert.deepEqual([...a.s.messages.find((m) => m.t === 'w').me.ms.ids].sort(), ['gather', 'gift', 'harvest']);
+  const first = a.s.messages.find((m) => m.t === 'w').me.ms.ids;
+  assert.equal(new Set(first).size, 3);
+  first.forEach((id) => assert(['gather', 'gift', 'harvest', 'shell'].includes(id)));
   const start = Math.ceil(Date.now() / R.WEEK_MS + 1) * R.WEEK_MS;
   const seen = (from) => {
     const ids = new Set();
@@ -714,13 +720,13 @@ test('ミッションは いま できる ことだけ。朝に決めた内容�
     }
     return [...ids].sort();
   };
-  assert.deepEqual(seen(0), ['gather', 'gift', 'harvest']);
+  assert.deepEqual(seen(0), ['gather', 'gift', 'harvest', 'shell']);
   const before = [...a.p.ms.ids];
   Object.assign(w.S.sites.cafe, R.FACILITIES.cafe.cost);
   Object.assign(w.S.sites.mine, R.FACILITIES.mine.cost);
   Object.assign(w.S.bridge, R.BRIDGE_COST);
   assert.deepEqual(w.ensureMissions(a.p, start + 59 * R.DAY_MS).ids, before);
-  assert.deepEqual(seen(60), ['cook', 'fish', 'gather', 'gift', 'harvest', 'mine']);
+  assert.deepEqual(seen(60), ['cook', 'fish', 'gather', 'gift', 'harvest', 'mine', 'shell']);
   // 今週の洞窟を終えた人には洞窟のお題を出さない
   const now = start + 200 * R.DAY_MS;
   a.p.miner = { week: R.weekOf(now), won: true };
@@ -1020,4 +1026,220 @@ test('売値：料理と工房の品は材料をそのまま売るより高い',
     const raw = Object.entries(needs).reduce((n, [q, c]) => n + (R.ITEMS[q].buy || R.ITEMS[q].p) * c, 0);
     assert(R.ITEMS[k].p > raw, k + ' ' + R.ITEMS[k].p + ' <= ' + raw);
   }
+});
+
+test('まとめて売ると木と岩だけ大きく値下がりし、少しだけなら前と同じ', () => {
+  const S = { day: 1, sold: {} };
+  assert.equal(R.sellValue(S, 'wood', 10), Array.from({ length: 10 }, (_, j) => Math.max(Math.ceil(R.ITEMS.wood.p / 2), Math.round(R.ITEMS.wood.p * (1 - 0.03 * j)))).reduce((a, b) => a + b));
+  for (const k of ['wood', 'stone', 'apple', 'iron', 'gem', 'carrot']) {
+    let last = Infinity;
+    for (let n = 0; n < 400; n++) { S.sold = { [k]: n }; const p = R.price(S, k); assert(p >= 1 && p <= last); last = p; }
+  }
+  S.sold = {};
+  assert(R.sellValue(S, 'wood', 2000) < 3500);
+  S.sold = { mackerel: 300 };
+  assert.equal(R.price(S, 'mackerel'), Math.ceil(R.ITEMS.mackerel.p * 0.5));
+});
+
+test('おまつり：もちより・おおまつり・屋台・花火、使いすぎや不正な値は通らない', (t) => {
+  const { load, join } = fixture(t), w = load(), S = w.S,
+    a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb');
+  let now = R.DAY_MS * 50001 + 1000; // 日ようではない
+  while (R.weekdayOf(now) !== 2) now += R.DAY_MS;
+  const run = (o, m) => { coastAction(w, o.s, o.p, m, now); return o.s.messages.at(-1); };
+  const stand = (o, i) => { o.p.x = (i % 96) + 0.5; o.p.y = Math.floor(i / 96) + 0.5; };
+  for (const i of [R.FEST_DOOR, R.FOOD_DOOR, R.GOODS_DOOR]) assert(R.walkable(S, i));
+  a.p.money = 1000; b.p.money = 9000; a.p.bag = { carrot: 4, wood: 9 };
+  stand(a, 0);
+  assert.equal(run(a, { a: 'fest', k: 'money', c: 100 }).event, 'far');
+  stand(a, R.FEST_DOOR); stand(b, R.FEST_DOOR);
+  for (const m of [{ k: 'wood', c: 1 }, { k: 'money', c: -5 }, { k: 'money', c: 0.5 }, { k: '__proto__', c: 1 }, { k: 'egg', c: 1 }, { c: 1 }]) assert.equal(run(a, { a: 'fest', ...m }).event, 'short');
+  assert.equal(run(a, { a: 'fest', k: 'carrot', c: 99 }).c, 4);
+  assert(!a.p.bag.carrot);
+  stand(a, R.FOOD_DOOR);
+  assert.equal(run(a, { a: 'stall', k: 'dango' }).event, 'far'); // まだ あいていない
+  stand(a, R.FEST_DOOR);
+  run(a, { a: 'fest', k: 'money', c: 500 });
+  const pot = S.fest.pot, had = b.p.money, got = run(b, { a: 'fest', k: 'money', c: 9000 });
+  assert(got.start);
+  assert.equal(b.p.money, had - (R.FEST_GOAL - pot));
+  assert.equal(S.fest.pot, 0);
+  assert.equal(Object.keys(S.fest.last).length, 2);
+  assert.equal(run(b, { a: 'fest', k: 'money', c: 10 }).event, 'short'); // おおまつりの あいだは もう あつめない
+  stand(b, R.GOODS_DOOR);
+  assert.equal(run(b, { a: 'stall', k: 'myagura' }).event, 'stall');
+  assert.equal(b.p.bag.myagura, 1);
+  assert.equal(run(b, { a: 'stall', k: 'bed' }).event, 'far');
+  stand(b, R.FEST_DOOR);
+  const m0 = b.p.money, heard = a.s.messages.length;
+  assert.equal(run(b, { a: 'fire', k: 'big' }).event, 'fire');
+  assert.equal(b.p.money, m0 - R.FIREWORKS.big.cost);
+  assert(a.s.messages.slice(heard).some((q) => q.t === 'fw' && q.k === 'big')); // みんなに みえる
+  b.p.money = 10;
+  assert.equal(run(b, { a: 'fire', k: 's' }).event, 'short');
+  assert.equal(run(b, { a: 'fire', k: 'toString' }).event, 'far');
+  w.flush(); // 花火は まとめて ほぞんする
+  assert.deepEqual(load().S.fest, S.fest);
+  now += R.FEST_MS;
+  assert(!R.festOpen(S.fest, now));
+  while (R.weekdayOf(now) !== 6) now += R.DAY_MS;
+  assert(R.festOpen(S.fest, now) && !R.festBig(S.fest, now)); // 日ようは やたいだけ でる
+  assert.equal(R.festLv(S.fest, now), 0);
+});
+
+test('大きな船着き場：どの島でも置けて広場まで歩け、お客さんは人気度でふえ、あいさつは1人1回', (t) => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const s = R.newState(R.makeWorld(seed, 96, 80)), sites = R.planFarm(s, R.planSites(s, []));
+    assert(sites.wharf, 'seed ' + seed);
+    Object.assign(sites.wharf, R.FACILITIES.wharf.cost); R.setSites(s, sites); s.fest = R.newFest();
+    const now = (7 * 3000 + 6) * R.DAY_MS + 60e3, g = R.guests(s, now);
+    assert(g.length >= 3); R.guestPos(s, g[0], now);
+    assert(s.route.tiles.length, 'みち ' + seed);
+  }
+  const { load, join } = fixture(t), w = load(), S = w.S, a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb');
+  let now = (7 * 3000 + 6) * R.DAY_MS + 1000;
+  const run = (o, m) => { coastAction(w, o.s, o.p, m, now); return o.s.messages.at(-1); };
+  const { wharf } = S.sites;
+  a.p.x = b.p.x = (wharf.door % 96) + 0.5; a.p.y = b.p.y = Math.floor(wharf.door / 96) + 0.5;
+  assert.equal(R.guests(S, now).length, 0); // ふなつきばが なければ こない
+  Object.assign(a.p.bag, { wood: 80, stone: 50 }); a.p.money = 1200;
+  for (const [k, n] of Object.entries(R.FACILITIES.wharf.cost)) run(a, { a: 'give', site: 'wharf', k, n, rev: wharf.rev });
+  assert.equal(S.fest.fame, R.FAME.build);
+  const n1 = R.guests(S, now).length;
+  assert.equal(n1, R.guestCount(1));
+  now += 120e3;
+  for (const lv of [1, 5, 10]) {
+    S.fest.fame = R.FAME_LV[lv - 1]; delete S.fest.base;
+    const g = R.guests(S, now);
+    assert.equal(g.length, R.guestCount(lv));
+    assert.equal(new Set(g.map((q) => q.k)).size, g.length);
+    assert(g.every((q) => q.k < R.guestKinds(lv)) && g.some((q) => q.k >= R.guestKinds(lv) - 2));
+  }
+  S.fest.fame = 0; delete S.fest.base;
+  const q = R.guests(S, now)[0], at = R.guestPos(S, q, now);
+  for (const { p } of [a, b]) { p.x = 1; p.y = 1; }
+  assert.equal(run(a, { a: 'greet', id: q.id }).did, 'away');
+  for (const o of [a, b]) {
+    o.p.x = at.x; o.p.y = at.y; o.p.money = 0;
+    assert.equal(run(o, { a: 'greet', id: q.id }).first, true);
+    assert.equal(run(o, { a: 'greet', id: q.id }).did, 'met');
+    assert.equal(o.p.money, R.GUEST_TIP);
+  }
+  for (const id of [undefined, 5, 'x', '__proto__']) assert.equal(run(a, { a: 'greet', id }).did, 'away');
+  assert.equal(S.fest.fame, 2 * R.FAME.greet);
+  // とちゅうで レベルが あがっても いまの おきゃくさんは かわらない
+  const ids = R.guests(S, now).map((g) => g.id);
+  R.addFame(S.fest, 9000, now);
+  assert.deepEqual(R.guests(S, now).map((g) => g.id), ids);
+  now += 7 * R.DAY_MS;
+  assert(R.guests(S, now).length > ids.length);
+  // じかんが すぎたら だれも のこらない
+  assert.equal(R.guests(S, now + R.DAY_MS).length, 0);
+});
+
+test('しまづくり：おく・しまうで材料がもどり、人の物・家・畑・不正な値を守り、再起動しても残る', (t) => {
+  const { load, join } = fixture(t), w = load(), S = w.S, a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb');
+  const now = Date.now(), at = (x, y) => y * 96 + x, last = (o) => o.s.messages.filter((q) => q.t === 'gr').at(-1);
+  const go = (o, m) => { w.garden.message(o.s, o.p, m, now); return last(o); };
+  a.p.bag.stone = 5; a.p.money = 200; b.p.bag.stone = 50;
+  const row = [0, 1, 2, 3, 4, 5, 6].map((k) => at(45 + k, 45));
+  let r = go(a, { a: 'put', c: 'cobble', l: row });
+  assert.deepEqual([r.done, r.why, a.p.bag.stone], [5, 'short', undefined]);
+  assert.equal(b.s.messages.at(-1).t, 'gd'); assert.equal(b.s.messages.at(-1).d.length, 5);
+  r = go(b, { a: 'put', c: 'brick', l: row }); // 人の みちは かえられない
+  assert.equal(r.done, 2); assert.equal(S.garden.p.get(row[0])[0], 'cobble');
+  assert.equal(go(b, { a: 'lift', l: [row[0]] }).why, 'owner');
+  r = go(a, { a: 'put', c: 'lamp:3', l: [row[0]] }); // みちの うえに かざり
+  assert.equal(r.why, 'short');
+  assert.equal(go(a, { a: 'lift', l: row.slice(0, 5) }).done, 5); assert.equal(a.p.bag.stone, 5);
+  go(a, { a: 'put', c: 'lamp:3', l: [row[0]] }); assert.deepEqual([a.p.money, a.p.bag.stone], [140, 3]);
+  go(a, { a: 'put', c: 'lamp:5', l: [row[0]] }); assert.deepEqual([a.p.money, S.garden.d.get(row[0])[0]], [140, 'lamp:5']); // いろがえは ただ
+  for (const c of ['lamp', 'lamp:12', 'lamp:m1', 'flag:m9', 'cobble:1', '__proto__', 'constructor:1', 'tulip:8', 'x'.repeat(99), 5, null, undefined]) assert.equal(go(a, { a: 'put', c, l: [row[6]] }).done, 0, String(c));
+  assert.equal(go(a, { a: 'put', c: 'tulip:7', l: [at(46, 46)] }).why, 'short'); // にじいろは そだてないと ない
+  assert.equal(go(a, { a: 'put', c: 'tulip:0', l: [at(2, 2), at(48, 40), R.FEST_DOOR, -1, 1.5, 'a', 1e9] }).done, 0);
+  a.p.bag.wood = 9; go(a, { a: 'put', c: 'flag:m2', l: [at(46, 46)] }); go(a, { a: 'put', c: 'm1', l: [at(47, 46)] });
+  w.flush(); const again = load();
+  assert.deepEqual([...again.S.garden.d].sort(), [...S.garden.d].sort()); assert.deepEqual([...again.S.garden.p].sort(), [...S.garden.p].sort());
+  assert.deepEqual(again.S.garden.seen, S.garden.seen); assert.deepEqual(S.garden.seen, ['cobble', 'brick', 'lamp', 'flag']);
+  // うえを かざった ところは たがやせない・くさも はえない
+  const g = [...S.g.keys()].find((i) => S.g[i] === R.G.GRASS && S.o[i] === 0 && Gd.canPut(S, i));
+  S.garden.p.set(g, ['cobble', a.p.id]); a.p.x = (g % 96) + 0.5; a.p.y = Math.floor(g / 96) + 0.5;
+  assert.equal(R.apply(S, a.p, { a: 'till', i: g }, now + 9999).ok, false);
+  // いえの したに なる ものは もちぬしへ
+  const lot = [...S.g.keys()].find((i) => R.canBuild(S, i)); S.garden.d.set(lot, ['bench:1', b.p.id]); const m0 = b.p.money;
+  w.garden.clear(R.houseTiles(S, lot)); assert.equal(b.p.money, m0 + 50); assert(!S.garden.d.has(lot));
+});
+
+test('花：同じ種類が隣りあうと新しい色が咲き、水やりで増えやすい。上限をこえない', (t) => {
+  const run = (watered) => {
+    let born = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const S = R.newState(R.makeWorld(seed, 96, 80)); S.garden = Gd.newGarden(); S.sites = {};
+      for (let k = 0; k < 4; k++) { S.garden.d.set(45 * 96 + 42 + k * 3, ['rose:0', 'a', watered ? 99 : 0]); S.garden.d.set(45 * 96 + 43 + k * 3, ['rose:2', 'a', watered ? 99 : 0]); }
+      const list = Gd.bloom(S, 100); born += list.length;
+      for (const [i, c] of list) { assert(['rose:3', 'rose:0', 'rose:2'].includes(c)); assert(Gd.canPut(S, i)); }
+    }
+    return born;
+  };
+  const dry = run(false), wet = run(true);
+  assert(dry > 0 && wet > dry * 3, dry + ' ' + wet);
+  assert.equal(Gd.mixColor(0, 2, 0.9), 3); assert.equal(Gd.mixColor(6, 4, 0), 7);
+  const S = R.newState(R.makeWorld(5, 96, 80)); S.garden = Gd.newGarden(); S.sites = {};
+  for (let i = 0; i < S.g.length && S.garden.d.size < 300; i++) if (Gd.canPut(S, i)) S.garden.d.set(i, ['tulip:0', 'a']);
+  for (let d = 1; d < 200; d++) Gd.bloom(S, d);
+  assert(S.garden.d.size <= Gd.FLOWER_MAX);
+  // そだてた いろは しまうと てもちに なり、また うえられる
+  const P = { id: 'a', bag: {}, money: 0 }; S.garden = Gd.newGarden(); S.garden.d.set(45 * 96 + 42, ['tulip:7', 'a']);
+  Gd.lift(S, P, [45 * 96 + 42]); assert.deepEqual(P.yard, { 'tulip:7': 1 }); assert.equal(P.money, 0);
+  assert.equal(Gd.put(S, P, 'tulip:7', [45 * 96 + 43, 45 * 96 + 44]).done.length, 1); assert.deepEqual(P.yard, {});
+});
+
+test('見た目：マイデザインと色はみんなに届き、変な値は入らない', (t) => {
+  const { load, join } = fixture(t), w = load(), a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb');
+  const set = (k, v) => w.garden.look(a.s, a.p, { k, v }), D = 'a'.repeat(256);
+  set('d0', D); set('cl', 'm0'); set('hat', 'crown'); set('roof', 3);
+  assert.deepEqual(b.s.messages.at(-1), { t: 'look', id: a.p.id, L: { roof: 3 } });
+  const n = b.s.messages.length;
+  for (const [k, v] of [['d0', 'zz'], ['d9', D], ['hat', 'toString'], ['roof', 99], ['roof', '1'], ['__proto__', 1], ['cl', 'm8'], ['wall', -1]]) set(k, v);
+  assert.equal(b.s.messages.length, n);
+  assert.deepEqual(a.p.look, { d0: D, cl: 'm0', hat: 'crown', roof: 3 });
+  w.flush(); assert.deepEqual(load().garden.looks()[a.p.id], a.p.look);
+});
+
+test('部屋：家具の色と向きは持ち主が部屋の中でだけ変えられ、しき物は家具と重ねられる', (t) => {
+  const { load, join } = fixture(t), w = load(), S = w.S, a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb');
+  const h = [...S.g.keys()].find((i) => R.canBuild(S, i));
+  S.house.set(h, { own: a.p.id, f: [['rug', 3, 2], ['poster', 1, 0]], starterBed: true });
+  a.p.bag.chair = 1; a.p.in = b.p.in = h; let n = 0; const go = (o, m) => { w.act(o.s, o.p, { n: ++n, i: h, ...m }, Date.now()); return o.s.messages.findLast((q) => q.t === 'r').ok; };
+  assert(go(a, { a: 'place', k: 'chair', x: 3, y: 2 })); // しきものの うえ
+  assert(go(a, { a: 'style', x: 3, y: 2, c: 4, m: 1 })); // うえの いすが さき
+  assert(go(a, { a: 'style', x: 4, y: 3, c: 'm3', m: 0 }));
+  assert.deepEqual(S.house.get(h).f, [['rug', 3, 2, 'm3', 0], ['poster', 1, 0], ['chair', 3, 2, 4, 1]]);
+  for (const m of [{ x: 3, y: 2, c: 'm1', m: 0 }, { x: 3, y: 2, c: 10, m: 0 }, { x: 3, y: 2, c: 1 }, { x: 8, y: 5, c: 1, m: 0 }, { x: 4, y: 3, c: 'm9', m: 0 }]) assert(!go(a, { a: 'style', ...m }));
+  assert(!go(b, { a: 'style', x: 3, y: 2, c: 1, m: 0 }));
+  assert(go(a, { a: 'style', x: 3, y: 2, c: null, m: 0 })); assert.equal(S.house.get(h).f[2].length, 3);
+  a.p.in = -1; assert(!go(a, { a: 'style', x: 3, y: 2, c: 1, m: 0 }));
+  w.flush(); assert.deepEqual(load().S.house.get(h).f, S.house.get(h).f);
+});
+
+test('かいがら：まいあさ場所が変わり、ひとりずつ拾え、びんは花の苗になる。通信は本人だけ', (t) => {
+  for (let seed = 1; seed < 200; seed++) { const S = R.newState(R.makeWorld(seed, 96, 80)), a = Gd.shellSpots(S, 5), c = Gd.shellSpots(S, 6); assert.equal(new Set(a).size, 13); assert.notDeepEqual(a, c); for (const i of a) assert(R.walkable(S, i)); }
+  const { load, join } = fixture(t), w = load(), S = w.S, a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb'), now = Date.now(), L = Gd.shellSpots(S, R.dayOf(now));
+  const pick = (o, v) => { o.p.x = (L[v] % 96) + 0.5; o.p.y = Math.floor(L[v] / 96) + 0.5; w.garden.message(o.s, o.p, { a: 'shell', v }, now); return o.s.messages.at(-1); };
+  const heard = b.s.messages.length; assert.equal(pick(a, 0).got.k, 'shell'); assert.equal(pick(a, 0).why, 'target'); assert.equal(a.p.bag.shell, 1); assert.equal(b.s.messages.length, heard);
+  assert.equal(pick(b, 0).got.k, 'shell');
+  const got = pick(a, Gd.SHELL_N).got; assert(Gd.spec(got.code).yard); assert.equal(a.p.yard[got.code], 1);
+  a.p.x = a.p.y = 1; w.garden.message(a.s, a.p, { a: 'shell', v: 1 }, now); assert.equal(a.s.messages.at(-1).why, 'far');
+});
+
+test('えはがき：相手だけに届き、いなくても残り、12通まで。不正な絵や自分あては通らない', (t) => {
+  const { load, join } = fixture(t), w = load(), a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb'), c = join(w, 'cccccccccccccccc'), d = 'b'.repeat(256), now = Date.now();
+  const heard = c.s.messages.length; w.garden.post(a.s, a.p, { to: b.p.id, d }, now);
+  assert.equal(b.s.messages.at(-1).l.av, a.p.av); assert.equal(a.s.messages.at(-1).sent, 1); assert.equal(c.s.messages.length, heard);
+  for (const m of [{ to: a.p.id, d }, { to: 'zzz', d }, { to: b.p.id, d: 'x' }, { to: b.p.id }, {}, { to: '__proto__', d }]) w.garden.post(a.s, a.p, m, now);
+  assert.equal(b.p.mail.length, 1);
+  for (let k = 0; k < 20; k++) w.garden.post(a.s, a.p, { to: b.p.id, d }, now);
+  assert.equal(b.p.mail.length, Gd.MAIL_MAX); assert.equal(a.s.messages.at(-1).sent, 0);
+  w.garden.post(b.s, b.p, { drop: 3 }, now); assert.equal(b.p.mail.length, 11);
+  w.flush(); assert.equal(load().players.get(b.p.id).mail.length, 11);
 });

@@ -9,7 +9,10 @@ export function initCoast(world, saved) {
   R.setSites(s, sites);
   const layout = saved?.layout || R.planCoast(s);
   const bridge = saved?.bridge || { wood: 0, stone: 0, money: 0, rev: 0, by: {} };
-  world.coast = { sites, layout, bridge, picked: saved?.picked || {}, farm: saved?.farm || R.newFarm() };
+  world.coast = { sites, layout, bridge, picked: saved?.picked || {}, farm: saved?.farm || R.newFarm(), fest: saved?.fest || R.newFest() };
+  s.fest = world.coast.fest;
+  // 人気度が できる まえの しまは、いま ある しせつの ぶんから はじめる
+  s.fest.fame ??= Object.keys(sites).filter((k) => R.finished(k, sites[k])).length * R.FAME.build;
   s.farm = world.coast.farm;
   R.setCoast(s, layout, bridge);
   world.casts = new Map();
@@ -110,6 +113,7 @@ export function coastAction(w, ws, p, m, now) {
       target.by[p.id] = p.av;
       if (local) {
         extra = { site: m.site };
+        if (R.finished(m.site, target)) R.addFame(s.fest, R.FAME.build, now);
         R.setSites(s, s.sites);
         // こやが できたら、にわとりが 1わ やってくる
         if (m.site === 'barn' && R.finished('barn', target) && !s.farm.herd.length) s.farm.herd.push(R.newBeast('hen', p.id));
@@ -144,6 +148,45 @@ export function coastAction(w, ws, p, m, now) {
       w.posQ.add(p.id);
       w.posT ||= setTimeout(() => w.sendPos(), 150);
       extra = { x: p.x, y: p.y, back: !!m.back, isle: m.isle ?? 0 };
+      break;
+    }
+    case 'fest': {
+      if (!near(R.FEST_DOOR)) return answer('far');
+      const got = R.festGive(s, p, m.k, m.c, now);
+      if (!got) return answer('short');
+      shared = 'fest';
+      extra = { k: m.k, ...got };
+      break;
+    }
+    case 'fire': {
+      const spec = typeof m.k === 'string' && Object.hasOwn(R.FIREWORKS, m.k) && R.FIREWORKS[m.k];
+      if (!spec || !near(R.FEST_DOOR)) return answer('far');
+      if (p.money < spec.cost) return answer('short');
+      p.money -= spec.cost;
+      R.addFame(s.fest, spec.cost, now);
+      shared = 'fest';
+      w.all({ t: 'fw', k: m.k, seed: Math.floor(Math.random() * 1e9), av: p.av });
+      break;
+    }
+    case 'greet': {
+      const q = typeof m.id === 'string' && R.guests(s, now).find((g) => g.id === m.id);
+      const at = q && R.guestPos(s, q, now);
+      if (!at || Math.hypot(p.x - at.x, p.y - at.y) > 3.2) return answer('greet', { id: m.id, did: 'away' });
+      const did = R.greet(s, p, m.id, now);
+      if (!did) return answer('greet', { id: m.id, did: 'met' });
+      shared = 'fest';
+      extra = { id: m.id, ...did };
+      break;
+    }
+    case 'stall': {
+      const good = R.FEST_GOODS.find(([k]) => k === m.k),
+        food = R.FEST_FOOD.includes(m.k);
+      if ((!good && !food) || !near(food ? R.FOOD_DOOR : R.GOODS_DOOR) || !R.festOpen(s.fest, now)) return answer('far');
+      const cost = R.ITEMS[m.k].fest;
+      if ((good && R.festLv(s.fest, now) < good[1]) || p.money < cost) return answer('short');
+      p.money -= cost;
+      p.bag[m.k] = (p.bag[m.k] || 0) + 1;
+      extra = { k: m.k };
       break;
     }
     case 'forage': {
@@ -223,8 +266,12 @@ export function coastAction(w, ws, p, m, now) {
   }
   w.dirty.p.add(p.id);
   if (shared) w.dirty.meta = true;
-  w.ctx.storage.transactionSync(() => w.flush());
-  if (shared) w.all({ t: 'coast', bridge: b, picked, sites: s.sites, farm: s.farm });
+  // 花火と あいさつは つづけて おこるので、ほぞんは まとめる（3びょうに 1ど）
+  if (m.a === 'fire' || m.a === 'greet') w.later();
+  else w.ctx.storage.transactionSync(() => w.flush());
+  // かわった ところだけ くばる
+  if (shared === 'fest') w.all({ t: 'coast', fest: s.fest });
+  else if (shared) w.all({ t: 'coast', bridge: b, picked, sites: s.sites, farm: s.farm, fest: s.fest });
   answer(event, extra);
 }
 

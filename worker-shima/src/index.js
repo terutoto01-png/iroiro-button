@@ -5,6 +5,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initCoast, coastAction } from './coast.js';
 import { Social } from './social.js';
+import { Garden } from './garden.js';
 import * as R from '../../shima/rules.js';
 
 const W = 96, H = 80, CH = 16; // しまの おおきさ・ひとつの かたまり
@@ -80,6 +81,7 @@ export class Island extends DurableObject {
     }
     if(this.dirty.h.size)this.ctx.storage.transactionSync(()=>this.flush());
     initCoast(this,meta && JSON.parse(meta.v).coast);
+    this.garden = new Garden(this);
     this.use('wake');
   }
   chunkOf(i) { return Math.floor(R.ty(this.S, i) / CH) * (W / CH) + Math.floor(R.tx(this.S, i) / CH); }
@@ -96,6 +98,7 @@ export class Island extends DurableObject {
     for (const i of this.dirty.h) { const h = this.S.house.get(i); if (h) q('INSERT OR REPLACE INTO house (i, v) VALUES (?, ?)', i, JSON.stringify(h)); else q('DELETE FROM house WHERE i = ?', i); rows++; }
     for (const id of this.dirty.p) { const p = this.players.get(id); if (p) { this.syncDex(p); q('INSERT OR REPLACE INTO player (id, v) VALUES (?, ?)', id, JSON.stringify(p)); rows++; } }
     if (this.dirty.meta || this.dirty.c.size) { const S = this.S; q("INSERT OR REPLACE INTO meta (k, v) VALUES ('world', ?)", JSON.stringify({ W: S.W, H: S.H, seed: S.seed, day: S.day, sold: S.sold, bench:this.bench, stock:this.stock, coast:this.coast, ver: this.ver })); rows++; }
+    rows += this.garden?.flush() || 0;
     this.dirty = { c: new Set(), p: new Set(), cr: new Set(), h: new Set(), meta: false };
     if (rows) { this.use('rows', rows + 1); this.saveUse(); }
   }
@@ -139,7 +142,7 @@ export class Island extends DurableObject {
     const next = Math.min(list[idx].need, (ms.p[idx] || 0) + delta);
     if (next !== ms.p[idx]) { ms.p[idx] = next; this.dirty.p.add(p.id); }
   }
-  mine(p) { this.syncDex(p); return { grove:p.grove||null, dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  mine(p) { this.syncDex(p); return { grove:p.grove||null, yard:p.yard||{}, shore:p.shore||null, met:p.met||[], pals:p.pals||[], dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || [], h.lv || 0]; }
 
   async webSocketMessage(ws, raw) {
@@ -162,6 +165,9 @@ export class Island extends DurableObject {
       if(now-(P.wave||0)>1000){P.wave=now;for(const peer of this.social.peers(P.in)) this.send(peer,{t:'wave',id:P.id});}
       return;
     }
+    if (m.t === 'gd') return this.garden.message(ws, P, m, now);
+    if (m.t === 'post') return this.garden.post(ws, P, m, now);
+    if (m.t === 'look') return this.garden.look(ws, P, m);
     if (m.t === 'shore') return coastAction(this,ws,P,m,now);
     if (m.t === 'pose') return this.social.move(ws,P,m);
     if (m.t === 'donate') return this.social.donate(ws,P,m);
@@ -209,7 +215,8 @@ export class Island extends DurableObject {
   advanceDay(now) {
     const day=R.dayOf(now);
     if (this.S.day===day) return;
-    const tiles=R.daily(this.S,now,this.players.values());
+    const last=this.S.day, tiles=R.daily(this.S,now,this.players.values());
+    if(last)this.garden.morning(last,day);
     if(tiles.length)this.changed(tiles,null);
     this.dirty.meta=true;
     this.refreshMine(day);
@@ -237,7 +244,7 @@ export class Island extends DurableObject {
     this.ensureMissions(P, now);
     ws.serializeAttachment({ pid: P.id, h:null });
     const others = [...this.online()].filter(p => p.id !== P.id).map(p => this.pub(p));
-    const w = { t: 'w', stock:this.stock, coast:{...this.coast,cave:undefined}, bench:this.bench, epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
+    const w = { t: 'w', stock:this.stock, coast:{...this.coast,cave:undefined}, bench:this.bench, garden:m.epoch===this.epoch&&m.gv===this.garden.ver?undefined:this.garden.all(), looks:this.garden.looks(), mail:P.mail||[], folk:[...this.players.values()].filter(p=>p.id!==P.id&&(p.look||R.houseOf(this.S,p.id)>=0)).map(p=>[p.id,p.av]), epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
     const since = m.epoch === this.epoch && this.log.length && m.v >= this.log[0].v - 1 ? m.v : -1;
     if (since >= 0) { const set = new Set(); for (const e of this.log) if (e.v > since) for (const i of e.tiles) set.add(i); w.d = [...set].map(i => R.tileInfo(this.S, i)); }
     else { const S = this.S; w.full = { W: S.W, H: S.H, seed: S.seed, g: b64(S.g), o: b64(S.o), d: [...new Set([...S.hp.keys(), ...S.crop.keys()])].map(i => R.tileInfo(S, i)) }; }
@@ -267,11 +274,11 @@ export class Island extends DurableObject {
 
   act(ws, P, m, now) {
     if (!Number.isInteger(m.n)) return;
-    const a = { a: String(m.a), i: m.i, k: typeof m.k === 'string' ? m.k : '', c: m.c, x: m.x, y: m.y, v: m.v };
+    const a = { a: String(m.a), i: m.i, k: typeof m.k === 'string' ? m.k : '', c: m.c, x: m.x, y: m.y, v: m.v, m: m.m };
     this.advanceDay(now);
     let tiles = [];
     const occupied = a.a==='build' && Number.isInteger(a.i) && [...this.online()].some(q=>R.houseTiles(this.S,a.i).includes(Math.floor(q.y)*W+Math.floor(q.x)));
-    const wrongRoom = ['place','take','deco','expand'].includes(a.a) ? P.in!==a.i : P.in>=0 && a.a!=='eat';
+    const wrongRoom = ['place','take','deco','expand','style'].includes(a.a) ? P.in!==a.i : P.in>=0 && a.a!=='eat';
     const res = occupied||wrongRoom ? {ok:false,why:'target'} : R.apply(this.S, P, a, now);
     if(res.ok && a.a==='take')this.social.removed(a.i,this.S.house.get(a.i));
     if (res.ok) {
@@ -279,6 +286,7 @@ export class Island extends DurableObject {
       if (a.a === 'harvest') this.progMission(P, 'harvest', now);
       if (a.a === 'gift') this.progMission(P, 'gift', now);
       for (const [id, k, n] of res.gave || []) if (id !== P.id) { const q = this.players.get(id); if (q) { q.bag[k] = (q.bag[k] || 0) + n; this.dirty.p.add(id); this.giveTo(id, q); } }
+      if (a.a === 'build') this.garden.clear(res.tiles);
       tiles = tiles.concat(res.tiles); if (res.sold) this.dirty.meta = true;
       for (const i of res.houses || []) { this.dirty.h.add(i); this.all({ t: 'h', h: this.hs(i) }, ws); }
     }
