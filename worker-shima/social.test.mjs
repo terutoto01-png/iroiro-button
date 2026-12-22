@@ -284,7 +284,7 @@ test('橋の開通前に木工所と食堂を共同建設し、再送と再起�
       p.money = spec.cost.money;
       p.bag.wood = spec.cost.wood;
     }
-    assert(!R.walkable(w.S, i - 96));
+    if (site !== 'port') assert(!R.walkable(w.S, i - 96)); // さんばしは道をふさがない
     if (spec.recipes.length) assert.equal(call(a, { a: 'make', k: spec.recipes[0][0], rev }), 'far');
     assert.equal(call(a, first), 'give');
     assert.equal(call(b, first), 'short');
@@ -316,7 +316,7 @@ test('橋の開通前に木工所と食堂を共同建設し、再送と再起�
   assert(!R.bridgeOpen(restored.coast.bridge));
 });
 
-import { dungeon, miner, enterRun, play, FLOORS } from '../shima/mine.js';
+import { dungeon, miner, enterRun, play, loadout, FLOORS } from '../shima/mine.js';
 test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、翌日更新', (t) => {
   const { load, join } = fixture(t),
     w = load(),
@@ -586,13 +586,13 @@ test('新作物・新料理・上位装備（水晶のつるぎ・金のよろ�
   const need = R.growMs(w.S, 'strawberry');
   assert.equal(R.apply(w.S, a.p, { a: 'harvest', i: soil }, now + need - 1).ok, false);
   assert.equal(R.apply(w.S, a.p, { a: 'harvest', i: soil }, now + need).ok, true);
-  assert.equal(a.p.bag.strawberry, 1);
+  assert.equal(a.p.bag.strawberry, 2);
 
   // 食堂でしまカレーを作り、木工所で水槽とトロフィーを作る
   for (const [siteKey, items] of [
     ['cafe', { carrot: 1, tomato: 1, pumpkin: 1 }],
     ['mill', { wood: 4, shard: 2, butterfly: 1, gold: 1, gem: 1, stone: 2 }],
-    ['forge', { shard: 3, silver: 3, iron: 1, gold: 2, gem: 1 }],
+    ['forge', { shard: 8, silver: 8, iron: 3, gold: 6, gem: 2 }],
   ]) {
     const site = w.S.sites[siteKey];
     Object.assign(site, R.FACILITIES[siteKey].cost);
@@ -680,7 +680,7 @@ test('おうち拡張（Lv1→Lv2→Lv3）とまいにちミッションの進�
 
   // まいにちミッション：進捗を進めて報酬を受け取り、二重受取を拒否
   const now = Date.now();
-  const list = R.dailyMissions(w.S.seed, R.dayOf(now));
+  const list = R.missionList(w.ensureMissions(a.p, now), w.S.seed, R.dayOf(now));
   assert.equal(list.length, 3);
   w.progMission(a.p, list[0].id, now, list[0].need);
   const beforeMoney = a.p.money;
@@ -695,4 +695,239 @@ test('おうち拡張（Lv1→Lv2→Lv3）とまいにちミッションの進�
   const reloaded = load();
   assert.equal(reloaded.S.house.get(lot).lv, 2);
   assert.equal(reloaded.players.get(a.p.id).rank, 1);
+});
+
+test('ミッションは いま できる ことだけ。朝に決めた内容は工事が終わっても変わらない', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa');
+  assert.deepEqual([...a.s.messages.find((m) => m.t === 'w').me.ms.ids].sort(), ['gather', 'gift', 'harvest']);
+  const start = Math.ceil(Date.now() / R.WEEK_MS + 1) * R.WEEK_MS;
+  const seen = (from) => {
+    const ids = new Set();
+    for (let d = from; d < from + 60; d++) {
+      w.advanceDay(start + d * R.DAY_MS);
+      const m = a.s.messages.findLast((q) => q.t === 'day');
+      assert.equal(m.ms.day, w.S.day);
+      assert.equal(new Set(m.ms.ids).size, 3);
+      m.ms.ids.forEach((id) => ids.add(id));
+    }
+    return [...ids].sort();
+  };
+  assert.deepEqual(seen(0), ['gather', 'gift', 'harvest']);
+  const before = [...a.p.ms.ids];
+  Object.assign(w.S.sites.cafe, R.FACILITIES.cafe.cost);
+  Object.assign(w.S.sites.mine, R.FACILITIES.mine.cost);
+  Object.assign(w.S.bridge, R.BRIDGE_COST);
+  assert.deepEqual(w.ensureMissions(a.p, start + 59 * R.DAY_MS).ids, before);
+  assert.deepEqual(seen(60), ['cook', 'fish', 'gather', 'gift', 'harvest', 'mine']);
+  // 今週の洞窟を終えた人には洞窟のお題を出さない
+  const now = start + 200 * R.DAY_MS;
+  a.p.miner = { week: R.weekOf(now), won: true };
+  assert.equal(R.missionOpen(w.S, a.p, 'mine', now), false);
+  assert.equal(R.missionOpen(w.S, a.p, 'mine', now + R.WEEK_MS), true);
+});
+
+test('洞窟のほうびはマスごとに週1回。入り直しても増えず、翌週にもどる', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const p = { bag: {}, gear: {}, money: 0 };
+    const run = (week) => {
+      const cave = dungeon(seed, week, R.hash);
+      if (p.miner?.week !== week) p.miner = miner(week, p, R.ITEMS);
+      enterRun(cave, p, R.ITEMS);
+      p.miner.hp = p.miner.maxHp = 18;
+      for (let j = 0; j < 100 && p.miner.target.kind !== 'boss'; j++) {
+        p.miner.hp = 18;
+        play(cave, p, { week, seq: p.miner.seq, step: true }, R.ITEMS, 0);
+      }
+      assert.equal(p.miner.target.kind, 'boss');
+      return JSON.stringify([p.bag, p.money]);
+    };
+    const first = run(1);
+    assert.notEqual(first, '[{},0]');
+    p.miner = JSON.parse(JSON.stringify(p.miner)); // 保存して読み直す
+    assert.equal(run(1), first);
+    assert.equal(run(1), first);
+    assert.notEqual(run(2), first);
+  }
+});
+
+test('木と岩は元の場所に少しずつ戻り、家・店・畑・施設・人のそばには生えない', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const S = R.newState(R.makeWorld(seed, 96, 80));
+    const wild = S.o.slice();
+    R.planSites(S, []);
+    const cut = [];
+    S.o.forEach((o, i) => {
+      if ([1, 3, 4].includes(o)) {
+        S.o[i] = i % 3 ? 0 : R.O.STUMP;
+        cut.push(i);
+      }
+    });
+    // 切りひらいた森に家と畑
+    const lot = cut.find((i) => { for (const j of R.houseTiles(S, i)) if (S.g[j] !== R.G.GRASS || S.o[j] === R.O.SHOP) return false; return true; });
+    for (const j of R.houseTiles(S, lot)) S.o[j] = R.O.HOUSE;
+    S.house.set(lot, { own: 'a', f: [] });
+    const field = cut.find((i) => S.o[i] !== R.O.HOUSE && Math.hypot((i % 96) - (lot % 96), Math.floor(i / 96) - Math.floor(lot / 96)) > 12);
+    S.o[field] = 0;
+    S.g[field] = R.G.SOIL;
+    const man = { x: (cut.at(-1) % 96) + 0.5, y: Math.floor(cut.at(-1) / 96) + 0.5 };
+    const count = () => cut.filter((i) => S.o[i] === wild[i]).length;
+    S.day = 1000;
+    R.daily(S, 1001 * R.DAY_MS, [man]);
+    assert(count() < cut.length * 0.03, '1朝で戻りすぎない');
+    R.daily(S, 9000 * R.DAY_MS, [man]);
+    assert(count() > cut.length * 0.08 && count() < cut.length * 0.3, '長い留守でも戻りすぎない');
+    for (let d = 9001; d < 9700; d++) R.daily(S, d * R.DAY_MS, [man]);
+    assert(count() > cut.length * 0.75);
+    const far = (i, j, r) => Math.max(Math.abs((i % 96) - (j % 96)), Math.abs(Math.floor(i / 96) - Math.floor(j / 96))) > r;
+    const blocked = [...S.o.keys()].filter((i) => [1, 3, 4].includes(S.o[i]));
+    for (const i of blocked) {
+      assert.equal(S.o[i], wild[i]);
+      for (const j of R.houseTiles(S, lot)) assert(far(i, j, R.YARD));
+      for (const j of S.reserved) assert(far(i, j, 2));
+      assert(far(i, field, 1));
+      assert(far(i, cut.at(-1), 1));
+    }
+  }
+});
+
+test('装備の説明は洞窟で使う値と同じ', () => {
+  assert.equal(R.ITEMS.sword.effect, '攻撃4');
+  assert.equal(R.ITEMS.hammer.effect, '攻撃7・採掘＋1');
+  assert.equal(R.ITEMS.gold_armor.effect, 'HP＋24・防御6・反撃4');
+  for (const [k, it] of Object.entries(R.ITEMS)) if (it.slot) {
+    const g = loadout({ bag: { [k]: 1 }, gear: { [it.slot]: k } }, R.ITEMS);
+    if (it.slot === 'weapon') assert.equal(g.power, it.power);
+    else assert.deepEqual([g.maxHp, g.def, g.counter], [18 + it.hp, it.def, it.counter || 0]);
+  }
+});
+
+test('船の乗り場は西の浜、どうぶつの島は海の上。船ができるまで渡れない', () => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const s = R.newState(R.makeWorld(seed, 96, 80));
+    const sites = R.planFarm(s, R.planSites(s, []));
+    const { port, barn } = sites;
+    assert(port, 'seed ' + seed);
+    assert.equal(s.g[port.door], R.G.SAND);
+    for (let u = 1; u <= 4; u++) assert.equal(s.g[port.door - u], R.G.WATER);
+    assert.equal(barn.door, R.BARN_DOOR);
+    const reach = (from) => {
+      const seen = new Set([from]);
+      for (const i of seen) for (const j of [i + 1, i - 1, i + 96, i - 96]) if (!seen.has(j) && Math.abs((i % 96) - (j % 96)) <= 1 && R.walkable(s, j)) seen.add(j);
+      return seen;
+    };
+    assert(reach(41 * 96 + 48).has(port.door));
+    assert(!R.walkable(s, R.FARM_DOCK));
+    Object.assign(port, R.FACILITIES.port.cost);
+    R.setSites(s, sites);
+    const isle = reach(R.FARM_DOCK);
+    for (const i of [barn.door, ...R.FARM_TUFTS]) assert(isle.has(i), 'goal ' + i);
+    assert(!R.walkable(s, barn.door - 96));
+    for (let v = 0; v < 8; v++) for (let k = 0; k < 40; k++) {
+      const q = R.beastPos(s, v, 1e12 + k * 3100);
+      assert(isle.has(Math.floor(q.y) * 96 + Math.floor(q.x)), 'どうぶつが陸にいる');
+    }
+  }
+});
+
+test('どうぶつの島：渡る・小屋・えさ・ひとりずつ受け取る・なかよし・増築・再起動', (t) => {
+  const { load, join } = fixture(t),
+    w = load(),
+    a = join(w, 'aaaaaaaaaaaaaaaa'),
+    b = join(w, 'bbbbbbbbbbbbbbbb');
+  const S = w.S;
+  let now = R.DAY_MS * 50000 + 1000;
+  const run = (o, m) => { coastAction(w, o.s, o.p, m, now); return o.s.messages.at(-1); };
+  const stand = (o, i) => { o.p.x = (i % 96) + 0.5; o.p.y = Math.floor(i / 96) + 0.5; };
+  const by = (o, v) => { const q = R.beastPos(S, v, now); o.p.x = q.x; o.p.y = q.y; };
+  const care = (o, v = 0) => { by(o, v); return run(o, { a: 'care', v }); };
+  const port = S.sites.port;
+  stand(a, port.door);
+  assert.equal(run(a, { a: 'sail' }).event, 'far');
+  a.p.bag.wood = 200; a.p.bag.stone = 100; a.p.money = 5000;
+  const build = (site) => { for (const [k, n] of Object.entries(R.FACILITIES[site].cost)) assert.equal(run(a, { a: 'give', site, k, n, rev: S.sites[site].rev }).event, 'give'); };
+  build('port');
+  stand(b, 41 * 96 + 48);
+  assert.equal(run(b, { a: 'sail' }).event, 'far');
+  assert.equal(run(a, { a: 'sail' }).event, 'sail');
+  assert(R.onFarm(S, Math.floor(a.p.y) * 96 + Math.floor(a.p.x)));
+  // 出航のあとに届いた出発前の位置は無視（位置の打ち直しで行き先を消さない）。関係ない場所なら打ち直す
+  const sent = a.s.messages.length, at = [a.p.x, a.p.y];
+  const x = (port.door % 96) + 0.5, y = Math.floor(port.door / 96) + 0.5;
+  w.move(a.s, a.p, { x, y, h: -1 }, now + 60);
+  assert.equal(a.s.messages.length, sent);
+  assert.deepEqual([a.p.x, a.p.y], at);
+  w.move(a.s, a.p, { x: 48.5, y: 41.5, h: -1 }, now + 80);
+  assert.equal(a.s.messages.at(-1).t, 'pos');
+  w.move(a.s, a.p, { x, y, h: -1 }, now + 6000);
+  assert.equal(a.s.messages.at(-1).t, 'pos');
+  stand(b, port.door);
+  run(b, { a: 'sail' });
+  assert.equal(run(b, { a: 'adopt', k: 'hen', rev: 0 }).event, 'far');
+  stand(a, R.BARN_DOOR);
+  build('barn');
+  assert.equal(S.farm.herd.length, 1);
+  assert.equal(S.farm.herd[0].k, 'hen');
+  // えさが無ければ なでる → もう何もできない
+  assert.equal(care(b).did, 'pet');
+  assert.equal(care(b).did, 'hungry');
+  // くさは島で毎朝ひろえる
+  stand(b, R.FARM_TUFTS[0]);
+  assert.equal(run(b, { a: 'gather', i: R.FARM_TUFTS[0] }).n, 3);
+  assert.equal(run(b, { a: 'gather', i: R.FARM_TUFTS[0] }).event, 'gone');
+  assert.equal(care(b).did, 'feed');
+  assert.equal(b.p.bag.weed, 2);
+  assert.equal(care(b).did, 'happy');
+  now += R.BEAST_MS;
+  assert.deepEqual([care(b).did, b.p.bag.egg], ['take', 1]);
+  // 先に次のえさをあげられても、ほかの人の分は残る
+  assert.equal(care(b).did, 'feed');
+  now += R.BEAST_MS;
+  assert.equal(care(a).did, 'take');
+  assert(a.p.bag.egg >= 1 && a.p.bag.egg <= 3);
+  const eggs = a.p.bag.egg;
+  assert.notEqual(care(a).did, 'take');
+  assert.equal(a.p.bag.egg, eggs);
+  // なかよしになると2倍
+  S.farm.herd[0].love = R.LOVE_MAX;
+  const had = b.p.bag.egg;
+  assert.equal(care(b).n, 2);
+  assert.equal(b.p.bag.egg, had + 2);
+  // むかえる: 古い番号・上限・増築
+  stand(a, R.BARN_DOOR);
+  const cost = R.beastCost(S.farm, 'hen'), before = a.p.money;
+  assert(cost > R.BEASTS.hen.cost);
+  assert.equal(run(a, { a: 'adopt', k: 'hen', rev: 0 }).event, 'adopt');
+  assert.equal(a.p.money, before - cost);
+  assert.equal(run(a, { a: 'adopt', k: 'hen', rev: 0 }).event, 'barnChanged');
+  assert.equal(run(a, { a: 'adopt', k: '__proto__', rev: 1 }).event, 'short');
+  run(a, { a: 'adopt', k: 'cow', rev: 1 });
+  run(a, { a: 'adopt', k: 'lamb', rev: 2 });
+  assert.equal(S.farm.herd.length, 4);
+  assert.equal(run(a, { a: 'adopt', k: 'hen', rev: 3 }).event, 'short');
+  assert.equal(run(a, { a: 'barnup', rev: 3 }).event, 'barnup');
+  assert.equal(run(a, { a: 'adopt', k: 'hen', rev: 4 }).event, 'adopt');
+  assert.equal(R.missionOpen(S, a.p, 'care', now), true);
+  // 別の島の人の動物は遠くてさわれない
+  stand(b, port.door);
+  assert.equal(run(b, { a: 'care', v: 0 }).event, 'far');
+  const again = load();
+  assert.deepEqual(again.S.farm, S.farm);
+  assert(again.S.farmland);
+  stand(a, R.FARM_DOCK);
+  assert.equal(run(a, { a: 'sail', back: true }).event, 'sail');
+  assert.equal(Math.floor(a.p.y) * 96 + Math.floor(a.p.x), port.door);
+});
+
+test('前からある島にも乗り場と小屋があとから足され、ほかの工事は変わらない', (t) => {
+  const { load } = fixture(t), w = load();
+  const old = structuredClone(w.coast);
+  delete old.sites.port; delete old.sites.barn; delete old.farm;
+  Object.assign(old.sites.mill, R.FACILITIES.mill.cost);
+  w.coast = old; w.dirty.meta = true; w.flush();
+  const again = load();
+  assert(again.S.sites.port && again.S.sites.barn);
+  assert.deepEqual(again.S.sites.mill, old.sites.mill);
+  assert.deepEqual(again.S.farm, R.newFarm());
 });

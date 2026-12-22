@@ -1,6 +1,6 @@
-import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=7';
+import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=9';
 import { drawGear } from './gear-art.js?v=3';
-import { ITEMS, untilReset } from './rules.js?v=17';
+import { ITEMS, untilReset } from './rules.js?v=19';
 
 const oreColors = { iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
 const oreNames = { iron: '鉄', silver: '銀', gold: '金', shard: '水晶', gem: '宝石', star: 'ほしのかけら' };
@@ -174,9 +174,11 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
             addPopup(490, 165, (ITEMS[outcome.item]?.e || '📦') + ' +1', '#ffe66d');
             bannerMsg = '📦 ふしぎな小箱から ' + (oreNames[outcome.item] || 'お宝') + '！';
             sound.chime();
+          } else if (outcome.ev === 'done') {
+            bannerMsg = '👣 ここは もう とった あと。 先へ進もう！';
           } else if (outcome.ev === 'herbs') {
-            addPopup(185, 165, '🌿 HP+' + outcome.heal + ' 🍎+1', '#98f5b1');
-            bannerMsg = '🌿 薬草のしげみ！ HP回復＆りんごゲット！';
+            addPopup(185, 165, '🌿 HP+' + outcome.heal + (outcome.item ? ' 🍎+1' : ''), '#98f5b1');
+            bannerMsg = outcome.item ? '🌿 薬草のしげみ！ HP回復＆りんごゲット！' : '🌿 薬草のしげみ！ HPが 回復した！';
             sound.chime();
           } else {
             if (outcome.edmg > 0) {
@@ -254,7 +256,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
     }
 
     // 2. ノードマップ（鉱山 → イベント → 敵 → 宝 → ボス）
-    const nKey = d.z + ':' + d.node + ':' + d.won;
+    const nKey = d.z + ':' + d.node + ':' + d.won + ':' + (d.got || []);
     if (mapEl.dataset.key !== nKey) {
       mapEl.dataset.key = nKey;
       mapEl.replaceChildren();
@@ -269,6 +271,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
         const pill = el('span', 'nodePill' + (done ? ' done' : cur ? ' cur' : ''));
         pill.textContent = done ? '✓' : NODE_ICONS[n.kind] + (n.kind === 'boss' ? 'ボス' : '');
         pill.title = NODE_LABELS[n.kind];
+        if (!done && !cur && n.kind !== 'boss' && d.got?.includes(idx)) pill.style.opacity = 0.4; // もう とった
         mapEl.append(pill);
       });
     }

@@ -165,6 +165,17 @@ const ART = {
     }
     box(g, 0.2 * u, -1.14 * u, 0.12 * u, 0.55 * u, 0.04 * u, 'rgba(255,255,255,.22)');
   },
+  sheep(g, u) {
+    // ひつじの ぬいぐるみ（しょうめん）
+    for (const x of [0.32, 0.68]) oval(g, x * u, -0.07 * u, 0.12 * u, 0.08 * u, '#5d4d47');
+    for (const [x, y, r] of [[0.24, 0.3, 0.17], [0.76, 0.3, 0.17], [0.34, 0.16, 0.16], [0.66, 0.16, 0.16], [0.5, 0.3, 0.26], [0.3, 0.46, 0.15], [0.7, 0.46, 0.15]]) dot(g, x * u, -y * u, r * u, '#fffaf0');
+    for (const s of [-1, 1]) oval(g, (0.5 + s * 0.27) * u, -0.68 * u, 0.12 * u, 0.06 * u, '#5d4d47', s * 0.4);
+    oval(g, 0.5 * u, -0.64 * u, 0.2 * u, 0.22 * u, '#6b5a53');
+    for (const [x, y, r] of [[0.36, 0.84, 0.11], [0.5, 0.88, 0.13], [0.64, 0.84, 0.11]]) dot(g, x * u, -y * u, r * u, '#fffaf0');
+    for (const s of [-1, 1]) { dot(g, (0.5 + s * 0.08) * u, -0.66 * u, 0.035 * u, '#fff'); dot(g, (0.5 + s * 0.08) * u, -0.655 * u, 0.02 * u, '#211a17'); }
+    oval(g, 0.5 * u, -0.55 * u, 0.045 * u, 0.03 * u, '#ffb0a8');
+    poly(g, '#ff8a6b', 0.5 * u, -0.41 * u, 0.36 * u, -0.48 * u, 0.36 * u, -0.34 * u); poly(g, '#ff8a6b', 0.5 * u, -0.41 * u, 0.64 * u, -0.48 * u, 0.64 * u, -0.34 * u); dot(g, 0.5 * u, -0.41 * u, 0.04 * u, '#ffd54f');
+  },
   trophy(g, u) {
     // 台座と金のトロフィー
     box(g, 0.22 * u, -0.24 * u, 0.56 * u, 0.24 * u, 0.05 * u, '#5c3824');
@@ -200,7 +211,7 @@ const ART = {
     dot(g, 1.0 * u, -0.58 * u, 0.08 * u, '#3ae8ff');
   },
 };
-export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, dragon_statue: 1.36 };
+export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, sheep: 1.04, dragon_statue: 1.36 };
 export function furArt(g, k, u, o = {}) { ART[k](g, u, o); }
 
 // ---- かべがみ と ゆか ----

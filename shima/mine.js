@@ -95,11 +95,15 @@ const EVENTS = [
   { ev: 'herbs', icon: '🌿', label: '薬草のしげみ' },
 ];
 
+// 深い階ほど 装備と 料理が いる（B1〜B6 の HP・攻撃の ばいりつ。hp×atk は 装備ごとの シミュレーションで きめた）
+const DEEP = [[1, 1], [1, 1], [1.1, 1.05], [1.3, 1.1], [1.55, 1.2], [1.8, 1.3]];
+
 export function dungeon(seed, week, hash) {
   const floors = FLOOR_SPEC.map((spec, z) => {
     let r = 0;
     const rand = () => hash(seed, week, z, 100 + r++);
     const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+    const [mh, ma] = DEEP[z];
     const theme = pick(THEMES);
     const bodyLen = spec.len - 1; // 最後の1マスは必ずボス
     const kinds = theme.weights.slice(0, bodyLen);
@@ -116,15 +120,15 @@ export function dungeon(seed, week, hash) {
       if (kind === 'event') return { kind: 'event', ...pick(EVENTS) };
       if (kind === 'chest') return { kind: 'chest', item: pick(spec.chests) };
       const e = pick(spec.enemies);
-      return { kind: 'enemy', k: e[0], name: e[1], hp: e[2], max: e[2], atk: e[3] };
+      return { kind: 'enemy', k: e[0], name: e[1], hp: Math.round(e[2] * mh), max: Math.round(e[2] * mh), atk: Math.round(e[3] * ma) };
     });
     nodes.push({
       kind: 'boss',
       k: spec.boss[0],
       name: spec.boss[1],
-      hp: spec.boss[2],
-      max: spec.boss[2],
-      atk: spec.boss[3],
+      hp: Math.round(spec.boss[2] * mh),
+      max: Math.round(spec.boss[2] * mh),
+      atk: Math.round(spec.boss[3] * ma),
       prize: prize[z],
       theme: theme.tag,
     });
@@ -140,24 +144,32 @@ export function loadout(p, items) {
   };
   const weapon = active('weapon'),
     armor = active('armor');
-  const powerMap = { sword: 4, hammer: 7, crystal_blade: 10, star_blade: 15 };
-  const hpBonus = armor === 'gold_armor' ? 24 : armor === 'mirror' ? 16 : armor === 'plate' ? 12 : 0;
-  const def = armor === 'gold_armor' ? 6 : armor === 'mirror' ? 4 : armor === 'plate' ? 3 : 0;
-  const counter = armor === 'gold_armor' ? 4 : armor === 'mirror' ? 3 : 0;
+  const w = items[weapon] || {}, a = items[armor] || {}; // つよさは rules.js の ITEMS に かく
   return {
     weapon,
     armor,
-    power: powerMap[weapon] || 1,
-    minePower: (p.bag?.pick ? 2 : 1) + (weapon === 'hammer' ? 1 : 0),
-    maxHp: 18 + hpBonus,
-    def,
-    counter,
+    power: w.power || 1,
+    minePower: (p.bag?.pick ? 2 : 1) + (w.dig || 0),
+    maxHp: 18 + (a.hp || 0),
+    def: a.def || 0,
+    counter: a.counter || 0,
   };
 }
 
 export function miner(week, p, items) {
   const maxHp = p && items ? loadout(p, items).maxHp : 18;
   return { week, cleared: 0, z: 0, node: 0, hp: maxHp, maxHp, seq: 0, ganbari: 0, ganbariAt: 0, won: false, target: null };
+}
+
+// ほうび（鉱石・宝箱・コイン・ひろいもの）は マスごとに 週1回。d.got = いまの 階で もう とった マス
+// （おわった 階には もどれないので、階を おりたら からに する）
+const PRIZE_EV = ['vein', 'pouch', 'coins', 'box'];
+function arrive(d, floor) {
+  const t = structuredClone(floor[d.node]);
+  d.got ??= [];
+  if (!d.got.includes(d.node)) return t;
+  if (t.kind === 'mine' || t.kind === 'chest' || PRIZE_EV.includes(t.ev)) return { kind: 'event', ev: 'done', icon: '🪨', label: 'もう とった あと' };
+  return { ...t, taken: true }; // 薬草は HPだけ もどる
 }
 
 export function enterRun(cave, p, items) {
@@ -170,7 +182,7 @@ export function enterRun(cave, p, items) {
   d.won = d.cleared >= FLOORS;
   d.z = d.won ? FLOORS - 1 : Math.max(0, Math.min(d.cleared, FLOORS - 1));
   d.node = 0;
-  d.target = d.won ? null : structuredClone(cave.floors[d.z][0]);
+  d.target = d.won ? null : arrive(d, cave.floors[d.z]);
   return d;
 }
 
@@ -206,13 +218,14 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
   if (!m.step || d.won || d.hp <= 0) return { result: 'stale' };
   const floor = cave.floors[d.z];
   if (!floor) return { result: 'stale' };
-  if (!d.target) d.target = structuredClone(floor[d.node]);
+  if (!d.target) d.target = arrive(d, floor);
   const t = d.target;
+  const took = () => { if (!(d.got ??= []).includes(d.node)) d.got.push(d.node); };
 
   const advanceNode = () => {
     if (d.node + 1 < floor.length) {
       d.node++;
-      d.target = structuredClone(floor[d.node]);
+      d.target = arrive(d, floor);
       return false;
     }
     d.cleared = Math.max(d.cleared, d.z + 1);
@@ -223,7 +236,8 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
     }
     d.z++;
     d.node = 0;
-    d.target = structuredClone(cave.floors[d.z][0]);
+    d.got = [];
+    d.target = arrive(d, cave.floors[d.z]);
     return 'down';
   };
 
@@ -235,6 +249,7 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
     if (t.hp <= 0) {
       const qty = eventId === 'ore' ? 2 : 1;
       give(t.ore, qty);
+      took();
       advanceNode();
       return { result: 'mined', item: t.ore, qty, dmg };
     }
@@ -244,7 +259,10 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
   if (t.kind === 'event') {
     d.seq++;
     let out;
-    if (t.ev === 'spring') {
+    if (PRIZE_EV.includes(t.ev) || t.ev === 'herbs') took();
+    if (t.ev === 'done') {
+      out = { result: 'event', ev: 'done' };
+    } else if (t.ev === 'spring') {
       const before = d.hp;
       d.hp = Math.min(d.maxHp, d.hp + 10);
       out = { result: 'event', ev: 'spring', heal: d.hp - before };
@@ -267,8 +285,12 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
     } else if (t.ev === 'herbs') {
       const before = d.hp;
       d.hp = Math.min(d.maxHp, d.hp + 6);
-      give('apple', 1);
-      out = { result: 'event', ev: 'herbs', heal: d.hp - before, item: 'apple', qty: 1 };
+      out = { result: 'event', ev: 'herbs', heal: d.hp - before };
+      if (!t.taken) {
+        give('apple', 1);
+        out.item = 'apple';
+        out.qty = 1;
+      }
     } else {
       const edmg = Math.max(0, 4 - gear.def - (d.ganbari ? 3 : 0));
       d.ganbari = 0;
@@ -283,6 +305,7 @@ export function play(cave, p, m, items, now = Date.now(), eventId = '') {
   if (t.kind === 'chest') {
     const qty = eventId === 'star' ? 2 : 1;
     give(t.item, qty);
+    took();
     advanceNode();
     d.seq++;
     return { result: 'chest', item: t.item, qty };

@@ -127,12 +127,13 @@ export class Island extends DurableObject {
   ensureMissions(p, now) {
     const d = R.dayOf(now);
     if (p.ms?.day === d) return p.ms;
-    p.ms = { day: d, p: [0, 0, 0], c: [0, 0, 0] };
+    p.ms = { day: d, ids: R.dailyMissions(this.S.seed, d, (id) => R.missionOpen(this.S, p, id, now)).map((m) => m.id), p: [0, 0, 0], c: [0, 0, 0] };
+    this.dirty.p.add(p.id);
     return p.ms;
   }
   progMission(p, id, now, delta = 1) {
     const ms = this.ensureMissions(p, now);
-    const list = R.dailyMissions(this.S.seed, ms.day);
+    const list = R.missionList(ms, this.S.seed, ms.day);
     const idx = list.findIndex((m) => m.id === id);
     if (idx < 0 || ms.c[idx]) return;
     const next = Math.min(list[idx].need, (ms.p[idx] || 0) + delta);
@@ -167,7 +168,7 @@ export class Island extends DurableObject {
     if (m.t === 'claim') {
       const ms = this.ensureMissions(P, now);
       const idx = m.i;
-      const list = R.dailyMissions(this.S.seed, ms.day);
+      const list = R.missionList(ms, this.S.seed, ms.day);
       if (!Number.isInteger(idx) || idx < 0 || idx >= list.length || ms.c[idx] || (ms.p[idx] || 0) < list[idx].need) {
         this.send(ws, { t: 'claim', ok: false, me: this.mine(P) });
         return;
@@ -208,11 +209,14 @@ export class Island extends DurableObject {
   advanceDay(now) {
     const day=R.dayOf(now);
     if (this.S.day===day) return;
-    const tiles=R.daily(this.S,now);
+    const tiles=R.daily(this.S,now,this.players.values());
     if(tiles.length)this.changed(tiles,null);
     this.dirty.meta=true;
     this.refreshMine(day);
-    this.all({t:'day',day,sold:this.S.sold});
+    for(const ws of this.ctx.getWebSockets()){
+      const p=this.players.get(ws.deserializeAttachment()?.pid);
+      if(p)this.send(ws,{t:'day',day,sold:this.S.sold,ms:this.ensureMissions(p,now)});
+    }
     this.later();
   }
   hello(ws, m, now) {
@@ -230,6 +234,7 @@ export class Island extends DurableObject {
     if (R.houseOf(this.S, P.id) < 0 && !(P.bag.house > 0)) P.bag.house = 1; // まえに きた ひとにも いえキット
     P.mt = now; P.in = -1; this.dirty.p.add(P.id); this.later();
     this.advanceDay(now);
+    this.ensureMissions(P, now);
     ws.serializeAttachment({ pid: P.id, h:null });
     const others = [...this.online()].filter(p => p.id !== P.id).map(p => this.pub(p));
     const w = { t: 'w', stock:this.stock, coast:{...this.coast,cave:undefined}, bench:this.bench, epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
@@ -243,6 +248,8 @@ export class Island extends DurableObject {
 
   move(ws, P, m, now) {
     const x = +m.x, y = +m.y; if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const hop = this.hops?.get(P.id); // ふねで わたった 直後に おくれて とどいた、出発まえの 位置
+    if (hop && now - hop.t < 5000 && Math.hypot(x - hop.x, y - hop.y) < 2 && Math.hypot(x - P.x, y - P.y) > 4) return;
     const dt = Math.min(2000, now - (P.mt || now)), lim = R.SPEED * (P.hun > 0 ? 1 : R.HUNGRY_SPEED) * dt / 1000 * 1.5 + 1.2;
     const i = Math.floor(y) * W + Math.floor(x);
     if (x < 0 || y < 0 || x >= W || y >= H || Math.hypot(x - P.x, y - P.y) > lim || !R.walkable(this.S, i)) { this.send(ws, { t: 'pos', x: P.x, y: P.y }); P.mt = now; return; }

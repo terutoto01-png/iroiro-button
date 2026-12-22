@@ -1,9 +1,10 @@
-import * as R from './rules.js?v=17';
+import * as R from './rules.js?v=19';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=3';
-import { caveView } from './cave-ui.js?v=12';
-import { workshops } from './workshops.js?v=8';
-import { itemIcon } from './art.js?v=1';
+import { caveView } from './cave-ui.js?v=14';
+import { workshops } from './workshops.js?v=10';
+import { itemIcon } from './art.js?v=4';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=1';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 
 export function voyage({
@@ -21,6 +22,8 @@ export function voyage({
   drawEmoji,
   sound,
   now,
+  beast,
+  warp,
 }) {
   const atlas = document.querySelector('#atlas'),
     panel = document.querySelector('#voyage'),
@@ -87,7 +90,29 @@ export function voyage({
   panel.onclick = (e) => {
     if (e.target === panel && !cave) close();
   };
+  // しまを またぐ ときは、さきに ふねへ。のった あとで もとの ばしょへ あるく
+  let ahead = null;
+  const hops = [];
+  function sail(back) {
+    ahead = null;
+    cancel();
+    stop();
+    if (!task('sail', back ? R.FARM_DOCK : state().sites.port.door, 1.3)) notice('とおれないよ。木や 岩を どけよう');
+  }
   function go(kind, i, r = 1.75) {
+    const s = state(),
+      here = !!s.farmland && R.onFarm(s, Math.floor(player.y) * s.W + Math.floor(player.x)),
+      port = s.sites?.port;
+    if (here && kind === 'port') return sail(true);
+    if (port && here !== R.onFarm(s, i)) {
+      if (!s.farmland) {
+        notice('⛵ まず ふねの のりばを つくろう');
+        return go('port', port.door, 1.15);
+      }
+      sail(here);
+      ahead = [kind, i, r];
+      return;
+    }
     if (kind === 'mine' && R.finished('mine', state().sites.mine)) {
       i = state().stairs;
       r = 1;
@@ -133,6 +158,7 @@ export function voyage({
       if ([R.O.ROCK, R.O.BIG].includes(s.o[i])) tile(i, '#809790');
     }
     for (const i of c?.island || []) tile(i, '#ffe094');
+    if (s.sites?.port) for (const i of R.FARM_TILES) tile(i, s.farmland ? '#a5dc72' : '#cfe8c0');
     for (const i of c?.rows.flat() || []) tile(i, open() ? '#ab6336' : '#bbe2df');
     for (const [i, h] of s.house)
       drawEmoji(ctx, h.own === bag().id ? '🏠' : '🏡', ((i % 96) + 2) * 6, (Math.floor(i / 96) + 1) * 6, 23);
@@ -185,6 +211,7 @@ export function voyage({
     pin(home + 5 * s.W, '⛲', 'ひろば', () => go('plaza', home));
     for (const [id, site] of Object.entries(s.sites)) {
       const spec = R.FACILITIES[id];
+      if (id === 'barn' && !s.farmland) continue;
       pin(site.door - s.W, spec.icon, spec.name, () => go(id, site.door, 1.15));
     }
     const supply = c?.supplies.find((i) => availableSupply(state(), i));
@@ -219,6 +246,7 @@ export function voyage({
     }
     for (const [id, p] of Object.entries(s.sites)) {
       const spec = R.FACILITIES[id];
+      if (id === 'barn' && !s.farmland) continue;
       button(f, spec.icon + ' ' + spec.name, () => go(id, p.door, 1.15), R.finished(id, p) ? 'ok' : '');
     }
     button(f, '🏪 うりに いく', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
@@ -282,7 +310,7 @@ export function voyage({
     sheet.querySelectorAll(':scope > :not(header)').forEach((el) => el.remove());
     const s = state(),
       me = bag();
-    const list = R.dailyMissions(s.seed, s.day);
+    const list = R.missionList(me.ms, s.seed, s.day);
     const ms = me.ms?.day === s.day ? me.ms : { day: s.day, p: [0, 0, 0], c: [0, 0, 0] };
     const total = me.rank || 0;
     const rank = Math.floor(total / 3) + 1;
@@ -524,11 +552,50 @@ export function voyage({
     label('クリアした階は 今週はスキップできるよ（月曜にリセット）');
     button(footer(), 'とじる', close, 'ok');
   }
+  function barn() {
+    const s = state(),
+      farm = s.farm,
+      cap = R.HERD_CAP[farm.lv];
+    current = 'barn';
+    frame('barn', '🐄 どうぶつごや　' + farm.herd.length + ' / ' + cap);
+    label(herdFull(farm) ? 'こやが いっぱい！' : 'なかまを むかえよう。🌿 くさを あげると いいものが とれるよ');
+    for (const [k, b] of Object.entries(R.BEASTS)) {
+      const cost = R.beastCost(farm, k),
+        row = document.createElement('div');
+      row.className = 'offer';
+      row.dataset.beast = k;
+      const desc = document.createElement('span');
+      desc.innerHTML = b.name + ' ×' + farm.herd.filter((a) => a.k === k).length + '<br>🌿' + b.feed + ' → ' + icon(b.item) + '　' + coinHTML + cost;
+      row.append(beastIcon(k), desc);
+      button(row, 'むかえる', () => request('adopt', { k, rev: farm.rev }), 'ok').disabled = herdFull(farm) || money('money') < cost;
+      sheet.append(row);
+    }
+    const next = R.HERD_CAP[farm.lv + 1];
+    if (next) {
+      const need = R.BARN_UP,
+        row = document.createElement('div');
+      row.className = 'offer';
+      const desc = document.createElement('span');
+      desc.innerHTML = '🔨 こやを ひろげる（' + next + 'ひきまで）<br>' + Object.entries(need).map(([k, n]) => icon(k) + ' ' + money(k) + '/' + n).join('　');
+      row.append(desc);
+      button(row, 'ひろげる', () => request('barnup', { rev: farm.rev }), 'ok').disabled = Object.entries(need).some(([k, n]) => money(k) < n);
+      sheet.append(row);
+    }
+    label('まいにち なでると なかよし ⭐。なかよしに なると 2ばい とれるよ');
+    button(footer(), '⛵ かえる', () => sail(true));
+  }
+  // 工事の がめんを ひらいたまま できあがったとき。船は かってに 出さず、できた すがたを みせる
+  function built(site) {
+    if (site === 'port' && R.finished('port', state().sites.port)) close();
+    else workshop(site);
+  }
   function workshop(site) {
     current = site;
     const spec = R.FACILITIES[site],
       p = state().sites[site];
     if (!R.finished(site, p)) return build(site);
+    if (site === 'port') return request('sail');
+    if (site === 'barn') return barn();
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
       frame('mine', '⛏️ 水晶どうくつ');
@@ -617,7 +684,11 @@ export function voyage({
     const cost = site ? R.FACILITIES[site].cost : R.BRIDGE_COST;
     frame('build', '🔨 ' + (site ? R.FACILITIES[site].name : 'しおだまり島への はし'));
     label(
-      site === 'forge'
+      site === 'port'
+        ? '⛵ ふねで どうぶつの島へ わたれるように なるよ'
+        : site === 'barn'
+        ? '🐔 できたら にわとりが やってくるよ！'
+        : site === 'forge'
         ? '鉱石から ぶきと よろいを つくろう'
         : site === 'mine'
           ? '石だんの先は 地下３階！ 食べものを もっていこう'
@@ -683,6 +754,7 @@ export function voyage({
     const s = state();
     R.setSites(s, data.sites || {});
     s.picked = data.picked;
+    s.farm = data.farm || R.newFarm();
     R.setCoast(s, data.layout, data.bridge);
     seen = 'shima-cross-' + s.seed;
     done = open();
@@ -703,6 +775,8 @@ export function voyage({
       }
     }
     if (m.picked) s.picked = m.picked;
+    if (m.farm) s.farm = m.farm;
+    if (page === 'barn') barn();
     if (m.sites) {
       for (const [id, p] of Object.entries(m.sites)) {
         if (!R.finished(id, s.sites[id]) && R.finished(id, p)) {
@@ -715,7 +789,7 @@ export function voyage({
     }
     if (page === 'build' || page === 'check') {
       if (current) {
-        if (page === 'build' || R.finished(current, s.sites[current])) workshop(current);
+        if (page === 'build' || R.finished(current, s.sites[current])) built(current);
       } else if (open()) close();
       else if (page === 'build') build();
     } else if (page === 'map') map();
@@ -743,7 +817,7 @@ export function voyage({
         break;
       case 'short':
         notice('てもちを たしかめよう');
-        if (current) workshop(current);
+        if (current) built(current);
         break;
       case 'equip':
       case 'gearChanged':
@@ -768,7 +842,7 @@ export function voyage({
       case 'give':
         if (m.site) {
           sound.pop();
-          workshop(m.site);
+          built(m.site);
           break;
         }
         sound.pop();
@@ -777,7 +851,47 @@ export function voyage({
         break;
       case 'gather':
         sound.pop();
-        notice(icon(m.k) + ' ＋2');
+        notice(icon(m.k) + ' ＋' + (m.n || 2));
+        break;
+      case 'sail': {
+        const next = ahead;
+        ahead = null;
+        warp(m.x, m.y);
+        sound.chime();
+        notice(m.back ? '🏝️ ただいま！' : '🐄 どうぶつの島に ついたよ！');
+        if (next) go(...next);
+        break;
+      }
+      case 'care':
+        hops[m.v] = performance.now();
+        if (m.did === 'take') sound.chime();
+        else sound.pop();
+        notice(
+          m.did === 'take'
+            ? icon(m.k) + ' ＋' + m.n
+            : m.did === 'feed'
+              ? '🌿 もぐもぐ…　すこし まってね'
+              : m.did === 'pet'
+                ? m.love >= R.LOVE_MAX
+                  ? '⭐ だいの なかよし！ 2ばい とれるよ'
+                  : '💕 なかよし ' + m.love + ' / ' + R.LOVE_MAX
+                : m.did === 'hungry'
+                  ? '🌿 が ' + m.n + 'こ いるよ。くさを とってこよう'
+                  : '💕'
+        );
+        break;
+      case 'adopt':
+        sound.chime();
+        notice(R.BEASTS[m.k].e + ' ' + R.BEASTS[m.k].name + 'が なかまに なったよ！');
+        if (page === 'barn') barn();
+        break;
+      case 'barnup':
+        sound.chime();
+        notice('🎉 こやが ひろく なったよ！');
+        if (page === 'barn') barn();
+        break;
+      case 'barnChanged':
+        if (page === 'barn') barn();
         break;
       case 'rod':
         sound.chime();
@@ -810,6 +924,11 @@ export function voyage({
   function arrive(kind, i) {
     if (Object.hasOwn(R.FACILITIES, kind)) {
       workshop(kind);
+      return;
+    }
+    if (kind === 'sail') {
+      const s = state();
+      request('sail', { back: R.onFarm(s, i) });
       return;
     }
     if (kind === 'fund') {
@@ -850,8 +969,32 @@ export function voyage({
     }
     const s = state(),
       c = s.coast;
+    if (s.farmland) {
+      for (let v = s.farm.herd.length - 1; v >= 0; v--) {
+        const q = R.beastPos(s, v, now());
+        if (Math.hypot(x - q.x, y - q.y + 0.55) < 0.8) {
+          beast(v);
+          return true;
+        }
+      }
+      if (x > 14.3 && x < 19 && Math.abs(y - 7.2) < 1.3) {
+        sail(true);
+        return true;
+      }
+      const hay = R.FARM_TUFTS.find((k) => availableSupply(s, k) && Math.abs((k % 96) + 0.5 - x) < 0.7 && Math.abs(Math.floor(k / 96) + 0.3 - y) < 0.7);
+      if (hay !== undefined) {
+        go('gather', hay);
+        return true;
+      }
+    }
+    const port = s.sites.port?.door;
+    if (port !== undefined && x > (port % 96) - (s.farmland ? 4 : 0.4) && x < (port % 96) + 1.5 && Math.abs(y - Math.floor(port / 96)) < 1.2) {
+      go('port', port, 1.15);
+      return true;
+    }
     const hit = (j, w, h) => Math.abs((j % 96) + 0.5 - x) <= w && Math.abs(Math.floor(j / 96) + 0.5 - y) <= h;
     for (const [id, p] of Object.entries(s.sites)) {
+      if (id === 'port' || (id === 'barn' && !s.farmland)) continue;
       const dx = x - ((p.door % 96) + 0.5),
         dy = y - Math.floor(p.door / 96);
       if (Math.abs(dx) < 1.55 && dy >= -2.5 && dy < 0.45) {
@@ -917,9 +1060,11 @@ export function voyage({
   function draw(c, t, L) {
     const s = state();
     workshops(c, s, L, t, drawEmoji);
+    drawFarm(c, s, t, L, drawEmoji, now(), bag().id, hops);
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
   return {
+    care: (v) => request('care', { v }),
     expandHouse,
     missions,
     refreshMissions,

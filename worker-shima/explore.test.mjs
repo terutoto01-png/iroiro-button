@@ -9,8 +9,8 @@ test('横スクロールダンジョン：B1〜B6を自動進行し、装備と�
     const cave = dungeon(seed, 10, hash);
     const p = {
       id: 'a',
-      bag: { rice: 15, crystal_blade: 1, gold_armor: 1, pick: 1 },
-      gear: { weapon: 'crystal_blade', armor: 'gold_armor' },
+      bag: { curry: 8, star_blade: 1, gold_armor: 1, pick: 1 },
+      gear: { weapon: 'star_blade', armor: 'gold_armor' },
       miner: null,
     };
     p.miner = miner(10, p, ITEMS);
@@ -18,8 +18,8 @@ test('横スクロールダンジョン：B1〜B6を自動進行し、装備と�
     let now = 10000;
     for (let turn = 0; turn < 200 && !p.miner.won; turn++) {
       now += 1000;
-      if (p.miner.hp <= 14 && p.bag.rice > 0) {
-        const eat = play(cave, p, { week: 10, seq: p.miner.seq, food: 'rice' }, ITEMS, now);
+      if (p.miner.hp <= 20 && p.bag.curry > 0) {
+        const eat = play(cave, p, { week: 10, seq: p.miner.seq, food: 'curry' }, ITEMS, now);
         assert.equal(eat.result, 'eat');
       }
       if (!p.miner.ganbari && now - p.miner.ganbariAt >= GANBARI_CD) {
@@ -33,6 +33,33 @@ test('横スクロールダンジョン：B1〜B6を自動進行し、装備と�
     assert.equal(p.miner.cleared, FLOORS);
     assert.equal(p.bag.star, 1);
   }
+});
+
+test('深い階は装備の段階と料理で届く所が変わる（料理なしの水晶の剣では制覇できない）', () => {
+  const depth = (weapon, armor, food, n) => {
+    let sum = 0;
+    for (let week = 0; week < 60; week++) {
+      const cave = dungeon(5, week, hash), p = { bag: { [weapon]: 1, [armor]: 1 }, gear: { weapon, armor }, money: 0 };
+      if (n) p.bag[food] = n;
+      p.miner = miner(week, p, ITEMS);
+      for (let run = 0; run < 4 && !p.miner.won; run++) {
+        enterRun(cave, p, ITEMS);
+        let now = 1e6 * (run + 1);
+        for (let j = 0; j < 500 && !p.miner.won && p.miner.hp > 0; j++) {
+          now += 820;
+          const q = (m) => play(cave, p, { week, seq: p.miner.seq, ...m }, ITEMS, now);
+          if (p.bag[food] && p.miner.target.atk && p.miner.hp <= p.miner.maxHp - 28) q({ food });
+          q({ ganbari: true });
+          q({ step: true });
+        }
+      }
+      sum += p.miner.cleared;
+    }
+    return sum / 60;
+  };
+  const iron = depth('sword', 'plate'), silver = depth('hammer', 'mirror'), crystal = depth('crystal_blade', 'gold_armor'), curry = depth('crystal_blade', 'gold_armor', 'curry', 5);
+  assert(iron > 2 && iron < silver && silver < crystal && crystal < 5.5, [iron, silver, crystal].join());
+  assert(curry > 5.4, String(curry)); // ほしのつるぎの材料に手が届く
 });
 
 test('踏破したフロアはスキップされ、HP0でKO、がんばりクールタイムも効く', () => {

@@ -4,12 +4,13 @@ import { dungeon, miner, enterRun, play } from '../../shima/mine.js';
 // 施工と釣りはサーバーで確定してから画面へ伝える。
 export function initCoast(world, saved) {
   const s = world.S;
-  const upgrade = !saved?.sites?.forge || !saved?.sites?.mine;
-  const sites = upgrade ? R.planSites(s, world.players.values(), saved?.sites || {}) : saved.sites;
+  const upgrade = Object.keys(R.FACILITIES).some((k) => !saved?.sites?.[k]) || !saved?.farm;
+  const sites = upgrade ? R.planFarm(s, R.planSites(s, world.players.values(), saved?.sites || {})) : saved.sites;
   R.setSites(s, sites);
   const layout = saved?.layout || R.planCoast(s);
   const bridge = saved?.bridge || { wood: 0, stone: 0, money: 0, rev: 0, by: {} };
-  world.coast = { sites, layout, bridge, picked: saved?.picked || {} };
+  world.coast = { sites, layout, bridge, picked: saved?.picked || {}, farm: saved?.farm || R.newFarm() };
+  s.farm = world.coast.farm;
   R.setCoast(s, layout, bridge);
   world.casts = new Map();
   world.refreshMine = (day) => {
@@ -110,20 +111,71 @@ export function coastAction(w, ws, p, m, now) {
       if (local) {
         extra = { site: m.site };
         R.setSites(s, s.sites);
+        // こやが できたら、にわとりが 1わ やってくる
+        if (m.site === 'barn' && R.finished('barn', target) && !s.farm.herd.length) s.farm.herd.push(R.newBeast('hen', p.id));
       }
       shared = true;
       if (!local && R.bridgeOpen(b)) R.setCoast(s, c, b);
       break;
     }
     case 'gather': {
-      const j = c.supplies.indexOf(m.i);
-      if (j < 0 || !near(m.i)) return answer('far');
+      const j = c.supplies.indexOf(m.i),
+        hay = s.farmland && R.FARM_TUFTS.includes(m.i);
+      if ((j < 0 && !hay) || !near(m.i)) return answer('far');
       if (picked[m.i] === R.dayOf(now)) return answer('gone');
       picked[m.i] = R.dayOf(now);
       shared = true;
-      const k = j % 3 === 2 ? 'stone' : 'wood';
-      p.bag[k] = (p.bag[k] || 0) + 2;
-      extra = { k };
+      const k = hay ? 'weed' : j % 3 === 2 ? 'stone' : 'wood',
+        n = hay ? 3 : 2;
+      p.bag[k] = (p.bag[k] || 0) + n;
+      extra = { k, n };
+      break;
+    }
+    case 'sail': {
+      const from = m.back ? R.FARM_DOCK : s.sites.port?.door;
+      if (!s.farmland || !near(from, 1.6)) return answer('far');
+      const to = m.back ? s.sites.port.door : R.FARM_DOCK;
+      (w.hops ||= new Map()).set(p.id, { x: p.x, y: p.y, t: now }); // このあと とどく 出発まえの 位置を むしする
+      p.x = (to % s.W) + 0.5;
+      p.y = Math.floor(to / s.W) + 0.5;
+      p.mt = now;
+      w.posQ.add(p.id);
+      w.posT ||= setTimeout(() => w.sendPos(), 150);
+      extra = { x: p.x, y: p.y, back: !!m.back };
+      break;
+    }
+    case 'care': {
+      if (!s.farmland || !Number.isInteger(m.v) || !s.farm.herd[m.v]) return answer('far');
+      const q = R.beastPos(s, m.v, now);
+      if (Math.hypot(p.x - q.x, p.y - q.y) > 2.9) return answer('far');
+      const did = R.careFor(s, p, m.v, now);
+      if (did.did === 'happy' || did.did === 'hungry') return answer('care', { v: m.v, ...did });
+      w.progMission(p, 'care', now);
+      shared = true;
+      extra = { v: m.v, ...did };
+      break;
+    }
+    case 'adopt':
+    case 'barnup': {
+      const farm = s.farm;
+      if (!s.farmland || !near(R.BARN_DOOR) || !R.finished('barn', s.sites.barn)) return answer('far');
+      if (m.rev !== farm.rev) return answer('barnChanged');
+      if (m.a === 'adopt') {
+        if (typeof m.k !== 'string' || !Object.hasOwn(R.BEASTS, m.k) || farm.herd.length >= R.HERD_CAP[farm.lv]) return answer('short');
+        const cost = R.beastCost(farm, m.k);
+        if (p.money < cost) return answer('short');
+        p.money -= cost;
+        farm.herd.push(R.newBeast(m.k, p.id));
+        extra = { k: m.k };
+      } else {
+        const need = R.BARN_UP;
+        if (farm.lv + 1 >= R.HERD_CAP.length || p.money < need.money || !(p.bag.wood >= need.wood) || !(p.bag.stone >= need.stone)) return answer('short');
+        p.money -= need.money;
+        for (const k of ['wood', 'stone']) if (!(p.bag[k] -= need[k])) delete p.bag[k];
+        farm.lv++;
+      }
+      farm.rev++;
+      shared = true;
       break;
     }
     case 'rod':
@@ -158,7 +210,7 @@ export function coastAction(w, ws, p, m, now) {
   w.dirty.p.add(p.id);
   if (shared) w.dirty.meta = true;
   w.ctx.storage.transactionSync(() => w.flush());
-  if (shared) w.all({ t: 'coast', bridge: b, picked, sites: s.sites });
+  if (shared) w.all({ t: 'coast', bridge: b, picked, sites: s.sites, farm: s.farm });
   answer(event, extra);
 }
 

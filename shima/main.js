@@ -1,11 +1,11 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=5';
-import * as R from './rules.js?v=17';
-import { voyage } from './voyage.js?v=18';
+import {meals} from './meals.js?v=7';
+import * as R from './rules.js?v=19';
+import { voyage } from './voyage.js?v=21';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
-import * as A from './art.js?v=3';
+import * as A from './art.js?v=4';
 
 import {plaza,drawBench} from './plaza.js?v=2';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -144,7 +144,7 @@ function onMsg(m) {
   }
   if(m.t==='day'){
     foodMenu.close();
-    S.day=m.day;S.sold=m.sold;rebuild();trip.refreshMap();
+    S.day=m.day;S.sold=m.sold;if(m.ms)me={...me,ms:m.ms};rebuild();trip.refreshMap();trip.refreshMissions();
     notice('☀️ あさだよ！ 浜と どうくつが 新しくなったよ');
     return;
   }
@@ -294,6 +294,7 @@ function doTask() {
   const k = P.task; if (!k || P.path.length) return;
   if (k.a === 'enter') { P.task = null; if (atDoor(k.i)) enterHouse(k.i); return; }
   if (k.a === 'vill') return villTask(k);
+  if (k.a === 'beast') return beastTask(k);
   if (!okHere(k, k.r)) { if (!goTo(standFor(k.i, k.r, k.ex))) P.task = null; return; }
   // 通信で前の打撃時刻が補正されたら、連続作業を解除せず次の打撃を待つ。
   if (k.rep && (pending.some(p => p.a.a === 'hit') || now() - (Vme.lh || 0) < R.HIT_GAP)) return;
@@ -608,21 +609,27 @@ function suggestLot(){
 }
 function tradeItem(k,p,buy,run){
   const panel=shopEl.querySelector('.trade'),it=R.ITEMS[k],before=Vme.money;
-  panel.hidden=false;panel.innerHTML='<section><div></div>'+coinHTML+' '+before+' → '+(before+(buy?-p:p))+'<br><button>×</button><button class="go">'+(buy?'かう':'うる')+'</button></section>';
+  // まとめて うる・かう（1こ・5こ・ぜんぶ）。うるほど さがる ねだんも あわせて けいさんする
+  const have=Vme.bag[k]||0, total=c=>buy?p*c:R.sellValue(V,k,c), most=buy?(it.seed||it.food?Math.min(24,Math.floor(before/p)):1):have;
+  const counts=[...new Set([1,5,most])].filter(c=>c===1||c>0&&c<=most).sort((a,b)=>a-b);let count=1;
+  panel.hidden=false;panel.innerHTML='<section><div></div><p class="sum" style="margin:4px"></p>'+(counts.length>1?'<nav>'+counts.map(c=>'<button data-c="'+c+'">'+(c===most&&!buy?'ぜんぶ ':'')+'×'+c+'</button>').join('')+'</nav>':'')+'<button>×</button><button class="go">'+(buy?'かう':'うる')+'</button></section>';
+  const show=()=>{panel.querySelector('.sum').innerHTML=coinHTML+' '+before+' → '+(before+(buy?-1:1)*total(count));for(const b of panel.querySelectorAll('nav button'))b.style.outline=+b.dataset.c===count?'4px solid #f2a93b':'none'};
+  for(const b of panel.querySelectorAll('nav button'))b.onclick=()=>{count=+b.dataset.c;show();Sfx.pop()};
+  show();
   const pic=panel.querySelector('div');pic.append(it.fur||it.deco||it.seed?A.itemIcon(k,it):it.e);
-  panel.querySelector('button').onclick=()=>panel.hidden=true;
+  panel.querySelector('section>button').onclick=()=>panel.hidden=true;
   const yes=panel.querySelector('.go');yes.disabled=buy&&p>before;
   if(yes.disabled)yes.textContent='たりない';
   yes.onclick=()=>{
     panel.hidden=true;
-    if(!online||before!==Vme.money||(!buy&&R.price(V,k)!==p)){notice('ねだんを たしかめてね');return}
+    if(!online||before!==Vme.money||(!buy&&(R.price(V,k)!==p||!(Vme.bag[k]>=count)))){notice('ねだんを たしかめてね');return}
     if(buy){
       const copy=it.fur||it.deco||it.seed?A.itemIcon(k,it):document.createElement('span');
       if(!it.fur&&!it.deco&&!it.seed)copy.textContent=it.e;
       copy.style.cssText='position:fixed;left:calc(50% - 25px);top:45%;width:50px;height:50px;font-size:32px;z-index:48;pointer-events:none';
       document.body.append(copy);copy.animate([{transform:'scale(1.5)'},{transform:'translateY(42vh) scale(.5)'}],450).onfinish=()=>copy.remove();
     }
-    run()
+    run(count)
   }
 }
 
@@ -798,6 +805,13 @@ function villTask(k) {
     return;
   }
   if (!P.path.length || tt - k.pt > 700) { k.pt = tt; const i = Math.floor(q.y) * V.W + Math.floor(q.x); if (!goTo(standFor(i, 1.8))) goTo([i]); }
+}
+// うごいて いる どうぶつの そばまで いって さわる
+function beastTask(k) {
+  const q = R.beastPos(V, k.v, now()), tt = performance.now();
+  if (tt - k.t0 > 9000 || !V.farm?.herd[k.v]) { P.task = null; return; }
+  if (Math.hypot(P.x - q.x, P.y - q.y) <= 1.7) { P.task = null; P.path = []; P.face = q.x >= P.x ? 1 : -1; sendMv(); trip.care(k.v); return; }
+  if (!P.path.length || tt - k.pt > 700) { k.pt = tt; const i = Math.floor(q.y) * V.W + Math.floor(q.x); if (!goTo(standFor(i, 1.6))) P.task = null; }
 }
 const hearts = [];
 function babble() { for (let k = 0; k < 5; k++) Sfx.tone(380 + Math.random() * 380, 0.06, 'triangle', 0.07, k * 0.075, 300 + Math.random() * 500); }
@@ -982,7 +996,7 @@ function bagUi() {
   const readyMissions = (() => {
     const ms = Vme.ms;
     if (!ms || ms.day !== S.day) return 0;
-    return R.dailyMissions(S.seed, S.day).filter((m, idx) => !ms.c?.[idx] && (ms.p?.[idx] || 0) >= m.need).length;
+    return R.missionList(ms, S.seed, S.day).filter((m, idx) => !ms.c?.[idx] && (ms.p?.[idx] || 0) >= m.need).length;
   })();
   const missionButton = btn('📋', readyMissions, false, () => trip.missions());
   missionButton.title = 'まいにちミッション';
@@ -1038,15 +1052,15 @@ function shopUi() {
   sellEl.innerHTML = `<header>🎒 → ${coinHTML}　うる</header>`;
   buyEl.innerHTML = `<header>${coinHTML} → 🎒　かう</header>`;
   const card = (el, k, n, p, down, on, off) => { const it = R.ITEMS[k], b = document.createElement('button'); b.className = 'it' + (off ? ' no' : ''); b.innerHTML = `${it.fur || it.deco || it.seed ? '' : it.e}<span class="n">${n === '' ? '' : '×' + n}</span><span class="p${down ? ' down' : ''}">${coinHTML}${p}${down ? '⬇' : ''}</span>`; if (it.fur || it.deco || it.seed) b.prepend(A.itemIcon(k, it)); b.onclick = () => tradeItem(k,p,el===buyEl,on); el.append(b); };
-  for (const k of R.ITEM_KEYS) if (Vme.bag[k] > 0 && !R.ITEMS[k].kit && !R.ITEMS[k].slot) { const p = R.price(V, k); card(sellEl, k, Vme.bag[k], p, p < R.ITEMS[k].p, () => { const r = act({ a: 'sell', k, c: 1 }); if (!r.ok) bump(); shopUi(); }); }
-  for (const k of R.SHOP_SELLS) { const it = R.ITEMS[k]; card(buyEl, k, '', it.buy, false, () => { const r = act({ a: 'buy', k, c: 1 }); if (!r.ok) bump(); shopUi(); }, Vme.money < it.buy); }
+  for (const k of R.ITEM_KEYS) if (Vme.bag[k] > 0 && !R.ITEMS[k].kit && !R.ITEMS[k].slot) { const p = R.price(V, k); card(sellEl, k, Vme.bag[k], p, p < R.ITEMS[k].p, (c = 1) => { const r = act({ a: 'sell', k, c }); if (!r.ok) bump(); shopUi(); }); }
+  for (const k of R.SHOP_SELLS) { const it = R.ITEMS[k]; card(buyEl, k, '', it.buy, false, (c = 1) => { const r = act({ a: 'buy', k, c }); if (!r.ok) bump(); shopUi(); }, Vme.money < it.buy); }
 }
 
 // ---- ゆび ----
 function camera() {
   const vw=SW/Z,vh=SH/Z,target=focus??P;
   // 釣り場では海側にも余白を取り、魚影と浮きを画面内に残す。
-  const edge=V.coast?Math.max(0,Math.min(1,(target.x-78)/6,(17-target.y)/6)):0;
+  const edge=Math.max(V.coast?Math.max(0,Math.min(1,(target.x-78)/6,(17-target.y)/6)):0, V.farmland?Math.max(0,Math.min(1,(21-target.x)/6,(18-target.y)/6)):0);
   const clampX=Math.max(vw/2,Math.min(V.W*T-vw/2,target.x*T));
   const clampY=Math.max(vh/2-40,Math.min(V.H*T-vh/2+60,target.y*T));
   const cx=clampX+(target.x*T-clampX)*edge, cy=clampY+(target.y*T-clampY)*edge;
@@ -1193,6 +1207,8 @@ const trip=voyage({
     P.task=null;P.path=[];P.mode='hand';hold=null;project.hidden=true;resetPlan();bagUi();
   },
   focus:q=>{focus=q},
+  beast(v){ P.path = []; P.task = { a: 'beast', v, t0: performance.now(), pt: 0 }; mark = null; },
+  warp(x,y){ P.x = x; P.y = y; P.path = []; P.task = null; },
   task(kind,i,r){
     if(!online)return false;
     const a=kind==='shop'||kind==='hit'?kind:'coast';
