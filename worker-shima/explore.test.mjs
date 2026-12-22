@@ -10,7 +10,6 @@ test('横スクロールダンジョン：B1〜B6を自動進行し、装備と�
     const p = {
       id: 'a',
       bag: { curry: 8, star_blade: 1, gold_armor: 1, pick: 1 },
-      gear: { weapon: 'star_blade', armor: 'gold_armor' },
       miner: null,
     };
     p.miner = miner(10, p, ITEMS);
@@ -39,7 +38,7 @@ test('深い階は装備の段階と料理で届く所が変わる（料理な�
   const depth = (weapon, armor, food, n) => {
     let sum = 0;
     for (let week = 0; week < 60; week++) {
-      const cave = dungeon(5, week, hash), p = { bag: { [weapon]: 1, [armor]: 1 }, gear: { weapon, armor }, money: 0 };
+      const cave = dungeon(5, week, hash), p = { bag: { [weapon]: 1, [armor]: 1 }, money: 0 };
       if (n) p.bag[food] = n;
       p.miner = miner(week, p, ITEMS);
       for (let run = 0; run < 4 && !p.miner.won; run++) {
@@ -57,7 +56,7 @@ test('深い階は装備の段階と料理で届く所が変わる（料理な�
     }
     return sum / 60;
   };
-  const iron = depth('sword', 'plate'), silver = depth('hammer', 'mirror'), crystal = depth('crystal_blade', 'gold_armor'), curry = depth('crystal_blade', 'gold_armor', 'curry', 5);
+  const iron = depth('sword', 'plate'), silver = depth('gold_blade', 'mirror'), crystal = depth('crystal_blade', 'gold_armor'), curry = depth('crystal_blade', 'gold_armor', 'curry', 5);
   assert(iron > 2 && iron < silver && silver < crystal && crystal < 5.5, [iron, silver, crystal].join());
   assert(curry > 5.4, String(curry)); // ほしのつるぎの材料に手が届く
 });

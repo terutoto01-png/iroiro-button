@@ -39,9 +39,9 @@ export const ITEMS = {
   stone: { e: '🪨', p: 6 },
   pick:{e:'⛏️',p:70},silver:{e:'◻️',p:32}, gold:{e:'🟨',p:50}, shard:{e:'🔷',p:12},
   sword:{p:0,e:'🗡️',slot:'weapon',name:'鉄のつるぎ',power:4},
-  hammer:{p:0,e:'🔨',slot:'weapon',name:'金の大づち',power:7,dig:1},
-  crystal_blade:{p:0,e:'⚔️',slot:'weapon',name:'水晶のつるぎ',power:10},
-  star_blade:{p:0,e:'🌟',slot:'weapon',name:'ほしのつるぎ',power:15},
+  gold_blade:{p:0,e:'🗡️',slot:'weapon',name:'金のつるぎ',power:7,dig:1},
+  crystal_blade:{p:0,e:'⚔️',slot:'weapon',name:'水晶のつるぎ',power:10,dig:1},
+  star_blade:{p:0,e:'🌟',slot:'weapon',name:'ほしのつるぎ',power:15,dig:1},
   plate:{p:0,e:'🛡️',slot:'armor',name:'鉄のよろい',hp:12,def:3},
   mirror:{p:0,e:'💠',slot:'armor',name:'銀のよろい',hp:16,def:4,counter:3},
   gold_armor:{p:0,e:'👑',slot:'armor',name:'金のよろい',hp:24,def:6,counter:4},
@@ -106,6 +106,19 @@ export const ITEMS = {
 // そうびの せつめいは じっさいの かず から つくる（洞窟の けいさん = mine.js の loadout も おなじ かずを つかう）
 for (const it of Object.values(ITEMS)) if (it.slot) it.effect = [['攻撃', it.power], ['採掘＋', it.dig], ['HP＋', it.hp], ['防御', it.def], ['反撃', it.counter]].filter(q => q[1]).map(q => q.join('')).join('・');
 export const ITEM_KEYS = Object.keys(ITEMS);
+// そうびは つるぎ1本と よろい1つ。かじやで 1だんずつ つよくする（まえの だんは あたらしい ものに かわる）
+export const GEAR = { weapon: ['sword', 'gold_blade', 'crystal_blade', 'star_blade'], armor: ['plate', 'mirror', 'gold_armor'] };
+export const gearLv = (p, slot) => GEAR[slot].findLastIndex((k) => p.bag?.[k] > 0); // -1 = まだ ない
+export const gearNext = (p, slot) => GEAR[slot][gearLv(p, slot) + 1];
+export function setGear(p, k) { for (const q of GEAR[ITEMS[k].slot]) delete p.bag[q]; p.bag[k] = 1; }
+// まえの きまり（なんぼんも もてた・大づち）の 人の データを いまの かたちに そろえる
+export function tidyGear(p) {
+  if (!p.bag) return;
+  if (p.bag.hammer) p.bag.gold_blade = 1;
+  delete p.bag.hammer; delete p.gear;
+  if (p.dex) p.dex = [...new Set(p.dex.map((k) => (k === 'hammer' ? 'gold_blade' : k)))];
+  for (const slot in GEAR) { const n = gearLv(p, slot); if (n < 0) continue; setGear(p, GEAR[slot][n]); p.dex = [...new Set([...(p.dex || []), ...GEAR[slot].slice(0, n + 1)])]; }
+}
 // 島の倉庫に預けられる消耗品。個人の装備・家具・建築キットは含めない。
 export const STOCK = {
   wood:'木材', stone:'石', weed:'草',
@@ -129,7 +142,7 @@ export const DEX = [
   { title: '🏮 おまつり', hint: 'おまつりの やたいで かう', items: [['floss','わたあめ'],['kakigori','かきごおり'],['dango','おだんご'],['flantern','まつりちょうちん'],['gbowl','きんぎょばち'],['mask','きつねの おめん'],['taiko','たいこ'],['myagura','ミニやぐら']] },
   { title: '⛏️ こうせき・ほうせき', hint: 'どうくつ・いわば', items: [['stone','石'],['iron','鉄'],['silver','銀'],['gold','金'],['shard','水晶'],['gem','宝石'],['star','ほしのかけら']] },
   { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
-  { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['hammer','金の大づち'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
+  { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['gold_blade','金のつるぎ'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
 ];
 export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
@@ -295,7 +308,7 @@ export const walkable = (S, i) => i >= 0 && i < S.W * S.H && (!S.reserved?.has(i
 // 潮だまり島は元の海の上に重ねる。既存のチャンクや住宅は移動しない。
 export const FACILITIES={
  forge:{name:'かじや',icon:'⚒️',cost:{wood:12,stone:18,money:150},recipes:[
- ['sword',{iron:1,wood:2}],['plate',{iron:2,stone:3}],['hammer',{gold:2,iron:3,wood:5}],['mirror',{silver:4,shard:3}],
+ ['sword',{iron:1,wood:2}],['plate',{iron:2,stone:3}],['gold_blade',{gold:2,iron:3,wood:5}],['mirror',{silver:4,shard:3}],
  ['crystal_blade',{shard:8,silver:5,iron:3}],['gold_armor',{gold:6,silver:3,gem:2}],['star_blade',{star:1,gold:5,shard:8}]
  ].map(([k,needs])=>[k,ITEMS[k].name,needs])},
  mine:{name:'北の石だん',icon:'⛏️',cost:{stone:24,wood:12,money:200},recipes:[]},

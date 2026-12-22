@@ -343,7 +343,6 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
     o.p.bag.soup = 15;
     o.p.bag.crystal_blade = 1;
     o.p.bag.gold_armor = 1;
-    o.p.gear = { weapon: 'crystal_blade', armor: 'gold_armor' };
     assert.equal(run(o, { enter: true }).result, 'enter');
   }
   const caveA = a.p.cave,
@@ -380,7 +379,7 @@ test('石段と鉱山の共同採掘、再送、階ごとの宝箱、保存、�
   assert.equal(nextWeek.d.week, caveA.week + 1);
 });
 
-test('鍛冶屋の装備は本人だけが製作・着脱でき、再送や再起動で消費しない', (t) => {
+test('鍛冶屋の装備は本人だけが製作でき、再送や再起動で消費しない', (t) => {
   const { load, join } = fixture(t),
     w = load(),
     a = join(w, 'aaaaaaaaaaaaaaaa'),
@@ -392,42 +391,41 @@ test('鍛冶屋の装備は本人だけが製作・着脱でき、再送や再�
     return o.s.messages.at(-1);
   };
   const make = { a: 'make', site: 'forge', k: 'sword', rev: 0 };
-  const equip = { a: 'equip', k: 'sword', rev: 1, remove: true };
   a.p.bag = { wood: 4, iron: 2 };
   a.p.x = (site.door % 96) + 0.5;
   a.p.y = Math.floor(site.door / 96) + 0.5;
-  assert.equal(act(a, make).me.gear.weapon, 'sword');
+  assert.equal(act(b, make).event, 'far');
+  assert.equal(act(a, make).event, 'make');
+  assert.equal(act(a, make).event, 'short');
   assert.equal(act(a, { ...make, rev: 1 }).event, 'short');
   assert.deepEqual(a.p.bag, { wood: 2, iron: 1, sword: 1 });
-  assert.equal(act(b, { ...equip, rev: 0, remove: false }).event, 'gearChanged');
-  assert.equal(act(a, { ...equip, k: 'hammer', remove: false }).event, 'gearChanged');
-  assert.equal(act(a, equip).me.gear.weapon, null);
-  assert.equal(act(a, { ...equip, remove: false }).event, 'gearChanged');
-  assert.equal(act(a, { ...equip, rev: 2, remove: false }).me.gear.weapon, 'sword');
   const restored = load().players.get(a.p.id);
-  assert.equal(restored.gear.weapon, 'sword');
+  assert.equal(loadout(restored, R.ITEMS).weapon, 'sword');
   assert.equal(restored.bag.sword, 1);
-  assert.equal(restored.craftRev, 3);
+  assert.equal(restored.craftRev, 1);
 });
 test('装備の攻撃力・防御・反撃・がんばりをサーバーの値で決める', () => {
   const cave = dungeon(1, 1, R.hash);
   const p = {
-    bag: { hammer: 1, plate: 1, sword: 1, mirror: 1 },
-    gear: { weapon: 'hammer', armor: 'plate' },
+    bag: { gold_blade: 1, plate: 1 },
     miner: null,
   };
   p.miner = miner(1, p, R.ITEMS);
   enterRun(cave, p, R.ITEMS);
   assert.equal(p.miner.maxHp, 30); // base 18 + plate 12
   p.miner.node = 2;
-  p.miner.target = { kind: 'enemy', k: 'golem', name: 'ゴーレム', hp: 15, max: 15, atk: 6 };
+  p.miner.target = { kind: 'enemy', k: 'golem', name: 'ゴーレム', hp: 30, max: 30, atk: 6 };
   const r1 = play(cave, p, { week: 1, seq: p.miner.seq, step: true }, R.ITEMS, 10000);
   assert.equal(r1.result, 'clash');
-  assert.equal(r1.dmg, 7); // hammer power 7
+  assert.equal(r1.dmg, 7); // gold_blade power 7
   assert.equal(r1.edmg, 3); // atk 6 - plate def 3
-  p.gear = { weapon: 'sword', armor: 'mirror' };
+  R.setGear(p, 'crystal_blade');
+  R.setGear(p, 'mirror');
+  assert.deepEqual(p.bag, { crystal_blade: 1, mirror: 1 }); // まえの だんは のこらない
+  const best = loadout(p, R.ITEMS);
+  assert.deepEqual([best.weapon, best.armor, best.minePower], ['crystal_blade', 'mirror', 2]);
   const r2 = play(cave, p, { week: 1, seq: p.miner.seq, step: true }, R.ITEMS, 11000);
-  assert.equal(r2.dmg, 4); // sword power 4
+  assert.equal(r2.dmg, 10); // crystal_blade power 10
   assert.equal(r2.counter, 3); // mirror counter 3
 });
 
@@ -615,6 +613,8 @@ test('新作物・新料理・上位装備（水晶のつるぎ・金のよろ�
   assert.equal(make('cafe', 'curry').k, 'curry');
   assert.equal(make('mill', 'aquarium').k, 'aquarium');
   assert.equal(make('mill', 'trophy').k, 'trophy');
+  assert.equal(make('forge', 'crystal_blade').event, 'short'); // だんを とばせない
+  Object.assign(a.p.bag, { gold_blade: 1, mirror: 1 });
   assert.equal(make('forge', 'crystal_blade').k, 'crystal_blade');
   assert.equal(make('forge', 'gold_armor').k, 'gold_armor');
 
@@ -798,12 +798,26 @@ test('木と岩は元の場所に少しずつ戻り、家・店・畑・施設�
   }
 });
 
+test('まえの きまりで 持っていた 装備は いちばん つよい 1つに まとまる', () => {
+  const p = { bag: { sword: 1, hammer: 1, plate: 1, wood: 2 }, gear: { weapon: 'sword' }, dex: ['hammer', 'wood'] };
+  R.tidyGear(p);
+  assert.deepEqual(p.bag, { wood: 2, gold_blade: 1, plate: 1 });
+  assert.deepEqual([...p.dex].sort(), ['gold_blade', 'plate', 'sword', 'wood']);
+  assert.equal(p.gear, undefined);
+  const again = structuredClone(p);
+  R.tidyGear(p);
+  assert.deepEqual(p, again);
+  assert.deepEqual([R.gearNext(p, 'weapon'), R.gearNext(p, 'armor')], ['crystal_blade', 'mirror']);
+  assert.equal(R.gearNext({ bag: { star_blade: 1 } }, 'weapon'), undefined);
+  for (const slot in R.GEAR) assert.deepEqual(R.GEAR[slot], R.FACILITIES.forge.recipes.map(([k]) => k).filter((k) => R.ITEMS[k].slot === slot));
+});
+
 test('装備の説明は洞窟で使う値と同じ', () => {
   assert.equal(R.ITEMS.sword.effect, '攻撃4');
-  assert.equal(R.ITEMS.hammer.effect, '攻撃7・採掘＋1');
+  assert.equal(R.ITEMS.gold_blade.effect, '攻撃7・採掘＋1');
   assert.equal(R.ITEMS.gold_armor.effect, 'HP＋24・防御6・反撃4');
   for (const [k, it] of Object.entries(R.ITEMS)) if (it.slot) {
-    const g = loadout({ bag: { [k]: 1 }, gear: { [it.slot]: k } }, R.ITEMS);
+    const g = loadout({ bag: { [k]: 1 } }, R.ITEMS);
     if (it.slot === 'weapon') assert.equal(g.power, it.power);
     else assert.deepEqual([g.maxHp, g.def, g.counter], [18 + it.hp, it.def, it.counter || 0]);
   }

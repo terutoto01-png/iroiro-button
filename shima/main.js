@@ -1,9 +1,9 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=11';
-import * as R from './rules.js?v=23';
-import { voyage } from './voyage.js?v=26';
+import {meals} from './meals.js?v=12';
+import * as R from './rules.js?v=24';
+import { voyage } from './voyage.js?v=30';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
 import * as A from './art.js?v=8';
 import { drawForage, isArt, watchText } from './forage-art.js?v=2';
@@ -11,10 +11,10 @@ import { drawForage, isArt, watchText } from './forage-art.js?v=2';
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=1';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=1';
-import { atelier } from './atelier.js?v=1';
-import {plaza,drawBench} from './plaza.js?v=2';
+import * as Gd from './garden.js?v=2';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=2';
+import { atelier } from './atelier.js?v=2';
+import {plaza,drawBench} from './plaza.js?v=3';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -1067,64 +1067,78 @@ function drawMeRoom(C, X0, Y0, t, col, IP, myAv, id) {
 // ---- かばん ----
 const bagEl = document.getElementById('bag');
 // common.js は ページの touchmove を とめるので、かばんと おみせの なかだけ ゆびで スクロールさせる
-for (const el of [bagEl, ...document.querySelectorAll('#shop .col')]) el.addEventListener('touchmove', (e) => { if (e.touches.length === 1) e.stopPropagation(); }, { passive: true });
+const sackEl = document.getElementById('sack');
+for (const el of [bagEl, sackEl, ...document.querySelectorAll('#shop .col')]) el.addEventListener('touchmove', (e) => { if (e.touches.length === 1) e.stopPropagation(); }, { passive: true });
 let bagKey = '';
 function bagUi() {
   if (!Vme) return;
   const inn = P.inside >= 0, mine = inn && myRoom(); for (const b of zBtns) b.hidden = inn; // いえの なかは むしめがね なし
   const isFur = (k) => R.ITEMS[k].fur || R.ITEMS[k].deco, home = R.houseOf(V, devId);
-  const armed=!inn&&R.ITEM_KEYS.some(k=>R.ITEMS[k].slot&&Vme.bag[k]);
-  const keys = R.ITEM_KEYS.filter(k => Vme.bag[k] > 0 && !R.ITEMS[k].slot && (inn ? R.ITEMS[k].food || (mine && isFur(k)) : !isFur(k)));
+  const keys = R.ITEM_KEYS.filter(k => Vme.bag[k] > 0 && !R.ITEMS[k].slot);
   const furN = R.ITEM_KEYS.reduce((n, k) => n + (isFur(k) ? Vme.bag[k] || 0 : 0), 0);
-  const key = [mail.length, inn, mine, home, furN, armed, P.mode, P.sel, P.seed, keys.map(k => k + Vme.bag[k]).join()].join('|');
+  const key = [mail.length, inn, mine, home, furN, Vme.ms?.day === S.day && JSON.stringify([Vme.ms.p, Vme.ms.c]), mine && V.house.get(P.inside)?.lv, P.mode, P.sel, P.seed, keys.map(k => k + Vme.bag[k]).join()].join('|');
   if (key === bagKey) return; bagKey = key; bagEl.textContent = '';
   const btn = (e, n, sel, on) => { const b = document.createElement('button'); if (typeof e === 'string') b.textContent = e; else b.append(e); if (n) { const c = document.createElement('b'); c.textContent = n; b.append(c); } if (sel) b.className = 'sel'; b.onclick = () => {trip.cancel();resetPlan();project.hidden=true;if(seated!==null){seated=null;sendPose()} on(); Sfx.pop(); }; bagEl.append(b); return b; };
   btn('✋', 0, P.mode === 'hand', () => { if(P.mode==='hand')send({t:'wave'}); P.mode = 'hand'; bagUi(); });
   if (!inn) { const hoe = btn('', 0, P.mode === 'till', () => { P.mode = P.mode === 'till' ? 'hand' : 'till'; bagUi(); }); hoe.append(hoeIcon()); }
-  const stockButton = btn('🧺', 0, false, () => online ? trip.stock() : notice('つなぎなおしているよ'));
-  stockButton.title = 'みんなの倉庫';
-  stockButton.setAttribute('aria-label', stockButton.title);
-  const readyMissions = (() => {
-    const ms = Vme.ms;
-    if (!ms || ms.day !== S.day) return 0;
-    return R.missionList(ms, S.seed, S.day).filter((m, idx) => !ms.c?.[idx] && (ms.p?.[idx] || 0) >= m.need).length;
-  })();
-  const craftButton = btn('🎨', 0, false, () => { if (!online) return; P.task = null; P.path = []; P.mode = inn ? 'hand' : 'garden'; craft.open(inn ? (mine ? 'room' : 'dress') : 'garden'); if (!inn) notice('🎨 なぞって おこう'); });
-  craftButton.title = 'じぶんの いろに する'; craftButton.setAttribute('aria-label', craftButton.title);
-  if (mail.length) { const b = btn('💌', mail.length, false, () => craft.mail()); b.title = 'えはがき'; b.setAttribute('aria-label', b.title); }
-  const missionButton = btn('📋', readyMissions, false, () => trip.missions());
-  missionButton.title = 'まいにちミッション';
-  missionButton.setAttribute('aria-label', missionButton.title);
-  const dexButton = btn('📖', 0, false, () => trip.dex());
-  dexButton.title = 'しまのずかん';
-  dexButton.setAttribute('aria-label', dexButton.title);
-  if (mine) {
-    const myH = V.house.get(P.inside);
-    if (myH && (myH.lv || 0) < R.HOUSE_LV.length - 1) {
-      const expBtn = btn('🔨', 0, false, () => trip.expandHouse(P.inside, myH, () => {
-        const r = act({ a: 'expand', i: P.inside });
-        if (r.ok) { Sfx.chime(); notice('🏠 おうちが 広くなったよ！'); } else bump();
-        return r.ok;
-      }));
-      expBtn.title = 'おうちを広くする';
-      expBtn.setAttribute('aria-label', expBtn.title);
-    }
-  }
-  if(keys.some(k=>R.ITEMS[k].food))btn('🎁',0,false,()=>openMeals(null,true));
-  if(armed)btn('⚔️',0,false,trip.equipment);
+  // したの バーは いま つかう ものだけ。ほかの どうぐと もちものは 🎒 の なか（ふえても バーは ながく ならない）
+  const seeds = keys.filter(k => R.SEED_TO_CROP[k]), kit = keys.find(k => R.ITEMS[k].kit);
+  const picked = inn ? (P.mode === 'item' && Vme.bag[P.sel] > 0 ? P.sel : '') : seeds.includes(P.seed) ? P.seed : seeds[0];
   if (mine) btn('📦', 0, P.mode === 'take', () => { P.mode = P.mode === 'take' ? 'hand' : 'take'; bagUi(); });
-  if (!inn && home >= 0) btn('🏠', furN, false, () => goEnter(home)); // おうちへ（かぐは なかで だす）
-  if (keys.length) { const sep = document.createElement('div'); sep.className = 'sep'; bagEl.append(sep); }
-  for (const k of keys) {
-    const it = R.ITEMS[k];
-    btn(it.fur || it.deco || it.seed ? A.itemIcon(k, it) : it.e, Vme.bag[k], (R.SEED_TO_CROP[k] && P.seed === k && !inn) || (it.kit && P.mode === 'build') || (P.mode === 'item' && P.sel === k), () => {
-      if (it.food) eat(k);
-      else if (R.SEED_TO_CROP[k]) { P.seed = k; P.mode = 'hand'; bagUi(); }
-      else if (it.kit) suggestLot();
-      else if (it.deco) { if (!inn) return goHome(k); const r = act({ a: 'deco', i: P.inside, k }); if (r.ok) Sfx.chime(); else bump(); }
-      else if (it.fur) { if (!inn) return goHome(k); if (P.mode === 'item' && P.sel === k) P.mode = 'hand'; else { P.mode = 'item'; P.sel = k; } bagUi(); }
-    });
+  if (picked) named(btn(iconOf(picked), Vme.bag[picked], P.mode === 'item' || (!inn && P.seed === picked), () => openSack()), 'つかう ものを えらぶ');
+  if (kit && !inn && home < 0) named(btn(R.ITEMS[kit].e, Vme.bag[kit], P.mode === 'build', suggestLot), 'いえを たてる');
+  const ms = Vme.ms, ready = !ms || ms.day !== S.day ? 0 : R.missionList(ms, S.seed, S.day).filter((m, idx) => !ms.c?.[idx] && (ms.p?.[idx] || 0) >= m.need).length;
+  named(btn('🎨', 0, false, () => { if (!online) return; P.task = null; P.path = []; P.mode = inn ? 'hand' : 'garden'; craft.open(inn ? (mine ? 'room' : 'dress') : 'garden'); if (!inn) notice('🎨 なぞって おこう'); }), 'じぶんの いろに する');
+  named(btn('📋', ready, false, () => trip.missions()), 'まいにちミッション');
+  const sack = named(btn('🎒', 0, false, () => openSack()), 'かばん');
+  if (mail.length) { const c = document.createElement('i'); c.textContent = mail.length; sack.append(c); }
+  if (!inn && home >= 0) named(btn('🏠', furN, false, () => goEnter(home)), 'おうちへ'); // かぐは なかで だす
+  sackUi();
+}
+const named = (b, t) => { b.title = t; b.setAttribute('aria-label', t); return b; };
+const iconOf = (k) => { const it = R.ITEMS[k]; return it.fur || it.deco || it.seed ? A.itemIcon(k, it) : it.e; };
+// 🎒 を ひらいた ところ（うえ = どうぐ、した = しゅるいごとの もちもの）
+function openSack() { sackEl.hidden = false; sackUi(); sackEl.firstElementChild.scrollTop = 0; }
+function closeSack() { sackEl.hidden = true; }
+sackEl.onclick = (e) => { if (e.target === sackEl) closeSack(); };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSack(); });
+function sackUi() {
+  if (sackEl.hidden || !Vme) return;
+  const box = sackEl.firstElementChild, top = box.scrollTop, inn = P.inside >= 0, mine = inn && myRoom(), has = R.ITEM_KEYS.filter(k => Vme.bag[k] > 0);
+  box.textContent = '';
+  const el = (tag, cls, text, to = box) => { const q = document.createElement(tag); if (cls) q.className = cls; if (text) q.textContent = text; to.append(q); return q; };
+  const head = el('header', '', '🎒 かばん'), x = el('button', 'x', '×', head); x.setAttribute('aria-label', 'とじる'); x.onclick = closeSack;
+  const tools = el('div', 'tools'), tool = (e, name, n, on) => { const b = el('button', '', '', tools); el('span', '', e, b); el('small', '', name, b); if (n) el('i', '', String(n), b); b.onclick = () => { closeSack(); trip.cancel(); resetPlan(); project.hidden = true; if (seated !== null) { seated = null; sendPose(); } on(); Sfx.pop(); }; };
+  tool('🧺', 'そうこ', 0, () => online ? trip.stock() : notice('つなぎなおしているよ'));
+  tool('📖', 'ずかん', 0, () => trip.dex());
+  if (has.some(k => R.ITEMS[k].food)) tool('🎁', 'あげる', 0, () => openMeals(null, true));
+  if (mail.length) tool('💌', 'えはがき', mail.length, () => craft.mail());
+  const h = mine && V.house.get(P.inside);
+  if (h && (h.lv || 0) < R.HOUSE_LV.length - 1) tool('🔨', 'ひろくする', 0, () => trip.expandHouse(P.inside, h, () => {
+    const r = act({ a: 'expand', i: P.inside });
+    if (r.ok) { Sfx.chime(); notice('🏠 おうちが 広くなったよ！'); } else bump();
+    return r.ok;
+  }));
+  const kind = (k) => { const it = R.ITEMS[k]; return it.slot || it.kit ? '' : it.fur || it.deco ? 'かぐ' : R.SEED_TO_CROP[k] ? 'たね' : it.food ? 'たべもの' : 'ざいりょう'; };
+  let any = false;
+  for (const name of inn ? ['かぐ', 'たべもの', 'ざいりょう'] : ['たね', 'たべもの', 'ざいりょう', 'かぐ']) {
+    if (name === 'かぐ' && !(mine || (!inn && R.houseOf(V, devId) >= 0))) continue;
+    const list = has.filter(k => kind(k) === name); if (!list.length) continue;
+    any = true; el('h3', '', name); const grid = el('div', 'grid');
+    for (const k of list) { const b = el('button', (name === 'たね' ? P.seed === k : P.mode === 'item' && P.sel === k) ? 'sel' : '', '', grid); b.append(iconOf(k)); el('b', '', String(Vme.bag[k]), b); b.onclick = () => { useItem(k); Sfx.pop(); }; }
   }
+  if (!any) el('p', '', 'まだ からっぽ');
+  box.scrollTop = top;
+}
+function useItem(k) {
+  const it = R.ITEMS[k], inn = P.inside >= 0;
+  if (it.food) return eat(k); // つづけて たべられるように あけたまま
+  if (R.SEED_TO_CROP[k]) { P.seed = k; P.mode = 'hand'; closeSack(); return bagUi(); }
+  if (!it.fur && !it.deco) return notice(it.e + (R.STOCK[k] ? ' ' + R.STOCK[k] : '') + ' ×' + Vme.bag[k]);
+  closeSack(); if (seated !== null) { seated = null; sendPose(); }
+  if (!inn) return goHome(k);
+  if (it.deco) { const r = act({ a: 'deco', i: P.inside, k }); if (r.ok) Sfx.chime(); else bump(); return; }
+  P.mode = 'item'; P.sel = k; bagUi();
 }
 // しまで かぐを えらんだら じぶんの いえへ
 function goHome(k) { const a = R.houseOf(V, devId); if (a < 0) { bump(); return; } P.mode = R.ITEMS[k].fur ? 'item' : 'hand'; P.sel = k; goEnter(a); bagUi(); }

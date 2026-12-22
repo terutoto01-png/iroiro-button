@@ -19,7 +19,7 @@ export function drawGear(c, k, x, y, size) {
       c.stroke();
     }
   }
-  if (k === 'sword' || k === 'hammer' || k === 'crystal_blade' || k === 'star_blade') {
+  if (k === 'sword' || k === 'gold_blade' || k === 'crystal_blade' || k === 'star_blade') {
     c.rotate(0.58);
     poly(
       [
@@ -30,9 +30,9 @@ export function drawGear(c, k, x, y, size) {
       ],
       k === 'star_blade' ? '#5c3c8a' : k === 'crystal_blade' ? '#4a4e78' : '#995233'
     );
-    if (k === 'sword' || k === 'crystal_blade' || k === 'star_blade') {
-      const crystal = k === 'crystal_blade',
-        star = k === 'star_blade';
+    const crystal = k === 'crystal_blade',
+      star = k === 'star_blade',
+      golden = k === 'gold_blade';
       poly(
         [
           [-6, 8],
@@ -41,7 +41,7 @@ export function drawGear(c, k, x, y, size) {
           [6, -15],
           [6, 8],
         ],
-        star ? '#ffe052' : crystal ? '#3ae8ff' : '#86c7e1',
+        star ? '#ffe052' : crystal ? '#3ae8ff' : golden ? '#f2a51f' : '#86c7e1',
         2.5
       );
       poly(
@@ -51,7 +51,7 @@ export function drawGear(c, k, x, y, size) {
           [0, -24],
           [0, 6],
         ],
-        star ? '#fffbe0' : crystal ? '#d8ffff' : '#f2ffff',
+        star ? '#fffbe0' : crystal ? '#d8ffff' : golden ? '#ffdc7a' : '#f2ffff',
         0
       );
       poly(
@@ -63,7 +63,7 @@ export function drawGear(c, k, x, y, size) {
           [11, 10],
           [-11, 10],
         ],
-        star ? '#ff8a2b' : crystal ? '#c0edff' : gold
+        star ? '#ff8a2b' : crystal ? '#c0edff' : golden ? '#d9483b' : gold
       );
       poly(
         [
@@ -72,48 +72,8 @@ export function drawGear(c, k, x, y, size) {
           [3, 24],
           [-3, 24],
         ],
-        star ? '#3ae8ff' : crystal ? '#9b5dff' : gold
+        star ? '#3ae8ff' : crystal ? '#9b5dff' : golden ? '#d9483b' : gold
       );
-    } else {
-      poly(
-        [
-          [-15, -18],
-          [15, -18],
-          [15, -2],
-          [-15, -2],
-        ],
-        gold
-      );
-      poly(
-        [
-          [-12, -17],
-          [13, -17],
-          [13, -12],
-          [-12, -12],
-        ],
-        cream,
-        0
-      );
-      for (const a of [-18, 12])
-        poly(
-          [
-            [a, -20],
-            [a + 6, -20],
-            [a + 6, 0],
-            [a, 0],
-          ],
-          '#df7f26'
-        );
-      poly(
-        [
-          [0, -17],
-          [6, -10],
-          [0, -3],
-          [-6, -10],
-        ],
-        '#ff644b'
-      );
-    }
   } else {
     const mirror = k === 'mirror',
       royal = k === 'gold_armor';

@@ -72,7 +72,7 @@ export class Island extends DurableObject {
       for (const r of q('SELECT i, v FROM crop')) this.S.crop.set(r.i, JSON.parse(r.v));
       for (const r of q('SELECT i, v FROM house')) this.S.house.set(r.i, JSON.parse(r.v));
     }
-    for (const r of q('SELECT id, v FROM player')) this.players.set(r.id, JSON.parse(r.v));
+    for (const r of q('SELECT id, v FROM player')) { const p = JSON.parse(r.v); R.tidyGear(p); this.players.set(r.id, p); }
     for(const [i,room] of this.S.house){
       const owner=this.players.get(room.own);
       if(owner&&R.furnishBed(room,owner)){
@@ -142,7 +142,7 @@ export class Island extends DurableObject {
     const next = Math.min(list[idx].need, (ms.p[idx] || 0) + delta);
     if (next !== ms.p[idx]) { ms.p[idx] = next; this.dirty.p.add(p.id); }
   }
-  mine(p) { this.syncDex(p); return { grove:p.grove||null, yard:p.yard||{}, shore:p.shore||null, met:p.met||[], pals:p.pals||[], dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  mine(p) { this.syncDex(p); return { grove:p.grove||null, yard:p.yard||{}, shore:p.shore||null, met:p.met||[], pals:p.pals||[], dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || [], h.lv || 0]; }
 
   async webSocketMessage(ws, raw) {

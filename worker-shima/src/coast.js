@@ -45,7 +45,7 @@ export function coastAction(w, ws, p, m, now) {
   const answer = (event, data = {}) => w.send(ws, { t: 'shore', event, me: w.mine(p), ...data });
   const near = (i, r = 2.15) => Math.hypot(p.x - ((i % s.W) + 0.5), p.y - (Math.floor(i / s.W) + 0.5)) <= r;
   if (m.a === 'mine') return mineAction(w, ws, p, m, now, near);
-  if (p.in !== -1 || (!c && m.a !== 'equip' && !(m.site && (m.a === 'make' || m.a === 'give')))) return answer('far');
+  if (p.in !== -1 || (!c && !(m.site && (m.a === 'make' || m.a === 'give')))) return answer('far');
   if (m.site !== undefined && typeof m.site !== 'string') return answer('far');
   let shared = false,
     event = m.a,
@@ -55,15 +55,6 @@ export function coastAction(w, ws, p, m, now) {
       if (!near(c.start)) return answer('far');
       p.visited = true;
       break;
-    case 'equip': {
-      const item = typeof m.k === 'string' && Object.hasOwn(R.ITEMS, m.k) && R.ITEMS[m.k];
-      if (!item?.slot || !p.bag[m.k] || m.rev !== (p.craftRev || 0) || ws.deserializeAttachment()?.mining)
-        return answer('gearChanged');
-      p.gear ??= {};
-      p.gear[item.slot] = m.remove ? null : m.k;
-      p.craftRev = (p.craftRev || 0) + 1;
-      break;
-    }
     case 'make': {
       if (!Object.hasOwn(s.sites, m.site)) return answer('far');
       const site = s.sites[m.site],
@@ -72,7 +63,7 @@ export function coastAction(w, ws, p, m, now) {
       const recipe = spec.recipes.find(([k]) => k === m.k);
       if (!recipe || m.rev !== (p.craftRev || 0)) return answer('short');
       const slot = R.ITEMS[m.k].slot;
-      if (slot && p.bag[m.k]) return answer('short');
+      if (slot && R.gearNext(p, slot) !== m.k) return answer('short');
       const needs = Object.entries(recipe[2]);
       if (needs.some(([k, n]) => !(p.bag[k] >= n))) return answer('short');
       for (const [k, n] of needs) {
@@ -80,11 +71,8 @@ export function coastAction(w, ws, p, m, now) {
         if (!p.bag[k]) delete p.bag[k];
       }
       const qty = m.site === 'cafe' && R.weekEvent(now).id === 'cook' ? 2 : 1;
-      p.bag[m.k] = (p.bag[m.k] || 0) + qty;
-      if (slot) {
-        p.gear ??= {};
-        p.gear[slot] = m.k;
-      }
+      if (slot) R.setGear(p, m.k);
+      else p.bag[m.k] = (p.bag[m.k] || 0) + qty;
       p.craftRev = (p.craftRev || 0) + 1;
       if (m.site === 'cafe') w.progMission(p, 'cook', now);
       extra = { site: m.site, k: m.k, qty };

@@ -137,14 +137,12 @@ export function dungeon(seed, week, hash) {
   return { week, floors };
 }
 
+// つるぎ1本と よろい1つ（rules.js の GEAR）。つよさは ITEMS に かく
 export function loadout(p, items) {
-  const active = (slot) => {
-    const k = p.gear?.[slot];
-    return p.bag?.[k] > 0 && items[k]?.slot === slot ? k : null;
-  };
-  const weapon = active('weapon'),
-    armor = active('armor');
-  const w = items[weapon] || {}, a = items[armor] || {}; // つよさは rules.js の ITEMS に かく
+  const of = (slot, v) => Object.keys(p.bag || {}).filter((k) => p.bag[k] > 0 && items[k]?.slot === slot).sort((a, b) => items[b][v] - items[a][v])[0] || null;
+  const weapon = of('weapon', 'power'),
+    armor = of('armor', 'hp');
+  const w = items[weapon] || {}, a = items[armor] || {};
   return {
     weapon,
     armor,

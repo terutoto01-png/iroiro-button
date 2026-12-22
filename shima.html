@@ -22,6 +22,24 @@
   #bag button b { position: absolute; right: 3px; bottom: 1px; font: 800 calc(var(--pb) * 0.26)/1 system-ui, sans-serif; color: #5a3a12;
                   text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
   #bag .sep { width: 3px; border-radius: 2px; background: rgba(120,90,50,.22); flex: 0 0 auto; margin: 6px 1px; }
+  #bag button > i, #sack .tools i { position: absolute; right: -3px; top: -3px; min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; background: #e5484d; color: #fff; font: 800 12px/18px system-ui; text-align: center; }
+  /* 🎒 の なかみ */
+  #sack { position: fixed; inset: 0; z-index: 44; background: rgba(20,30,40,.28); touch-action: none; }
+  #sack[hidden] { display: none; }
+  #sack section { position: absolute; left: 50%; bottom: max(8px, var(--sab)); transform: translateX(-50%); width: min(calc(100vw - 14px), 620px); max-height: min(68vh, calc(100vh - 20px)); box-sizing: border-box; padding: 0 14px 14px;
+                  border-radius: 24px; background: #fff6dc; color: #63472c; font: 800 14px system-ui; box-shadow: 0 6px 26px rgba(0,0,0,.35); overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  #sack header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; margin: 0 -14px; padding: 9px 14px; background: #fff6dc; font-size: 18px; }
+  #sack button { position: relative; border: none; border-radius: 15px; padding: 0; background: #fff; color: inherit; box-shadow: 0 3px 0 #e2c795; cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+  #sack .x { width: 44px; height: 44px; font: 800 24px/1 system-ui; background: #ffe2a3; }
+  #sack .tools, #sack .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 9px; }
+  #sack .tools button { height: 62px; background: #e4f3dc; box-shadow: 0 3px 0 #b7d3a8; }
+  #sack .tools span { display: block; font-size: 28px; line-height: 36px; } #sack .tools small { font: 800 12px/16px system-ui; white-space: nowrap; }
+  #sack h3 { margin: 13px 2px 6px; font: 800 14px system-ui; opacity: .75; }
+  #sack .grid button { height: 60px; font-size: 32px; line-height: 56px; }
+  #sack .grid canvas { width: 48px; height: 48px; margin: 4px auto; display: block; pointer-events: none; }
+  #sack .grid b { position: absolute; right: 5px; bottom: 3px; font: 800 14px/1 system-ui; color: #5a3a12; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+  #sack .grid .sel { box-shadow: 0 0 0 4px #ffb703; }
+  #sack p { text-align: center; }
   /* おみせ */
   #shop { position: fixed; inset: 0; z-index: 45; background: rgba(20,30,40,.5); display: flex; align-items: center; justify-content: center; }
   #shop[hidden] { display: none; }
@@ -170,6 +188,8 @@
 #voyage footer{margin-top:10px;justify-content:center;flex-wrap:wrap;padding-bottom:4px}
 #voyage .meter{background:#d1b98a;margin-top:6px;display:block;height:7px;border-radius:5px;overflow:hidden}
 #voyage .meter i{display:block;height:100%;background:#24896b}
+/* スマホ縦: みぎうえの かぞくの しるしに × が かくれない ように さげる */
+@media(max-width:619px) and (min-height:541px){#voyage{padding-top:104px;box-sizing:border-box}#voyage article{max-height:calc(100vh - 116px)}}
 @media(max-height:540px){#voyage article{padding:10px;max-height:94vh;width:min(80vw,570px)}#voyage .chart{width:min(64vh,58%);float:left;margin-right:10px}#voyage .offer{padding:4px;margin:5px}#voyage header{margin-bottom:4px}#voyage footer{margin-top:4px}#atlas{left:auto;right:12px;bottom:calc(var(--zb) + var(--cb)*2 + 28px)}}
 #meals{position:fixed;inset:0;z-index:55;background:#17334480;display:grid;place-items:center}
 #meals[hidden]{display:none}
@@ -185,6 +205,7 @@
 <body>
 <canvas id="cv"></canvas>
 <div id="bag"></div>
+<div id="sack" hidden><section role="dialog" aria-label="かばん"></section></div>
 <button id="atlas" aria-label="しまの ちず" hidden><svg viewBox="0 0 36 36"><path d="M2 7 13 3 24 7 34 3V29L24 33 13 29 2 33Z" fill="#73cfe0" stroke="#80552c" stroke-width="2"/><path d="m4 16 9-8 10 4 3 10-9 6-12-4z" fill="#90cb54" stroke="#ffedac" stroke-width="2"/><path d="M13 4V28M24 8V32" stroke="#775121" opacity=".4"/><path d="M28 17Q15 4 28 2Q41 4 28 17" fill="#ec5843"/><circle cx="28" cy="7" r="2.6" fill="white"/></svg></button>
 <div id="voyage" hidden><article></article></div>
 <button id="reel" hidden></button>
@@ -199,6 +220,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=42"></script>
+<script type="module" src="shima/main.js?v=48"></script>
 </body>
 </html>

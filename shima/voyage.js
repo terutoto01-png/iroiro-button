@@ -1,14 +1,14 @@
-import * as R from './rules.js?v=23';
+import * as R from './rules.js?v=24';
 import { moneyText, coinHTML } from './coin.js?v=1';
-import { gearIcon } from './gear-art.js?v=3';
-import { caveView } from './cave-ui.js?v=18';
-import { workshops } from './workshops.js?v=14';
+import { gearIcon } from './gear-art.js?v=4';
+import { caveView } from './cave-ui.js?v=20';
+import { workshops } from './workshops.js?v=15';
 import { itemIcon } from './art.js?v=8';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=5';
-import { drawGrove, groveLights } from './grove-art.js?v=5';
-import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=1';
-import { FLOWERS, PETAL_NAMES } from './garden.js?v=1';
-import { gardenIcon } from './garden-art.js?v=1';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=6';
+import { drawGrove, groveLights } from './grove-art.js?v=6';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=2';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=2';
+import { gardenIcon } from './garden-art.js?v=2';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 
 export function voyage({
@@ -544,40 +544,6 @@ export function voyage({
     }
     sheet.scrollTop = scroll;
   }
-  function equipment() {
-    stop();
-    current = '';
-    frame('equipment', '⚔️ そうび');
-    label('ぶき と よろい を １つずつ えらぼう');
-    for (const [k] of R.FACILITIES.forge.recipes) {
-      const it = R.ITEMS[k],
-        active = bag().gear?.[it.slot] === k;
-      if (!money(k)) continue;
-      const row = document.createElement('div');
-      row.className = 'offer';
-      row.dataset.equip = k;
-      const desc = document.createElement('span');
-      row.append(gearIcon(k));
-      desc.textContent = it.name + (active ? ' ✓' : '');
-      const sub = document.createElement('small');
-      sub.textContent = it.effect;
-      sub.style.textAlign = 'left';
-      desc.append(sub);
-      row.append(desc);
-      button(
-        row,
-        active ? 'はずす' : 'つける',
-        () => request('equip', { k, remove: active, rev: bag().craftRev }),
-        active ? '' : 'ok'
-      );
-      sheet.append(row);
-    }
-    label('🍙 は １回の攻撃で へる おなか');
-    const f = footer(),
-      sites = state().sites;
-    if (sites.forge) button(f, '⚒️ かじや', () => go('forge', sites.forge.door, 1.15));
-    if (sites.mine) button(f, '⛏️ 石だんへ', () => go('mine', sites.mine.door, 1.15), 'ok');
-  }
   function finish(loot, delayed) {
     close();
     frame('haul', '🎒 今回の探検');
@@ -757,13 +723,15 @@ export function voyage({
     frame('recipes', spec.icon + ' ' + spec.name);
     label(
       site === 'forge'
-        ? 'つくると すぐ装備！ ⚔️ で きがえよう'
+        ? 'つるぎと よろいを つよくしよう'
         : site === 'mill' || site === 'kobo'
           ? 'つくったら おうちで かざろう'
           : 'たべると おなかが もどるよ'
     );
-    for (const [k, title, needs] of spec.recipes) {
-      const it = R.ITEMS[k],
+    // かじやは いまの つるぎ・よろいと、その つぎの だんだけ を みせる
+    const recipes = site === 'forge' ? Object.keys(R.GEAR).map((slot) => spec.recipes.find(([k]) => k === (R.gearNext(bag(), slot) || R.GEAR[slot].at(-1)))) : spec.recipes;
+    for (const [k, title, needs] of recipes) {
+      const it = R.ITEMS[k], lv = it.slot ? R.gearLv(bag(), it.slot) : -1, was = lv >= 0 && R.GEAR[it.slot][lv],
         row = document.createElement('div');
       row.className = 'offer';
       row.dataset.recipe = k;
@@ -771,17 +739,26 @@ export function voyage({
         const pic = itemIcon(k, it);
         pic.style.cssText = 'width:42px;height:42px';
         row.append(pic);
-      } else row.append(it.slot ? gearIcon(k) : it.e);
+      } else if (!it.slot) row.append(it.e);
+      else {
+        if (was && was !== k) row.append(gearIcon(was), '→');
+        row.append(gearIcon(k));
+      }
       const desc = document.createElement('span');
       desc.append(title);
       if (it.slot) {
         const sub = document.createElement('small');
         sub.textContent = it.effect;
         sub.style.textAlign = 'left';
-        desc.append(sub);
-        if (money(k)) {
-          row.append(desc);
-          button(row, bag().gear?.[it.slot] === k ? '装備中' : 'もってる', equipment);
+        const step = document.createElement('small');
+        step.className = 'steps';
+        step.textContent = R.GEAR[it.slot].map((_, n) => (n <= lv ? '★' : '☆')).join('');
+        step.style.textAlign = 'left';
+        desc.append(sub, step);
+        if (was === k) {
+          const own = document.createElement('b');
+          own.textContent = 'さいきょう！';
+          row.append(desc, own);
           sheet.append(row);
           continue;
         }
@@ -795,7 +772,7 @@ export function voyage({
       row.append(desc);
       button(
         row,
-        'つくる',
+        was ? 'つよく' : 'つくる',
         () => {
           frame('craft', it.e + ' ' + title);
           label(
@@ -803,14 +780,14 @@ export function voyage({
               .map(([a, n]) => icon(a) + ' ' + money(a) + ' → ' + (money(a) - n))
               .join('　')
           );
-          if (it.slot) label(it.effect + '　自動で装備するよ');
+          if (it.slot) label((was ? 'いま ' + R.ITEMS[was].effect + ' → ' : '') + it.effect);
           if (k === 'pick') label('もっていると 鉱山の岩と水晶に ２倍の力！');
           if (it.food) label('🍙 ＋' + it.food);
           const f = footer();
           button(f, 'もどる', () => workshop(site));
           button(
             f,
-            'つくる',
+            was ? 'つよくする' : 'つくる',
             () => {
               close();
               request('make', { site, k, rev: bag().craftRev });
@@ -823,7 +800,9 @@ export function voyage({
       sheet.append(row);
     }
     label('ざいりょう　もっているかず / いるかず');
-    button(footer(), 'ちず', map);
+    const f = footer(), cavern = state().sites.mine;
+    button(f, 'ちず', map);
+    if (site === 'forge' && cavern) button(f, '⛏️ 石だんへ', () => go('mine', cavern.door, 1.15), 'ok');
   }
   function build(site = '') {
     current = site;
@@ -990,15 +969,11 @@ export function voyage({
         else if (page === 'sfood' || page === 'sgoods') stall(page);
         else if (current && Object.hasOwn(R.FACILITIES, current)) built(current);
         break;
-      case 'equip':
-      case 'gearChanged':
-        if (page === 'equipment') equipment();
-        break;
       case 'make':
         sound.chime();
         if (R.ITEMS[m.k].slot) {
-          notice(R.ITEMS[m.k].name + ' を 装備したよ！');
-          equipment();
+          notice('✨ ' + R.ITEMS[m.k].name + 'に なったよ！');
+          workshop('forge');
           break;
         }
         notice(
@@ -1373,7 +1348,6 @@ export function voyage({
       if (page === 'map') map();
     },
     refreshFood: () => cave?.refreshFood(),
-    equipment,
     welcome,
     reply,
     update,

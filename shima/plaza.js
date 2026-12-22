@@ -38,12 +38,14 @@ export function plaza(c, s, T, layers, emoji) {
     for (let i = -2; i < 2; i++) {
       box(i * 32 + 1, y * T + 1, 30, 46, 6, (i + y) % 2 ? '#f1c689' : '#f7d7a5');
     }
+  // 土の道は2マスちょうどの はばで まっすぐ（ならべた道や花と そろうように）。角を丸めるのは両はしだけ
+  const road = (y) => y >= 2 && y < 12 && !(s.o[(cy + y) * s.W + cx] || s.o[(cy + y) * s.W + cx - 1] || s.g[(cy + y) * s.W + cx] === 3);
   for (let y = 2; y < 12; y++) {
-    if (s.o[(cy + y) * s.W + cx] || s.o[(cy + y) * s.W + cx - 1] || s.g[(cy + y) * s.W + cx] === 3) continue;
-    const x = 6 * Math.sin(y);
-    box(x - 47, y * T - 1, 94, T + 2, 5, '#e7ba78');
+    if (!road(y)) continue;
+    const up = road(y - 1) ? 0 : 8, dn = road(y + 1) ? 0 : 8;
+    box(-T, y * T, 2 * T, T + (dn ? 0 : 1), [up, up, dn, dn], '#e7ba78');
     for (let k = 0; k < 6; k++)
-      oval(x + 38 * Math.sin(y * 5 + k * 7), y * T + 5 + k * 7, 4, 2, k % 2 ? '#f5cd8e' : '#d6a568');
+      oval(38 * Math.sin(y * 5 + k * 7), y * T + 5 + k * 7, 4, 2, k % 2 ? '#f5cd8e' : '#d6a568');
   }
   c.restore();
   // 道だけを地面に描き、立体物は接地点の高さで住人と一緒に並べる。

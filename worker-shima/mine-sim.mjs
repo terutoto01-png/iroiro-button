@@ -83,10 +83,10 @@ if (import.meta.main) {
     [1, false],
     [1, true, true],
     [1, true, false, { weapon: 'sword' }],
-    [1, true, false, { weapon: 'hammer' }],
+    [1, true, false, { weapon: 'gold_blade' }],
     [1, false, false, { armor: 'plate' }],
     [1, true, false, { weapon: 'sword', armor: 'mirror' }],
-    [1, true, false, { weapon: 'hammer', armor: 'mirror' }],
+    [1, true, false, { weapon: 'gold_blade', armor: 'mirror' }],
   ]) {
     const runs = Array.from({ length: n }, (_, i) => simulate(i + 1, count, guard, pick, gear));
     console.log({
