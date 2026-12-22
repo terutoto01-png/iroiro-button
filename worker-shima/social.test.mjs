@@ -284,7 +284,7 @@ test('橋の開通前に木工所と食堂を共同建設し、再送と再起�
       p.money = spec.cost.money;
       p.bag.wood = spec.cost.wood;
     }
-    if (site !== 'port') assert(!R.walkable(w.S, i - 96)); // さんばしは道をふさがない
+    if (site !== 'port' && site !== 'pier') assert(!R.walkable(w.S, i - 96)); // さんばしは道をふさがない
     if (spec.recipes.length) assert.equal(call(a, { a: 'make', k: spec.recipes[0][0], rev }), 'far');
     assert.equal(call(a, first), 'give');
     assert.equal(call(b, first), 'short');
@@ -930,4 +930,94 @@ test('前からある島にも乗り場と小屋があとから足され、ほ�
   assert(again.S.sites.port && again.S.sites.barn);
   assert.deepEqual(again.S.sites.mill, old.sites.mill);
   assert.deepEqual(again.S.farm, R.newFarm());
+});
+
+test('南の乗り場ときのこの森：どの島でも置けて、きのこ・ハチの巣・工房・虫に手が届く', () => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const s = R.newState(R.makeWorld(seed, 96, 80)), sites = R.planFarm(s, R.planSites(s, []));
+    const { port, pier, kobo } = sites;
+    assert(pier && kobo, 'seed ' + seed);
+    assert(Math.hypot((port.door % 96) - (pier.door % 96), Math.floor(port.door / 96) - Math.floor(pier.door / 96)) > 12);
+    for (let u = 1; u <= 4; u++) assert.equal(s.g[pier.door - u], R.G.WATER);
+    for (const i of R.GROVE_TILES) assert.equal(s.g[i], R.G.WATER);
+    const reach = (from) => {
+      const seen = new Set([from]);
+      for (const i of seen) for (const j of [i + 1, i - 1, i + 96, i - 96]) if (!seen.has(j) && Math.abs((i % 96) - (j % 96)) <= 1 && R.walkable(s, j)) seen.add(j);
+      return seen;
+    };
+    assert(reach(41 * 96 + 48).has(pier.door));
+    assert(!R.walkable(s, R.GROVE_DOCK));
+    Object.assign(pier, R.FACILITIES.pier.cost);
+    R.setSites(s, sites);
+    const isle = reach(R.GROVE_DOCK);
+    for (const i of [kobo.door, ...R.MUSH_SPOTS, ...R.HIVES.map((i) => i + 96)]) assert(isle.has(i), 'goal ' + i);
+    for (const i of [...R.GROVE_TREES, kobo.door - 96]) assert(!R.walkable(s, i));
+    for (let v = 0; v < R.BUG_N; v++) for (let k = 0; k < 40; k++) {
+      const q = R.bugPos(s, v, 1e12 + k * 5000 + 4900 - v * 1700);
+      if (!q.walk) assert(isle.has(Math.floor(q.y) * 96 + Math.floor(q.x)), 'むしに届く');
+    }
+  }
+});
+
+test('きのこの森：毎朝かわる・1人ずつ・ハチと虫のタイミング・工房・再起動', (t) => {
+  const { load, join } = fixture(t), w = load(), S = w.S,
+    a = join(w, 'aaaaaaaaaaaaaaaa'), b = join(w, 'bbbbbbbbbbbbbbbb');
+  let now = R.DAY_MS * 50000 + 1000;
+  const run = (o, m) => { coastAction(w, o.s, o.p, m, now); return o.s.messages.at(-1); };
+  const stand = (o, i) => { o.p.x = (i % 96) + 0.5; o.p.y = Math.floor(i / 96) + 0.5; };
+  const { pier, kobo } = S.sites;
+  a.p.bag.wood = 300; a.p.bag.stone = 100; a.p.money = 5000;
+  const build = (site) => { for (const [k, n] of Object.entries(R.FACILITIES[site].cost)) assert.equal(run(a, { a: 'give', site, k, n, rev: S.sites[site].rev }).event, 'give'); };
+  stand(a, pier.door);
+  assert.equal(run(a, { a: 'sail', isle: 1 }).event, 'far');
+  assert.equal(R.missionOpen(S, a.p, 'forage', now), false);
+  build('pier');
+  for (const isle of [0, 2, -1, 'x']) assert.equal(run(a, { a: 'sail', isle }).event, 'far');
+  assert.equal(run(a, { a: 'sail', isle: 1 }).event, 'sail');
+  assert.equal(R.isleAt(S, Math.floor(a.p.y) * 96 + Math.floor(a.p.x)), 1);
+  stand(b, pier.door); run(b, { a: 'sail', isle: 1 });
+  // きのこ: 2人とも1つずつ、同じ場所は1日1回、遠くからはとれない
+  stand(a, R.MUSH_SPOTS[0]); stand(b, R.MUSH_SPOTS[0]);
+  const kind = R.mushAt(S, R.dayOf(now), 0);
+  for (const o of [a, b]) { assert.equal(run(o, { a: 'forage', k: 'm', v: 0 }).did, 'got'); assert.equal(o.p.bag[kind], 1); assert.equal(run(o, { a: 'forage', k: 'm', v: 0 }).did, 'gone'); }
+  assert.equal(run(a, { a: 'forage', k: 'm', v: 9 }).event, 'far');
+  for (const v of [-1, 99, 1.5, '0']) assert.notEqual(run(a, { a: 'forage', k: 'm', v }).did, 'got');
+  assert.notEqual(run(a, { a: 'forage', k: 'constructor', v: 0 }).did, 'got');
+  // ハチ: 起きている間はとれず、眠ればとれる
+  stand(a, R.HIVES[0] + 96);
+  while (!(R.beesAwake(0, now) && R.beesAwake(0, now - 700))) now += 100;
+  assert.equal(run(a, { a: 'forage', k: 'h', v: 0 }).did, 'awake');
+  while (R.beesAwake(0, now)) now += 100;
+  assert.equal(run(a, { a: 'forage', k: 'h', v: 0 }).did, 'got');
+  assert.equal(a.p.bag.honey, 1);
+  // 虫: とんでいる間は逃げる
+  const at = () => { const q = R.bugPos(S, 0, now); a.p.x = q.x; a.p.y = q.y; return q; };
+  while (!(R.bugPos(S, 0, now).walk && R.bugPos(S, 0, now - 700).walk)) now += 50;
+  at(); assert.equal(run(a, { a: 'forage', k: 'b', v: 0 }).did, 'flew');
+  while (R.bugPos(S, 0, now).walk) now += 50;
+  const q = at(); assert.equal(run(a, { a: 'forage', k: 'b', v: 0 }).did, 'got');
+  assert.equal(a.p.bag[q.k], 1);
+  assert.equal(run(a, { a: 'forage', k: 'b', v: 0 }).did, 'gone');
+  // 次の朝はまたとれて、並びもかわる
+  const list = (d) => R.MUSH_SPOTS.map((_, v) => R.mushAt(S, d, v)).join();
+  assert.notEqual(list(R.dayOf(now)), list(R.dayOf(now) + 1));
+  now += R.DAY_MS; stand(a, R.MUSH_SPOTS[0]);
+  assert.equal(run(a, { a: 'forage', k: 'm', v: 0 }).did, 'got');
+  stand(a, kobo.door); build('kobo');
+  Object.assign(a.p.bag, { glow: 3, wood: 9 });
+  assert.equal(run(a, { a: 'make', site: 'kobo', k: 'mlamp', rev: a.p.craftRev || 0 }).event, 'make');
+  assert.equal(a.p.bag.mlamp, 1); assert(!a.p.bag.glow);
+  w.dirty.p.add(a.p.id); w.flush();
+  const again = load();
+  assert(again.S.grove); assert.deepEqual(again.players.get(a.p.id).grove, a.p.grove);
+  stand(a, R.GROVE_DOCK);
+  assert.equal(run(a, { a: 'sail', isle: 1, back: true }).event, 'sail');
+  assert.equal(Math.floor(a.p.y) * 96 + Math.floor(a.p.x), pier.door);
+});
+
+test('売値：料理と工房の品は材料をそのまま売るより高い', () => {
+  for (const site of ['cafe', 'kobo']) for (const [k, , needs] of R.FACILITIES[site].recipes) {
+    const raw = Object.entries(needs).reduce((n, [q, c]) => n + (R.ITEMS[q].buy || R.ITEMS[q].p) * c, 0);
+    assert(R.ITEMS[k].p > raw, k + ' ' + R.ITEMS[k].p + ' <= ' + raw);
+  }
 });

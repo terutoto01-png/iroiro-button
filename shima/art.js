@@ -2,6 +2,7 @@
 // furArt(g, k, u, o): ひだりした（ゆかの てまえの へり）が (0, 0)。よこは w ます × u、うえ（マイナス）へ のびる
 //   かべの もの（frame・clock）は かべの ます（0..u, -u..0）の なかに かく
 //   o = { on, col, t, hour }（on = つけた、col = もちぬしの いろ、t = ミリびょう、hour = とけい）
+import { drawForage } from './forage-art.js?v=2';
 const TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const box = (g, x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
@@ -10,6 +11,12 @@ const poly = (g, c, ...p) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k
 const line = (g, c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); g.stroke(); };
 const lighten = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(v + (255 - v) * f); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const darken = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(v * (1 - f)); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
+
+// きのこの かさ（したの まんなかが (x, y)）
+function cap(g, x, y, w, h, c, d) {
+  for (const [k, q] of [[d, 0], [c, 0.1]]) { g.fillStyle = k; g.beginPath(); g.moveTo(x - w, y - q * h); g.bezierCurveTo(x - w, y - h * 1.36, x + w, y - h * 1.36, x + w, y - q * h); g.quadraticCurveTo(x, y + h * (0.22 - q), x - w, y - q * h); g.fill(); }
+  for (const [a, b, r] of [[-0.5, 0.42, 0.13], [0.05, 0.72, 0.16], [0.54, 0.4, 0.12], [0.06, 0.24, 0.1]]) oval(g, x + a * w, y - b * h, r * w, r * w * 0.8, '#fff6ea');
+}
 
 const WOOD = '#c58a4a', WOOD_D = '#9a6234', WOOD_L = '#ddb07a';
 
@@ -176,6 +183,24 @@ const ART = {
     oval(g, 0.5 * u, -0.55 * u, 0.045 * u, 0.03 * u, '#ffb0a8');
     poly(g, '#ff8a6b', 0.5 * u, -0.41 * u, 0.36 * u, -0.48 * u, 0.36 * u, -0.34 * u); poly(g, '#ff8a6b', 0.5 * u, -0.41 * u, 0.64 * u, -0.48 * u, 0.64 * u, -0.34 * u); dot(g, 0.5 * u, -0.41 * u, 0.04 * u, '#ffd54f');
   },
+  mstool(g, u) {
+    box(g, 0.36 * u, -0.5 * u, 0.28 * u, 0.5 * u, 0.1 * u, '#fff3dc'); box(g, 0.54 * u, -0.5 * u, 0.1 * u, 0.5 * u, 0.05 * u, '#e2cba6'); oval(g, 0.5 * u, -0.03 * u, 0.26 * u, 0.06 * u, '#e2cba6');
+    cap(g, 0.5 * u, -0.44 * u, 0.47 * u, 0.4 * u, '#ec4b3f', '#b52f2b');
+  },
+  mlamp(g, u, o) {
+    if (o.on) dot(g, 0.5 * u, -0.95 * u, 0.62 * u, 'rgba(143,247,255,.25)');
+    oval(g, 0.5 * u, -0.05 * u, 0.26 * u, 0.07 * u, '#7a5238'); box(g, 0.43 * u, -0.85 * u, 0.14 * u, 0.82 * u, 0.06 * u, '#dcfbff'); box(g, 0.52 * u, -0.85 * u, 0.05 * u, 0.82 * u, 0.02 * u, '#a9dfe8');
+    cap(g, 0.5 * u, -0.78 * u, 0.43 * u, 0.56 * u, o.on ? '#8ff7ff' : '#49cfe0', '#2a93c4');
+    box(g, 0.2 * u, -0.26 * u, 0.07 * u, 0.22 * u, 0.03 * u, '#dcfbff'); cap(g, 0.235 * u, -0.22 * u, 0.15 * u, 0.2 * u, o.on ? '#8ff7ff' : '#49cfe0', '#2a93c4');
+  },
+  bugbox(g, u) {
+    box(g, 0.05 * u, -0.92 * u, 0.9 * u, 0.74 * u, 0.05 * u, WOOD_D); box(g, 0.12 * u, -0.85 * u, 0.76 * u, 0.6 * u, 0.03 * u, '#fffaf0');
+    drawForage(g, '\ue105', 0.32 * u, -0.54 * u, 0.42 * u); drawForage(g, '\ue106', 0.69 * u, -0.54 * u, 0.42 * u);
+    for (const x of [0.32, 0.69]) box(g, (x - 0.1) * u, -0.31 * u, 0.2 * u, 0.035 * u, 0.01 * u, '#d9c79f');
+  },
+  goldshroom(g, u) {
+    box(g, 0.18 * u, -0.2 * u, 0.64 * u, 0.2 * u, 0.04 * u, '#8b8f9c'); box(g, 0.24 * u, -0.28 * u, 0.52 * u, 0.1 * u, 0.03 * u, '#a9adba'); drawForage(g, '\ue104', 0.5 * u, -0.66 * u, 0.92 * u);
+  },
   trophy(g, u) {
     // 台座と金のトロフィー
     box(g, 0.22 * u, -0.24 * u, 0.56 * u, 0.24 * u, 0.05 * u, '#5c3824');
@@ -211,7 +236,7 @@ const ART = {
     dot(g, 1.0 * u, -0.58 * u, 0.08 * u, '#3ae8ff');
   },
 };
-export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, sheep: 1.04, dragon_statue: 1.36 };
+export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, mstool: 0.86, mlamp: 1.36, bugbox: 0.94, goldshroom: 1.14, sheep: 1.04, dragon_statue: 1.36 };
 export function furArt(g, k, u, o = {}) { ART[k](g, u, o); }
 
 // ---- かべがみ と ゆか ----

@@ -31,6 +31,10 @@ export const ITEMS = {
   mackerel: {e:'🐟',p:18}, butterfly: {e:'🐠',p:26}, puffer: {e:'🐡',p:42},
   egg:{e:'🥚',p:26,food:15}, milk:{e:'🥛',p:44,food:25}, wool:{e:'🧶',p:60},
   omelet:{e:'🍳',p:95,food:60}, pancake:{e:'🥞',p:145,food:80}, cheese:{e:'🧀',p:120,food:55},
+  // きのこの森。e が 私用文字（\uE1xx）の ものは forage-art.js の え（文字の ところも えに おきかわる）
+  mush:{e:'\uE101',p:22}, redcap:{e:'\uE102',p:34}, glow:{e:'\uE103',p:70}, goldm:{e:'\uE104',p:220}, honey:{e:'🍯',p:55,food:20},
+  ladybug:{e:'🐞',p:30}, hopper:{e:'🦗',p:36}, bluefly:{e:'\uE108',p:60}, hotaru:{e:'\uE107',p:90}, kabuto:{e:'\uE105',p:120}, kuwa:{e:'\uE106',p:140},
+  mrice:{e:'🍚',p:85,food:65}, mstew:{e:'🥘',p:130,food:75}, candy:{e:'🍬',p:78,food:40}, pizza:{e:'🍕',p:310,food:100},
   wood: { e: '🪵', p: 5 },
   stone: { e: '🪨', p: 6 },
   pick:{e:'⛏️',p:70},silver:{e:'◻️',p:32}, gold:{e:'🟨',p:50}, shard:{e:'🔷',p:12},
@@ -76,6 +80,10 @@ export const ITEMS = {
   trophy: { e: '🏆', p: 160, fur: 1, w: 1, h: 1 },
   dragon_statue: { e: '🐉', p: 350, fur: 1, w: 2, h: 1 },
   sheep: { e: '🐑', p: 230, fur: 1, w: 1, h: 1, use: 'hug' },
+  mstool: { e: '🍄', p: 170, fur: 1, w: 1, h: 1, use: 'sit' },
+  mlamp: { e: '🍄', p: 330, fur: 1, w: 1, h: 1, use: 'lamp' },
+  bugbox: { e: '🖼️', p: 380, fur: 1, w: 1, h: 1, wall: 1 },
+  goldshroom: { e: '🏆', p: 680, fur: 1, w: 1, h: 1 },
   // かべがみ・ゆか（deco。はると まえの ものは かばんに もどる）
   wp1: { e: '🌸', p: 30, buy: 60, deco: 'wp' },
   wp2: { e: '⭐', p: 30, buy: 60, deco: 'wp' },
@@ -96,12 +104,17 @@ export const STOCK = {
   rice:'おにぎり', soup:'スープ', juice:'ジュース', grill:'串焼き', stew:'シチュー',
   cake:'いちごショート', popcorn:'焼きとうもろこし', salad:'トマトサラダ', pie:'かぼちゃパイ', curry:'しまカレー',
   egg:'たまご', milk:'ミルク', wool:'けいと', omelet:'オムレツ', pancake:'パンケーキ', cheese:'チーズ',
+  mush:'ちゃいろきのこ', redcap:'あかきのこ', glow:'ひかりきのこ', goldm:'きんのきのこ', honey:'はちみつ',
+  ladybug:'てんとうむし', hopper:'ばった', bluefly:'あおいちょう', hotaru:'ほたる', kabuto:'かぶとむし', kuwa:'くわがた',
+  mrice:'きのこごはん', mstew:'きのこシチュー', candy:'はちみつあめ', pizza:'きのこピザ',
   mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ'
 };
 export const DEX = [
   { title: '🌱 さくもつ', hint: 'はたけで そだてる', items: [['carrot','にんじん'],['strawberry','いちご'],['corn','とうもろこし'],['tomato','トマト'],['pumpkin','かぼちゃ']] },
   { title: '🐟 さかな', hint: 'はしの さきで つる', items: [['mackerel','サバ'],['butterfly','チョウチョウウオ'],['puffer','フグ']] },
   { title: '🐄 どうぶつの島', hint: 'ふねで わたって せわを する', items: [['egg','たまご'],['milk','ミルク'],['wool','けいと'],['omelet','オムレツ'],['pancake','パンケーキ'],['cheese','チーズ'],['sheep','ひつじの ぬいぐるみ']] },
+  { title: '🍄 きのこの森', hint: 'まいあさ かわる きのこと はちみつ', items: [['mush','ちゃいろきのこ'],['redcap','あかきのこ'],['glow','ひかりきのこ'],['goldm','きんのきのこ'],['honey','はちみつ'],['mrice','きのこごはん'],['mstew','きのこシチュー'],['candy','はちみつあめ'],['pizza','きのこピザ']] },
+  { title: '🦋 むし', hint: 'きのこの森で つかまえる', items: [['ladybug','てんとうむし'],['hopper','ばった'],['bluefly','あおいちょう'],['hotaru','ほたる'],['kabuto','かぶとむし'],['kuwa','くわがた']] },
   { title: '⛏️ こうせき・ほうせき', hint: 'どうくつ・いわば', items: [['stone','石'],['iron','鉄'],['silver','銀'],['gold','金'],['shard','水晶'],['gem','宝石'],['star','ほしのかけら']] },
   { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
   { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['hammer','金の大づち'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
@@ -128,6 +141,7 @@ export const MISSION_POOL = [
   { id: 'cook', icon: '🍲', title: '食堂で 1回料理しよう', need: 1, money: 100, item: 'iron', itemN: 2 },
   { id: 'mine', icon: '⛏️', title: '洞窟で 5回ほる・たおそう', need: 5, money: 120, item: 'shard', itemN: 2 },
   { id: 'care', icon: '🐄', title: '動物のせわを 4回しよう', need: 4, money: 100, item: 'egg', itemN: 2 },
+  { id: 'forage', icon: '🍄', title: 'きのこの森で 5こ とろう', need: 5, money: 110, item: 'honey', itemN: 1 },
   { id: 'gift', icon: '🎁', title: '住人に 1回プレゼントしよう', need: 1, money: 70, item: 'apple', itemN: 2 },
 ];
 // いま できる ことだけ（橋・食堂・洞窟が まだ なら ださない。洞窟は 今週 ぜんぶ おわった ひとにも ださない）
@@ -135,6 +149,7 @@ export function missionOpen(S, p, id, now) {
   if (id === 'fish') return bridgeOpen(S.bridge);
   if (id === 'cook') return !!S.sites?.cafe && finished('cafe', S.sites.cafe);
   if (id === 'mine') return !!S.sites?.mine && finished('mine', S.sites.mine) && !(p.miner?.won && p.miner.week === weekOf(now));
+  if (id === 'forage') return !!S.grove;
   if (id === 'care') return !!S.farm?.herd.length;
   return true;
 }
@@ -259,7 +274,7 @@ export function newState(w, fast = 1) {
   return { ...w, hp: new Map(), crop: new Map(), house: new Map(), day: 0, sold: {}, fast };
 }
 export const tx = (S, i) => i % S.W, ty = (S, i) => Math.floor(i / S.W);
-export const walkable = (S, i) => i >= 0 && i < S.W * S.H && (!S.reserved?.has(i)||i===S.stairs) && (S.g[i] !== G.WATER || S.crossing?.has(i) || S.farmland?.has(i)) && !(OBJ[S.o[i]] && OBJ[S.o[i]].block);
+export const walkable = (S, i) => i >= 0 && i < S.W * S.H && (!S.reserved?.has(i)||i===S.stairs) && (S.g[i] !== G.WATER || S.crossing?.has(i) || S.farmland?.has(i) || S.grove?.has(i)) && !(OBJ[S.o[i]] && OBJ[S.o[i]].block);
 
 
 // 潮だまり島は元の海の上に重ねる。既存のチャンクや住宅は移動しない。
@@ -274,18 +289,23 @@ export const FACILITIES={
  cafe:{name:'あおぞら食堂',icon:'🍲',cost:{wood:12,stone:12,carrot:3,money:120},recipes:[
  ['soup','にんじんスープ',{carrot:1}],['juice','りんごジュース',{apple:2}],['grill','やきざかな',{mackerel:1}],['stew','海のシチュー',{carrot:1,butterfly:1}],
  ['popcorn','焼きとうもろこし',{corn:1}],['salad','トマトサラダ',{tomato:1,carrot:1}],['cake','いちごショート',{strawberry:2,apple:1}],['pie','かぼちゃパイ',{pumpkin:1,strawberry:1}],['curry','しまカレー',{carrot:1,tomato:1,pumpkin:1}],
- ['omelet','オムレツ',{egg:1,tomato:1}],['pancake','パンケーキ',{egg:1,milk:1,strawberry:1}],['cheese','チーズ',{milk:2}]]},
+ ['omelet','オムレツ',{egg:1,tomato:1}],['pancake','パンケーキ',{egg:1,milk:1,strawberry:1}],['cheese','チーズ',{milk:2}],
+ ['mrice','きのこごはん',{mush:2,rice:1}],['mstew','きのこシチュー',{mush:2,milk:1}],['candy','はちみつあめ',{honey:1}],['pizza','きのこピザ',{redcap:2,tomato:1,cheese:1}]]},
  port:{name:'ふねの のりば',icon:'⛵',cost:{wood:30,stone:18,money:300},recipes:[]},
- barn:{name:'どうぶつごや',icon:'🐄',cost:{wood:24,stone:12,money:200},recipes:[]}
+ barn:{name:'どうぶつごや',icon:'🐄',cost:{wood:24,stone:12,money:200},recipes:[]},
+ pier:{name:'みなみの のりば',icon:'🛶',cost:{wood:40,stone:25,money:500},recipes:[]},
+ kobo:{name:'もりの こうぼう',icon:'🍄',cost:{wood:30,stone:15,money:400},recipes:[
+ ['mstool','きのこの いす',{redcap:3,wood:4}],['mlamp','きのこランプ',{glow:3,wood:3}],['bugbox','むしの ひょうほん',{kabuto:1,kuwa:1,wood:4}],['goldshroom','きんの きのこぞう',{goldm:2,stone:5}]]}
 };
 export const finished=(name,site)=>Object.entries(FACILITIES[name].cost).every(([k,n])=>site[k]===n);
 export function setSites(s,sites){
  s.sites=sites;s.reserved=new Set();
  s.farmland=sites.port&&finished('port',sites.port)?FARM_TILES:null;
+ s.grove=sites.pier&&finished('pier',sites.pier)?GROVE_WALK:null;
  s.stairs=-1;
  for(const [id,site] of Object.entries(sites)){
    const {door}=site;
-   if(id==='port')continue; // さんばしは 海の うえ。みちを ふさがない
+   if(id==='port'||id==='pier')continue; // さんばしは 海の うえ。みちを ふさがない
    if(id==='mine'&&finished(id,site))s.stairs=door-s.W;
    for(let dy=-2;dy<0;dy++)for(let dx=-1;dx<=1;dx++)s.reserved.add(door+dy*s.W+dx)
  }
@@ -320,20 +340,66 @@ export const onFarm = (S, i) => S.W === 96 && FARM_TILES.has(i);
 export function planFarm(s, sites) {
   if (s.W !== 96 || s.H !== 80) return sites;
   const make = (name, door) => { sites[name] = { door, rev: 0, by: {}, ...Object.fromEntries(Object.keys(FACILITIES[name].cost).map(k => [k, 0])) }; };
-  if (!sites.port) { // 西の はまで、ひだりに ふねを うかべられる ところ
+  // 西の はまで、ひだりに ふねを うかべられる ところ（tx, ty に いちばん ちかい）
+  const beach = (tx, ty, top) => {
     const W = s.W, seen = new Set([41 * W + 48]);
     for (const i of seen) for (const j of [i - 1, i + 1, i - W, i + W]) if (!seen.has(j) && Math.abs(j % W - i % W) <= 1 && s.g[j] && walkable(s, j)) seen.add(j);
     let best, score = Infinity;
     for (const i of seen) {
-      const x = i % W, y = Math.floor(i / W), d = Math.hypot(x - 14, y - 26);
-      if (s.g[i] !== G.SAND || s.o[i] || x > 40 || d >= score) continue;
+      const x = i % W, y = Math.floor(i / W), d = Math.hypot(x - tx, y - ty);
+      if (s.g[i] !== G.SAND || s.o[i] || x > 44 || y < top || d >= score) continue;
       let sea = true; for (let v = -1; v <= 1; v++) for (let u = 1; u <= 4; u++) if (s.g[i + v * W - u] !== G.WATER) sea = false;
       if (sea) { best = i; score = d; }
     }
-    if (best !== undefined) make('port', best);
-  }
+    return best;
+  };
+  for (const [name, tx, ty, top] of [['port', 14, 26, 0], ['pier', 16, 60, 42]]) if (!sites[name]) { const i = beach(tx, ty, top); if (i !== undefined) make(name, i); }
   if (sites.port && !sites.barn) make('barn', BARN_DOOR);
+  if (sites.pier && !sites.kobo) make('kobo', KOBO_DOOR);
   setSites(s, sites); return sites;
+}
+// ---- きのこの森の島（南西の 海の うえ）。とれる ものは まいあさ かわり、ひとりずつ とれる ----
+const at96 = (x, y) => y * 96 + x;
+export const GROVE = { x: 8, y: 72, rx: 6.6, ry: 5.6 };
+export const GROVE_DOCK = at96(14, 72), KOBO_DOOR = at96(5, 72);
+export const GROVE_TREES = [[7, 68], [10, 68], [12, 70], [3, 74], [6, 76], [11, 75]].map(q => at96(...q));
+export const GROVE_BIG = [[2, 70], [12, 76]].map(q => at96(...q)); // おおきな きのこ（かざり）
+export const HIVES = [at96(10, 68), at96(3, 74), at96(11, 75)];
+export const MUSH_SPOTS = [[8, 69], [11, 71], [9, 71], [10, 73], [13, 73], [7, 73], [4, 76], [8, 75], [9, 77], [5, 74], [12, 73], [2, 72]].map(q => at96(...q));
+export const GROVE_TILES = new Set();
+for (let y = 66; y <= 78; y++) for (let x = 1; x <= 15; x++) if (Math.hypot((x - GROVE.x) / GROVE.rx, (y - GROVE.y) / GROVE.ry) <= 1) GROVE_TILES.add(at96(x, y));
+export const GROVE_WALK = new Set([...GROVE_TILES].filter(i => !GROVE_TREES.includes(i) && !GROVE_BIG.includes(i)));
+export const ISLES = [{ port: 'port', dock: FARM_DOCK, tiles: FARM_TILES }, { port: 'pier', dock: GROVE_DOCK, tiles: GROVE_TILES }];
+export const isleAt = (S, i) => S.W === 96 ? ISLES.findIndex(q => q.tiles.has(i)) : -1; // -1 = ほんとう
+// きょうの きのこ: ひごとに おおい しゅるいが きまる。きんの きのこは たまに
+export const mushTheme = (S, day) => ['mush', 'redcap', 'glow'][Math.floor(hash(S.seed, day, 0, 51) * 3)];
+export function mushAt(S, day, v) {
+  const r = hash(S.seed, day, v, 52);
+  return r < 0.045 ? 'goldm' : r < 0.5 ? mushTheme(S, day) : r < 0.72 ? 'mush' : r < 0.9 ? 'redcap' : 'glow';
+}
+export const BUG_N = 6;
+export const BUGS = { ladybug: 0.25, hopper: 0.24, bluefly: 0.2, hotaru: 0.14, kabuto: 0.1, kuwa: 0.07 };
+export function bugAt(S, day, v) { let r = hash(S.seed, day, v, 53); for (const [k, w] of Object.entries(BUGS)) if ((r -= w) < 0) return k; return 'ladybug'; }
+// むしは とまる → とぶ を くりかえす。とまって いる ときだけ つかまる（めずらしい むしほど すぐ とぶ）
+const BUG_PERCH = [...GROVE_WALK].filter(i => Math.hypot((i % 96 - GROVE.x) / GROVE.rx, (Math.floor(i / 96) - GROVE.y) / GROVE.ry) < 0.8 && !(Math.abs(i % 96 - 5) <= 1 && Math.abs(Math.floor(i / 96) - 70.5) < 1));
+export function bugPos(S, v, now) {
+  const k = bugAt(S, dayOf(now), v), seg = { kabuto: 3600, kuwa: 3300, hotaru: 4200 }[k] || 5000, T = now + v * 1700, n = Math.floor(T / seg), u = (T % seg) / seg;
+  const spot = j => { const i = BUG_PERCH[Math.floor(hash(S.seed, v, j, 54) * BUG_PERCH.length)]; return [i % 96 + 0.5, Math.floor(i / 96) + 0.6]; };
+  const [ax, ay] = spot(n), [bx, by] = spot(n + 1), w = Math.min(1, u / 0.36), e = w * w * (3 - 2 * w);
+  return { k, x: ax + (bx - ax) * e, y: ay + (by - ay) * e, walk: u < 0.36, face: bx >= ax ? 1 : -1 };
+}
+// ハチは おきる → ねむる を くりかえす。ねむって いる ときだけ はちみつが とれる
+export const beesAwake = (v, now) => (now + v * 3100) % 9000 < 4800;
+export const groveOf = (P, day) => P.grove?.day === day ? P.grove : { day, m: [], h: [], b: [] };
+// kind: m きのこ / h はちみつ / b むし。slack = 通信の おくれを ゆるす ミリびょう
+export function forage(S, P, kind, v, now, slack = 0) {
+  const day = dayOf(now), n = { m: MUSH_SPOTS.length, h: HIVES.length, b: BUG_N }[kind];
+  if (!S.grove || !n || !Number.isInteger(v) || v < 0 || v >= n) return null;
+  const mine = groveOf(P, day); if (mine[kind].includes(v)) return { did: 'gone' };
+  if (kind === 'h' && beesAwake(v, now) && beesAwake(v, now - slack)) return { did: 'awake' };
+  if (kind === 'b' && bugPos(S, v, now).walk && bugPos(S, v, now - slack).walk) return { did: 'flew' };
+  const k = kind === 'm' ? mushAt(S, day, v) : kind === 'h' ? 'honey' : bugAt(S, day, v);
+  P.grove = { ...mine, [kind]: [...mine[kind], v] }; add(P, k, 1); return { did: 'got', k, n: 1 };
 }
 // どうぶつ: { k, by, at: えさの じかん, made: なんかい つくったか, got: { pid: どこまで もらったか }, love, pet: { pid: なでた ひ } }
 // みんなの もの。できた ものは ひとりずつ もらえる（3かい ぶんまで とって おける）

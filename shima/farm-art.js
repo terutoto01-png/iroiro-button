@@ -1,5 +1,5 @@
 // どうぶつの島（ちけい・こや・ふね・どうぶつ）の え。T=48 の せかいの ざひょう
-import { BARN_DOOR, BEASTS, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=19';
+import { BARN_DOOR, BEASTS, FACILITIES, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=21';
 
 const TAU = Math.PI * 2;
 const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -10,7 +10,7 @@ const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 const hay = (s, i) => s.picked?.[i] !== s.day;
 
 // さんばし（x, y から ひだり dir=-1 / みぎ 1 へ）
-function pier(c, x, y, dir) {
+export function pier(c, x, y, dir) {
   for (let k = 0; k < 7; k++) {
     const X = x + dir * (6 + k * 13);
     box(c, X - 6, y - 17, 12, 37, 2, '#78402b');
@@ -99,23 +99,27 @@ export function drawBeast(c, k, x, y, face, walk, t, o = {}) {
   DRAW[k](c, walk ? t / 90 : 0, o.wool ?? true); c.restore();
 }
 
-export function drawFarm(c, s, t, layers, emoji, now, pid, hearts) {
-  const port = s.sites?.port; if (!port) return;
-  const [px, py] = at(port.door), open = finished('port', port);
-  // ---- のりば（ほんとう） ----
+// ---- のりば（ほんとう）。id = port / pier ----
+export function drawPort(c, s, id, t, layers, emoji) {
+  const port = s.sites[id], cost = FACILITIES[id].cost, e = FACILITIES[id].icon, [px, py] = at(port.door), open = finished(id, port);
   if (open) { pier(c, px - 20, py, -1); layers.push([py / 48 - 0.1, () => boat(c, px - 150, py - 2, t)]); }
   layers.push([py / 48 - 0.55, () => {
     c.save(); c.translate(px, py - 14);
-    if (open) { box(c, 14, -44, 6, 46, 2, '#76442d'); box(c, -4, -60, 42, 26, 6, '#8e4e2d'); box(c, -1, -57, 36, 20, 4, '#fff0c5'); emoji(c, '⛵', 17, -47, 18); }
+    if (open) { box(c, 14, -44, 6, 46, 2, '#76442d'); box(c, -4, -60, 42, 26, 6, '#8e4e2d'); box(c, -1, -57, 36, 20, 4, '#fff0c5'); emoji(c, id === 'pier' ? '🍄' : '🐄', 17, -47, 18); }
     else {
-      const cost = { wood: 30, stone: 18, money: 300 }, f = Object.keys(cost).reduce((n, k) => n + port[k] / cost[k], 0) / 3;
+      const f = Object.keys(cost).reduce((n, k) => n + port[k] / cost[k], 0) / 3;
       for (let k = 0; k < Math.min(6, Math.ceil(port.wood / 5)); k++) box(c, 22, -4 - k * 5, 34, 5, 2, k % 2 ? '#a5673a' : '#d59a5c');
       for (const d of [-28, 28]) box(c, d - 4, -18, 8, 20, 2, '#76442d');
-      box(c, -38, -58, 76, 46, 7, '#8e4e2d'); box(c, -34, -54, 68, 38, 5, '#fff0c5'); emoji(c, '⛵', -14, -38, 26); emoji(c, '🔨', 15, -38, 23);
+      box(c, -38, -58, 76, 46, 7, '#8e4e2d'); box(c, -34, -54, 68, 38, 5, '#fff0c5'); emoji(c, e, -14, -38, 26); emoji(c, '🔨', 15, -38, 23);
       box(c, -28, -22, 56, 5, 2, '#d1bb94'); if (f) box(c, -28, -22, 56 * f, 5, 2, '#36a376');
     }
     c.restore();
   }]);
+}
+export function drawFarm(c, s, t, layers, emoji, now, pid, hearts) {
+  const port = s.sites?.port; if (!port) return;
+  const open = finished('port', port);
+  drawPort(c, s, 'port', t, layers, emoji);
   // ---- しま（のりばが できる まえも とおくに みえる） ----
   const X = (FARM.x + 0.5) * 48, Y = (FARM.y + 0.5) * 48, RX = FARM.rx * 48, RY = FARM.ry * 48;
   for (const [rx, ry, col] of [[52, 50, '#50c8cf88'], [37 + Math.sin(t / 600) * 4, 33, '#a6ebe6'], [25, 23, '#effff3'], [20, 18, '#f4cf85'], [17, 12, '#ffe4a9'], [-22, -30, '#82be58'], [-24, -37, '#9fd968']]) oval(c, X, Y, RX + rx, RY + ry, col);

@@ -132,16 +132,30 @@ export function coastAction(w, ws, p, m, now) {
       break;
     }
     case 'sail': {
-      const from = m.back ? R.FARM_DOCK : s.sites.port?.door;
-      if (!s.farmland || !near(from, 1.6)) return answer('far');
-      const to = m.back ? s.sites.port.door : R.FARM_DOCK;
+      const isle = R.ISLES[m.isle ?? 0],
+        site = isle && s.sites[isle.port];
+      if (!site || !R.finished(isle.port, site)) return answer('far');
+      const [from, to] = m.back ? [isle.dock, site.door] : [site.door, isle.dock];
+      if (!near(from, 1.6)) return answer('far');
       (w.hops ||= new Map()).set(p.id, { x: p.x, y: p.y, t: now }); // このあと とどく 出発まえの 位置を むしする
       p.x = (to % s.W) + 0.5;
       p.y = Math.floor(to / s.W) + 0.5;
       p.mt = now;
       w.posQ.add(p.id);
       w.posT ||= setTimeout(() => w.sendPos(), 150);
-      extra = { x: p.x, y: p.y, back: !!m.back };
+      extra = { x: p.x, y: p.y, back: !!m.back, isle: m.isle ?? 0 };
+      break;
+    }
+    case 'forage': {
+      if (!s.grove || !['m', 'h', 'b'].includes(m.k) || !Number.isInteger(m.v)) return answer('far');
+      if (m.k === 'b') {
+        const q = R.bugPos(s, m.v, now);
+        if (m.v < 0 || m.v >= R.BUG_N || Math.hypot(p.x - q.x, p.y - q.y) > 3) return answer('forage', { kind: 'b', v: m.v, did: 'flew' });
+      } else if (!near((m.k === 'm' ? R.MUSH_SPOTS : R.HIVES)[m.v])) return answer('far');
+      const did = R.forage(s, p, m.k, m.v, now, 700);
+      if (did?.did !== 'got') return answer('forage', { kind: m.k, v: m.v, ...did });
+      w.progMission(p, 'forage', now);
+      extra = { kind: m.k, v: m.v, ...did };
       break;
     }
     case 'care': {

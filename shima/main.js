@@ -1,11 +1,15 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=7';
-import * as R from './rules.js?v=19';
-import { voyage } from './voyage.js?v=21';
+import {meals} from './meals.js?v=9';
+import * as R from './rules.js?v=21';
+import { voyage } from './voyage.js?v=24';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
-import * as A from './art.js?v=4';
+import * as A from './art.js?v=6';
+import { drawForage, isArt, watchText } from './forage-art.js?v=2';
+// きのこ・むしは 文字でなく えで かく
+const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
+watchText();
 
 import {plaza,drawBench} from './plaza.js?v=2';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -754,10 +758,11 @@ function night(t, x0, y0, x1, y1, cx, cy, vw, vh) {
   ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = tintCol(n, d); ctx.fillRect(0, 0, SW, SH); ctx.restore();
   if (n < 0.05) return;
   ctx.save(); ctx.setTransform(m); ctx.globalCompositeOperation = 'lighter';
-  const glow = (x, y, r, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(255,200,110,${a})`); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
+  const glow = (x, y, r, a, c = '255,200,110') => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
   for (const a of V.house.keys()) { const X = a % V.W * T, Y = Math.floor(a / V.W) * T, HW = R.HOUSE_W * T, HH = R.HOUSE_H * T; glow(X + 48, Y + 86, 60, 0.55 * n); glow(X + HW - 48, Y + 86, 60, 0.55 * n); glow(X + HW / 2 + 30, Y + HH - 53, 50, 0.45 * n); glow(X + HW / 2, Y + HH + 8, 56, 0.25 * n); }
   { const a = V.o.indexOf(R.O.SHOP), X = a % V.W * T, Y = Math.floor(a / V.W) * T, SW_ = R.SHOP_W * T; glow(X + 60, Y + 88, 70, 0.5 * n); glow(X + SW_ - 60, Y + 88, 70, 0.5 * n); glow(X + SW_ / 2, Y + R.SHOP_H * T, 60, 0.35 * n); }
   for (const [x, y] of lamps()) glow(x * T, y * T - 52, 95, 0.5 * n);
+  trip.lights(ctx, t, glow, n);
   ctx.restore();
 }
 // ちょうちょ（ひる）と ほたる（よる）
@@ -808,9 +813,11 @@ function villTask(k) {
 }
 // うごいて いる どうぶつの そばまで いって さわる
 function beastTask(k) {
-  const q = R.beastPos(V, k.v, now()), tt = performance.now();
-  if (tt - k.t0 > 9000 || !V.farm?.herd[k.v]) { P.task = null; return; }
-  if (Math.hypot(P.x - q.x, P.y - q.y) <= 1.7) { P.task = null; P.path = []; P.face = q.x >= P.x ? 1 : -1; sendMv(); trip.care(k.v); return; }
+  const q = k.bug ? R.bugPos(V, k.v, now()) : R.beastPos(V, k.v, now()), tt = performance.now();
+  if (tt - k.t0 > (k.bug ? 14000 : 9000) || !(k.bug ? V.grove : V.farm?.herd[k.v])) { P.task = null; return; }
+  // むしは とまるまで おいかける
+  if (k.bug && !q.walk && Math.hypot(P.x - q.x, P.y - q.y) <= 1.7) { P.task = null; P.path = []; P.face = q.x >= P.x ? 1 : -1; sendMv(); trip.forage('b', k.v); return; }
+  if (!k.bug && Math.hypot(P.x - q.x, P.y - q.y) <= 1.7) { P.task = null; P.path = []; P.face = q.x >= P.x ? 1 : -1; sendMv(); trip.care(k.v); return; }
   if (!P.path.length || tt - k.pt > 700) { k.pt = tt; const i = Math.floor(q.y) * V.W + Math.floor(q.x); if (!goTo(standFor(i, 1.6))) P.task = null; }
 }
 const hearts = [];
@@ -1060,7 +1067,7 @@ function shopUi() {
 function camera() {
   const vw=SW/Z,vh=SH/Z,target=focus??P;
   // 釣り場では海側にも余白を取り、魚影と浮きを画面内に残す。
-  const edge=Math.max(V.coast?Math.max(0,Math.min(1,(target.x-78)/6,(17-target.y)/6)):0, V.farmland?Math.max(0,Math.min(1,(21-target.x)/6,(18-target.y)/6)):0);
+  const edge=Math.max(V.coast?Math.max(0,Math.min(1,(target.x-78)/6,(17-target.y)/6)):0, V.farmland?Math.max(0,Math.min(1,(21-target.x)/6,(18-target.y)/6)):0, V.grove?Math.max(0,Math.min(1,(21-target.x)/6,(target.y-61)/6)):0);
   const clampX=Math.max(vw/2,Math.min(V.W*T-vw/2,target.x*T));
   const clampY=Math.max(vh/2-40,Math.min(V.H*T-vh/2+60,target.y*T));
   const cx=clampX+(target.x*T-clampX)*edge, cy=clampY+(target.y*T-clampY)*edge;
@@ -1207,7 +1214,7 @@ const trip=voyage({
     P.task=null;P.path=[];P.mode='hand';hold=null;project.hidden=true;resetPlan();bagUi();
   },
   focus:q=>{focus=q},
-  beast(v){ P.path = []; P.task = { a: 'beast', v, t0: performance.now(), pt: 0 }; mark = null; },
+  beast(v, bug){ P.path = []; P.task = { a: 'beast', v, bug, t0: performance.now(), pt: 0 }; mark = null; },
   warp(x,y){ P.x = x; P.y = y; P.path = []; P.task = null; },
   task(kind,i,r){
     if(!online)return false;

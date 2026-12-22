@@ -139,7 +139,7 @@ export class Island extends DurableObject {
     const next = Math.min(list[idx].need, (ms.p[idx] || 0) + delta);
     if (next !== ms.p[idx]) { ms.p[idx] = next; this.dirty.p.add(p.id); }
   }
-  mine(p) { this.syncDex(p); return { dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  mine(p) { this.syncDex(p); return { grove:p.grove||null, dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,gear:p.gear||{},craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || [], h.lv || 0]; }
 
   async webSocketMessage(ws, raw) {

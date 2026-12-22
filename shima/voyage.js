@@ -1,10 +1,11 @@
-import * as R from './rules.js?v=19';
+import * as R from './rules.js?v=21';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=3';
-import { caveView } from './cave-ui.js?v=14';
-import { workshops } from './workshops.js?v=10';
-import { itemIcon } from './art.js?v=4';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=1';
+import { caveView } from './cave-ui.js?v=16';
+import { workshops } from './workshops.js?v=12';
+import { itemIcon } from './art.js?v=6';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=3';
+import { drawGrove, groveLights } from './grove-art.js?v=3';
 import { drawTide, availableSupply } from './tide-art.js?v=2';
 
 export function voyage({
@@ -92,24 +93,31 @@ export function voyage({
   };
   // しまを またぐ ときは、さきに ふねへ。のった あとで もとの ばしょへ あるく
   let ahead = null;
-  const hops = [];
-  function sail(back) {
+  const hops = [],
+    flew = [];
+  const herePos = (s) => R.isleAt(s, Math.floor(player.y) * s.W + Math.floor(player.x));
+  const siteOpen = (s, id) => (id === 'barn' ? !!s.farmland : id === 'kobo' ? !!s.grove : true);
+  function sail(n, back) {
     ahead = null;
     cancel();
     stop();
-    if (!task('sail', back ? R.FARM_DOCK : state().sites.port.door, 1.3)) notice('とおれないよ。木や 岩を どけよう');
+    const isle = R.ISLES[n];
+    if (!task('sail', back ? isle.dock : state().sites[isle.port].door, 1.3)) notice('とおれないよ。木や 岩を どけよう');
   }
   function go(kind, i, r = 1.75) {
     const s = state(),
-      here = !!s.farmland && R.onFarm(s, Math.floor(player.y) * s.W + Math.floor(player.x)),
-      port = s.sites?.port;
-    if (here && kind === 'port') return sail(true);
-    if (port && here !== R.onFarm(s, i)) {
-      if (!s.farmland) {
-        notice('⛵ まず ふねの のりばを つくろう');
-        return go('port', port.door, 1.15);
+      here = herePos(s),
+      there = R.isleAt(s, i);
+    if (here >= 0 && kind === R.ISLES[here].port) return sail(here, true);
+    if (s.sites && here !== there) {
+      // しまから しまへは、いちど ほんとうに もどってから
+      const id = there >= 0 && R.ISLES[there].port;
+      if (here < 0 && !R.finished(id, s.sites[id])) {
+        notice(R.FACILITIES[id].icon + ' まず ' + R.FACILITIES[id].name + 'を つくろう');
+        return go(id, s.sites[id].door, 1.15);
       }
-      sail(here);
+      if (here >= 0) sail(here, true);
+      else sail(there);
       ahead = [kind, i, r];
       return;
     }
@@ -159,6 +167,7 @@ export function voyage({
     }
     for (const i of c?.island || []) tile(i, '#ffe094');
     if (s.sites?.port) for (const i of R.FARM_TILES) tile(i, s.farmland ? '#a5dc72' : '#cfe8c0');
+    if (s.sites?.pier) for (const i of R.GROVE_TILES) tile(i, s.grove ? '#4fa06d' : '#b5d8c4');
     for (const i of c?.rows.flat() || []) tile(i, open() ? '#ab6336' : '#bbe2df');
     for (const [i, h] of s.house)
       drawEmoji(ctx, h.own === bag().id ? '🏠' : '🏡', ((i % 96) + 2) * 6, (Math.floor(i / 96) + 1) * 6, 23);
@@ -211,7 +220,7 @@ export function voyage({
     pin(home + 5 * s.W, '⛲', 'ひろば', () => go('plaza', home));
     for (const [id, site] of Object.entries(s.sites)) {
       const spec = R.FACILITIES[id];
-      if (id === 'barn' && !s.farmland) continue;
+      if (!siteOpen(s, id)) continue;
       pin(site.door - s.W, spec.icon, spec.name, () => go(id, site.door, 1.15));
     }
     const supply = c?.supplies.find((i) => availableSupply(state(), i));
@@ -246,7 +255,7 @@ export function voyage({
     }
     for (const [id, p] of Object.entries(s.sites)) {
       const spec = R.FACILITIES[id];
-      if (id === 'barn' && !s.farmland) continue;
+      if (!siteOpen(s, id)) continue;
       button(f, spec.icon + ' ' + spec.name, () => go(id, p.door, 1.15), R.finished(id, p) ? 'ok' : '');
     }
     button(f, '🏪 うりに いく', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
@@ -582,11 +591,11 @@ export function voyage({
       sheet.append(row);
     }
     label('まいにち なでると なかよし ⭐。なかよしに なると 2ばい とれるよ');
-    button(footer(), '⛵ かえる', () => sail(true));
+    button(footer(), '⛵ かえる', () => sail(0, true));
   }
   // 工事の がめんを ひらいたまま できあがったとき。船は かってに 出さず、できた すがたを みせる
   function built(site) {
-    if (site === 'port' && R.finished('port', state().sites.port)) close();
+    if ((site === 'port' || site === 'pier') && R.finished(site, state().sites[site])) close();
     else workshop(site);
   }
   function workshop(site) {
@@ -594,7 +603,7 @@ export function voyage({
     const spec = R.FACILITIES[site],
       p = state().sites[site];
     if (!R.finished(site, p)) return build(site);
-    if (site === 'port') return request('sail');
+    if (site === 'port' || site === 'pier') return request('sail', { isle: site === 'pier' ? 1 : 0 });
     if (site === 'barn') return barn();
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
@@ -607,7 +616,7 @@ export function voyage({
     label(
       site === 'forge'
         ? 'つくると すぐ装備！ ⚔️ で きがえよう'
-        : site === 'mill'
+        : site === 'mill' || site === 'kobo'
           ? 'つくったら おうちで かざろう'
           : 'たべると おなかが もどるよ'
     );
@@ -684,7 +693,11 @@ export function voyage({
     const cost = site ? R.FACILITIES[site].cost : R.BRIDGE_COST;
     frame('build', '🔨 ' + (site ? R.FACILITIES[site].name : 'しおだまり島への はし'));
     label(
-      site === 'port'
+      site === 'pier'
+        ? '🍄 ふねで きのこの森へ わたれるように なるよ'
+        : site === 'kobo'
+        ? '🍄 きのこや むしで ふしぎな かぐを つくれるよ'
+        : site === 'port'
         ? '⛵ ふねで どうぶつの島へ わたれるように なるよ'
         : site === 'barn'
         ? '🐔 できたら にわとりが やってくるよ！'
@@ -858,10 +871,21 @@ export function voyage({
         ahead = null;
         warp(m.x, m.y);
         sound.chime();
-        notice(m.back ? '🏝️ ただいま！' : '🐄 どうぶつの島に ついたよ！');
+        notice(m.back ? '🏝️ ただいま！' : m.isle ? '🍄 きのこの森に ついたよ！　きょうは ' + icon(R.mushTheme(state(), R.dayOf(now()))) + ' が おおいみたい' : '🐄 どうぶつの島に ついたよ！');
         if (next) go(...next);
         break;
       }
+      case 'forage':
+        if (m.did === 'got') {
+          if (m.k === 'goldm' || m.kind === 'b') sound.chime();
+          else sound.pop();
+          notice(m.kind === 'b' ? icon(m.k) + ' ' + R.STOCK[m.k] + 'を つかまえた！' : m.k === 'goldm' ? icon(m.k) + ' きんの きのこだ！！' : icon(m.k) + ' ＋1');
+        } else if (m.did === 'awake') notice('🐝 ブーン！　💤 ねむるまで まとう');
+        else if (m.did === 'flew') {
+          flew[m.v] = performance.now();
+          notice('💨 とんで いっちゃった！');
+        } else notice('🌙 また あした');
+        break;
       case 'care':
         hops[m.v] = performance.now();
         if (m.did === 'take') sound.chime();
@@ -927,8 +951,13 @@ export function voyage({
       return;
     }
     if (kind === 'sail') {
-      const s = state();
-      request('sail', { back: R.onFarm(s, i) });
+      const n = R.isleAt(state(), i);
+      request('sail', n >= 0 ? { isle: n, back: true } : { isle: R.ISLES.findIndex((q) => state().sites[q.port]?.door === i) });
+      return;
+    }
+    if (kind === 'mush' || kind === 'hive') {
+      const m = kind === 'mush';
+      request('forage', { k: m ? 'm' : 'h', v: (m ? R.MUSH_SPOTS : R.HIVES).indexOf(i) });
       return;
     }
     if (kind === 'fund') {
@@ -978,7 +1007,7 @@ export function voyage({
         }
       }
       if (x > 14.3 && x < 19 && Math.abs(y - 7.2) < 1.3) {
-        sail(true);
+        sail(0, true);
         return true;
       }
       const hay = R.FARM_TUFTS.find((k) => availableSupply(s, k) && Math.abs((k % 96) + 0.5 - x) < 0.7 && Math.abs(Math.floor(k / 96) + 0.3 - y) < 0.7);
@@ -987,14 +1016,44 @@ export function voyage({
         return true;
       }
     }
-    const port = s.sites.port?.door;
-    if (port !== undefined && x > (port % 96) - (s.farmland ? 4 : 0.4) && x < (port % 96) + 1.5 && Math.abs(y - Math.floor(port / 96)) < 1.2) {
-      go('port', port, 1.15);
-      return true;
+    if (s.grove && x < 20 && y > 65) {
+      const mine = R.groveOf(bag(), s.day);
+      let best = -1,
+        near = 0.85;
+      for (let v = 0; v < R.BUG_N; v++) {
+        const q = R.bugPos(s, v, now()),
+          d = Math.hypot(x - q.x, y - q.y + 0.25);
+        if (!mine.b.includes(v) && d < near) [best, near] = [v, d];
+      }
+      const spot = R.MUSH_SPOTS.findIndex((k, v) => !mine.m.includes(v) && Math.hypot((k % 96) + 0.5 - x, Math.floor(k / 96) + 0.4 - y) < Math.min(0.62, near));
+      if (spot >= 0) {
+        go('mush', R.MUSH_SPOTS[spot], 1.3);
+        return true;
+      }
+      if (best >= 0) {
+        beast(best, true);
+        return true;
+      }
+      const hive = R.HIVES.findIndex((k, v) => !mine.h.includes(v) && Math.abs((k % 96) + 0.85 - x) < 0.8 && Math.abs(Math.floor(k / 96) - y) < 0.95);
+      if (hive >= 0) {
+        go('hive', R.HIVES[hive], 1.5);
+        return true;
+      }
+      if (x > 14.3 && x < 19 && Math.abs(y - 72.2) < 1.3) {
+        sail(1, true);
+        return true;
+      }
+    }
+    for (const { port: id } of R.ISLES) {
+      const j = s.sites[id]?.door;
+      if (j !== undefined && x > (j % 96) - (R.finished(id, s.sites[id]) ? 4 : 0.4) && x < (j % 96) + 1.5 && Math.abs(y - Math.floor(j / 96)) < 1.2) {
+        go(id, j, 1.15);
+        return true;
+      }
     }
     const hit = (j, w, h) => Math.abs((j % 96) + 0.5 - x) <= w && Math.abs(Math.floor(j / 96) + 0.5 - y) <= h;
     for (const [id, p] of Object.entries(s.sites)) {
-      if (id === 'port' || (id === 'barn' && !s.farmland)) continue;
+      if (id === 'port' || id === 'pier' || !siteOpen(s, id)) continue;
       const dx = x - ((p.door % 96) + 0.5),
         dy = y - Math.floor(p.door / 96);
       if (Math.abs(dx) < 1.55 && dy >= -2.5 && dy < 0.45) {
@@ -1061,10 +1120,13 @@ export function voyage({
     const s = state();
     workshops(c, s, L, t, drawEmoji);
     drawFarm(c, s, t, L, drawEmoji, now(), bag().id, hops);
+    drawGrove(c, s, t, L, drawEmoji, now(), bag(), flew);
     drawTide(c, s, t, L, drawEmoji, cast, player, now(), open());
   }
   return {
     care: (v) => request('care', { v }),
+    lights: (c, t, glow, n) => groveLights(c, state(), t, glow, n, now(), bag()),
+    forage: (k, v) => request('forage', { k, v }),
     expandHouse,
     missions,
     refreshMissions,
