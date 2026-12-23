@@ -1,27 +1,28 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=18';
-import * as R from './rules.js?v=30';
-import { voyage } from './voyage.js?v=37';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=6';
-import * as A from './art.js?v=14';
-import { drawForage, isArt, watchText } from './forage-art.js?v=8';
+import {meals} from './meals.js?v=19';
+import * as R from './rules.js?v=31';
+import { voyage } from './voyage.js?v=38';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=7';
+import * as A from './art.js?v=15';
+import { drawForage, isArt, watchText } from './forage-art.js?v=9';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=8';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=8';
-import { drawNotes, drawPlay, glide, paveAt, tread } from './play-art.js?v=1';
-import { atelier } from './atelier.js?v=8';
-import {plaza,drawBench} from './plaza.js?v=8';
-import { lifeView } from './life-ui.js?v=6';
-import * as Lf from './life.js?v=6';
-import { mateView } from './mate-ui.js?v=5';
-import { guide as makeGuide } from './guide.js?v=4';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=3';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=6';
+import * as Gd from './garden.js?v=9';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=9';
+import { drawHold, drawKite } from './hold-art.js?v=1';
+import { drawNotes, drawPlay, glide, paveAt, tread } from './play-art.js?v=2';
+import { atelier } from './atelier.js?v=9';
+import {plaza,drawBench} from './plaza.js?v=9';
+import { lifeView } from './life-ui.js?v=7';
+import * as Lf from './life.js?v=7';
+import { mateView } from './mate-ui.js?v=6';
+import { guide as makeGuide } from './guide.js?v=5';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=4';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=7';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -523,7 +524,8 @@ function warmth(x, y, t, id) { // ほっぺと ゆげ
   ctx.globalAlpha = Math.min(0.55, (WARM_OUT - u) / 9000); for (const k of [-1, 1]) dot(x + k * 9, y - 32, 3.6, '#ff6f8b');
   for (let k = 0; k < 2; k++) { const v = (t / 1500 + k / 2) % 1; ctx.globalAlpha = Math.sin(v * Math.PI) * 0.5; dot(x + (k ? 9 : -8) + Math.sin(v * 5) * 3, y - 50 - v * 22, 4 + v * 4, '#fff'); } ctx.globalAlpha = 1;
 }
-let gliding = false;
+let gliding = false; const kites = []; // たこは 木の うえに でるので、さいごに かく
+const kitePic = (id) => (g, n) => paintDesign(g, designOf(lookOf(id), 0), 0, 0, n, n);
 function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
   const water = S && P.inside < 0 && !(x === 0 && y === 0) && Gd.spaAt(S, x / T, y / T); if (water) return drawBath(x, y, av, col, isMe, t, pid ?? devId, water);
   const ice = S && P.inside < 0 && !(x === 0 && y === 0) && paveAt(S, x / T, y / T)?.ice, run = ice ? 0.4 : Math.sin(wk * 3), bob = ice ? 0 : Math.abs(run) * 3;
@@ -535,6 +537,7 @@ function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
   dot(x - 3, y - 18 - bob, 4, 'rgba(255,255,255,.35)');
   if (swing && t - swing < 260) { const a = (t - swing) / 260; ctx.save(); ctx.translate(x + face * 12, y - 22 - bob); ctx.rotate(face * (-1.2 + a * 2.2)); ctx.fillStyle = '#8a5a34'; ctx.fillRect(-2, -18, 4, 20); ctx.fillStyle = '#9aa3ad'; ctx.fillRect(-7 * face, -20, 9, 6); ctx.restore(); }
   drawEmoji(ctx, av, x, y - 36 - bob, 30); hatOn(pid ?? devId, x, y - 36 - bob, 1); if (baths.size) warmth(x, y - bob, t, pid ?? devId);
+  { const id = pid ?? devId, k = lookOf(id)?.hold; if (k === 'kite') { if (P.inside < 0 && (x || y)) kites.push([id, x, y - bob, face]); else drawKite(ctx, 'v' + id, x, y, face, t, kitePic(id)); } else if (k && k !== 'none') { ctx.save(); ctx.translate(x, y - bob); drawHold(ctx, k, { s: face, c: col, t }); ctx.restore(); } }
   if(t-waves.get(pid??(isMe?devId:''))<1500)drawEmoji(ctx,'✋',x+21,y-35+Math.sin(t/65)*6,21);
 }
 function bodyFill(id, col, x, y, rx, ry) {
@@ -613,7 +616,7 @@ function draw(t) {
   }
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
-  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); drawNotes(ctx, S, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
+  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);
@@ -885,6 +888,7 @@ function night(t, x0, y0, x1, y1, cx, cy, vw, vh) {
   { const a = V.o.indexOf(R.O.SHOP), X = a % V.W * T, Y = Math.floor(a / V.W) * T, SW_ = R.SHOP_W * T; glow(X + 60, Y + 88, 70, 0.5 * n); glow(X + SW_ - 60, Y + 88, 70, 0.5 * n); glow(X + SW_ / 2, Y + R.SHOP_H * T, 60, 0.35 * n); }
   for (const [x, y] of lamps()) glow(x * T, y * T - 52, 95, 0.5 * n);
   decorLights(S, x0, y0, x1, y1, glow, n, t);
+  for (const [id, o] of [[devId, P], ...others]) if (lookOf(id)?.hold === 'lantern' && !(o.in >= 0) && !at.has(id)) glow(o.x * T + (o.face || 1) * 26, o.y * T - 20, 105, 0.6 * n);
   trip.lights(ctx, t, glow, n); life.lights(glow, n); mate.lights(glow, n);
   ctx.restore();
 }

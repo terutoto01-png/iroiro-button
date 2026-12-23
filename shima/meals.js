@@ -1,4 +1,4 @@
-import { ITEMS } from './rules.js?v=30';
+import { ITEMS } from './rules.js?v=31';
 
 // かばん・家・洞窟から同じ手順で、食べるか１個渡すかを選べる。
 export function meals({ bag, send, eat, apple, notice, color }) {

@@ -123,3 +123,7 @@ test('いろちがいの おと・おんせんは 1しゅるいと かぞえる'
   const n0 = S.fest.fame || 0; let k = 0; for (const c of ['note1', 'note5', 'note8', 'spa', 'milkspa', 'rosespa', 'rink']) await a.send({ t: 'gd', n: ++k, a: 'put', c, l: [l[k * 3]] });
   assert.equal(S.garden.p.size, 7); assert.deepEqual(S.garden.seen, ['note', 'spa', 'rink']); assert.equal(S.fest.fame - n0, 90);
 });
+test('てに もつものは きまった ものだけ', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'); await a.send({ t: 'look', k: 'hold', v: 'kite' }); assert.equal(a.p.look.hold, 'kite'); assert.equal(b.last('look').L.hold, 'kite');
+  for (const v of ['toString', '__proto__', 'gun', 1, null]) await a.send({ t: 'look', k: 'hold', v }); assert.equal(a.p.look.hold, 'kite');
+});
