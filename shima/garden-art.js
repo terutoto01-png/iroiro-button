@@ -1,6 +1,6 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=19';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=20';
 const T = 48, TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const oval = (g, x, y, rx, ry, c, a = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fill(); };

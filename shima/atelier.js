@@ -1,9 +1,9 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=19';
-import { drawHold, kiteAt } from './hold-art.js?v=11';
-import * as Sg from './song.js?v=12';
-import { coinHTML } from './coin.js?v=17';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=19';
+import * as G from './garden.js?v=20';
+import { drawHold, kiteAt } from './hold-art.js?v=12';
+import * as Sg from './song.js?v=13';
+import { coinHTML } from './coin.js?v=18';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=20';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
 const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice || G.PAVE[k].race;

@@ -1,14 +1,14 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=41';
-import * as M from './mates.js?v=16';
-import { TINTS } from './garden.js?v=19';
-import { itemIcon } from './art.js?v=25';
-import { coinHTML } from './coin.js?v=17';
-import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=16';
+import * as R from './rules.js?v=42';
+import * as M from './mates.js?v=17';
+import { TINTS } from './garden.js?v=20';
+import { itemIcon } from './art.js?v=26';
+import { coinHTML } from './coin.js?v=18';
+import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=17';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
-export function mateView({ state, bag, send, act, notice, sound, now, id, player, room, others, at, emoji, ui, task, stop, swing, cheer, free, night, who, fire }) {
+export function mateView({ state, bag, send, act, notice, sound, now, id, player, room, others, at, emoji, ui, task, stop, swing, cheer, free, night, who, fire, mood }) {
   const sheet = document.querySelector('#voyage article'), pets = new Map(), sims = new Map();
   const el = (tag, cls, html, to) => { const q = document.createElement(tag); if (cls) q.className = cls; if (html !== undefined) q.innerHTML = html; (to || sheet).append(q); return q; };
   const btn = (to, text, on, cls) => ui.button(to, text, on, cls), dist = (x, y) => Math.hypot(player.x - x, player.y - y);
@@ -91,6 +91,7 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     const dt = Math.min(0.1, (t - q.t) / 1000), dx = o.x - q.ox, dy = o.y - q.oy, d = Math.hypot(dx, dy); q.t = t; if (d > 0.01) { q.hx += (-dx / d * 0.95 - q.hx) * Math.min(1, dt * 5); q.hy += (-dy / d * 0.7 + 0.12 - q.hy) * Math.min(1, dt * 5); } q.ox = o.x; q.oy = o.y;
     let gx = o.x + q.hx, gy = o.y + q.hy, fast = 1; q.find = 0;
     if (pid === id && key === pid) { if (digging) { gx = digging.x - 0.35; gy = digging.y + 0.1; fast = 1.6; } else { const n = nearest(); if (n && n[1] < 8) { const u = Math.min(1, 2 / Math.max(0.1, n[1])); gx = o.x + (n[0].x - o.x) * u - 0.3; gy = o.y + (n[0].y - o.y) * u + 0.1; q.find = 1; } } }
+    q.play = 0; if (key === pid && !(pid === id && digging) && !(o.in >= 0 || o.inside >= 0)) { const s = S(), b = s.ball, ms = now(); if (b && b.a !== null && ms - b.t < 5500) { const w = M.ballAt(s, ms); if (Math.hypot(w.x - o.x, w.y - o.y) < 5.3) { gx = w.x - (q.x > w.x ? -0.45 : 0.45); gy = w.y + 0.05; fast = 1.5; q.find = 0; q.play = 1; } } } // ⚽ ころがる ボールを おいかける
     const ex = gx - q.x, ey = gy - q.y, e = Math.hypot(ex, ey), sp = Math.min(e, dt * Math.max(2, e * 5) * fast); if (e > 0.06) { q.x += ex / e * sp; q.y += ey / e * sp; if (Math.abs(ex) > 0.05) q.face = ex > 0 ? 1 : -1; q.wk += sp; q.go = sp > 0.004; } else q.go = false; return q;
   }
   function draw(c, t, Ls) {
@@ -106,7 +107,8 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     for (const [pid, o, inn] of [[id, player, player.inside], ...[...others].map(([k, o]) => [k, o, o.in])]) {
       const p = pid === id ? M.petPub(bag()) : pets.get(pid); if (!p || inn >= 0 || at.has(pid)) { sims.delete(pid); continue; }
       const q = walk(pid, o, t), dg = pid === id && digging && !digging.done && Math.hypot(q.x - digging.x, q.y - digging.y) < 0.7;
-      Ls.push([q.y, () => { drawPet(c, p, q.x * T, q.y * T, { t, face: q.face, wk: q.go ? q.wk : 0, sit: !q.go, dig: dg, wag: q.find || (pid === id && t - wagT < 1600), k: 1.2 }); if (dg) for (let k = 0; k < 4; k++) { const u = (t / 300 + k / 4) % 1; c.fillStyle = '#94683f'; c.beginPath(); c.arc(q.x * T + 14 + q.face * u * 16 + k * 3, q.y * T - Math.sin(u * 3.1) * 24, 3, 0, 7); c.fill(); } else if (q.find && !q.go) emoji(c, '❗', q.x * T + 8, q.y * T - 46 + Math.sin(t / 130) * 3, 20); }]);
+      const mk = q.go ? null : mood(pid, t), md = mk?.k, b2 = Math.abs(Math.sin(t / 135)), up = md === 4 ? b2 * 10 : md === 6 ? b2 * 14 : md === 3 && mk.u < 320 ? Math.sin(mk.u / 320 * Math.PI) * 16 : 0, tip = md === 4 ? Math.sin(t / 200) * 0.22 : md === 7 ? 0.12 : md === 8 ? -0.2 : 0; // ✋ かいぬしの きもちに あわせる
+      Ls.push([q.y, () => { if (md) { c.save(); c.translate(q.x * T, q.y * T - up); c.rotate(tip); if (md === 7) c.scale(1.08, 0.8 + Math.sin(t / 700) * 0.03); c.translate(-q.x * T, -q.y * T); } drawPet(c, p, q.x * T, q.y * T, { t, face: q.face, wk: q.go ? q.wk : 0, sit: !q.go, dig: dg, wag: q.play || md && md !== 7 || q.find || (pid === id && t - wagT < 1600), k: 1.2 }); if (md) c.restore(); if (md === 7 || md === 1) { const u = (t / 1400) % 1; c.globalAlpha = Math.sin(u * Math.PI); emoji(c, md === 7 ? '💤' : '💕', q.x * T + 12 + Math.sin(u * 5) * 5, q.y * T - 34 - u * 22, 17); c.globalAlpha = 1; } if (dg) for (let k = 0; k < 4; k++) { const u = (t / 300 + k / 4) % 1; c.fillStyle = '#94683f'; c.beginPath(); c.arc(q.x * T + 14 + q.face * u * 16 + k * 3, q.y * T - Math.sin(u * 3.1) * 24, 3, 0, 7); c.fill(); } else if (q.find && !q.go) emoji(c, '❗', q.x * T + 8, q.y * T - 46 + Math.sin(t / 130) * 3, 20); }]);
     }
   }
   function lights(glow, n) { if (nyOn()) glow(M.TREE.x * T, M.TREE.y * T - 60, 150, 0.4 * n); if (!treeOn()) return; const s = S().tree; glow(M.TREE.x * T, M.TREE.y * T - 185, 62, 0.22 * n); if (s.li < 3) glow(M.TREE.x * T, M.TREE.y * T - 80, 170, 0.32 * n); }

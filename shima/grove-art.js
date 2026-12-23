@@ -1,9 +1,9 @@
 // きのこの森の島の え。T=48 の せかいの ざひょう
-import { BUG_N, FACILITIES, GROVE, GROVE_BIG, GROVE_DOCK, GROVE_TREES, HIVES, ITEMS, KOBO_DOOR, MUSH_SPOTS, beesAwake, bugPos, finished, groveOf, mushAt } from './rules.js?v=41';
-import { boat, drawPort, pier } from './farm-art.js?v=23';
-import { drawForage, isArt, shroom } from './forage-art.js?v=19';
+import { BUG_N, FACILITIES, GROVE, GROVE_BIG, GROVE_DOCK, GROVE_TREES, HIVES, ITEMS, KOBO_DOOR, MUSH_SPOTS, beesAwake, bugPos, finished, groveOf, mushAt } from './rules.js?v=42';
+import { boat, drawPort, pier } from './farm-art.js?v=24';
+import { drawForage, isArt, shroom } from './forage-art.js?v=20';
 
-import { cold, isleSnow } from './season-art.js?v=17';
+import { cold, isleSnow } from './season-art.js?v=18';
 
 const TAU = Math.PI * 2;
 const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
