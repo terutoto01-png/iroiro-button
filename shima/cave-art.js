@@ -1,6 +1,6 @@
 // どうくつの たたかいの え。てきは (0,0)=あしもと、ひだりむき。a = こうげきの うごき 0..1（0 は まっている）
-import { TAU } from './draw.js?v=3';
-import { drawGear } from './gear-art.js?v=26';
+import { TAU } from './draw.js?v=4';
+import { drawGear } from './gear-art.js?v=27';
 // けはいを ためて（〜0.25）→ とびこみ → 0.52 で あたる → もどる
 const ease = (u) => u * u * (3 - 2 * u), cl = (u) => Math.max(0, Math.min(1, u));
 export const HIT = 0.5;
@@ -26,7 +26,7 @@ export function burst(c, x, y, u, col = '#ffe066', n = 8, r = 56) {
 const COL = { slime: ['#78dcb7', '#4fb893'], king: ['#cb80ff', '#a157db'], fire: ['#ff8b3d', '#e35d22'], golem: ['#98a6ba', '#717f95'], dragon: ['#c23a55', '#8f2440'], bat: ['#7a69ee', '#4a3d9e'], bug: ['#6fe3f2', '#2f9fc0'] };
 export const styleOf = (e) => ({ slime: 'jump', king: 'jump', bat: 'dive', golem: 'punch', fire: 'shot', dragon: 'breath' })[e.k] || 'jump';
 export function drawFoe(c, e, { t = 0, a = 0, flash = false, hurt = 0, dead = 0 } = {}) {
-  const [base, dark] = COL[e.k === 'bat' && e.name.includes('虫') ? 'bug' : e.k] || COL.slime, f = (x) => (flash ? '#ffffff' : x), wait = a <= 0 || a >= 1, br = Math.sin(t / 320), wind = a > 0 && a < 0.26 ? ease(a / 0.26) : 0;
+  const [base, dark] = COL[e.k === 'bat' && /虫|むし/.test(e.name) ? 'bug' : e.k] || COL.slime, f = (x) => (flash ? '#ffffff' : x), wait = a <= 0 || a >= 1, br = Math.sin(t / 320), wind = a > 0 && a < 0.26 ? ease(a / 0.26) : 0;
   const dot = (x, y, r, col) => { c.fillStyle = f(col); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
   const eye = (x, y, r = 5.5) => { if (hurt || dead) { c.strokeStyle = '#201d36'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); return; } dot(x, y, r, '#201d36'); dot(x - 1.5, y - 2, r * 0.36, '#fff'); };
   c.save();

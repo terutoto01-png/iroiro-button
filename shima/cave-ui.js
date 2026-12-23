@@ -1,9 +1,9 @@
-import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=36';
-import { FOE_H, HIT, burst, drawFoe, drawTool, reach, slash, styleOf, swing } from './cave-art.js?v=22';
-import { ITEMS, untilReset } from './rules.js?v=47';
+import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=37';
+import { FOE_H, HIT, burst, drawFoe, drawTool, reach, slash, styleOf, swing } from './cave-art.js?v=23';
+import { ITEMS, untilReset } from './rules.js?v=48';
 
 const oreColors = { iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
-const oreNames = { iron: '鉄', silver: '銀', gold: '金', shard: '水晶', gem: '宝石', star: 'ほしのかけら' };
+const oreNames = { iron: 'てつ', silver: 'ぎん', gold: 'きん', shard: 'すいしょう', gem: 'ほうせき', star: 'ほしのかけら' };
 const palettes = [
   ['#2b233d', '#3b3154', '#524468'],
   ['#1d3848', '#274d61', '#38677d'],
@@ -20,8 +20,8 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     return node;
   };
   const back = sheet.querySelector('header button');
-  back.textContent = '🏠 島に帰る';
-  back.setAttribute('aria-label', '島に帰る');
+  back.textContent = '🏠 しまに かえる';
+  back.setAttribute('aria-label', 'しまに かえる');
   back.onclick = leave;
 
   // 1. フロア進行（B1〜B6）
@@ -64,7 +64,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
   const clock = el('small', 'caveClock');
   sheet.append(clock);
 
-  const ganbariBtn = button(ganbariRow, '🔥 がんばり！（次の攻防UP）', () => {
+  const ganbariBtn = button(ganbariRow, '🔥 がんばり！（つぎは つよいよ）', () => {
     if (!state || returning || koAt || state.d.won) return;
     if (state.d.ganbari || now() - (state.d.ganbariAt || 0) < GANBARI_CD) return;
     send({ t: 'shore', a: 'mine', seq: state.d.seq, week: state.d.week, ganbari: true });
@@ -91,7 +91,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     openAt = 0,
     foeHp = 0,
     lastT = 0,
-    bannerMsg = 'どうくつへ 出発！';
+    bannerMsg = 'どうくつへ しゅっぱつ！';
 
   const WALK = 700, SWING = 440, FOE_AT = 520, FOE_MS = 560;
   const sync = () => { shown = { d: structuredClone(state.d), floor: state.floor }; };
@@ -126,17 +126,17 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     state = m;
     if ((prevWeek !== undefined && prevWeek !== d.week) || m.result === 'enter' || !shown) {
       cues.length = 0; koAt = 0; pending = false;
-      bannerMsg = prevWeek !== undefined && prevWeek !== d.week ? '🌅 新しい1週間！ 地下1階から スタート！'
-        : d.won ? '🏆 今週のダンジョンは 制覇済み！ 次の月曜にリセット'
-          : d.cleared > 0 ? '⏭️ B' + d.cleared + 'までスキップ！ 地下' + (d.z + 1) + '階から スタート' : '🏃 地下1階 スタート！ 自動で 進むよ';
+      bannerMsg = prevWeek !== undefined && prevWeek !== d.week ? '🌅 あたらしい 1しゅうかん！ ちか1かいから スタート！'
+        : d.won ? '🏆 こんしゅうの どうくつは ぜんぶ クリア！ つぎの げつようびに また あそべるよ'
+          : d.cleared > 0 ? '⏭️ B' + d.cleared + 'まで スキップ！ ちか' + (d.z + 1) + 'かいから スタート' : '🏃 ちか1かい スタート！ じぶんで すすむよ';
       sync(); walkAt = tNow; deadAt = openAt = 0; move = null; foeHp = d.target?.hp || 0; nextStep = tNow + WALK + 80;
     } else if (r === 'eat') {
       if (cues.length) shown.d.hp = Math.min(d.maxHp, shown.d.hp + outcome.heal); else sync();
       addPopup(185, 120, (ITEMS[outcome.food]?.e || '🍙') + ' HP+' + outcome.heal, '#98f5b1');
-      bannerMsg = (ITEMS[outcome.food]?.e || '🍙') + ' を食べて HPが ' + outcome.heal + ' 回復！'; sound.pop();
+      bannerMsg = (ITEMS[outcome.food]?.e || '🍙') + ' を たべて HPが ' + outcome.heal + ' かいふく！'; sound.pop();
     } else if (r === 'ganbari') {
       shown.d.ganbari = d.ganbari; shown.d.ganbariAt = d.ganbariAt;
-      addPopup(185, 110, '🔥 がんばり！', '#ffcf56'); bannerMsg = '🔥 がんばり発動！ 次の攻撃と防御がアップ！'; sound.chime();
+      addPopup(185, 110, '🔥 がんばり！', '#ffcf56'); bannerMsg = '🔥 がんばり！ つぎの こうげきと まもりが アップ！'; sound.chime();
     } else if (r && r !== 'cd' && r !== 'invalid') { pending = false; if (r === 'stale') { sync(); nextStep = tNow + 400; } else nextStep = tNow + act(outcome); }
     refresh();
   }
@@ -147,20 +147,20 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     if (o.item) loot[o.item] = (loot[o.item] || 0) + (o.qty || 1);
     if (r === 'mineHit' || r === 'mined') {
       go('mine', 420);
-      cue(420 * HIT, (t) => { hitFoe = t; shown.d.target.hp = Math.max(0, shown.d.target.hp - o.dmg); shown.d.ganbari = 0; sound.pop(); if (r === 'mined') { deadAt = t; addPopup(tx, 130, item + ' +' + o.qty, '#ffe66d'); say('⛏️ ' + (oreNames[o.item] || '鉱石') + ' ×' + o.qty + ' をゲット！'); } else { addPopup(tx, 150, '-' + o.dmg, '#fff0a8'); say('⛏️ 鉱脈を ほっているよ！'); } });
+      cue(420 * HIT, (t) => { hitFoe = t; shown.d.target.hp = Math.max(0, shown.d.target.hp - o.dmg); shown.d.ganbari = 0; sound.pop(); if (r === 'mined') { deadAt = t; addPopup(tx, 130, item + ' +' + o.qty, '#ffe66d'); say('⛏️ ' + (oreNames[o.item] || 'いし') + ' ×' + o.qty + ' をゲット！'); } else { addPopup(tx, 150, '-' + o.dmg, '#fff0a8'); say('⛏️ いわを ほって いるよ！'); } });
       return r === 'mined' ? walk(640) + 60 : 520;
     }
     if (r === 'chest') {
-      openAt = performance.now(); cue(260, () => { addPopup(tx, 120, item + ' +' + o.qty, '#ffe66d'); sound.chime(); say('🎁 宝箱から ' + (oreNames[o.item] || 'お宝') + ' ×' + o.qty + '！'); }); return walk(950) + 60;
+      openAt = performance.now(); cue(260, () => { addPopup(tx, 120, item + ' +' + o.qty, '#ffe66d'); sound.chime(); say('🎁 たからばこから ' + (oreNames[o.item] || 'おたから') + ' ×' + o.qty + '！'); }); return walk(950) + 60;
     }
     if (o.ev) { // できごと（落石で たおれる ときも）
-      if (o.ev === 'done') { say('👣 ここは もう とった あと。 先へ進もう！'); return walk(120) + 60; }
+      if (o.ev === 'done') { say('👣 ここは もう とった あと。 さきへ すすもう！'); return walk(120) + 60; }
       openAt = performance.now();
       const [mine, text, col, msg] = {
-        spring: [1, '💧 HP+' + o.heal, '#7ce8ff', '💧 いやしの泉！ HPが ' + o.heal + ' 回復した！'], vein: [0, '🔷 +1', '#7ce8ff', '✨ キラキラ鉱脈！ 水晶を みつけた！'], pouch: [0, '🍙 +1', '#ffe66d', '🎒 旅人のわすれもの！ おにぎりを 拾った！'],
-        coins: [0, '🪙 +' + o.money, '#ffe66d', '🪙 落ちていたコイン！ ' + o.money + '円を ゲット！'], campfire: [1, '🔥 勇気UP！', '#ffcf56', '🔥 勇気のたき火！ 自動で がんばり発動！'], box: [0, item + ' +1', '#ffe66d', '📦 ふしぎな小箱から ' + (oreNames[o.item] || 'お宝') + '！'],
-        herbs: [1, '🌿 HP+' + o.heal + (o.item ? ' 🍎+1' : ''), '#98f5b1', o.item ? '🌿 薬草のしげみ！ HP回復＆りんごゲット！' : '🌿 薬草のしげみ！ HPが 回復した！'],
-        rockfall: [1, o.edmg > 0 ? '-' + o.edmg : '🛡️ ガード！', o.edmg > 0 ? '#ff7d6b' : '#9ee8ff', o.edmg > 0 ? '🪨 落石！ HP -' + o.edmg : '🛡️ 落石を しっかり防いだ！'],
+        spring: [1, '💧 HP+' + o.heal, '#7ce8ff', '💧 いやしの いずみ！ HPが ' + o.heal + ' かいふくした！'], vein: [0, '🔷 +1', '#7ce8ff', '✨ キラキラの いわ！ すいしょうを みつけた！'], pouch: [0, '🍙 +1', '#ffe66d', '🎒 たびびとの わすれもの！ おにぎりを ひろった！'],
+        coins: [0, '🪙 +' + o.money, '#ffe66d', '🪙 おちて いた コイン！ ' + o.money + 'えんを ゲット！'], campfire: [1, '🔥 げんき UP！', '#ffcf56', '🔥 げんきの たきび！ じぶんで がんばるよ！'], box: [0, item + ' +1', '#ffe66d', '📦 ふしぎな こばこから ' + (oreNames[o.item] || 'おたから') + '！'],
+        herbs: [1, '🌿 HP+' + o.heal + (o.item ? ' 🍎+1' : ''), '#98f5b1', o.item ? '🌿 やくそうの しげみ！ HP かいふく＆りんごゲット！' : '🌿 やくそうの しげみ！ HPが かいふくした！'],
+        rockfall: [1, o.edmg > 0 ? '-' + o.edmg : '🛡️ ガード！', o.edmg > 0 ? '#ff7d6b' : '#9ee8ff', o.edmg > 0 ? '🪨 いしが おちて きた！ HP -' + o.edmg : '🛡️ いしを しっかり ふせいだ！'],
       }[o.ev];
       cue(o.ev === 'rockfall' ? 420 : 240, (t) => { addPopup(mine ? 185 : tx, 120, text, col); if (o.heal) shown.d.hp = Math.min(shown.d.maxHp, shown.d.hp + o.heal); if (o.ev === 'rockfall') { hitMe = t; shown.d.hp = Math.max(0, shown.d.hp - o.edmg); sound.pop(); } else sound.chime(); say(msg); if (r === 'ko') faint(); });
       return r === 'ko' ? 3000 : walk(850) + 60;
@@ -169,7 +169,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     const end = ['beat', 'down', 'won'].includes(r), first = end && o.edmg === undefined, name = e.name || 'てき';
     go('me', SWING); say((o.boosted ? '🔥 がんばり こうげき！' : '⚔️ きみの こうげき！'));
     const defeat = (ms) => {
-      cue(ms, (t) => { deadAt = t; shown.d.target.hp = 0; sound.chime(); addPopup(tx, top + 14, r === 'won' ? '🌟 全踏破！' : r === 'down' ? '🎉 フロア突破！' : '💥 たおした！', '#ffe66d'); if (item) addPopup(tx, top + 50, item + ' +' + o.qty, '#ffe66d'); say(r === 'won' ? '🏆 地下6階 古代ドラゴン撃破！ 今週クリア！' : r === 'down' ? '🎉 ボス撃破！ 地下' + (state.d.z + 1) + '階へ！' : '💥 ' + name + 'を たおした！ 先へ進もう！'); });
+      cue(ms, (t) => { deadAt = t; shown.d.target.hp = 0; sound.chime(); addPopup(tx, top + 14, r === 'won' ? '🌟 ぜんぶ クリア！' : r === 'down' ? '🎉 クリア！' : '💥 たおした！', '#ffe66d'); if (item) addPopup(tx, top + 50, item + ' +' + o.qty, '#ffe66d'); say(r === 'won' ? '🏆 ちか6かい こだいドラゴンを たおした！ こんしゅう クリア！' : r === 'down' ? '🎉 ボスを たおした！ ちか' + (state.d.z + 1) + 'かいへ！' : '💥 ' + name + 'を たおした！ さきへ すすもう！'); });
       if (r === 'beat') return walk(ms + 520) + 60;
       if (r === 'won') { cue(ms + 900, () => { sync(); refresh(); }); return ms + 1000; }
       cue(ms + 900, (t) => { fadeAt = t; }); return walk(ms + 1200) + 60; // くらく なっている あいだに つぎの かいへ
@@ -184,7 +184,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     if (end) return defeat(hit + 200);
     cue(FOE_AT + FOE_MS + 60, () => { move = null; sync(); refresh(); }); return FOE_AT + FOE_MS + 100;
   }
-  function faint() { cue(260, (t) => { koAt = t; say('💫 HPが0に！ くるくるして 島に戻るよ…'); sound.pop(); }); }
+  function faint() { cue(260, (t) => { koAt = t; say('💫 HPが 0に！ くるくるして しまに もどるよ…'); sound.pop(); }); }
 
   function refresh() {
     if (!shown) return;
@@ -243,7 +243,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     if (bannerActions.dataset.key !== actKey) {
       bannerActions.dataset.key = actKey;
       bannerActions.replaceChildren();
-      if (d.won) button(bannerActions, '🏠 島に帰る', leave, 'ok');
+      if (d.won) button(bannerActions, '🏠 しまに かえる', leave, 'ok');
     }
 
     // 5. 収穫トレイ
@@ -252,8 +252,8 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     if (lootEl.dataset.key !== lKey) {
       lootEl.dataset.key = lKey;
       lootEl.textContent = entries.length
-        ? '🎒 今回の収穫：' + entries.map(([k, n]) => (ITEMS[k]?.e || '') + '×' + n).join('　')
-        : '🎒 今回の収穫：まだなし';
+        ? '🎒 こんかい とったもの：' + entries.map(([k, n]) => (ITEMS[k]?.e || '') + '×' + n).join('　')
+        : '🎒 こんかい とったもの：まだ ないよ';
     }
 
     // 6. ごはんボタン（HP回復）
@@ -264,7 +264,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
       foodRow.replaceChildren();
       if (!foods.length) {
         const empty = el('small');
-        empty.textContent = '🍙 ごはんを持っていないよ（売店や食堂で用意しよう）';
+        empty.textContent = '🍙 ごはんが ないよ（おみせや しょくどうで よういしよう）';
         foodRow.append(empty);
       } else {
         for (const k of foods) {
@@ -307,15 +307,15 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     const stamp = now();
     const cdLeft = Math.max(0, GANBARI_CD - (stamp - (d.ganbariAt || 0)));
     if (d.ganbari) {
-      ganbariBtn.textContent = '🔥 がんばり発動中！（次の攻防UP）';
+      ganbariBtn.textContent = '🔥 がんばって いるよ！（つぎは つよいよ）';
       ganbariBtn.disabled = true;
       ganbariBtn.className = 'ganbari active';
     } else if (cdLeft > 0) {
-      ganbariBtn.textContent = '⏳ がんばり（あと ' + Math.ceil(cdLeft / 1000) + '秒）';
+      ganbariBtn.textContent = '⏳ がんばり（あと ' + Math.ceil(cdLeft / 1000) + 'びょう）';
       ganbariBtn.disabled = true;
       ganbariBtn.className = 'ganbari';
     } else {
-      ganbariBtn.textContent = '🔥 がんばり！（次の攻防UP）';
+      ganbariBtn.textContent = '🔥 がんばり！（つぎは つよいよ）';
       ganbariBtn.disabled = !!koAt || !!d.won;
       ganbariBtn.className = 'ganbari ready';
     }
@@ -323,7 +323,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
     const sec = Math.floor(stamp / 1000);
     if (lastSec !== sec) {
       lastSec = sec;
-      clock.textContent = 'ダンジョン週間リセットまで ' + untilReset(stamp);
+      clock.textContent = 'どうくつが あたらしく なるまで ' + untilReset(stamp);
     }
 
     // ---- 横スクロール描画 ----
@@ -432,7 +432,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, hero, sen
         c.fillStyle = '#fff3c9'; if (foeHp > target.hp + 0.05) { c.beginPath(); c.roundRect(tx - bw / 2 + 2, 262, w(foeHp), 10, 5); c.fill(); }
         c.fillStyle = target.kind === 'mine' ? '#ffd34e' : '#ff7a66'; if (target.hp > 0) { c.beginPath(); c.roundRect(tx - bw / 2 + 2, 262, w(target.hp), 10, 5); c.fill(); }
       }
-      const label = target.name || target.label || (target.kind === 'chest' ? 'たからばこ' : (oreNames[target.ore] || '') + 'の鉱脈');
+      const label = target.name || target.label || (target.kind === 'chest' ? 'たからばこ' : (oreNames[target.ore] || '') + 'の いわ');
       c.font = '800 18px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = '#fff7e0';
       c.fillText(label + (target.atk ? '  ⚔️' + target.atk : ''), tx, 297);
     }

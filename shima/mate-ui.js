@@ -1,10 +1,10 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=47';
-import * as M from './mates.js?v=22';
-import { TINTS } from './garden.js?v=25';
-import { itemIcon } from './art.js?v=31';
-import { coinHTML } from './coin.js?v=23';
-import { drawGift, drawMelon, drawNew, drawSanta, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=22';
+import * as R from './rules.js?v=48';
+import * as M from './mates.js?v=23';
+import { TINTS } from './garden.js?v=26';
+import { itemIcon } from './art.js?v=32';
+import { coinHTML } from './coin.js?v=24';
+import { drawGift, drawMelon, drawNew, drawSanta, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=23';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
@@ -68,7 +68,7 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
   function petUi(pickNew) {
     const Q = mine(), L = bag().pet?.l || {}; ui.frame('pet', '🐾 ペット');
     if (!Q || pickNew) {
-      const cost = M.nextPetCost(bag()); el('p', 'mkNote', Q ? 'もう 1ぴき おむかえする？　' + coinHTML + bag().money + '/' + cost : 'どの子と くらす？　はじめの 1ぴきは ただ！');
+      const cost = M.nextPetCost(bag()); el('p', 'mkNote', Q ? 'もう 1ぴき おむかえする？　' + coinHTML + bag().money + '/' + cost : 'どのこと くらす？　はじめの 1ぴきは ただ！');
       const g = el('div', 'mkGrid petGrid'); for (const k in M.PETS) { if (L[k]) continue; const b = btn(g, '', () => send({ t: 'pet', a: 'get', k })); b.disabled = bag().money < cost; b.setAttribute('aria-label', M.PETS[k]); const c = el('canvas', '', undefined, b); c.width = c.height = 120; drawPet(c.getContext('2d'), { k, c: { dog: 2, cat: 1, rabbit: 0, chick: 6, penguin: 4, hamster: 1 }[k], p: 0, s: 0 }, 56, 100, { k: 2.4 }); el('small', '', M.PETS[k], b); }
       if (Q) btn(ui.footer(), 'もどる', () => petUi()); return;
     }
@@ -82,8 +82,8 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     const f = ui.footer(); f.classList.add('wrap'); btn(f, '✋ なでる', pat, 'ok'); btn(f, l.f === day ? '🍖 おなか いっぱい' : '🍖 ごはん', feedUi).disabled = l.f === day; if (names.length < Object.keys(M.PETS).length) btn(f, '➕ おむかえ', () => petUi(true));
   }
   function pat() { const Q = mine(); if (!Q) return; wagT = performance.now(); sound.chime(); if (ui.page !== 'pet') { const q = sims.get(id); if (q && player.inside < 0) cheer(q.x, q.y, 5); } if (Q.d !== R.dayOf(now())) send({ t: 'pet', a: 'pat' }); }
-  function feedUi() { const list = R.ITEM_KEYS.filter((k) => R.ITEMS[k].food && bag().bag[k] > 0); ui.frame('petf', '🍖 なにを あげる？'); if (!list.length) el('p', 'mkNote', 'たべものが ないよ。はたけや 食堂へ いこう'); const g = el('div', 'mkGrid'); for (const k of list) { const b = btn(g, '', () => { send({ t: 'pet', a: 'feed', k }); }); b.append(face(k)); el('small', '', '×' + bag().bag[k], b); b.setAttribute('aria-label', nameOf(k)); } btn(ui.footer(), 'もどる', () => petUi()); }
-  function goDig(q) { stop(); if (!task({ i: Math.floor(q.y) * S().W + Math.floor(q.x), r: 1.75, go: () => { digging = { ...q, t: performance.now(), sent: 0 }; } })) notice('とおれないよ。木や 岩を どけよう'); }
+  function feedUi() { const list = R.ITEM_KEYS.filter((k) => R.ITEMS[k].food && bag().bag[k] > 0); ui.frame('petf', '🍖 なにを あげる？'); if (!list.length) el('p', 'mkNote', 'たべものが ないよ。はたけや しょくどうへ いこう'); const g = el('div', 'mkGrid'); for (const k of list) { const b = btn(g, '', () => { send({ t: 'pet', a: 'feed', k }); }); b.append(face(k)); el('small', '', '×' + bag().bag[k], b); b.setAttribute('aria-label', nameOf(k)); } btn(ui.footer(), 'もどる', () => petUi()); }
+  function goDig(q) { stop(); if (!task({ i: Math.floor(q.y) * S().W + Math.floor(q.x), r: 1.75, go: () => { digging = { ...q, t: performance.now(), sent: 0 }; } })) notice('とおれないよ。きや いわを どけよう'); }
 
   // ひとり ぶんの ペットの うごき（かいぬしの うしろ。じぶんの こは ここほれの ほうへ すこし さきに いく）
   function walk(pid, o, t, key = pid) {
@@ -135,7 +135,7 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     { const other = (s.hid || []).some(([, by]) => by !== id), tips = ['✋を もういちど おすと、きもちを だせるよ', '✋の 🌳で、きや いわに へんしん できるよ', '🌳から かくれんぼを はじめられるよ', '🎒の ⛏️で プレゼントを うめられるよ', '👕で しゃぼんだまを もてるよ', 'ひろばの ボール、けってみた？'];
       out.push(pick(tips), other ? 'つちが もりあがってる ところ、なにか あるかも！' : pick(tips)); if (M.seekOn(s, now())) out.push('しーっ！ だれか かくれてるよ', 'ときどき めが あくんだって'); } // あたらしい あそびを おしえる
     { const q = R.season(now()); if (q === 'spring') out.push('さくらが きれいだね！', 'はなびらの やまを とおると ふわっと するよ'); if (M.melonOn(now())) out.push('すなはまに おおきな スイカが あるよ！', 'みんなで スイカわり しよう！'); if (q === 'autumn') out.push('はっぱが まっかだね！', 'はっぱの やま、ふむと たのしいよ'); } if (treeOn()) out.push('ツリー、きれいだね！', 'サンタさん くるかな？'); if (nyOn()) out.push('あけまして おめでとう！', 'おもち たべた？', 'おみくじ、なにが でた？');
-    if (R.festOpen(s.fest, now())) out.push('おまつり たのしいね！'); if (mine()) out.push('その子、かわいいね！', 'ペットは たからものの においが わかるんだって'); if (s.stalls?.size) out.push('おみせ、のぞいて みたよ'); if (!mine()) out.push('🎒の 🐾から ペットを おむかえ できるよ', '🎒の 🐾から ペットを おむかえ できるよ'); if (l >= 1) out.push('じつはね、' + nameOf(love[0]) + 'が だいすき'); if (l >= 2) out.push(nameOf(love[1]) + 'も すきなんだ', 'こんど おうちに あそびに いくね'); if (l >= 4) out.push('きみと あえて よかった！', 'ずっと ともだちだよ'); return pick(out);
+    if (R.festOpen(s.fest, now())) out.push('おまつり たのしいね！'); if (mine()) out.push('そのこ、かわいいね！', 'ペットは たからものの においが わかるんだって'); if (s.stalls?.size) out.push('おみせ、のぞいて みたよ'); if (!mine()) out.push('🎒の 🐾から ペットを おむかえ できるよ', '🎒の 🐾から ペットを おむかえ できるよ'); if (l >= 1) out.push('じつはね、' + nameOf(love[0]) + 'が だいすき'); if (l >= 2) out.push(nameOf(love[1]) + 'も すきなんだ', 'こんど おうちに あそびに いくね'); if (l >= 4) out.push('きみと あえて よかった！', 'ずっと ともだちだよ'); return pick(out);
   }
   function meet(v, fresh = true) { // v と むきあった
     vill = v; if (fresh) { line = words(v); const tk = bag().tk; if (!(tk?.d === R.dayOf(now()) && tk.v.includes(v))) { const r = act({ a: 'talk', v }); if (r.ok && r.up) return letter(v, r.up); } }

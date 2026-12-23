@@ -1,6 +1,6 @@
-import { around, boss, enemy, EXIT, goals, loadout } from './mine.js?v=36';
+import { around, boss, enemy, EXIT, goals, loadout } from './mine.js?v=37';
 
-export const modes = { balanced: '✨ おまかせ', mining: '⛏️ 鉱石重視', adventure: '⚔️ 最速クリア' };
+export const modes = { balanced: '✨ おまかせ', mining: '⛏️ いしを いっぱい', adventure: '⚔️ はやく クリア' };
 const ore = (t) => ['iron', 'silver', 'gold'].includes(t?.k);
 
 export function pickFood(bag, hun, items) {

@@ -1,12 +1,12 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=47';
-import { isSong } from './song.js?v=18';
+import * as R from './rules.js?v=48';
+import { isSong } from './song.js?v=19';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
-  cobble: { name: 'いしだたみ', cost: { stone: 1 } }, plank: { name: '木の みち', cost: { wood: 1 } }, brick: { name: 'れんが', cost: { stone: 2 } },
+  cobble: { name: 'いしだたみ', cost: { stone: 1 } }, plank: { name: 'きの みち', cost: { wood: 1 } }, brick: { name: 'れんが', cost: { stone: 2 } },
   gravel: { name: 'じゃり', cost: { stone: 1 } }, sandy: { name: 'すなの みち', cost: { stone: 1 } }, check: { name: 'いちまつ', cost: { stone: 2 } },
   petal: { name: 'はなびら', cost: { weed: 1 } }, tile: { name: 'みずいろタイル', cost: { stone: 2 } }, shellway: { name: 'かいがらの みち', cost: { shell: 1 } }, stump: { name: 'きりかぶの とびいし', cost: { wood: 1 } },
   // ふむと なる みち（1〜8 = ひくい〜たかい、song.js と おなじ おと）と スケートリンク（play-art.js）
@@ -32,7 +32,7 @@ export const DECOR = {
   arch: { name: 'はなの アーチ', cost: money(140, 6), tint: 1, big: 1 }, planter: { name: 'はなばこ', cost: money(40, 2), tint: 1 }, pond: { name: 'ちいさな いけ', cost: money(120, 0, 6), big: 1 },
   bird: { name: 'とりの すばこ', cost: money(70, 3), tint: 1 }, mill: { name: 'かざぐるま', cost: money(35, 1), tint: 1 }, bear: { name: 'くまの せきぞう', cost: money(200, 0, 10) }, snowman: { name: 'ゆきだるま', cost: money(80) }, net: { name: 'サッカー ゴール', cost: money(80, 3), tint: 1, big: 1 },
   shelllamp: { name: 'かいがらランプ', cost: { shell: 6, money: 20 }, glow: 1 }, sandcastle: { name: 'すなの おしろ', cost: { shell: 4 }, big: 1 },
-  sakura: { name: 'さくら', cost: money(150), big: 1 }, momiji: { name: 'もみじ', cost: money(150), big: 1 }, pine: { name: 'かざりの もみの木', cost: money(220), big: 1, glow: 1 }, palm: { name: 'ヤシの木', cost: money(150), big: 1 },
+  sakura: { name: 'さくら', cost: money(150), big: 1 }, momiji: { name: 'もみじ', cost: money(150), big: 1 }, pine: { name: 'かざりの もみのき', cost: money(220), big: 1, glow: 1 }, palm: { name: 'ヤシのき', cost: money(150), big: 1 },
 };
 export const FLOWER_COST = { money: 10 };
 export const GARDEN_MAX = 2400, MINE_MAX = 900, STROKE = 48, GARDEN_REACH = 22, FLOWER_MAX = 420, MY_N = 8;

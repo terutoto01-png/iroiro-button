@@ -1,10 +1,10 @@
 // きのこの森の島の え。T=48 の せかいの ざひょう
-import { TAU, box, oval, seen, seg as line } from './draw.js?v=3';
-import { BUG_N, FACILITIES, GROVE, GROVE_BIG, GROVE_DOCK, GROVE_TREES, HIVES, ITEMS, KOBO_DOOR, MUSH_SPOTS, beesAwake, bugPos, finished, groveOf, mushAt } from './rules.js?v=47';
-import { boat, drawPort, pier } from './farm-art.js?v=29';
-import { drawForage, isArt, shroom } from './forage-art.js?v=25';
+import { TAU, box, oval, seen, seg as line } from './draw.js?v=4';
+import { BUG_N, FACILITIES, GROVE, GROVE_BIG, GROVE_DOCK, GROVE_TREES, HIVES, ITEMS, KOBO_DOOR, MUSH_SPOTS, beesAwake, bugPos, finished, groveOf, mushAt } from './rules.js?v=48';
+import { boat, drawPort, pier } from './farm-art.js?v=30';
+import { drawForage, isArt, shroom } from './forage-art.js?v=26';
 
-import { cold, isleSnow } from './season-art.js?v=23';
+import { cold, isleSnow } from './season-art.js?v=24';
 
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 export const drawThing = (c, emoji, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s) : emoji(c, e, x, y, s * 0.8));

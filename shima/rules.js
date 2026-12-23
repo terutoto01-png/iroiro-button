@@ -42,13 +42,13 @@ export const ITEMS = {
   wood: { e: '🪵', p: 5 },
   stone: { e: '🪨', p: 6 },
   pick:{e:'⛏️',p:70},silver:{e:'◻️',p:32}, gold:{e:'🟨',p:50}, shard:{e:'🔷',p:12},
-  sword:{p:0,e:'🗡️',slot:'weapon',name:'鉄のつるぎ',power:4},
-  gold_blade:{p:0,e:'🗡️',slot:'weapon',name:'金のつるぎ',power:7,dig:1},
-  crystal_blade:{p:0,e:'⚔️',slot:'weapon',name:'水晶のつるぎ',power:10,dig:1},
+  sword:{p:0,e:'🗡️',slot:'weapon',name:'てつの つるぎ',power:4},
+  gold_blade:{p:0,e:'🗡️',slot:'weapon',name:'きんの つるぎ',power:7,dig:1},
+  crystal_blade:{p:0,e:'⚔️',slot:'weapon',name:'すいしょうの つるぎ',power:10,dig:1},
   star_blade:{p:0,e:'🌟',slot:'weapon',name:'ほしのつるぎ',power:15,dig:1},
-  plate:{p:0,e:'🛡️',slot:'armor',name:'鉄のよろい',hp:12,def:3},
-  mirror:{p:0,e:'💠',slot:'armor',name:'銀のよろい',hp:16,def:4,counter:3},
-  gold_armor:{p:0,e:'👑',slot:'armor',name:'金のよろい',hp:24,def:6,counter:4},
+  plate:{p:0,e:'🛡️',slot:'armor',name:'てつの よろい',hp:12,def:3},
+  mirror:{p:0,e:'💠',slot:'armor',name:'ぎんの よろい',hp:16,def:4,counter:3},
+  gold_armor:{p:0,e:'👑',slot:'armor',name:'きんの よろい',hp:24,def:6,counter:4},
   iron: { e: '🔩', p: 25 },
   gem: { e: '💎', p: 120 },
   star: { e: '🌟', p: 300 },
@@ -115,7 +115,7 @@ export const ITEMS = {
 };
 export const SEA_ITEMS = ['kumanomi', 'hagi', 'tatsu', 'ebi', 'kurage', 'tako', 'ei', 'kame', 'mambo', 'ika', 'mendako', 'chouchin', 'ryugu', 'jinbei', 'hitode', 'sango', 'pearl'];
 // そうびの せつめいは じっさいの かず から つくる（洞窟の けいさん = mine.js の loadout も おなじ かずを つかう）
-for (const it of Object.values(ITEMS)) if (it.slot) it.effect = [['攻撃', it.power], ['採掘＋', it.dig], ['HP＋', it.hp], ['防御', it.def], ['反撃', it.counter]].filter(q => q[1]).map(q => q.join('')).join('・');
+for (const it of Object.values(ITEMS)) if (it.slot) it.effect = [['こうげき', it.power], ['ほる＋', it.dig], ['HP＋', it.hp], ['まもり', it.def], ['おかえし', it.counter]].filter(q => q[1]).map(q => q.join('')).join('・');
 export const ITEM_KEYS = Object.keys(ITEMS);
 // そうびは つるぎ1本と よろい1つ。かじやで 1だんずつ つよくする（まえの だんは あたらしい ものに かわる）
 export const GEAR = { weapon: ['sword', 'gold_blade', 'crystal_blade', 'star_blade'], armor: ['plate', 'mirror', 'gold_armor'] };
@@ -132,12 +132,12 @@ export function tidyGear(p) {
 }
 // 島の倉庫に預けられる消耗品。個人の装備・家具・建築キットは含めない。
 export const STOCK = {
-  wood:'木材', stone:'石', weed:'草',
-  cseed:'にんじんの種', sseed:'いちごの種', mseed:'とうもろこしの種', tseed:'トマトの種', pseed:'かぼちゃの種',
-  iron:'鉄', silver:'銀', gold:'金', shard:'水晶', gem:'宝石', star:'ほしのかけら',
+  wood:'もくざい', stone:'いし', weed:'くさ',
+  cseed:'にんじんの たね', sseed:'いちごの たね', mseed:'とうもろこしの たね', tseed:'トマトの たね', pseed:'かぼちゃの たね',
+  iron:'てつ', silver:'ぎん', gold:'きん', shard:'すいしょう', gem:'ほうせき', star:'ほしのかけら',
   apple:'りんご', carrot:'にんじん', strawberry:'いちご', corn:'とうもろこし', tomato:'トマト', pumpkin:'かぼちゃ',
-  rice:'おにぎり', soup:'スープ', juice:'ジュース', grill:'串焼き', stew:'シチュー',
-  cake:'いちごショート', popcorn:'焼きとうもろこし', salad:'トマトサラダ', pie:'かぼちゃパイ', curry:'しまカレー',
+  rice:'おにぎり', soup:'スープ', juice:'ジュース', grill:'くしやき', stew:'シチュー',
+  cake:'いちごショート', popcorn:'やきとうもろこし', salad:'トマトサラダ', pie:'かぼちゃパイ', curry:'しまカレー',
   egg:'たまご', milk:'ミルク', wool:'けいと', omelet:'オムレツ', pancake:'パンケーキ', cheese:'チーズ',
   mush:'ちゃいろきのこ', redcap:'あかきのこ', glow:'ひかりきのこ', goldm:'きんのきのこ', honey:'はちみつ',
   ladybug:'てんとうむし', hopper:'ばった', bluefly:'あおいちょう', hotaru:'ほたる', kabuto:'かぶとむし', kuwa:'くわがた',
@@ -150,15 +150,15 @@ export const DEX = [
   { title: '🌱 さくもつ', hint: 'はたけで そだてる', items: [['carrot','にんじん'],['strawberry','いちご'],['corn','とうもろこし'],['tomato','トマト'],['pumpkin','かぼちゃ']] },
   { title: '🐟 うみ', hint: 'はしの さきで つる・すなはまで ひろう', items: [['mackerel','サバ'],['butterfly','チョウチョウウオ'],['puffer','フグ'],['shell','かいがら']] },
   { title: '🤿 うみの なか', hint: 'おおきな ふなつきばから もぐる', items: SEA_ITEMS.map(k => [k, STOCK[k]]) },
-  { title: '🐄 どうぶつの島', hint: 'ふねで わたって せわを する', items: [['egg','たまご'],['milk','ミルク'],['wool','けいと'],['omelet','オムレツ'],['pancake','パンケーキ'],['cheese','チーズ'],['sheep','ひつじの ぬいぐるみ']] },
-  { title: '🍄 きのこの森', hint: 'まいあさ かわる きのこと はちみつ', items: [['mush','ちゃいろきのこ'],['redcap','あかきのこ'],['glow','ひかりきのこ'],['goldm','きんのきのこ'],['honey','はちみつ'],['mrice','きのこごはん'],['mstew','きのこシチュー'],['candy','はちみつあめ'],['pizza','きのこピザ']] },
-  { title: '🦋 むし', hint: 'きのこの森で つかまえる', items: [['ladybug','てんとうむし'],['hopper','ばった'],['bluefly','あおいちょう'],['hotaru','ほたる'],['kabuto','かぶとむし'],['kuwa','くわがた']] },
+  { title: '🐄 どうぶつの しま', hint: 'ふねで わたって せわを する', items: [['egg','たまご'],['milk','ミルク'],['wool','けいと'],['omelet','オムレツ'],['pancake','パンケーキ'],['cheese','チーズ'],['sheep','ひつじの ぬいぐるみ']] },
+  { title: '🍄 きのこの もり', hint: 'まいあさ かわる きのこと はちみつ', items: [['mush','ちゃいろきのこ'],['redcap','あかきのこ'],['glow','ひかりきのこ'],['goldm','きんのきのこ'],['honey','はちみつ'],['mrice','きのこごはん'],['mstew','きのこシチュー'],['candy','はちみつあめ'],['pizza','きのこピザ']] },
+  { title: '🦋 むし', hint: 'きのこの もりで つかまえる', items: [['ladybug','てんとうむし'],['hopper','ばった'],['bluefly','あおいちょう'],['hotaru','ほたる'],['kabuto','かぶとむし'],['kuwa','くわがた']] },
   { title: '🏮 おまつり', hint: 'おまつりの やたいで かう', items: [['floss','わたあめ'],['kakigori','かきごおり'],['dango','おだんご'],['flantern','まつりちょうちん'],['gbowl','きんぎょばち'],['mask','きつねの おめん'],['taiko','たいこ'],['myagura','ミニやぐら']] },
-  { title: '⛏️ こうせき・ほうせき', hint: 'どうくつ・いわば', items: [['stone','石'],['iron','鉄'],['silver','銀'],['gold','金'],['shard','水晶'],['gem','宝石'],['star','ほしのかけら']] },
-  { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
-  { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['gold_blade','金のつるぎ'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
+  { title: '⛏️ こうせき・ほうせき', hint: 'どうくつ・いわば', items: [['stone','いし'],['iron','てつ'],['silver','ぎん'],['gold','きん'],['shard','すいしょう'],['gem','ほうせき'],['star','ほしのかけら']] },
+  { title: '🍲 りょうり', hint: 'あおぞら しょくどうで つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','うみの シチュー'],['cake','いちごショート'],['popcorn','やきとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
+  { title: '⚔️ どうぐ・そうび', hint: 'き こうじょう・かじや', items: [['pick','つよい ツルハシ'],['sword','てつの つるぎ'],['gold_blade','きんの つるぎ'],['crystal_blade','すいしょうの つるぎ'],['star_blade','ほしのつるぎ'],['plate','てつの よろい'],['mirror','ぎんの よろい'],['gold_armor','きんの よろい']] },
 ];
-DEX.push({ title: '🍂 きせつの みつけもの', hint: 'はる・あきは 木の そばの やま、なつは すなはま', items: [['suika', 'すいか'], ['sakura', 'さくらの はな'], ['yamana', 'やまな'], ['kuri', 'くり'], ['momiji', 'まっかな はっぱ']] });
+DEX.push({ title: '🍂 きせつの みつけもの', hint: 'はる・あきは きの そばの やま、なつは すなはま', items: [['suika', 'すいか'], ['sakura', 'さくらの はな'], ['yamana', 'やまな'], ['kuri', 'くり'], ['momiji', 'まっかな はっぱ']] });
 DEX.push({ title: '💛 おくりもの', hint: 'じゅうにんと なかよく なる・クリスマス・おしょうがつ', items: [['fr0','どんぐりの いす'],['fr1','さぼてん'],['fr2','すいれんばち'],['fr3','つきの ランプ'],['fr4','ひまわり'],['fr5','ハンモック'],['fr6','かいがらの いす'],['ph0','リスさんの しゃしん'],['ph1','ハリネズミさんの しゃしん'],['ph2','カメさんの しゃしん'],['ph3','フクロウさんの しゃしん'],['ph4','ハムスターさんの しゃしん'],['ph5','ナマケモノさんの しゃしん'],['ph6','カワウソさんの しゃしん'],['mtree','ミニツリー'],['globe','スノードーム'],['kado','かどまつ'],['mochi','かがみもち']] });
 export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
@@ -176,16 +176,16 @@ export function roomSize(h) {
 }
 // まいにちミッション（朝ごとに3つ選ばれる）
 export const MISSION_POOL = [
-  { id: 'gather', icon: '🪵', title: '木や岩を 3回こわそう', need: 3, money: 60, item: 'cseed', itemN: 2 },
-  { id: 'harvest', icon: '🥕', title: '畑で作物を 2回収穫しよう', need: 2, money: 80, item: 'rice', itemN: 2 },
-  { id: 'fish', icon: '🎣', title: '魚を 2匹つろう', need: 2, money: 90, item: 'sseed', itemN: 2 },
-  { id: 'cook', icon: '🍲', title: '食堂で 1回料理しよう', need: 1, money: 100, item: 'iron', itemN: 2 },
-  { id: 'mine', icon: '⛏️', title: '洞窟で 5回ほる・たおそう', need: 5, money: 120, item: 'shard', itemN: 2 },
-  { id: 'care', icon: '🐄', title: '動物のせわを 4回しよう', need: 4, money: 100, item: 'egg', itemN: 2 },
-  { id: 'forage', icon: '🍄', title: 'きのこの森で 5こ とろう', need: 5, money: 110, item: 'honey', itemN: 1 },
+  { id: 'gather', icon: '🪵', title: 'きや いわを 3かい こわそう', need: 3, money: 60, item: 'cseed', itemN: 2 },
+  { id: 'harvest', icon: '🥕', title: 'はたけの やさいを 2かい とろう', need: 2, money: 80, item: 'rice', itemN: 2 },
+  { id: 'fish', icon: '🎣', title: 'さかなを 2ひき つろう', need: 2, money: 90, item: 'sseed', itemN: 2 },
+  { id: 'cook', icon: '🍲', title: 'しょくどうで 1かい りょうりしよう', need: 1, money: 100, item: 'iron', itemN: 2 },
+  { id: 'mine', icon: '⛏️', title: 'どうくつで 5かい ほる・たおそう', need: 5, money: 120, item: 'shard', itemN: 2 },
+  { id: 'care', icon: '🐄', title: 'どうぶつの せわを 4かい しよう', need: 4, money: 100, item: 'egg', itemN: 2 },
+  { id: 'forage', icon: '🍄', title: 'きのこの もりで 5こ とろう', need: 5, money: 110, item: 'honey', itemN: 1 },
   { id: 'shell', icon: '🐚', title: 'すなはまで かいがらを 5こ ひろおう', need: 5, money: 80, item: 'rice', itemN: 1 },
-  { id: 'flower', icon: '🌷', title: '花に 5かい みずを あげよう', need: 5, money: 80, item: 'weed', itemN: 5 },
-  { id: 'gift', icon: '🎁', title: '住人に 1回プレゼントしよう', need: 1, money: 70, item: 'apple', itemN: 2 },
+  { id: 'flower', icon: '🌷', title: 'おはなに 5かい みずを あげよう', need: 5, money: 80, item: 'weed', itemN: 5 },
+  { id: 'gift', icon: '🎁', title: 'どうぶつに 1かい プレゼントしよう', need: 1, money: 70, item: 'apple', itemN: 2 },
 ];
 // いま できる ことだけ（橋・食堂・洞窟が まだ なら ださない。洞窟は 今週 ぜんぶ おわった ひとにも ださない）
 export function missionOpen(S, p, id, now) {
@@ -231,15 +231,15 @@ export const JST = 9 * 3600e3; // 使用量集計は実際の日本時間
 export const dayOf = now => Math.floor(now / DAY_MS);
 export const weekOf = now => Math.floor(dayOf(now) / 7);
 export const weekdayOf = now => ((dayOf(now) % 7) + 7) % 7;
-export const WEEK_DAYS = ['月', '火', '水', '木', '金', '土', '日'];
+export const WEEK_DAYS = ['げつ', 'か', 'すい', 'もく', 'きん', 'ど', 'にち'];
 export const WEEK_EVENTS = [
-  { id: 'crop', day: '月', icon: '🌱', name: '豊作の日', desc: '畑の作物が2倍速く育つ！' },
-  { id: 'fish', day: '火', icon: '🎣', name: '大漁の日', desc: 'レアな魚が釣れやすい！' },
-  { id: 'shop', day: '水', icon: '🪙', name: 'おトク市', desc: '売店の買取価格が1.25倍！' },
-  { id: 'ore', day: '木', icon: '⛏️', name: '鉱石フィーバー', desc: '洞窟の鉱山で鉱石＋1個！' },
-  { id: 'cook', day: '金', icon: '🍲', name: 'グルメの日', desc: '食堂で料理が2個できる！' },
-  { id: 'gift', day: '土', icon: '🎁', name: '住人感謝デー', desc: '住人へのプレゼント報酬1.5倍！' },
-  { id: 'star', day: '日', icon: '🌟', name: 'ほしぞら祭', desc: '洞窟の宝箱＋1！翌朝ダンジョンリセット' },
+  { id: 'crop', day: 'げつ', icon: '🌱', name: 'やさいの ひ', desc: 'はたけの やさいが 2ばい はやく そだつ！' },
+  { id: 'fish', day: 'か', icon: '🎣', name: 'さかなの ひ', desc: 'めずらしい さかなが つれやすい！' },
+  { id: 'shop', day: 'すい', icon: '🪙', name: 'おトクな ひ', desc: 'おみせで いつもより たかく うれる！' },
+  { id: 'ore', day: 'もく', icon: '⛏️', name: 'いしが いっぱい', desc: 'どうくつで いしが 1こ おおく とれる！' },
+  { id: 'cook', day: 'きん', icon: '🍲', name: 'ごはんの ひ', desc: 'しょくどうで りょうりが 2こ できる！' },
+  { id: 'gift', day: 'ど', icon: '🎁', name: 'プレゼントの ひ', desc: 'プレゼントの おれいが いつもより おおい！' },
+  { id: 'star', day: 'にち', icon: '🌟', name: 'ほしぞらまつり', desc: 'どうくつの たからばこが 1こ おおい！ あしたの あさ あたらしく なるよ' },
 ];
 export const weekEvent = (nowOrDay) => {
   const d = nowOrDay > 1e9 ? dayOf(nowOrDay) : nowOrDay;
@@ -249,7 +249,7 @@ export function untilReset(now) {
   const rem = WEEK_MS - (now % WEEK_MS);
   const mins = Math.ceil(rem / 60e3);
   const h = Math.floor(mins / 60), m = mins % 60;
-  return h ? h + '時間' + m + '分' : m + '分';
+  return h ? h + 'じかん ' + m + 'ふん' : m + 'ふん';
 }
 export function islandHour(now){
   const phase=(now%DAY_MS)/DAY_MS;
@@ -355,13 +355,13 @@ export const FACILITIES={
  ['sword',{iron:1,wood:2}],['plate',{iron:2,stone:3}],['gold_blade',{gold:2,iron:3,wood:5}],['mirror',{silver:4,shard:3}],
  ['crystal_blade',{shard:8,silver:5,iron:3}],['gold_armor',{gold:6,silver:3,gem:2}],['star_blade',{star:1,gold:5,shard:8}]
  ].map(([k,needs])=>[k,ITEMS[k].name,needs])},
- mine:{name:'北の石だん',icon:'⛏️',cost:{stone:24,wood:12,money:200},recipes:[]},
- mill:{name:'木こうじょ',icon:'🪵',cost:{wood:18,stone:6,money:100},recipes:[
- ['chair','いす',{wood:3}],['lamp','ランプ',{wood:3,stone:2}],['bed','ベッド',{wood:7,weed:3}],['sofa','ソファ',{wood:9,weed:5}],['clock','銀のとけい',{silver:1,wood:2}],['radio','水晶ラジオ',{shard:3,iron:1}],['pick','強いツルハシ',{iron:2,silver:1,wood:3}],['aquarium','大きなすいそう',{wood:4,shard:2,butterfly:1}],['piano','金のピアノ',{gold:1,wood:8}],['trophy','ぼうけんトロフィー',{gold:1,gem:1,stone:2}],['dragon_statue','ドラゴン像',{star:1,stone:5,gold:1}],['sheep','ひつじの ぬいぐるみ',{wool:3,weed:3}]]},
+ mine:{name:'きたの いしだん',icon:'⛏️',cost:{stone:24,wood:12,money:200},recipes:[]},
+ mill:{name:'き こうじょう',icon:'🪵',cost:{wood:18,stone:6,money:100},recipes:[
+ ['chair','いす',{wood:3}],['lamp','ランプ',{wood:3,stone:2}],['bed','ベッド',{wood:7,weed:3}],['sofa','ソファ',{wood:9,weed:5}],['clock','ぎんの とけい',{silver:1,wood:2}],['radio','すいしょう ラジオ',{shard:3,iron:1}],['pick','つよい ツルハシ',{iron:2,silver:1,wood:3}],['aquarium','おおきな すいそう',{wood:4,shard:2,butterfly:1}],['piano','きんの ピアノ',{gold:1,wood:8}],['trophy','ぼうけんトロフィー',{gold:1,gem:1,stone:2}],['dragon_statue','ドラゴンの ぞう',{star:1,stone:5,gold:1}],['sheep','ひつじの ぬいぐるみ',{wool:3,weed:3}]]},
  aqua:{name:'すいぞくかん',icon:'🐠',cost:{wood:35,stone:45,money:900},recipes:[]},
- cafe:{name:'あおぞら食堂',icon:'🍲',cost:{wood:12,stone:12,carrot:3,money:120},recipes:[
- ['soup','にんじんスープ',{carrot:1}],['juice','りんごジュース',{apple:2}],['grill','やきざかな',{mackerel:1}],['stew','海のシチュー',{carrot:1,butterfly:1}],
- ['popcorn','焼きとうもろこし',{corn:1}],['salad','トマトサラダ',{tomato:1,carrot:1}],['cake','いちごショート',{strawberry:2,apple:1}],['pie','かぼちゃパイ',{pumpkin:1,strawberry:1}],['curry','しまカレー',{carrot:1,tomato:1,pumpkin:1}],
+ cafe:{name:'あおぞら しょくどう',icon:'🍲',cost:{wood:12,stone:12,carrot:3,money:120},recipes:[
+ ['soup','にんじんスープ',{carrot:1}],['juice','りんごジュース',{apple:2}],['grill','やきざかな',{mackerel:1}],['stew','うみの シチュー',{carrot:1,butterfly:1}],
+ ['popcorn','やきとうもろこし',{corn:1}],['salad','トマトサラダ',{tomato:1,carrot:1}],['cake','いちごショート',{strawberry:2,apple:1}],['pie','かぼちゃパイ',{pumpkin:1,strawberry:1}],['curry','しまカレー',{carrot:1,tomato:1,pumpkin:1}],
  ['omelet','オムレツ',{egg:1,tomato:1}],['pancake','パンケーキ',{egg:1,milk:1,strawberry:1}],['cheese','チーズ',{milk:2}],
  ['mrice','きのこごはん',{mush:2,rice:1}],['mstew','きのこシチュー',{mush:2,milk:1}],['candy','はちみつあめ',{honey:1}],['pizza','きのこピザ',{redcap:2,tomato:1,cheese:1}]]},
  port:{name:'ふねの のりば',icon:'⛵',cost:{wood:30,stone:18,money:300},recipes:[]},
@@ -492,7 +492,7 @@ export const festEnd = (f, now) => weekdayOf(now) === 6 ? Math.max(f.until, (day
 export const festGift = k => k === 'money' ? 1 : Object.hasOwn(ITEMS, k) && ITEMS[k].food && !ITEMS[k].fest ? Math.round(ITEMS[k].p * 1.2) : 0; // さしいれは うるより すこし たかく かぞえる
 export const FEST_FOOD = ['floss', 'kakigori', 'dango'];
 export const FEST_GOODS = [['flantern', 0], ['gbowl', 0], ['mask', 1], ['taiko', 2], ['myagura', 3]]; // [しな, でてくる にぎやかさ]
-export const FIREWORKS = { s: { name: 'ちいさな 花火', icon: '✨', cost: 30 }, heart: { name: 'ハートの 花火', icon: '💖', cost: 80 }, big: { name: 'おおだま', icon: '🎆', cost: 200 }, star: { name: 'スターマイン', icon: '🌟', cost: 500 } };
+export const FIREWORKS = { s: { name: 'ちいさな はなび', icon: '✨', cost: 30 }, heart: { name: 'ハートの はなび', icon: '💖', cost: 80 }, big: { name: 'おおだま', icon: '🎆', cost: 200 }, star: { name: 'スターマイン', icon: '🌟', cost: 500 } };
 // もちより。とった かずを かえす（ゴールを こえる ぶんは とらない）
 export function festGive(S, P, k, c, now) {
   const f = S.fest, v = typeof k === 'string' ? festGift(k) : 0;

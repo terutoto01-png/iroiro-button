@@ -822,9 +822,9 @@ test('まえの きまりで 持っていた 装備は いちばん つよい 1�
 });
 
 test('装備の説明は洞窟で使う値と同じ', () => {
-  assert.equal(R.ITEMS.sword.effect, '攻撃4');
-  assert.equal(R.ITEMS.gold_blade.effect, '攻撃7・採掘＋1');
-  assert.equal(R.ITEMS.gold_armor.effect, 'HP＋24・防御6・反撃4');
+  assert.equal(R.ITEMS.sword.effect, 'こうげき4');
+  assert.equal(R.ITEMS.gold_blade.effect, 'こうげき7・ほる＋1');
+  assert.equal(R.ITEMS.gold_armor.effect, 'HP＋24・まもり6・おかえし4');
   for (const [k, it] of Object.entries(R.ITEMS)) if (it.slot) {
     const g = loadout({ bag: { [k]: 1 } }, R.ITEMS);
     if (it.slot === 'weapon') assert.equal(g.power, it.power);

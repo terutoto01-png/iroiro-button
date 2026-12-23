@@ -2,8 +2,8 @@
 export const FLOORS = 6;
 export const GANBARI_CD = 5000;
 export const NODE_ICONS = { mine: '⛏️', event: '✨', enemy: '👾', chest: '🎁', boss: '👑' };
-export const NODE_LABELS = { mine: '鉱山', event: 'ｲﾍﾞﾝﾄ', enemy: '敵', chest: '宝', boss: 'ボス' };
-export const FLOOR_NAMES = ['ひかりの坑道', '銀の岩場', '水晶の泉', 'マグマの回廊', 'まほうの遺跡', 'ドラゴンのねどこ'];
+export const NODE_LABELS = { mine: 'いわ', event: 'ｲﾍﾞﾝﾄ', enemy: 'まもの', chest: 'たから', boss: 'ボス' };
+export const FLOOR_NAMES = ['ひかりの トンネル', 'ぎんの いわば', 'すいしょうの いずみ', 'マグマの みち', 'まほうの いせき', 'ドラゴンのねどこ'];
 export const prize = ['iron', 'silver', 'gem', 'gold', 'gem', 'star'];
 
 const FLOOR_SPEC = [
@@ -16,29 +16,29 @@ const FLOOR_SPEC = [
       ['bat', 'どうくつコウモリ', 3, 2],
     ],
     chests: ['iron', 'shard'],
-    boss: ['king', 'スライム親分', 5, 3],
+    boss: ['king', 'スライム おやぶん', 5, 3],
   },
   {
     len: 7,
     ores: ['silver', 'iron', 'shard'],
     oreHp: 2,
     enemies: [
-      ['slime', '洞窟スライム', 7, 5],
+      ['slime', 'どうくつスライム', 7, 5],
       ['bat', 'おおコウモリ', 6, 6],
     ],
     chests: ['silver', 'iron'],
-    boss: ['king', 'スライム王', 12, 7],
+    boss: ['king', 'スライムの おうさま', 12, 7],
   },
   {
     len: 8,
     ores: ['shard', 'silver', 'gold'],
     oreHp: 3,
     enemies: [
-      ['fire', '炎スライム', 10, 7],
-      ['bat', 'クリスタル虫', 9, 8],
+      ['fire', 'ほのおスライム', 10, 7],
+      ['bat', 'クリスタルむし', 9, 8],
     ],
     chests: ['shard', 'silver'],
-    boss: ['fire', 'ほのおの番人', 17, 9],
+    boss: ['fire', 'ほのおの ばんにん', 17, 9],
   },
   {
     len: 8,
@@ -46,7 +46,7 @@ const FLOOR_SPEC = [
     oreHp: 3,
     enemies: [
       ['fire', 'マグマスライム', 14, 9],
-      ['golem', '岩ゴーレム', 16, 8],
+      ['golem', 'いわゴーレム', 16, 8],
     ],
     chests: ['gold', 'silver'],
     boss: ['golem', 'マグマゴーレム', 22, 11],
@@ -56,43 +56,43 @@ const FLOOR_SPEC = [
     ores: ['gold', 'shard', 'silver'],
     oreHp: 4,
     enemies: [
-      ['golem', '石ゴーレム', 18, 10],
-      ['fire', 'ダーク炎', 17, 11],
+      ['golem', 'いしゴーレム', 18, 10],
+      ['fire', 'ダークほのお', 17, 11],
     ],
     chests: ['gem', 'gold'],
-    boss: ['golem', '古代ゴーレム', 28, 12],
+    boss: ['golem', 'こだいゴーレム', 28, 12],
   },
   {
     len: 9,
     ores: ['gold', 'gold', 'shard'],
     oreHp: 4,
     enemies: [
-      ['golem', '竜の番兵', 22, 12],
-      ['fire', '紅蓮スライム', 20, 13],
+      ['golem', 'りゅうの ばんぺい', 22, 12],
+      ['fire', 'まっかな スライム', 20, 13],
     ],
     chests: ['gem', 'gold'],
-    boss: ['dragon', '古代ドラゴン', 38, 15],
+    boss: ['dragon', 'こだいドラゴン', 38, 15],
   },
 ];
 
 // 週間で各フロアにランダム割り当てされるテーマ
 const THEMES = [
-  { id: 'balanced', tag: '🧭 バランス型', weights: ['mine', 'enemy', 'event', 'mine', 'enemy', 'chest', 'event', 'enemy'] },
-  { id: 'ore', tag: '⛏️ 鉱脈ラッシュ', weights: ['mine', 'mine', 'event', 'enemy', 'mine', 'chest', 'mine', 'enemy'] },
-  { id: 'battle', tag: '⚔️ まもの多め', weights: ['enemy', 'mine', 'enemy', 'event', 'enemy', 'chest', 'event', 'enemy'] },
-  { id: 'treasure', tag: '🎁 お宝の回廊', weights: ['mine', 'event', 'chest', 'enemy', 'event', 'chest', 'mine', 'enemy'] },
-  { id: 'mystery', tag: '✨ ふしぎ空間', weights: ['event', 'mine', 'event', 'enemy', 'event', 'chest', 'mine', 'enemy'] },
+  { id: 'balanced', tag: '🧭 バランス', weights: ['mine', 'enemy', 'event', 'mine', 'enemy', 'chest', 'event', 'enemy'] },
+  { id: 'ore', tag: '⛏️ いわが いっぱい', weights: ['mine', 'mine', 'event', 'enemy', 'mine', 'chest', 'mine', 'enemy'] },
+  { id: 'battle', tag: '⚔️ まもの いっぱい', weights: ['enemy', 'mine', 'enemy', 'event', 'enemy', 'chest', 'event', 'enemy'] },
+  { id: 'treasure', tag: '🎁 おたからの みち', weights: ['mine', 'event', 'chest', 'enemy', 'event', 'chest', 'mine', 'enemy'] },
+  { id: 'mystery', tag: '✨ ふしぎな ばしょ', weights: ['event', 'mine', 'event', 'enemy', 'event', 'chest', 'mine', 'enemy'] },
 ];
 
 const EVENTS = [
-  { ev: 'spring', icon: '💧', label: 'いやしの泉' },
-  { ev: 'vein', icon: '🔷', label: 'キラキラ鉱脈' },
-  { ev: 'pouch', icon: '🍙', label: '旅人のわすれもの' },
-  { ev: 'coins', icon: '🪙', label: '落ちていたコイン' },
-  { ev: 'rockfall', icon: '🪨', label: 'パラパラ落石' },
-  { ev: 'campfire', icon: '🔥', label: '勇気のたき火' },
-  { ev: 'box', icon: '📦', label: 'ふしぎな小箱' },
-  { ev: 'herbs', icon: '🌿', label: '薬草のしげみ' },
+  { ev: 'spring', icon: '💧', label: 'いやしの いずみ' },
+  { ev: 'vein', icon: '🔷', label: 'キラキラの いわ' },
+  { ev: 'pouch', icon: '🍙', label: 'たびびとの わすれもの' },
+  { ev: 'coins', icon: '🪙', label: 'おちて いた コイン' },
+  { ev: 'rockfall', icon: '🪨', label: 'パラパラ おちる いし' },
+  { ev: 'campfire', icon: '🔥', label: 'げんきの たきび' },
+  { ev: 'box', icon: '📦', label: 'ふしぎな こばこ' },
+  { ev: 'herbs', icon: '🌿', label: 'やくそうの しげみ' },
 ];
 
 // 深い階ほど 装備と 料理が いる（B1〜B6 の HP・攻撃の ばいりつ。hp×atk は 装備ごとの シミュレーションで きめた）

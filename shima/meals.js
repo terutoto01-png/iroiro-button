@@ -1,4 +1,4 @@
-import { ITEMS } from './rules.js?v=47';
+import { ITEMS } from './rules.js?v=48';
 
 // かばん・家・洞窟から同じ手順で、食べるか１個渡すかを選べる。
 export function meals({ bag, send, eat, apple, notice, color }) {
@@ -41,10 +41,10 @@ export function meals({ bag, send, eat, apple, notice, color }) {
       title(q ? label(q) + ' に あげる' : '🍙 おなか ' + Math.floor(me.hun) + ' / 100');
       if (q) note('１こ かばんに とどけるよ');
       if (!keys.length) {
-        note('🍎 赤い実の木を切るか、売店で 🍙 を買おう');
+        note('🍎 あかい みの きを きるか、おみせで 🍙 を かおう');
         if (place.h === -1 && place.floor === undefined)
           button(
-            '🍎 りんごの木へ',
+            '🍎 りんごの きへ',
             () => {
               close();
               apple();
@@ -84,7 +84,7 @@ export function meals({ bag, send, eat, apple, notice, color }) {
     };
     function people() {
       title('🎁 だれに あげる？');
-      if (!peers.length) note('なかまの 近くで ためしてね');
+      if (!peers.length) note('なかまの ちかくで ためしてね');
       for (const q of peers) {
         const el = button(label(q), () => choose(q));
         el.style.borderLeft = '10px solid ' + color(q.id);
@@ -94,7 +94,7 @@ export function meals({ bag, send, eat, apple, notice, color }) {
     else choose(chosen);
   }
   function reply(m) {
-    if (m.why) notice(m.why === 'far' ? 'なかまの 近くで ためしてね' : 'もちものを たしかめよう');
+    if (m.why) notice(m.why === 'far' ? 'なかまの ちかくで ためしてね' : 'もちものを たしかめよう');
     else notice(m.from ? m.from + ' から ' + ITEMS[m.k].e + ' ＋1' : m.to + ' に ' + ITEMS[m.k].e + ' を わたしたよ');
   }
   return { open, close, reply };

@@ -1,32 +1,32 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=22';
-import {meals} from './meals.js?v=35';
-import * as R from './rules.js?v=47';
-import { voyage } from './voyage.js?v=54';
-import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=23';
-import * as A from './art.js?v=31';
-import { drawForage, isArt, watchText } from './forage-art.js?v=25';
-import * as Dw from './draw.js?v=3';
-import { drawDino } from './mate-art.js?v=22';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=23';
+import {meals} from './meals.js?v=36';
+import * as R from './rules.js?v=48';
+import { voyage } from './voyage.js?v=55';
+import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=24';
+import * as A from './art.js?v=32';
+import { drawForage, isArt, watchText } from './forage-art.js?v=26';
+import * as Dw from './draw.js?v=4';
+import { drawDino } from './mate-art.js?v=23';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=25';
-import { BEAT_MS, playBeat } from './song.js?v=18';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=25';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=17';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=18';
-import { atelier } from './atelier.js?v=25';
-import {plaza,drawBench} from './plaza.js?v=25';
-import { lifeView } from './life-ui.js?v=23';
-import * as Lf from './life.js?v=23';
-import { mateView } from './mate-ui.js?v=22';
-import { guide as makeGuide } from './guide.js?v=21';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=20';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=23';
+import * as Gd from './garden.js?v=26';
+import { BEAT_MS, playBeat } from './song.js?v=19';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=26';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=18';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=19';
+import { atelier } from './atelier.js?v=26';
+import {plaza,drawBench} from './plaza.js?v=26';
+import { lifeView } from './life-ui.js?v=24';
+import * as Lf from './life.js?v=24';
+import { mateView } from './mate-ui.js?v=23';
+import { guide as makeGuide } from './guide.js?v=22';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=21';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=24';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -189,7 +189,7 @@ function onMsg(m) {
   if(m.t==='day'){
     foodMenu.close();
     craft.morning();S.day=m.day;S.sold=m.sold;if(m.ms)me={...me,ms:m.ms};rebuild();trip.refreshMap();trip.refreshMissions();
-    { const k = R.dayWeather(S, S.day); notice(k === 'rain' ? '🌧️ きょうは あめ。はたけの みずやりは おやすみ！' : k === 'snow' ? '❄️ ゆきが ふって いるよ。⛄ ゆきだまを ころがそう！' : '☀️ あさだよ！ 浜と どうくつが 新しくなったよ'); }
+    { const k = R.dayWeather(S, S.day); notice(k === 'rain' ? '🌧️ きょうは あめ。はたけの みずやりは おやすみ！' : k === 'snow' ? '❄️ ゆきが ふって いるよ。⛄ ゆきだまを ころがそう！' : '☀️ あさだよ！ すなはまと どうくつが あたらしく なったよ'); }
     return;
   }
   if(m.t==='fw'){trip.firework(m);return}
@@ -802,7 +802,7 @@ function hud(t) { // なかみが かわった ときだけ かきなおす
   const cy=y+41*s, cx=x+(w+164*s)/2, fo=R.festOpen(S.fest,now()), ev=R.festBig(S.fest,now())?{day:'🏮',icon:'',name:'おおまつり'}:R.weekEvent(now());
   const air=skySet||R.skyAt(S,now());
   const sleeping=P.inside>=0&&IP.pose?.k==='sleep';
-  const sign = air.k==='snow'?'❄️':air.k==='rain'?'🌧️':nightF()>.5?'🌙':air.bow>.3?'🌈':'☀️', say = sleeping?(Vme.hun>=100?'おなか いっぱい！':'回復中 '+Math.floor(Vme.hun)+' / 100'):fo&&R.festBig(S.fest,now())?'🏮 おおまつり '+mmss(R.festEnd(S.fest,now())-now()):ev.day+'・'+ev.icon+ev.name+' '+R.untilMorning(now()), blink = f <= 0.15 && Math.sin(t / 150) > 0;
+  const sign = air.k==='snow'?'❄️':air.k==='rain'?'🌧️':nightF()>.5?'🌙':air.bow>.3?'🌈':'☀️', say = sleeping?(Vme.hun>=100?'おなか いっぱい！':'かいふく ちゅう '+Math.floor(Vme.hun)+' / 100'):fo&&R.festBig(S.fest,now())?'🏮 おおまつり '+mmss(R.festEnd(S.fest,now())-now()):ev.day+'・'+ev.icon+ev.name+' '+R.untilMorning(now()), blink = f <= 0.15 && Math.sin(t / 150) > 0;
   Dw.still(ctx, 'hud', x - 6, y - 26 * s, w + 164 * s + 12, 86 * s, (g) => { const keep = ctx; ctx = g; try { paintHud(); } finally { ctx = keep; } }, [money, Math.round(bw * f), blink, sign, say, x, s, coinReady()].join());
   function paintHud() {
   ctx.fillStyle = 'rgba(255,250,235,.88)'; ctx.beginPath(); ctx.roundRect(x, y - 24 * s, w, 48 * s, 24 * s); ctx.fill();
@@ -884,7 +884,7 @@ function suggestLot(){
   }else lot=(lot+1)%lots.length;
   P.mode='build';bagUi();
   if(lots.length){previewLot(lots[lot]);notice('🏠 で ほかの ばしょへ')}
-  else notice('まず 木や 岩を どけよう');
+  else notice('まず きや いわを どけよう');
 }
 function tradeItem(k,p,buy,run){
   const panel=shopEl.querySelector('.trade'),it=R.ITEMS[k],before=Vme.money;
@@ -1172,7 +1172,7 @@ function stand() { if (IP.pose) { IP.x = IP.pose.sx; IP.y = IP.pose.sy; IP.pose 
 function nudge() { const h = V.house.get(P.inside); for (let r = 1; r < 6; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (roomFree(h, Math.floor(IP.x) + dx, Math.floor(IP.y) + dy)) { IP.x = Math.floor(IP.x) + dx + 0.5; IP.y = Math.floor(IP.y) + dy + 0.5; IP.path = []; return; } }
 function useFur(h, j) {
   const [k, a, b] = h.f[j], it = R.ITEMS[k], id = a + ',' + b, tt = performance.now(), { C, X0, Y0 } = roomGeo();
-  if(it.use==='sleep'){notice('💤 おなかが 回復するよ！ 床で おきる');nextRest=tt+2000}
+  if(it.use==='sleep'){notice('💤 おなかが いっぱいに なるよ！ ゆかで おきる');nextRest=tt+2000}
   if(['sleep','sit','bath','tv','lamp','music'].includes(it.use))sendPose(a,b);
   IP.face = a + it.w / 2 >= IP.x ? 1 : -1; wig.set(id, tt);
   if (['sleep', 'sit', 'bath'].includes(it.use)) { IP.pose = { k: it.use, a, b, w: it.w, sx: IP.x, sy: IP.y, t: tt }; Sfx.tone(it.use === 'sleep' ? 300 : 440, 0.25, 'sine', 0.12, 0, it.use === 'sleep' ? 200 : 520); return; }
@@ -1356,7 +1356,7 @@ function sackUi() {
   const h = mine && V.house.get(P.inside);
   if (h && (h.lv || 0) < R.HOUSE_LV.length - 1) tool('🔨', 'ひろくする', 0, () => trip.expandHouse(P.inside, h, () => {
     const r = act({ a: 'expand', i: P.inside });
-    if (r.ok) { Sfx.chime(); notice('🏠 おうちが 広くなったよ！'); } else bump();
+    if (r.ok) { Sfx.chime(); notice('🏠 おうちが ひろく なったよ！'); } else bump();
     return r.ok;
   }));
   const kind = (k) => { const it = R.ITEMS[k]; return it.slot || it.kit ? '' : it.fur || it.deco ? 'かぐ' : R.SEED_TO_CROP[k] ? 'たね' : it.food ? 'たべもの' : 'ざいりょう'; };
@@ -1540,7 +1540,7 @@ function findApple(){
     if(R.hasApple(V,j))return tapTile(j);
     if(R.walkable(V,j))seen.add(j);
   }
-  notice('🍎 木がないよ。売店で 🍙 を かおう');
+  notice('🍎 きが ないよ。おみせで 🍙 を かおう');
 }
 const foodMenu=meals({bag:()=>Vme,send,eat,apple:findApple,notice,color:colOf});
 function openMeals(id,share=false){
@@ -1555,7 +1555,7 @@ function openMeals(id,share=false){
     peers.push({id:pid,av:o.av,where});
   }
   const chosen=peers.find(q=>q.id===id);
-  if(id&&!chosen){notice('もうすこし 近づいてね');return}
+  if(id&&!chosen){notice('もうすこし ちかづいてね');return}
   foodMenu.open(peers,{h:P.inside},chosen,share);
 }
 const craft = atelier({

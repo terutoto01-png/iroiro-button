@@ -1,15 +1,15 @@
-import * as R from './rules.js?v=47';
-import { moneyText, coinHTML } from './coin.js?v=23';
-import { gearIcon } from './gear-art.js?v=26';
-import { caveView } from './cave-ui.js?v=44';
-import { workshops } from './workshops.js?v=38';
-import { itemIcon } from './art.js?v=31';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=29';
-import { drawGrove, groveLights } from './grove-art.js?v=29';
-import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=25';
-import { FLOWERS, PETAL_NAMES } from './garden.js?v=25';
-import { gardenIcon } from './garden-art.js?v=25';
-import { drawTide, availableSupply } from './tide-art.js?v=25';
+import * as R from './rules.js?v=48';
+import { moneyText, coinHTML } from './coin.js?v=24';
+import { gearIcon } from './gear-art.js?v=27';
+import { caveView } from './cave-ui.js?v=45';
+import { workshops } from './workshops.js?v=39';
+import { itemIcon } from './art.js?v=32';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=30';
+import { drawGrove, groveLights } from './grove-art.js?v=30';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=26';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=26';
+import { gardenIcon } from './garden-art.js?v=26';
+import { drawTide, availableSupply } from './tide-art.js?v=26';
 
 export function voyage({ melon, goMelon,
   share,
@@ -111,7 +111,7 @@ export function voyage({ melon, goMelon,
     cancel();
     stop();
     const isle = R.ISLES[n];
-    if (!task('sail', back ? isle.dock : state().sites[isle.port].door, 1.3)) notice('とおれないよ。木や 岩を どけよう');
+    if (!task('sail', back ? isle.dock : state().sites[isle.port].door, 1.3)) notice('とおれないよ。きや いわを どけよう');
   }
   function go(kind, i, r = 1.75) {
     const s = state(),
@@ -136,7 +136,7 @@ export function voyage({ melon, goMelon,
     }
     cancel();
     stop();
-    if (!task(kind, i, r)) notice('とおれないよ。木や 岩を どけよう');
+    if (!task(kind, i, r)) notice('とおれないよ。きや いわを どけよう');
   }
   function shore() {
     const s = state(),
@@ -263,7 +263,7 @@ export function voyage({ melon, goMelon,
     }
     const ml = melon?.(); if (ml) pin(ml.i, '🍉', 'スイカわり', () => { close(); goMelon(); });
     const supply = c?.supplies.find((i) => availableSupply(state(), i));
-    if (supply !== undefined) pin(supply, '🐚', 'ながれ木と 石', shore);
+    if (supply !== undefined) pin(supply, '🐚', 'ながれぎと いし', shore);
     // 採取先は広場からの直線距離より、今いる場所から歩ける道を優先する。
     const found = new Map(),
       seen = new Set([Math.floor(player.y) * s.W + Math.floor(player.x)]);
@@ -277,15 +277,15 @@ export function voyage({ melon, goMelon,
       if (found.size === 2) break;
     }
     for (const [k, e, title] of [
-      [R.O.TREE, '🌳', '木を きる'],
-      [R.O.ROCK, '🪨', '石を とる'],
+      [R.O.TREE, '🌳', 'きを きる'],
+      [R.O.ROCK, '🪨', 'いしを とる'],
     ]) {
       const i = found.get(k);
       if (i !== undefined) pin(i + (k === R.O.TREE ? -6 : 6), e, title, () => go('hit', i));
     }
-    label('えを おすと あるいて いくよ　•　１日30分');
+    label('えを おすと あるいて いくよ　•　1にち 30ぷん');
     if (c)
-      label(open() ? '🎣 しおだまり島　かいつう！' : '🪵 ' + b.wood + '/12　🪨 ' + b.stone + '/6　🪙 ' + b.money + '/60');
+      label(open() ? '🎣 しおだまりじま　かいつう！' : '🪵 ' + b.wood + '/12　🪨 ' + b.stone + '/6　🪙 ' + b.money + '/60');
     const f = footer();
     if (open()) button(f, '🎣 つりに いく', () => go('rod', R.fishHut(s)), 'ok');
     else if (c) {
@@ -312,9 +312,9 @@ export function voyage({ melon, goMelon,
     const cur = R.HOUSE_LV[curLv];
     const next = R.HOUSE_LV[curLv + 1];
     if (!next) return;
-    frame('expand', '🏠 おうち拡張');
+    frame('expand', '🏠 おうちを ひろげる');
     label(cur.name + '（' + cur.w + '×' + cur.h + '） → ' + next.name + '（' + next.w + '×' + next.h + '）');
-    label('いま置いてある家具は そのまま残るよ');
+    label('いま おいて ある かぐは そのまま のこるよ');
     let enough = true;
     const list = document.createElement('div');
     list.className = 'stockDetail';
@@ -327,7 +327,7 @@ export function voyage({ melon, goMelon,
       line.style.margin = '6px 4px';
       line.innerHTML =
         '<span>' +
-        (k === 'money' ? coinHTML + ' お金' : icon(k) + ' ' + (R.STOCK[k] || k)) +
+        (k === 'money' ? coinHTML + ' おかね' : icon(k) + ' ' + (R.STOCK[k] || k)) +
         '</span><b style="color:' +
         (has >= n ? '#188467' : '#b44321') +
         '">' +
@@ -341,7 +341,7 @@ export function voyage({ melon, goMelon,
     const f = footer();
     const goBtn = button(
       f,
-      enough ? '🔨 おうちを広くする！' : '材料・お金が たりないよ',
+      enough ? '🔨 おうちを ひろく する！' : 'ざいりょう・おかねが たりないよ',
       () => {
         if (onExpand()) close();
       },
@@ -365,7 +365,7 @@ export function voyage({ melon, goMelon,
     const rank = Math.floor(total / 3) + 1;
     const summary = document.createElement('div');
     summary.className = 'dexSummary';
-    summary.textContent = '🏅 開拓ランク ' + rank + '（クリア累計 ' + total + '回）';
+    summary.textContent = '🏅 しまの ランク ' + rank + '（クリア ' + total + 'かい）';
     const meter = document.createElement('span');
     meter.className = 'meter';
     const fill = document.createElement('i');
@@ -384,11 +384,11 @@ export function voyage({ melon, goMelon,
         m.icon +
         ' ' +
         m.title +
-        '<br><small style="text-align:left">しんちょく ' +
+        '<br><small style="text-align:left">いま ' +
         prog +
         ' / ' +
         m.need +
-        '　｜　報酬 ' +
+        '　｜　ごほうび ' +
         coinHTML +
         m.money +
         ' ＋ ' +
@@ -398,7 +398,7 @@ export function voyage({ melon, goMelon,
         '</small>';
       row.append(desc);
       if (claimed) {
-        const b = button(row, '✅ 済', () => {});
+        const b = button(row, '✅ できた', () => {});
         b.disabled = true;
       } else if (ready) {
         button(row, '🎁 うけとる', () => send({ t: 'claim', i: idx }), 'ok');
@@ -408,14 +408,14 @@ export function voyage({ melon, goMelon,
       }
       sheet.append(row);
     });
-    label('朝の入れかえ（30分ごと）で 新しいミッションになるよ');
+    label('あさに なると（30ぷんごと）あたらしい ミッションに なるよ');
     // 1週間のイベント予定
     const todayIdx = ((s.day % 7) + 7) % 7;
     const wkHead = document.createElement('div');
     wkHead.className = 'dexHead';
-    wkHead.textContent = '📅 1週間の島イベント';
+    wkHead.textContent = '📅 1しゅうかんの しまイベント';
     const wkHint = document.createElement('small');
-    wkHint.textContent = '洞窟リセットまで ' + R.untilReset(now());
+    wkHint.textContent = 'どうくつ あと ' + R.untilReset(now());
     wkHead.append(wkHint);
     sheet.append(wkHead);
     const wkGrid = document.createElement('div');
@@ -423,7 +423,7 @@ export function voyage({ melon, goMelon,
     R.WEEK_EVENTS.forEach((ev, i) => {
       const card = document.createElement('div');
       card.className = 'weekCard' + (i === todayIdx ? ' today' : '');
-      card.innerHTML = '<b>' + ev.day + ' ' + ev.icon + ' ' + ev.name + '</b><span>' + ev.desc + '</span>';
+      card.innerHTML = '<b style="white-space:nowrap">' + ev.day + ' ' + ev.icon + ' ' + ev.name + '</b><span>' + ev.desc + '</span>';
       wkGrid.append(card);
     });
     sheet.append(wkGrid);
@@ -436,7 +436,7 @@ export function voyage({ melon, goMelon,
     const found = all.filter(([k]) => seen.has(k)).length;
     const summary = document.createElement('div');
     summary.className = 'dexSummary';
-    summary.textContent = 'みつけた数：' + found + ' / ' + all.length + (found === all.length ? '　🎉 コンプリート！' : '');
+    summary.textContent = 'みつけた かず：' + found + ' / ' + all.length + (found === all.length ? '　🎉 コンプリート！' : '');
     const meter = document.createElement('span');
     meter.className = 'meter';
     const fill = document.createElement('i');
@@ -495,7 +495,7 @@ export function voyage({ melon, goMelon,
   }
   function stock() {
     stop();
-    frame('stock', '🧺 みんなの倉庫');
+    frame('stock', '🧺 みんなの そうこ');
     feedback = '';
     selected = null;
     refreshStock();
@@ -507,8 +507,8 @@ export function voyage({ melon, goMelon,
     const { k, n, put } = moving;
     moving = null;
     feedback = m.ok
-      ? R.STOCK[k] + ' ×' + n + (put ? ' を預けたよ' : ' を取り出したよ')
-      : '数が変わったよ。もう一度選んでね';
+      ? R.STOCK[k] + ' ×' + n + (put ? ' を あずけたよ' : ' を とりだしたよ')
+      : 'かずが かわったよ。もういちど えらんでね';
     if (m.ok) sound.pop();
   }
   function refreshStock() {
@@ -519,8 +519,8 @@ export function voyage({ melon, goMelon,
     if (!selected) selected = keys.find((k) => shared[k]) || keys[0];
     const scroll = sheet.scrollTop;
     sheet.querySelectorAll(':scope > :not(header)').forEach((el) => el.remove());
-    label(moving ? '移動中…' : feedback || '同じ島のみんなで使えるよ。品物を選んでね');
-    if (!selected) return label('まだ空っぽ。木材や食べ物を集めてこよう');
+    label(moving ? 'うごかして いるよ…' : feedback || 'おなじ しまの みんなで つかえるよ。ものを えらんでね');
+    if (!selected) return label('まだ からっぽ。もくざいや たべものを あつめて こよう');
     const k = selected;
     const detail = document.createElement('section');
     detail.className = 'stockDetail';
@@ -531,10 +531,10 @@ export function voyage({ melon, goMelon,
     for (const put of [true, false]) {
       const count = (put ? own : shared)[k] || 0;
       const row = document.createElement('div');
-      row.append(put ? '預ける' : '取り出す');
+      row.append(put ? 'あずける' : 'とりだす');
       detail.append(row);
-      for (const n of [1, 5, '全部']) {
-        const qty = n === '全部' ? count : n;
+      for (const n of [1, 5, 'ぜんぶ']) {
+        const qty = n === 'ぜんぶ' ? count : n;
         const btn = button(
           row,
           String(n),
@@ -544,18 +544,18 @@ export function voyage({ melon, goMelon,
             send({ t: 'stock', ...moving });
             stockTimer = setTimeout(() => {
               moving = null;
-              feedback = '通信を確認してね';
+              feedback = 'つうしんを たしかめてね';
               refreshStock();
             }, 5000);
             refreshStock();
           },
           put ? '' : 'ok'
         );
-        btn.disabled = !!moving || !qty || qty > count || (n === '全部' && count === 1);
-        btn.setAttribute('aria-label', (put ? '預ける ' : '取り出す ') + n);
+        btn.disabled = !!moving || !qty || qty > count || (n === 'ぜんぶ' && count === 1);
+        btn.setAttribute('aria-label', (put ? 'あずける ' : 'とりだす ') + n);
       }
     }
-    label('🎒 かばん　　🧺 倉庫');
+    label('🎒 かばん　　🧺 そうこ');
     const grid = document.createElement('section');
     grid.className = 'stockGrid';
     sheet.append(grid);
@@ -579,11 +579,11 @@ export function voyage({ melon, goMelon,
   }
   function finish(loot, delayed) {
     close();
-    frame('haul', '🎒 今回の探検');
+    frame('haul', '🎒 こんかいの たんけん');
     const gains = Object.entries(loot).map(([k, n]) => icon(k) + ' ×' + n);
-    label(gains.length ? gains.join('　') : '今回は 収穫なし');
-    if (delayed) label('通信中の分は かばんで 確認してね');
-    label('クリアした階は 今週はスキップできるよ（月曜にリセット）');
+    label(gains.length ? gains.join('　') : 'こんかいは なにも とれなかったよ');
+    if (delayed) label('まだ とどいて いない ぶんは かばんで みてね');
+    label('クリアした かいは こんしゅうは スキップできるよ（げつようびに もとに もどるよ）');
     button(footer(), 'とじる', close, 'ok');
   }
   function fest() {
@@ -592,7 +592,7 @@ export function voyage({ melon, goMelon,
       big = R.festBig(f, t),
       top = sheet.scrollTop;
     current = 'fest';
-    frame('fest', '🏮 広場の おまつり');
+    frame('fest', '🏮 ひろばの おまつり');
     if (big) label('🎉 おおまつり！ やたいに あたらしい しなが ならんだよ');
     else {
       const bar = document.createElement('span');
@@ -626,9 +626,9 @@ export function voyage({ melon, goMelon,
       }
     }
     const ships = R.finished('wharf', state().sites.wharf);
-    label(ships ? '⭐ 人気度 ' + R.fameLv(f.fame) + '　どうぶつの おきゃくさんが ふねで くるよ' : '🚢 おおきな ふなつきばが あると、おきゃくさんが くるよ');
+    label(ships ? '⭐ にんき ' + R.fameLv(f.fame) + '　どうぶつの おきゃくさんが ふねで くるよ' : '🚢 おおきな ふなつきばが あると、おきゃくさんが くるよ');
     button(sheet, ships ? '⭐ おきゃくさんを みる' : '🚢 ふなつきばを つくる', ships ? fameView : () => go('wharf', state().sites.wharf.door, 1.15), 'wide');
-    label('🎆 花火は いつでも うちあげられるよ');
+    label('🎆 はなびは いつでも うちあげられるよ');
     for (const [k, w] of Object.entries(R.FIREWORKS)) {
       const r = document.createElement('div');
       r.className = 'offer';
@@ -658,8 +658,8 @@ export function voyage({ melon, goMelon,
     fill.style.width = (next ? (100 * (f.fame - R.FAME_LV[lv - 1])) / (next - R.FAME_LV[lv - 1]) : 100) + '%';
     bar.append(fill);
     sheet.append(bar);
-    label(next ? 'あと ' + (next - f.fame) + ' で 人気度 ' + (lv + 1) + '。おきゃくさんと しゅるいが ふえるよ' : '🎉 いちばん にんきの しま！');
-    label('もちよりや 花火・しまの こうじ・👋 あいさつで あがるよ');
+    label(next ? 'あと ' + (next - f.fame) + ' で にんき ' + (lv + 1) + '。おきゃくさんと しゅるいが ふえるよ' : '🎉 いちばん にんきの しま！');
+    label('もちよりや はなび・しまの こうじ・👋 あいさつで あがるよ');
     label(here.length ? '🚢 いま ' + here.length + 'ひき きているよ。ひろばで タップして あいさつしよう' : '🚢 おまつりに なると ' + R.guestCount(lv) + 'ひき くるよ（おおまつりは ' + R.guestCount(lv, true) + 'ひき）');
     const grid = document.createElement('div');
     grid.className = 'pals';
@@ -751,7 +751,7 @@ export function voyage({ melon, goMelon,
     if (site === 'barn') return barn();
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
-      frame('mine', '⛏️ 水晶どうくつ');
+      frame('mine', '⛏️ すいしょうどうくつ');
       cave = caveView({ finish, share, sheet, button, footer, bag, avatar, hero, send, sound, drawEmoji, now });
       send({ t: 'shore', a: 'mine', enter: true });
       return;
@@ -817,7 +817,7 @@ export function voyage({ melon, goMelon,
               .join('　')
           );
           if (it.slot) label((was ? 'いま ' + R.ITEMS[was].effect + ' → ' : '') + it.effect);
-          if (k === 'pick') label('もっていると 鉱山の岩と水晶に ２倍の力！');
+          if (k === 'pick') label('もっていると どうくつの いわと すいしょうに ２ばいの ちから！');
           if (it.food) label('🍙 ＋' + it.food);
           const f = footer();
           button(f, 'もどる', () => workshop(site));
@@ -838,7 +838,7 @@ export function voyage({ melon, goMelon,
     label('ざいりょう　もっているかず / いるかず');
     const f = footer(), cavern = state().sites.mine;
     button(f, 'ちず', map);
-    if (site === 'forge' && cavern) button(f, '⛏️ 石だんへ', () => go('mine', cavern.door, 1.15), 'ok');
+    if (site === 'forge' && cavern) button(f, '⛏️ いしだんへ', () => go('mine', cavern.door, 1.15), 'ok');
   }
   function build(site = '') {
     current = site;
@@ -848,26 +848,26 @@ export function voyage({ melon, goMelon,
     }
     const b = site ? state().sites[site] : state().bridge;
     const cost = site ? R.FACILITIES[site].cost : R.BRIDGE_COST;
-    frame('build', '🔨 ' + (site ? R.FACILITIES[site].name : 'しおだまり島への はし'));
+    frame('build', '🔨 ' + (site ? R.FACILITIES[site].name : 'しおだまりじまへの はし'));
     label(
       site === 'wharf'
         ? '🚢 おまつりに おきゃくさんが くるよ。🤿 うみにも もぐれる！'
         : site === 'aqua'
         ? '🐠 つかまえた さかなが およぐよ。なかは みんなで かざろう'
         : site === 'pier'
-        ? '🍄 ふねで きのこの森へ わたれるように なるよ'
+        ? '🍄 ふねで きのこの もりへ わたれるように なるよ'
         : site === 'kobo'
         ? '🍄 きのこや むしで ふしぎな かぐを つくれるよ'
         : site === 'port'
-        ? '⛵ ふねで どうぶつの島へ わたれるように なるよ'
+        ? '⛵ ふねで どうぶつの しまへ わたれるように なるよ'
         : site === 'barn'
         ? '🐔 できたら にわとりが やってくるよ！'
         : site === 'forge'
-        ? '鉱石から ぶきと よろいを つくろう'
+        ? 'いしから ぶきと よろいを つくろう'
         : site === 'mine'
-          ? '石だんの先は 地下３階！ 食べものを もっていこう'
+          ? 'いしだんの さきは ちか3かい！ たべものを もっていこう'
           : site === 'mill'
-            ? '木から いすや ベッドを つくろう'
+            ? 'きから いすや ベッドを つくろう'
             : site === 'cafe'
               ? 'やさいや さかなを りょうりしよう'
               : 'むこうの こやで つりざおが かりられるよ'
@@ -1042,7 +1042,7 @@ export function voyage({ melon, goMelon,
         ahead = null;
         warp(m.x, m.y);
         sound.chime();
-        notice(m.back ? '🏝️ ただいま！' : m.isle ? '🍄 きのこの森に ついたよ！　きょうは ' + icon(R.mushTheme(state(), R.dayOf(now()))) + ' が おおいみたい' : '🐄 どうぶつの島に ついたよ！');
+        notice(m.back ? '🏝️ ただいま！' : m.isle ? '🍄 きのこの もりに ついたよ！　きょうは ' + icon(R.mushTheme(state(), R.dayOf(now()))) + ' が おおいみたい' : '🐄 どうぶつの しまに ついたよ！');
         if (next) go(...next);
         break;
       }
@@ -1125,7 +1125,7 @@ export function voyage({ melon, goMelon,
         notice('にげちゃった！ もういちど');
         break;
       case 'changed':
-        notice('ほかの子が わたしたよ');
+        notice('ほかの こが わたしたよ');
         if (!open()) build();
         break;
       case 'gone':
