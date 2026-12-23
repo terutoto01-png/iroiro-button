@@ -339,6 +339,8 @@ export function makeWorld(seed, W, H) {
 
 // ---- じょうたい ----
 // state: { W, H, seed, g, o, hp: Map(i → { h, t, by: { pid: t } }), crop: Map(i → { k, own, gr, u, w }), day, sold: { k: n }, fast }
+export const AVS = ['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🦊', '🐧', '🐷', '🐥', '🦁', '🐨', '🦖', '🦕', '🦄', '🤖', '👻', '👽']; // えらべる かお
+export const AVS0 = 12; // はじめに くじで あたる かず
 // player: { id, av, money, bag: { k: n }, hun, x, y, lh }
 export function newState(w, fast = 1) {
   return { ...w, hp: new Map(), crop: new Map(), house: new Map(), day: 0, sold: {}, fast };

@@ -180,3 +180,12 @@ test('うめた うえに いえを たてると、プレゼントは うめた 
   a.p.x = 90.5; Object.assign(b.p, { x: lot % 96 + 2, y: Math.floor(lot / 96) + 4, in: -1 }); await b.send({ t: 'do', n: 1, a: 'build', k: 'house', i: lot }); assert(b.last('r').ok, b.last('r').why);
   assert.equal(S.hid.length, 0); assert.equal(a.p.bag.wood, 1); assert.equal(b.last('hid').del, i);
 });
+test('みんなの ボール: けった ひとの いちを つかうが、とおい いちや うみは つかわない', async (t) => {
+  const f = fixture(t), a = await f.join('a'), S = f.w.S, h = M.ballHome(S), go = async (x, y) => { S.ball = null; f.w.mates.kicks.clear(); Object.assign(a.p, { x: h.x, y: h.y, in: -1 }); await a.send({ t: 'ball', v: 1, x, y }); return [S.ball.x, S.ball.y]; };
+  assert.deepEqual(await go(h.x + 0.2, h.y), [h.x + 0.2, h.y]); for (const [x, y] of [[h.x + 9, h.y], ['1', 2], [NaN, 1], [undefined, undefined], [null, {}]]) assert.deepEqual(await go(x, y), [h.x, h.y]);
+});
+test('かおを かえると みんなに とどき、はいりなおしても のこる', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'), was = a.p.av;
+  await a.send({ t: 'av', av: '💩' }); assert.equal(a.p.av, was); await a.send({ t: 'av' }); assert.equal(a.p.av, was);
+  await a.send({ t: 'av', av: '🦖' }); assert.equal(a.p.av, '🦖'); assert.deepEqual(b.last('av'), { t: 'av', id: a.p.id, av: '🦖' }); f.restart(); assert.equal(f.w.players.get(a.p.id).av, '🦖');
+});

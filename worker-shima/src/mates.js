@@ -46,8 +46,8 @@ export class Mates {
     S.hid = S.hid.filter((q) => !on.has(q[0])); this.save('hid');
     for (const [i, k, by] of l) { const q = w.players.get(by); if (q) { q.bag[k] = (q.bag[k] || 0) + 1; w.dirty.p.add(by); w.giveTo(by, q); } w.all({ t: 'hid', del: i }); }
   }
-  ball(P, m, now) { // ⚽ けった ときに 1かい くばるだけ
-    if (now - (this.kicks.get(P.id) || 0) < M.KICK_GAP - 80) return; const b = M.kickBall(this.w.S, P, m.v, now); if (!b) return;
+  ball(ws, P, m, now) { // ⚽ けった ときに 1かい くばるだけ
+    if (now - (this.kicks.get(P.id) || 0) < M.KICK_GAP - 200) return this.w.send(ws, { t: 'ball', ball: this.w.S.ball }); const b = M.kickBall(this.w.S, P, m.v, now, [m.x, m.y]); if (!b) return this.w.send(ws, { t: 'ball', ball: this.w.S.ball }); // だめな ときは ただしい いちを かえす
     this.kicks.set(P.id, now); this.save('ball'); this.w.all({ t: 'ball', ball: b });
   }
   note(P, k, x) { if (M.note(this.w.S, Date.now(), P.id, k, x)) this.save('diary'); } // 📅 くばらない。ひらいた ひとにだけ おくる
@@ -74,5 +74,5 @@ export class Mates {
     w.dirty.p.add(P.id); if (m.a === 'get') w.ctx.storage.transactionSync(() => w.flush()); else w.later();
     if (r.pub) w.all({ t: 'pet', id: P.id, q: M.petPub(P) }, ws); reply(r);
   }
-  message(ws, P, m, now) { return m.t === 'diary' ? this.diary(ws, P, now) : m.t === 'ball' ? this.ball(P, m, now) : m.t === 'seek' ? this.seek(ws, P, m, now) : m.t === 'hid' ? this.hide(ws, P, m) : m.t === 'song' ? this.song(ws, P, m, now) : m.t === 'melon' ? this.melon(ws, P, now) : m.t === 'leaf' ? this.leaf(ws, P, m, now) : m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
+  message(ws, P, m, now) { return m.t === 'diary' ? this.diary(ws, P, now) : m.t === 'ball' ? this.ball(ws, P, m, now) : m.t === 'seek' ? this.seek(ws, P, m, now) : m.t === 'hid' ? this.hide(ws, P, m) : m.t === 'song' ? this.song(ws, P, m, now) : m.t === 'melon' ? this.melon(ws, P, now) : m.t === 'leaf' ? this.leaf(ws, P, m, now) : m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
 }

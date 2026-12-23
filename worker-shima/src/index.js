@@ -12,7 +12,7 @@ import * as R from '../../shima/rules.js';
 
 const W = 96, H = 80, CH = 16; // しまの おおきさ・ひとつの かたまり
 const MAX_MSG = 2048, MAX_PER_SEC = 30, FLUSH_MS = 3000, POS_MS = 150;
-const AVS = new Set(['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🦊', '🐧', '🐷', '🐥', '🦁', '🐨']);
+const AVS = new Set(R.AVS);
 
 function okOrigin(o) {
   if (!o) return false;
@@ -174,6 +174,7 @@ export class Island extends DurableObject {
     if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq') return this.life.message(ws, P, m, now);
     if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon' || m.t === 'song' || m.t === 'hid' || m.t === 'seek' || m.t === 'ball' || m.t === 'diary') return this.mates.message(ws, P, m, now);
     if (m.t === 'post') return this.garden.post(ws, P, m, now);
+    if (m.t === 'av') { if (!AVS.has(m.av) || P.av === m.av) return; P.av = m.av; this.dirty.p.add(P.id); this.later(); return this.all({ t: 'av', id: P.id, av: P.av }, ws); }
     if (m.t === 'look') return this.garden.look(ws, P, m);
     if (m.t === 'found') return this.garden.found(P, m);
     if (m.t === 'shore') return coastAction(this,ws,P,m,now);

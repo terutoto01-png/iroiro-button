@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=43';
-import { TINTS } from './garden.js?v=21';
+import * as R from './rules.js?v=44';
+import { TINTS } from './garden.js?v=22';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -121,8 +121,8 @@ export function rollOf(S, b) { // [x, y, x, y …] と ゴールに はいった
   return q;
 }
 export function ballAt(S, now) { const b = ballOf(S), { p } = rollOf(S, b), n = Math.max(0, Math.min(p.length / 2 - 1, (now - b.t) / 1000 * FPS)), k = Math.floor(n), j = Math.min(p.length / 2 - 1, k + 1), u = n - k; return { x: p[k * 2] + (p[j * 2] - p[k * 2]) * u, y: p[k * 2 + 1] + (p[j * 2 + 1] - p[k * 2 + 1]) * u, go: n < p.length / 2 - 1, n }; }
-export function kickBall(S, P, a, now) {
-  if (typeof a !== 'number' || !Number.isFinite(a) || P.in >= 0) return null; const q = ballAt(S, now); if (!(Math.hypot(q.x - P.x, q.y - P.y) < 3)) return null;
+export function kickBall(S, P, a, now, at) { // at = けった ひとの がめんでの いち（ちかければ そのまま つかうので、みちすじが みんな おなじに なる）
+  if (typeof a !== 'number' || !Number.isFinite(a) || P.in >= 0) return null; let q = ballAt(S, now); if (Array.isArray(at) && at.every(Number.isFinite) && Math.hypot(at[0] - q.x, at[1] - q.y) < 2 && rollable(S, at[0], at[1])) q = { x: at[0], y: at[1] }; if (!(Math.hypot(q.x - P.x, q.y - P.y) < 3)) return null;
   const r = (v) => Math.round(v * 1000) / 1000; return (S.ball = { x: r(q.x), y: r(q.y), a: r(a % (Math.PI * 2)), t: now, by: P.id });
 }
 // ---- 👀 どうぶつ さがし。S.seek = { t: はじめた とき, by, l: [[ます, すがた, どうぶつ, みつけた ひと]] }。みんなで 1つ ----

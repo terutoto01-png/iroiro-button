@@ -1,30 +1,31 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=18';
-import {meals} from './meals.js?v=31';
-import * as R from './rules.js?v=43';
-import { voyage } from './voyage.js?v=50';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=19';
-import * as A from './art.js?v=27';
-import { drawForage, isArt, watchText } from './forage-art.js?v=21';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=19';
+import {meals} from './meals.js?v=32';
+import * as R from './rules.js?v=44';
+import { voyage } from './voyage.js?v=51';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=20';
+import * as A from './art.js?v=28';
+import { drawForage, isArt, watchText } from './forage-art.js?v=22';
+import { drawDino } from './mate-art.js?v=19';
 // きのこ・むしは 文字でなく えで かく
-const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
+const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=21';
-import { BEAT_MS, playBeat } from './song.js?v=14';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=21';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=13';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=14';
-import { atelier } from './atelier.js?v=21';
-import {plaza,drawBench} from './plaza.js?v=21';
-import { lifeView } from './life-ui.js?v=19';
-import * as Lf from './life.js?v=19';
-import { mateView } from './mate-ui.js?v=18';
-import { guide as makeGuide } from './guide.js?v=17';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=16';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=19';
+import * as Gd from './garden.js?v=22';
+import { BEAT_MS, playBeat } from './song.js?v=15';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=22';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=14';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=15';
+import { atelier } from './atelier.js?v=22';
+import {plaza,drawBench} from './plaza.js?v=22';
+import { lifeView } from './life-ui.js?v=20';
+import * as Lf from './life.js?v=20';
+import { mateView } from './mate-ui.js?v=19';
+import { guide as makeGuide } from './guide.js?v=18';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=17';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=20';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -37,10 +38,9 @@ const layout = () => { dpr = fitCanvas(cv, ctx); SW = innerWidth; SH = innerHeig
 layout(); addEventListener('resize', layout);
 
 // ---- じぶん ----
-const AVS = ['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🦊', '🐧', '🐷', '🐥', '🦁', '🐨'];
 const store = (k, make) => { try { let v = localStorage.getItem(k); if (!v) { v = make(); localStorage.setItem(k, v); } return v; } catch (e) { return make(); } };
 const devId = store('shima-id', () => { const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); });
-const myAv = store('shima-av', () => { const a = new Uint8Array(1); crypto.getRandomValues(a); return AVS[a[0] % AVS.length]; }); // へやでは Math.random が そろうので crypto
+let myAv = store('shima-av', () => { const a = new Uint8Array(1); crypto.getRandomValues(a); return R.AVS[a[0] % R.AVS0]; }); // へやでは Math.random が そろうので crypto
 const room = (() => { try { const r = (localStorage.getItem('iroiro-room') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 30); if (r) return r; } catch (e) {} return 'solo-' + devId; })();
 const COL = ['#ff6b6b', '#4d96ff', '#ffc93c', '#6bcb77', '#b388eb', '#ff9f45'];
 const LOOKS = new Map(), lookOf = (id) => LOOKS.get(id); // id → ふく・ぼうし・いえの いろ・マイデザイン
@@ -107,7 +107,7 @@ function connect() {
       stopProbe();
       if(!document.hidden)probeTimer=setTimeout(probe,15000);
     }
-    if(m.t!=='pong')onMsg(m);
+    if(m.t!=='pong')onMsg(m); if(m.t==='w'||m.t==='pj'||m.t==='pl'||m.t==='av')faces();
   };
   socket.onclose = e => disconnect(socket,e.code);
 }
@@ -151,7 +151,8 @@ function onMsg(m) {
     pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); return;
   }
   if (!S) return;
-  if (m.t === 'ball') { S.ball = m.ball; if (m.ball && m.ball.by !== devId) kickSnd(m.ball); return; }
+  if (m.t === 'ball') { const b = S.ball, n = m.ball; if (b && n && n.by === devId && b.by === devId && b.x === n.x && b.y === n.y && b.a === n.a) return; S.ball = n; // じぶんの けりは もう うごいて いる
+    if (m.ball && m.ball.by !== devId) kickSnd(m.ball); return; }
   if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid', 'seek', 'ball', 'diary'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
   if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
   if (m.t === 'song') return craft.song(m);
@@ -159,6 +160,7 @@ function onMsg(m) {
   if (m.t === 'gr') { me = { ...me, ...m.me, ...(m.ms && { ms: m.ms }), ...(m.shore && { shore: m.shore }) }; if (m.d) setGarden(m.d); rebuild(); craft.render();
     if (m.got?.code) craft.letter(m.got.code, m.got.note); else if (m.got) { Sfx.tone(980, 0.09, 'sine', 0.13, 0, 1400); notice('🐚 ＋1'); }
     if (m.done === 0 && m.why === 'owner') notice((m.who || '') + ' ほかの ひとが おいた ものだよ'); return; }
+  if (m.t === 'av') { avOf.set(m.id, m.av); const o = others.get(m.id); if (o) o.av = m.av; return; }
   if (m.t === 'mail') { if (m.l) { mail.push(m.l); Sfx.chime(); notice('💌 ' + m.l.av + ' から えはがきが きたよ'); bagUi(); } else notice(m.sent ? '💌 ' + m.av + ' に とどいたよ' : m.av + ' の ポストが いっぱい！'); return; }
   if (m.t === 'found') { // 🌳 みつけた！
     const o = others.get(m.id), by = others.get(m.by); waves.set(m.id, { t: performance.now(), k: 3 });
@@ -577,6 +579,8 @@ function raced(s) { // じぶんの いちばんは この たんまつに、ゴ
 let gliding = false; const kites = []; // たこは 木の うえに でるので、さいごに かく
 const kitePic = (id) => (g, n) => paintDesign(g, designOf(lookOf(id), 0), 0, 0, n, n);
 const popSnd = (v) => Sfx.tone(900 + Math.random() * 500, 0.05, 'sine', 0.13 * v, 0, 1900);
+function faces() { try { if (parent !== window) parent.IroShell?.faces?.(window, [myAv, ...[...others.values()].map((o) => o.av)]); } catch (e) {} } // みぎうえの なかま
+function setAv(v) { if (!online) { bump(); return; } if (!R.AVS.includes(v) || v === myAv) return; myAv = v; avOf.set(devId, v); try { localStorage.setItem('shima-av', v); } catch (e) {} send({ t: 'av', av: v }); faces(); Sfx.pop(); }
 function setMyLook(k, v) { if (!online) { bump(); return false; } const q = { look: { ...LOOKS.get(devId) } }; if (!Gd.setLook(q, k, v)) return false; LOOKS.set(devId, q.look); if (/^d\d/.test(k)) stalePaves(S); send({ t: 'look', k, v }); if (k === 'hold' && Object.hasOwn(Gd.PLAYS, v)) notice('🎵 じぶんを おすと えんそうするよ'); return true; }
 // ---- 🌳 へんしん（かくれんぼ） ----
 const formOf = (id) => { const f = lookOf(id)?.form; return f && f !== 'none' ? f : null; };
@@ -611,15 +615,16 @@ function drawSeek(t, L) { // 👀 かくれた どうぶつ。みつかると �
 }
 // ---- ⚽ みんなの ボール ----
 const kickSnd = (b) => { const v = P.inside >= 0 ? 0 : 1 - Math.hypot(b.x - P.x, b.y - P.y) / 13; if (v > 0) { Sfx.tone(210, 0.09, 'triangle', 0.2 * v, 0, 90); } };
-const bs = { x: 0, y: 0, ox: 0, oy: 0, b: null, t: 0, kt: 0, spin: 0, goal: null };
+const bs = { x: 0, y: 0, ox: 0, oy: 0, b: null, t: 0, kt: 0, late: 0, spin: 0, goal: null };
 function drawBall(t, L) {
-  const b = ballOf(S), ms = now(), q = ballAt(S, ms), dt = Math.min(60, t - bs.t); bs.t = t;
+  const b = ballOf(S), dt = Math.min(60, t - bs.t), real = now(); bs.t = t; if (bs.b !== b) bs.late = b.by !== devId && real - b.t < 1000 ? Math.max(0, real - b.t) : 0; else bs.late *= Math.exp(-dt / 350); // おくれて とどいた ぶんは すこしずつ おいつく
+  const ms = real - bs.late, q = ballAt(S, ms);
   if (bs.b !== b) { const far = Math.hypot(bs.x - q.x, bs.y - q.y); bs.ox = bs.b && far < 4 ? bs.x - q.x : 0; bs.oy = bs.b && far < 4 ? bs.y - q.y : 0; bs.b = b; } // ずれは なめらかに よせる
-  const k = Math.exp(-dt / 80); bs.ox *= k; bs.oy *= k; const x = q.x + bs.ox, y = q.y + bs.oy; bs.spin += (x - bs.x) * 3.4; bs.x = x; bs.y = y;
+  const k = Math.exp(-dt / 130); bs.ox *= k; bs.oy *= k; const x = q.x + bs.ox, y = q.y + bs.oy; bs.spin += (x - bs.x) * 3.4; bs.x = x; bs.y = y;
   const g = rollOf(S, b).goal; if (g >= 0 && q.n >= g && bs.goal !== b) { bs.goal = b; if (ms - b.t < 4000) { confetti(x * T, y * T - 20, t); if (Math.hypot(x - P.x, y - P.y) < 13) { [523, 659, 784, 1047].forEach((h, n) => Sfx.tone(h, 0.18, 'triangle', 0.13, n * 0.09)); const who = b.by === devId ? myAv : others.get(b.by)?.av || ''; notice('⚽ ' + who + ' ゴール！'); } } }
   if (online && P.path.length && t - bs.kt > KICK_GAP && Math.hypot(x - P.x, y - P.y) < 0.6) { // あるいて ぶつかると ける
     let a = Math.atan2(y - P.y, x - P.x); if (Math.hypot(x - P.x, y - P.y) < 0.12) a = P.face < 0 ? Math.PI : 0;
-    if (kickBall(S, { id: devId, x: P.x, y: P.y, in: -1 }, a, ms)) { bs.kt = t; send({ t: 'ball', v: Math.round(a * 1000) / 1000 }); kickSnd(b); }
+    if (kickBall(S, { id: devId, x: P.x, y: P.y, in: -1 }, a, real, [x, y])) { bs.kt = t; send({ t: 'ball', v: S.ball.a, x: S.ball.x, y: S.ball.y }); kickSnd(b); }
   }
   const hop = q.go ? Math.abs(Math.sin((ms - b.t) / 105)) * Math.max(0, 13 - (ms - b.t) / 95) : 0;
   L.push([y + 0.12, () => { const X = x * T, Y = y * T; shadow(X, Y + 7, 11, 4); ctx.save(); ctx.translate(X, Y - 4 - hop); ctx.rotate(bs.spin); drawEmoji(ctx, '⚽', 0, 0, 24); ctx.restore(); }]);
@@ -1516,7 +1521,7 @@ const craft = atelier({
   folk: () => [...avOf].filter(([id]) => id !== devId), letters: () => mail, drop(n) { mail = mail.filter((q) => q.n !== n); send({ t: 'post', drop: n }); bagKey = ''; bagUi(); },
   wallet: () => ({ id: devId, money: me.money, bag: { ...me.bag }, yard: { ...me.yard } }), spend(q) { me = { ...me, money: q.money, bag: q.bag, yard: q.yard }; rebuild(); },
   puff(i, lift) { stalePaves(S, i); const x = (i % V.W + 0.5) * T, y = (Math.floor(i / V.W) + 0.5) * T; for (let k = 0; k < 4; k++) fx.push({ x, y, vx: (Math.random() - 0.5) * 140, vy: -50 - Math.random() * 90, c: lift ? '#fff' : '#ffe27a', life: 0.35 }); },
-  setLook: setMyLook,
+  setLook: setMyLook, setAv, myAv: () => myAv, drawEmoji,
   closed() { if (P.mode === 'garden') P.mode = 'hand'; bagKey = ''; if (Vme) bagUi(); }, photo(v) { snapping = v; if (v && P.mode === 'garden') P.mode = 'hand'; },
   snap() { const c = document.createElement('canvas'), s = Math.min(cv.width, cv.height); c.width = c.height = 900; snapping = true; draw(performance.now()); c.getContext('2d').drawImage(cv, (cv.width - s) / 2, (cv.height - s) / 2, s, s, 0, 0, 900, 900); return c; },
   model(g, t) { const was = ctx; ctx = g; g.save(); g.translate(110, 250); g.scale(3, 3); drawPlayer(0, 0, myAv, colOf(devId), 0, 1, false, t, undefined, devId); g.restore(); g.save(); g.translate(290, 78); g.scale(1.12, 1.12); drawHouse(0, t, { own: devId, lv: V.house.get(R.houseOf(V, devId))?.lv || 0 }); g.restore(); ctx = was; },
@@ -1525,7 +1530,7 @@ const trip=voyage({ melon: () => mate.melonAt(), goMelon: () => mate.goMelon(),
   // どうくつの じぶん（しまと おなじ ふく・ぼうし。(0,0)=あしもと）。もどりち = からだの うきあがり
   hero(c, wk, br = 0) { const keep = ctx, run = Math.sin(wk), up = Math.abs(run) * 3 + br; ctx = c; try { for (const k of [-1, 1]) dot(k * 6 + run * k * 3, -2, 5, shade(colOf(devId))); bodyFill(devId, colOf(devId), 0, -15 - up, 12, 13); drawEmoji(ctx, myAv, 0, -36 - up, 30); hatOn(devId, 0, -36 - up, 1); } finally { ctx = keep; } return up; },
   share:(peers,d)=>foodMenu.open(peers,{floor:d.z,day:d.day},null,true),
-  state:()=>S,visible:()=>V,player:P,bag:()=>Vme,send,notice,now,avatar:myAv,drawEmoji,sound:Sfx,
+  state:()=>S,visible:()=>V,player:P,bag:()=>Vme,send,notice,now,avatar:()=>myAv,drawEmoji,sound:Sfx,
   stop(){
     if(seated!==null){seated=null;sendPose()}
     P.task=null;P.path=[];P.mode='hand';hold=null;project.hidden=true;resetPlan();bagUi();
@@ -1567,4 +1572,4 @@ guide = makeGuide({
   busy: () => !online || P.inside >= 0 || P.mode === 'build' || !!plan || craft.mode || life.sea.on || !project.hidden || !shopEl.hidden || !document.querySelector('#voyage').hidden || !document.querySelector('#sack').hidden,
 });
 connect(); requestAnimationFrame(loop);
-window.__shima = { craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, set season(v) { seasonSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };
+window.__shima = { ball: bs, craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, set season(v) { seasonSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };

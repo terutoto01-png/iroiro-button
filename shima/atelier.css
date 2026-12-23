@@ -1,4 +1,4 @@
-#craft { position: fixed; z-index: 41; left: 50%; transform: translateX(-50%); bottom: max(8px, var(--sab)); width: min(calc(100vw - 14px), 760px); box-sizing: border-box; padding: 7px; border-radius: 22px;
+#craft { position: fixed; z-index: 41; left: 50%; transform: translateX(-50%); bottom: max(8px, var(--sab)); width: min(calc(100vw - 14px), 1000px); box-sizing: border-box; padding: 7px; border-radius: 22px;
   background: rgba(255,248,228,.94); box-shadow: 0 5px 18px rgba(0,0,0,.28); display: flex; flex-direction: column; gap: 6px; font: 800 14px system-ui; color: #63472c; touch-action: pan-x; }
 #craft[hidden], #salon[hidden], #shutter[hidden] { display: none; }
 body.craft #bag, body.craft #atlas, body.craft #reel, body.snap .camb, body.snap .islandPanel { display: none; }
@@ -14,6 +14,12 @@ body.craft #zoomIn { bottom: calc(max(8px, var(--sab)) + var(--ch, 130px) + 20px
 #craft nav .x { position: sticky; right: 0; background: #ffe2a3; }
 #craft nav button.sel { background: #188467; color: #fff; box-shadow: 0 2px 0 #0e5a44; }
 #craft .items { min-height: 74px; }
+.slider { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+#craft .slider .more, #salon .slider .more { position: absolute; top: 0; bottom: 0; width: 44px; min-height: 0; padding: 0; border-radius: 0; box-shadow: none; font: 900 30px/1 system-ui; color: #188467; z-index: 2; touch-action: manipulation; }
+#craft .slider .more[hidden], #salon .slider .more[hidden] { display: none; }
+.slider .more.r { right: -4px; text-align: right; background: linear-gradient(90deg, #fff6dc00, #fff6dc 55%) !important; }
+.slider .more.l { left: -4px; text-align: left; background: linear-gradient(270deg, #fff6dc00, #fff6dc 55%) !important; }
+#craft .navR .more.r { right: 45px; }
 #craft .items p { margin: auto; font-size: 16px; }
 #craft .it { min-width: 66px; height: 74px; padding: 2px 5px 0; display: flex; flex-direction: column; align-items: center; }
 #craft .it canvas { width: 50px; height: 50px; }
@@ -54,7 +60,7 @@ body.craft #zoomIn { bottom: calc(max(8px, var(--sab)) + var(--ch, 130px) + 20px
   #salon .work { flex-direction: column; align-items: center; } #salon .pixels { width: min(80vw, 34vh); height: min(80vw, 34vh); } #salon .side { width: 100%; }
 }
 @media (max-height: 500px) {
-  #craft { flex-flow: row wrap; width: calc(100vw - 14px); } #craft nav, #craft .items { width: 100%; } #craft .items { min-height: 60px; }
+  #craft { flex-flow: row wrap; width: calc(100vw - 14px); } #craft .navR, #craft .itemsR { width: 100%; } #craft .items { min-height: 60px; }
   #craft .it { min-width: 60px; height: 60px; } #craft .it canvas { width: 40px; height: 40px; } #craft { gap: 3px; padding: 5px; }
   #craft nav button { min-height: 40px; } #craft .opts .sw { height: 34px; }
   #salon .pal { grid-template-columns: repeat(8, 1fr); gap: 4px; } #salon .pal .sw { width: 100%; height: auto; aspect-ratio: 1; } #salon .tools { margin-top: 8px; }

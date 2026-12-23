@@ -1,9 +1,10 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=21';
-import { drawHold, kiteAt } from './hold-art.js?v=13';
-import * as Sg from './song.js?v=14';
-import { coinHTML } from './coin.js?v=19';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=21';
+import * as G from './garden.js?v=22';
+import { AVS } from './rules.js?v=44';
+import { drawHold, kiteAt } from './hold-art.js?v=14';
+import * as Sg from './song.js?v=15';
+import { coinHTML } from './coin.js?v=20';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=22';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
 const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice || G.PAVE[k].race;
@@ -40,6 +41,12 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
   function close() { flush(); mode = ''; bar.hidden = true; document.body.classList.remove('craft', 'snap'); closeSalon(); W.closed(); }
   function button(text, on, go, cls = '') { const b = el('button', cls + (on ? ' sel' : ''), text); b.onclick = () => { W.sound.pop(); go(); }; return b; }
 
+  // よこに つづきが ある とき、はしに ‹ › を だす
+  function rail(r) {
+    const box = el('div', 'slider ' + (r.className || r.tagName.toLowerCase()) + 'R'), ar = [-1, 1].map((d) => { const b = el('button', 'more ' + (d < 0 ? 'l' : 'r'), d < 0 ? '‹' : '›'); b.hidden = true; b.setAttribute('aria-label', d < 0 ? 'まえ' : 'つづき'); b.onclick = () => { W.sound.pop(); r.scrollBy({ left: d * r.clientWidth * 0.7, behavior: 'smooth' }); }; return b; });
+    const see = () => { ar[0].hidden = r.scrollLeft < 6; ar[1].hidden = r.scrollLeft > r.scrollWidth - r.clientWidth - 6; };
+    r.addEventListener('scroll', see, { passive: true }); new ResizeObserver(see).observe(r); box.append(r, ...ar); return box;
+  }
   function render(force) {
     if (!mode || mode === 'photo') return;
     const me = W.me(), key = [mode, tab, tool, sel, JSON.stringify(color), target?.join(), me.money, JSON.stringify(me.bag), JSON.stringify(me.yard)].join('|');
@@ -84,14 +91,14 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
       }
     } else nav.append(el('span', '', '🎨'));
     nav.append(button('👕', false, wardrobe, 'tool'), button('🖍️', false, () => editor(0), 'tool'), button('🎵', false, () => songs(), 'tool'), button('📷', false, photo, 'tool'), button('×', false, close, 'tool x'));
-    bar.append(nav); if (opts.childNodes.length) bar.append(opts); if (items.childNodes.length) bar.append(items);
+    bar.append(rail(nav)); if (opts.childNodes.length) bar.append(rail(opts)); if (items.childNodes.length) bar.append(rail(items));
     items.scrollLeft = at; nav.scrollLeft = oldNav; document.body.style.setProperty('--ch', bar.offsetHeight + 'px');
   }
   const name = (k) => { if (/^m\d$/.test(k)) return 'マイデザイン ' + (+k[1] + 1); const [a, c] = k.split(':'); return G.FLOWERS[a] ? G.PETAL_NAMES[+c] + 'の ' + G.FLOWERS[a] : (G.PAVE[k] || G.DECOR[k]).name; };
   function designSwatch(k, on, go) { const b = swatch('#fff', on, go, 'マイデザイン ' + (k + 1)), c = document.createElement('canvas'); c.width = c.height = 48; paintDesign(c.getContext('2d'), designOf(look(), k), 0, 0, 48, 48); b.append(pics(c)); return b; }
 
   for (const q of [bar, sheet, document.querySelector('#bag')]) q.addEventListener('wheel', (e) => { // PC の ホイールで よこに おくる
-    const r = e.target.closest('nav,.items,.opts,.row,#bag'); if (!r || r.scrollWidth <= r.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; r.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
+    const r = e.target.closest('nav,.items,.opts,.row,#bag') || e.target.closest('.slider')?.firstChild; if (!r || r.scrollWidth <= r.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; r.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
   // common.js が ページの touchmove を とめるので、なかだけ とおす
   for (const q of [bar, sheet]) q.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && !e.target.closest('.pixels,.notes')) e.stopPropagation(); }, { passive: true });
 
@@ -166,9 +173,10 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
       const h = el('b', '', title), row = el('div', 'row');
       list.forEach((q, j) => { const v = key === 'hat' || key === 'hold' ? q : j, b = paint(q, (look()[key] ?? null) === v, () => { set(key, v); wardrobe2(); }); b.dataset.k = key + v; row.append(b); });
       if (my) for (let k = 0; k < 8; k++) row.append(designSwatch(k, look()[key] === 'm' + k, () => { set(key, 'm' + k); wardrobe2(); }));
-      sheet.append(h, row);
+      sheet.append(h, rail(row));
     };
     const wardrobe2 = () => { const at = sheet.scrollTop, rows = [...sheet.querySelectorAll('.row')].map((r) => r.scrollLeft); wardrobe(); sheet.scrollTop = at; [...sheet.querySelectorAll('.row')].forEach((r, k) => { r.scrollLeft = rows[k]; }); };
+    { const h = el('b', '', 'かお'), row = el('div', 'row'); for (const v of AVS) { const b = swatch('#fffdf6', W.myAv() === v, () => { W.setAv(v); wardrobe2(); }, 'かお ' + v), c = document.createElement('canvas'); b.classList.add('hat'); b.dataset.k = 'av' + v; c.width = c.height = 96; W.drawEmoji(c.getContext('2d'), v, 48, 50, 68); b.append(pics(c)); row.append(b); } sheet.append(h, rail(row)); }
     const plain = (c, on, go) => swatch(c, on, go, c);
     sec('ふく', 'cl', G.ROOFS, plain, 1);
     sec('ぼうし', 'hat', Object.keys(G.HATS), (k, on, go) => { const b = swatch('#fffdf6', on || (k === 'none' && !look().hat), go, G.HATS[k]); b.classList.add('hat'); const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.scale(2, 2); g.translate(24, 38); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#8a6a45'; g.fillText('なし', 0, -9); } else drawHat(g, k, W.color(W.id)); b.append(pics(c)); return b; });

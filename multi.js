@@ -471,6 +471,7 @@ const Multi = (() => {
     raw({ t: 'pause', v: paused ? 0 : 1 });
   }
   function renderPill() { renderPill0(); renderPause(); pushRole(); }
+  let pageFaces = null; // ページが じぶんで きめた かお（しまぐらし）。{ p, l: [じぶん, なかま…] }
   function renderPill0() {
     if (!pill) return;
     pill.hidden = !(group || (frame && !frame.duo));
@@ -478,8 +479,9 @@ const Multi = (() => {
     pill.style.pointerEvents = group && here !== '' ? 'none' : '';
     if (!enabled) { pill.textContent = '💤'; pill.className = 'multi-pill off'; return; }
     if (!isOpen()) { pill.textContent = '🔄'; pill.className = 'multi-pill solo'; return; }
-    const n = peersHere();
-    if (group && n <= 4) {
+    const own = pageFaces && pageFaces.p === here ? pageFaces.l : null, n = own ? own.length : peersHere();
+    if (own) pill.textContent = n <= 4 ? own.join('') : `${own[0]} ${n}`;
+    else if (group && n <= 4) {
       // おなじ ところに いる なかまの どうぶつを ならべる（じぶんが さいしょ）
       pill.textContent = [myAvatar, ...members.filter(m => m.id !== myId && m.p === here).map(m => safeAvatar(m.av))].join('');
     } else {
@@ -948,6 +950,7 @@ const Multi = (() => {
     init, setHere, attach,
     mirror(win) { if (win && win.parent === window) Mirror.attach(win); }, // ボタンの ページの common.js から
     say(win, n, k, s) { Mirror.say(win, n, k, s); },                     // ボタンの ページの けっか（iroSay）
+    faces(win, l) { if (win && win.parent === window && Array.isArray(l) && l.length) { pageFaces = { p: here, l: l.map(e => String(e).slice(0, 8)) }; renderPill(); } },
     reportError,                                                          // ページの エラーを なかまの コンソールへ
     relay(win, data) { if (frame && frame.win === win) send(data); }, // ページから（まびきは ページ側で すんでいる）
     swapRole(win) { if (frame && frame.win === win && frame.duo && group) raw({ t: 'role' }); }, // ゲームの ページの いれかえボタン

@@ -163,6 +163,7 @@ window.IroShell = {
   seed: () => Shell.seed,                       // この ページの らんすうの たね（グループ部屋のみ）
   frameStart: (w) => Shell.frameStart(w),
   say: (w, n, k, s) => Multi.say(w, n, k, s), // ページの けっかを なかまへ（ゆびの うつしと いっしょに つかう）
+  faces: (w, l) => Multi.faces(w, l),          // しまぐらし: みぎうえの なかまを しまの かおで
   reportError: (t) => Multi.reportError(t),    // ページの エラーを なかまの コンソールへ（家族部屋の ときだけ とどく）
   insets() {
     const cs = getComputedStyle(document.getElementById('insets-probe'));
@@ -171,7 +172,7 @@ window.IroShell = {
 };
 </script>
 <script src="common.js?v=24"></script>
-<script src="multi.js?v=25"></script>
+<script src="multi.js?v=26"></script>
 <script src="park-coaster.js?v=1"></script>
 <script src="park-toys.js?v=4"></script>
 <script src="park.js?v=12"></script>

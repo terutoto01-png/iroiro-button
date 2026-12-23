@@ -1,10 +1,10 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=43';
-import * as M from './mates.js?v=18';
-import { TINTS } from './garden.js?v=21';
-import { itemIcon } from './art.js?v=27';
-import { coinHTML } from './coin.js?v=19';
-import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=18';
+import * as R from './rules.js?v=44';
+import * as M from './mates.js?v=19';
+import { TINTS } from './garden.js?v=22';
+import { itemIcon } from './art.js?v=28';
+import { coinHTML } from './coin.js?v=20';
+import { drawGift, drawMelon, drawNew, drawSanta, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=19';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
@@ -115,13 +115,13 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
   let waved = -9999, rang = -1; const dropped = [];
   function santaAt(w, h) { const u = (now() % 75000) / 14000; return u > 1 ? null : [w + 180 - u * (w + 460), 150 + h * 0.07 - Math.sin(u * 3.1) * h * 0.03, u]; }
   function skyTap(x, y, w, h) { // 🎅 サンタに てを ふる
-    const p = M.eve(now()) && santaAt(w, h), t = performance.now(); if (!p || x < p[0] - 30 || x > p[0] + 225 || Math.abs(y - p[1]) > 48) return false; if (t - waved < 1200) return true; waved = t;
-    for (let k = 0; k < 7; k++) dropped.push({ t: t + k * 130, x: p[0] + 176 - k * 16, y: p[1] + 16, e: ['🎁', '⭐', '🎁', '🔔'][k % 4], v: (k % 3 - 1) * 22 }); [784, 784, 784, 0, 784, 784, 784, 0, 784, 1175, 988, 1047, 784].forEach((q, k) => q && sound.tone(q, 0.14, 'triangle', 0.11, k * 0.15)); notice('🎅 メリー クリスマス！'); return true;
+    const p = M.eve(now()) && santaAt(w, h), t = performance.now(); if (!p || x < p[0] - 40 || x > p[0] + 225 || y < p[1] - 66 || y > p[1] + 46) return false; if (t - waved < 1200) return true; waved = t;
+    for (let k = 0; k < 7; k++) dropped.push({ t: t + k * 130, x: p[0] + 176 - k * 16, y: p[1] + 16, e: k % 4, v: (k % 3 - 1) * 22 }); [784, 784, 784, 0, 784, 784, 784, 0, 784, 1175, 988, 1047, 784].forEach((q, k) => q && sound.tone(q, 0.14, 'triangle', 0.11, k * 0.15)); notice('🎅 メリー クリスマス！'); return true;
   }
-  function drawGifts(c, t, h) { for (let k = dropped.length - 1; k >= 0; k--) { const g = dropped[k], u = (t - g.t) / 1000; if (u < 0) continue; const y = g.y + u * 95; if (u > 5 || y > h * 0.82) { dropped.splice(k, 1); continue; } c.globalAlpha = Math.min(1, (h * 0.82 - y) / 60); emoji(c, g.e, g.x + g.v * u + Math.sin(u * 3 + k) * 10, y, 30); c.globalAlpha = 1; } }
+  function drawGifts(c, t, h) { for (let k = dropped.length - 1; k >= 0; k--) { const g = dropped[k], u = (t - g.t) / 1000; if (u < 0) continue; const y = g.y + u * 95; if (u > 5 || y > h * 0.82) { dropped.splice(k, 1); continue; } c.globalAlpha = Math.min(1, (h * 0.82 - y) / 60); drawGift(c, g.e, g.x + g.v * u + Math.sin(u * 3 + g.v) * 10, y, Math.sin(u * 3 + g.v) * 0.3, 1.15); c.globalAlpha = 1; } }
   function sky(c, t, w, h) { // 24・25にちの サンタ（とけいで きまるので みんな おなじ ときに みえる）
     yearSky(c, w, h); const n = now(); if (!M.eve(n)) return; drawGifts(c, t, h); const p = santaAt(w, h); if (!p) return; const [x, y, u] = p, turnNo = Math.floor(n / 75000); if (rang !== turnNo) { rang = turnNo; if (u < 0.3) for (let k = 0; k < 8; k++) for (const q of [2093, 2637]) sound.tone(q, 0.07, 'sine', 0.035, k * 0.17); } // りんりん♪
-    for (let k = 0; k < 3; k++) emoji(c, '🦌', x + k * 44, y + Math.sin(t / 150 + k) * 5, 36); c.strokeStyle = '#a5443c'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 100, y + 6); c.lineTo(x + 160, y + 10); c.stroke(); emoji(c, '🛷', x + 176, y + 12, 46); { const a = t - waved; emoji(c, '🎅', x + 176, y - 14 - (a < 1500 ? Math.abs(Math.sin(a / 130)) * 9 : 0), 36); if (a < 1500) emoji(c, '✋', x + 202, y - 22 + Math.sin(a / 70) * 5, 20); } for (let k = 0; k < 9; k++) emoji(c, '✨', x + 210 + k * 22, y + 12 + Math.sin(t / 200 + k) * 9, 15 - k);
+    drawSanta(c, x, y, t, t - waved < 1800);
   }
 
   // ---- 💛 じゅうにん ----
