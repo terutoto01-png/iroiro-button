@@ -70,7 +70,7 @@ test('みせの うりあげは いつ みても おなじ', () => {
 test('もぐる・つかまえる・すいぞくかん', async (t) => {
   at('2027-07-20T03:05:00Z'); const f = fixture(t), a = await f.join('a'), b = await f.join('b'), P = a.p;
   await a.send({ t: 'sea', a: 'in' }); assert.equal(a.last('sea').a, 'far'); const [x, y] = f.finish('wharf'); P.x = x; P.y = y; await a.send({ t: 'sea', a: 'in' }); assert.equal(a.last('sea').a, 'in'); assert.equal(b.last('at').at, 'dive');
-  const L0 = f.w.life, now = FD.now(), v = 2, q = L.fishAt(f.w.S, v, now); await a.send({ t: 'sea', a: 'get', k: 'f', v }); assert.equal(a.last('sea').did, 'away');
+  const L0 = f.w.life, now = FD.now(), me = L0.dive.get(P.id), far = (n) => { const e = L.fishAt(f.w.S, n, now); return Math.hypot(e.x - me.x, e.y - me.y); }, v = [0, 1, 2, 3, 4, 5].sort((m, n) => far(n) - far(m))[0], q = L.fishAt(f.w.S, v, now); await a.send({ t: 'sea', a: 'get', k: 'f', v }); assert.equal(a.last('sea').did, 'away');
   Object.assign(L0.dive.get(P.id), { x: q.x, y: q.y }); const n0 = P.bag[q.k] || 0; await a.send({ t: 'sea', a: 'get', k: 'f', v }); assert.equal(a.last('sea').did, 'got'); assert.equal(P.bag[q.k], n0 + 1); await a.send({ t: 'sea', a: 'get', k: 'f', v }); assert.equal(a.last('sea').did, 'gone'); assert.equal(P.bag[q.k], n0 + 1);
   await a.send({ t: 'sea', a: 'mv', x: q.x, y: 40 }); assert(L0.dive.get(P.id).y < 16, 'タンクより ふかくは いけない'); L0.dive.get(P.id).air = now - 1e6; await a.send({ t: 'sea', a: 'get', k: 'p', v: 0 }); assert.equal(a.last('sea').did, 'air');
   await a.send({ t: 'sea', a: 'tank' }); assert.equal(a.last('sea').a, 'short'); P.money = 600; P.bag.iron = 4; await a.send({ t: 'sea', a: 'tank' }); assert.equal(P.tank, 1); assert.equal(P.money, 100); await a.send({ t: 'sea', a: 'out' }); assert.equal(L0.dive.size, 0);

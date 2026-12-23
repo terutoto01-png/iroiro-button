@@ -18,6 +18,13 @@ export function note(sound, v, voice, vol = 1) {
   else if (voice === 2) sound.tone(f, 0.26, 'square', 0.06 * vol);
   else { sound.tone(f, 0.4, 'sawtooth', 0.05 * vol); sound.tone(f * 1.004, 0.4, 'sawtooth', 0.04 * vol); }
 }
+// 🎸 がっき。しまの とけいで はくを そろえるので、いっしょに ならすと がっそうに なる（つうしんなし）
+export const BEAT_MS = 210;
+export function playBeat(sound, s, k, voice, vol = 1) { // k = はくの ばんごう
+  if (silent(s)) s = FIRST; const j = ((k % SONG_LEN) + SONG_LEN) % SONG_LEN;
+  if (voice !== 9) return note(sound, +s[j], voice, vol);
+  if (j % 4 === 0) sound.tone(130, 0.16, 'sine', 0.3 * vol, 0, 55); else if (j % 4 === 2) sound.noise(0.09, 0.13 * vol, 1500, 0, 'highpass'); else if (s[j] !== '0') sound.tone(210, 0.07, 'triangle', 0.13 * vol, 0, 120);
+}
 let timer = 0;
 export function stopSong() { clearTimeout(timer); timer = 0; }
 export function playSong(sound, get, { vol = 1, step, end, wait = 0 } = {}) { // get() = いまの うた（ならしながら かえられる）

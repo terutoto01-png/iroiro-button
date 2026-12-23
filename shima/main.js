@@ -1,29 +1,30 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=17';
-import {meals} from './meals.js?v=30';
-import * as R from './rules.js?v=42';
-import { voyage } from './voyage.js?v=49';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=18';
-import * as A from './art.js?v=26';
-import { drawForage, isArt, watchText } from './forage-art.js?v=20';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=18';
+import {meals} from './meals.js?v=31';
+import * as R from './rules.js?v=43';
+import { voyage } from './voyage.js?v=50';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=19';
+import * as A from './art.js?v=27';
+import { drawForage, isArt, watchText } from './forage-art.js?v=21';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=20';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=20';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=12';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=13';
-import { atelier } from './atelier.js?v=20';
-import {plaza,drawBench} from './plaza.js?v=20';
-import { lifeView } from './life-ui.js?v=18';
-import * as Lf from './life.js?v=18';
-import { mateView } from './mate-ui.js?v=17';
-import { guide as makeGuide } from './guide.js?v=16';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=15';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=18';
+import * as Gd from './garden.js?v=21';
+import { BEAT_MS, playBeat } from './song.js?v=14';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=21';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=13';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=14';
+import { atelier } from './atelier.js?v=21';
+import {plaza,drawBench} from './plaza.js?v=21';
+import { lifeView } from './life-ui.js?v=19';
+import * as Lf from './life.js?v=19';
+import { mateView } from './mate-ui.js?v=18';
+import { guide as makeGuide } from './guide.js?v=17';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=16';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=19';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -193,7 +194,7 @@ function onMsg(m) {
   if(m.t==='cave'){if(m.me){me={...me,...m.me};rebuild()}trip.reply(m);return}
   if(m.t==='shore'){me={...me,...m.me};rebuild();trip.reply(m);return}
   if(m.t==='bench'){bench=m.b;announceBench();if(!project.hidden)showProject();return;}
-  if(m.t==='wave'){{const k=R.MOODS[m.k]?m.k:0;waves.set(m.id,{t:performance.now(),k});const o=others.get(m.id),far=m.id===devId||P.inside>=0||!o?0:Math.hypot(o.x-P.x,o.y-P.y);if(k&&far<10)moodSnd(k,1-far/13);}return;}
+  if(m.t==='wave'){{const k=R.MOODS[m.k]?m.k:0;waves.set(m.id,{t:performance.now(),k});const o=others.get(m.id),far=m.id===devId||P.inside>=0||!o?0:Math.hypot(o.x-P.x,o.y-P.y);if(k&&far<10&&!(k===4&&playOf(m.id)>=0))moodSnd(k,1-far/13);}return;}
   if(m.t==='stand' && m.h===P.inside){if(m.exit)exitHouse();else {stand();bump();notice('まんせきだよ');}return;}
   if(m.t==='pose'){
     if(m.h!==P.inside)return;
@@ -253,6 +254,13 @@ function act(a) {
 let pendingBuild=-1, seated=null, bench, nextPose=0;
 const waves=new Map();
 // ---- ✋ きもち ----
+// 🎸 がっきを もって 🎵を だすと、しまの うたを えんそうする
+const playOf = (id) => { const k = lookOf(id)?.hold; return k && Object.hasOwn(Gd.PLAYS, k) && !formOf(id) ? Gd.PLAYS[k] : -1; };
+let beat = 0;
+function band() {
+  const k = Math.floor(now() / BEAT_MS); if (k === beat) return; beat = k; const t = performance.now();
+  for (const [id, w] of waves) { if (w.k !== 4 || t - w.t > R.MOODS[4][2]) continue; const v = playOf(id); if (v < 0) continue; const o = id === devId ? null : others.get(id); if (id !== devId && (!o || (P.inside < 0 ? o.in >= 0 : o.h !== P.inside))) continue; const vol = o && P.inside < 0 ? 1 - Math.hypot(o.x - P.x, o.y - P.y) / 13 : 1; if (vol > 0) playBeat(Sfx, S.song, k, v, vol * 0.9); }
+}
 const mood = (id, t) => { const w = waves.get(id); if (!w) return null; const u = t - w.t; if (u < R.MOODS[w.k][2]) return { k: w.k, u }; waves.delete(id); return null; };
 function moodSnd(k, v) { const f = (h, d, w = 0, y = 'sine', to) => Sfx.tone(h, d, y, 0.12 * v, w, to); if (k === 1) { f(660, 0.15); f(880, 0.25, 0.12); } else if (k === 2) for (let n = 0; n < 4; n++) f(620 - n * 40, 0.08, n * 0.1, 'triangle'); else if (k === 3) f(420, 0.25, 0, 'triangle', 980); else if (k === 4) [523, 659, 784, 659, 523, 659, 784, 1047].forEach((h, n) => f(h, 0.16, n * 0.2, 'triangle')); else if (k === 5) for (let n = 0; n < 6; n++) Sfx.noise(0.06, 0.14 * v, 1900, n * 0.13, 'highpass'); else if (k === 6) [523, 659, 784, 1047].forEach((h, n) => f(h, 0.2, n * 0.08)); else if (k === 7) f(300, 0.7, 0, 'sine', 190); else if (k === 8) f(440, 0.22, 0, 'triangle', 700); }
 function drawMood(id, x, y, s, t) { // (x, y) = かおの よこ、s = え の おおきさ
@@ -569,7 +577,7 @@ function raced(s) { // じぶんの いちばんは この たんまつに、ゴ
 let gliding = false; const kites = []; // たこは 木の うえに でるので、さいごに かく
 const kitePic = (id) => (g, n) => paintDesign(g, designOf(lookOf(id), 0), 0, 0, n, n);
 const popSnd = (v) => Sfx.tone(900 + Math.random() * 500, 0.05, 'sine', 0.13 * v, 0, 1900);
-function setMyLook(k, v) { if (!online) { bump(); return false; } const q = { look: { ...LOOKS.get(devId) } }; if (!Gd.setLook(q, k, v)) return false; LOOKS.set(devId, q.look); if (/^d\d/.test(k)) stalePaves(S); send({ t: 'look', k, v }); return true; }
+function setMyLook(k, v) { if (!online) { bump(); return false; } const q = { look: { ...LOOKS.get(devId) } }; if (!Gd.setLook(q, k, v)) return false; LOOKS.set(devId, q.look); if (/^d\d/.test(k)) stalePaves(S); send({ t: 'look', k, v }); if (k === 'hold' && Object.hasOwn(Gd.PLAYS, v)) notice('🎵 じぶんを おすと えんそうするよ'); return true; }
 // ---- 🌳 へんしん（かくれんぼ） ----
 const formOf = (id) => { const f = lookOf(id)?.form; return f && f !== 'none' ? f : null; };
 const EYES = { tree: -46, apple: -46, rock: -4, grass: 0, box: -10, snowman: 0, lamp: -30, bear: -26 }, formAt = new Map();
@@ -658,6 +666,7 @@ function drawSitting(q, id, av, t) {
 const shade = (c) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.max(0, Math.round(v * 0.72)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 
 function draw(t) {
+  if (S && waves.size) band();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#3896cc'; ctx.fillRect(0, 0, SW, SH);
   if (life.sea.on) return life.sea.paint(t);
   if (!V) { const a = t / 300; for (let k = 0; k < 3; k++) dot(SW / 2 + (k - 1) * 30, SH / 2 + Math.sin(a + k) * 8, 8, '#fff'); drawEmoji(ctx, '🏝️', SW / 2, SH / 2 - 70, 80); return; }
@@ -1420,6 +1429,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (craft.mode === 'garden') { if (craft.paints) { craft.down(x, y); painting = e.pointerId; return; } walkTo(y * V.W + x); mark = { i: y * V.W + x, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: y * V.W + x, at: 0 }; return; }
   { const j = y * V.W + x; if (P.mode === 'hand' && racing(devId, performance.now()) && R.walkable(V, j)) { P.task = null; walkTo(j); mark = { i: j, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: j, at: 0 }; return; } } // かけっこ中は ひとや どうぶつを おしても はしりつづける
   if (P.mode === 'hand' && mate.skyTap(e.clientX, e.clientY, SW, SH)) return;
+  if (P.mode === 'hand' && playOf(devId) >= 0 && Math.hypot(wx / T - P.x, wy / T - P.y + 0.45) < 0.55) { send({ t: 'wave', k: 4 }); return; } // じぶんを おしても えんそう
   if (P.mode === 'hand' && popBubble(wx, wy, performance.now())) { popSnd(1); return; }
   if (P.mode === 'hand' && mate.seekTap(wx / T, wy / T, now())) return;
   if(P.mode==='hand'){

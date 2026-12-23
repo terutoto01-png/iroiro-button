@@ -1,8 +1,8 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=42';
-import { isSong } from './song.js?v=13';
+import * as R from './rules.js?v=43';
+import { isSong } from './song.js?v=14';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
@@ -163,7 +163,8 @@ export function pickShell(S, P, v, day) {
 // ---- じぶんの いろ（みんなに みえる） ----
 export const DESIGN_PX = 16;
 export const DESIGN_COLORS = ['#fffdf6', '#2d2a32', '#8a5a3a', '#d9a066', '#e8453c', '#ff8a3d', '#ffd23f', '#7fce5a', '#2f9e5b', '#8fe0e0', '#4aa3f0', '#3a56b8', '#a56be0', '#ff8fc0', '#ffd1dc', '#a9adb8'];
-export const HOLDS = { none: 'なし', kite: 'たこ', balloon: 'ふうせん', umbrella: 'かさ', lantern: 'ちょうちん', pinwheel: 'かざぐるま', bubble: 'しゃぼんだま', sparkler: 'てもち はなび' }; // てに もつもの（hold-art.js）
+export const HOLDS = { none: 'なし', kite: 'たこ', balloon: 'ふうせん', umbrella: 'かさ', lantern: 'ちょうちん', pinwheel: 'かざぐるま', bubble: 'しゃぼんだま', sparkler: 'てもち はなび', guitar: 'ギター', trumpet: 'らっぱ', drum: 'たいこ', bell: 'すず' };
+export const PLAYS = { guitar: 3, trumpet: 2, drum: 9, bell: 0 }; // 🎸 がっき → ねいろ（song.js。9 = たいこ） // てに もつもの（hold-art.js）
 // 🌳 へんしん（かくれんぼ）。みんなの ちずに でなくなり、ちかくで おされると もとに もどる
 export const FORMS = { none: 'もどる', tree: 'き', apple: 'りんごの き', rock: 'いわ', grass: 'くさ', box: 'プレゼント', snowman: 'ゆきだるま', lamp: 'がいとう', bear: 'くまの ぞう' };
 export const FIND_REACH = 2.4;
