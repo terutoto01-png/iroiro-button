@@ -144,3 +144,10 @@ test('うめる プレゼント: ほると うめた ひとに しらせが の�
   await a.send({ t: 'hid', a: 'put', i, k: 'wood' }); await b.send({ t: 'hid', a: 'dig', i }); await b.send({ t: 'hid', a: 'dig', i }); assert.equal(b.last('hid').why, 'gone'); assert.equal(b.p.bag.wood, n + 1); assert.equal(a.p.bag.wood || 0, 0);
   assert.deepEqual(a.p.hf, [[b.p.av, 'wood']]); await a.send({ t: 'hid', a: 'seen' }); assert.equal(a.p.hf, undefined);
 });
+test('へんしん: ちかくの へんしん中の ひとだけ みつけられる', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'); Object.assign(a.p, { x: 48.5, y: 50.5, in: -1 }); Object.assign(b.p, { x: 49.5, y: 50.5, in: -1 });
+  for (const v of ['toString', '__proto__', 'car', 1, null]) await a.send({ t: 'look', k: 'form', v }); assert.equal(a.p.look?.form, undefined);
+  await b.send({ t: 'found', id: a.p.id }); assert.equal(b.last('found'), undefined);
+  await a.send({ t: 'look', k: 'form', v: 'tree' }); assert.equal(b.last('look').L.form, 'tree'); await a.send({ t: 'found', id: a.p.id }); b.p.x = 60; for (const id of [a.p.id, 'toString', 5, null]) await b.send({ t: 'found', id }); assert.equal(a.p.look.form, 'tree');
+  b.p.x = 49.5; await b.send({ t: 'found', id: a.p.id }); assert.equal(a.p.look.form, 'none'); assert.equal(a.last('found').by, b.p.id); assert.equal(b.last('look').L.form, 'none');
+});

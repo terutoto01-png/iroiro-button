@@ -175,6 +175,7 @@ export class Island extends DurableObject {
     if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon' || m.t === 'song' || m.t === 'hid') return this.mates.message(ws, P, m, now);
     if (m.t === 'post') return this.garden.post(ws, P, m, now);
     if (m.t === 'look') return this.garden.look(ws, P, m);
+    if (m.t === 'found') return this.garden.found(P, m);
     if (m.t === 'shore') return coastAction(this,ws,P,m,now);
     if (m.t === 'pose') return this.social.move(ws,P,m);
     if (m.t === 'donate') return this.social.donate(ws,P,m);
@@ -248,6 +249,7 @@ export class Island extends DurableObject {
     if (AVS.has(m.av)) P.av = m.av;
     if (this.bonus && !P.dev) { P.money += this.bonus; P.dev = 1; }
     if (R.houseOf(this.S, P.id) < 0 && !(P.bag.house > 0)) P.bag.house = 1; // まえに きた ひとにも いえキット
+    if (now - (P.mt || 0) > 600e3 && P.look?.form && P.look.form !== 'none') this.garden.reveal(P); // へんしんした まま かえった ひとは もとの すがたで
     P.mt = now; P.in = -1; this.dirty.p.add(P.id); this.later();
     this.advanceDay(now);
     this.ensureMissions(P, now);

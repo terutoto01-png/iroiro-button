@@ -1,6 +1,6 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=12';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=13';
 const T = 48, TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const oval = (g, x, y, rx, ry, c, a = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fill(); };
@@ -191,6 +191,7 @@ function bush(g, cs, wood) {
 const ALIVE = { candle: 1, swing: 1, fire: 1, flag: 1, balloon: 1, pond: 1, mill: 1, pine: 1 };
 const LINKS = { fence: 1, hedge: 1, wall: 1, garland: 1 };
 export const SIT = Object.keys(DECOR).filter((k) => DECOR[k].sit);
+export const paintDecor = (g, code, o = {}) => paint(g, code, o);
 function paint(g, code, o) { // (0,0) = あしもと
   const [k, v] = code.split(':');
   if (FLOWERS[k]) return flower(g, k, +v);

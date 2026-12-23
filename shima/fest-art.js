@@ -1,5 +1,5 @@
 // 広場の おまつり（やぐら・やたい・ちょうちん）と 花火の え
-import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=34';
+import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=35';
 
 const TAU = Math.PI * 2;
 const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };

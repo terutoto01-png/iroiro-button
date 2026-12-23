@@ -1,8 +1,8 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=34';
-import { isSong } from './song.js?v=5';
+import * as R from './rules.js?v=35';
+import { isSong } from './song.js?v=6';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
@@ -164,13 +164,17 @@ export function pickShell(S, P, v, day) {
 export const DESIGN_PX = 16;
 export const DESIGN_COLORS = ['#fffdf6', '#2d2a32', '#8a5a3a', '#d9a066', '#e8453c', '#ff8a3d', '#ffd23f', '#7fce5a', '#2f9e5b', '#8fe0e0', '#4aa3f0', '#3a56b8', '#a56be0', '#ff8fc0', '#ffd1dc', '#a9adb8'];
 export const HOLDS = { none: 'なし', kite: 'たこ', balloon: 'ふうせん', umbrella: 'かさ', lantern: 'ちょうちん', pinwheel: 'かざぐるま' }; // てに もつもの（hold-art.js）
+// 🌳 へんしん（かくれんぼ）。みんなの ちずに でなくなり、ちかくで おされると もとに もどる
+export const FORMS = { none: 'もどる', tree: 'き', apple: 'りんごの き', rock: 'いわ', grass: 'くさ', box: 'プレゼント', snowman: 'ゆきだるま', lamp: 'がいとう', bear: 'くまの ぞう' };
+export const FIND_REACH = 2.4;
+export const hidden = (look) => !!look?.form && look.form !== 'none';
 export const HATS = { none: 'なし', cap: 'キャップ', straw: 'むぎわら', crown: 'おうかん', ribbon: 'リボン', flower: 'はなかんむり', wizard: 'まほう', party: 'パーティー', knit: 'ニット', chef: 'コック', cat: 'ねこみみ' };
 export const ROOFS = ['#ff6b6b', '#ff9f45', '#ffc93c', '#6bcb77', '#3fb6b2', '#4d96ff', '#b388eb', '#ff9ac1', '#8a6a55', '#59606e', '#fff3e0', '#2f8f6b'];
 export const WALLS = ['#fff4df', '#ffe1d6', '#ffeeb0', '#dff3d0', '#d5eef5', '#e6dcf7', '#c99a6b', '#b9bec7'];
 export const DOORS = ['#9a6234', '#d9544a', '#f0a030', '#4f9e58', '#3f87c9', '#8a63c4', '#ff8fb5', '#f7f0e0'];
 const DESIGN = /^[0-9a-f]{256}$/, range = (n) => (v) => Number.isInteger(v) && v >= 0 && v < n;
 export const LOOK_OK = {
-  hold: (v) => typeof v === 'string' && own(HOLDS, v),
+  hold: (v) => typeof v === 'string' && own(HOLDS, v), form: (v) => typeof v === 'string' && own(FORMS, v),
   song: (v) => v === null || isSong(v), // 🎵 げんかんの うた
   cl: (v) => range(ROOFS.length)(v) || isMy(v), hat: (v) => typeof v === 'string' && own(HATS, v),
   rw: (v) => v === null || range(ROOFS.length)(v) || isMy(v), rf: (v) => v === null || range(ROOFS.length)(v) || isMy(v), // へやの かべ・ゆか（null = もとの かべがみ）
