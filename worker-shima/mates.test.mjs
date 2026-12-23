@@ -151,3 +151,11 @@ test('へんしん: ちかくの へんしん中の ひとだけ みつけられ
   await a.send({ t: 'look', k: 'form', v: 'tree' }); assert.equal(b.last('look').L.form, 'tree'); await a.send({ t: 'found', id: a.p.id }); b.p.x = 60; for (const id of [a.p.id, 'toString', 5, null]) await b.send({ t: 'found', id }); assert.equal(a.p.look.form, 'tree');
   b.p.x = 49.5; await b.send({ t: 'found', id: a.p.id }); assert.equal(a.p.look.form, 'none'); assert.equal(a.last('found').by, b.p.id); assert.equal(b.last('look').L.form, 'none');
 });
+test('どうぶつ さがし: いける ところに かくれ、ちかくの ひとが 1どだけ みつける', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'), S = f.w.S; Object.assign(a.p, { x: 48.5, y: 50.5, in: -1 });
+  await a.send({ t: 'seek', a: 'go' }); assert.equal(b.last('seek').seek.l.length, M.SEEK_N); for (const [i, k] of S.seek.l) { assert(M.hideOk({ ...S, hid: [] }, i)); assert(M.SEEK_FORMS.includes(k)); }
+  await b.send({ t: 'seek', a: 'go' }); assert.equal(b.last('seek').why, 'busy'); b.p.in = -1;
+  for (const k of [-1, 9, '0', null, 1.5]) await b.send({ t: 'seek', a: 'got', k }); assert(S.seek.l.every((q) => !q[3]));
+  for (let k = 0; k < M.SEEK_N; k++) { const i = S.seek.l[k][0]; Object.assign(b.p, { x: i % 96 + 20.5, y: Math.floor(i / 96) + 0.5 }); await b.send({ t: 'seek', a: 'got', k }); assert.equal(S.seek.l[k][3], 0); b.p.x -= 20; await b.send({ t: 'seek', a: 'got', k }); assert.equal(a.last('seek').left, M.SEEK_N - 1 - k); await b.send({ t: 'seek', a: 'got', k }); assert.equal(b.last('seek').why, 'gone'); }
+  assert(!M.seekOn(S, Date.now())); Object.assign(a.p, { x: 48.5, y: 50.5, in: -1 }); await a.send({ t: 'seek', a: 'go' }); assert(S.seek.l.every((q) => !q[3])); assert.equal(f.restart().S.seek.l.length, M.SEEK_N);
+});

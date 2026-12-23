@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=35';
-import { TINTS } from './garden.js?v=13';
+import * as R from './rules.js?v=36';
+import { TINTS } from './garden.js?v=14';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -97,6 +97,21 @@ export function leafAt(S, P, i, now) { // この ひとが この やまで み�
 export function runLeaf(S, P, i, now) {
   if (!whole(i, 0, S.W * S.H - 1) || P.in >= 0 || Math.hypot((i % S.W) + 0.5 - P.x, Math.floor(i / S.W) + 0.5 - P.y) > 2) return { why: 'far' };
   const k = leafAt(S, P, i, now); if (!k) return { why: 'gone' }; const L = leafOf(P, dayOf(now)); P.leaf = { day: L.day, got: [...L.got, i] }; add(P, k, 1); return { ok: 1, got: k };
+}
+// ---- 👀 どうぶつ さがし。S.seek = { t: はじめた とき, by, l: [[ます, すがた, どうぶつ, みつけた ひと]] }。みんなで 1つ ----
+export const SEEK_N = 5, SEEK_MS = 300e3, SEEK_FORMS = ['tree', 'apple', 'rock', 'grass', 'box', 'snowman', 'lamp', 'bear'], SEEK_AV = ['🐨', '🐯', '🐮', '🐷', '🐭', '🐺', '🐔', '🐴', '🐑'];
+export const seekOn = (S, now) => !!S.seek && now - S.seek.t < SEEK_MS && S.seek.l.some((q) => !q[3]);
+export function startSeek(S, P, now, rnd = Math.random) {
+  if (P.in >= 0) return { why: 'far' }; if (seekOn(S, now)) return { why: 'busy' };
+  const from = Math.floor(P.y) * S.W + Math.floor(P.x), seen = new Map([[from, 0]]), q = [from], ok = []; // あるいて いける ところだけに かくれる
+  for (let k = 0; k < q.length && q.length < 1500; k++) { const i = q[k], d = seen.get(i); if (d >= 5 && hideOk(S, i)) ok.push(i); if (d < 17) for (const j of [i - 1, i + 1, i - S.W, i + S.W]) if (!seen.has(j) && Math.abs(j % S.W - i % S.W) <= 1 && R.walkable(S, j)) { seen.set(j, d + 1); q.push(j); } }
+  const pick = (l) => l.splice(Math.floor(rnd() * l.length), 1)[0], fs = [...SEEK_FORMS], avs = [...SEEK_AV], l = [];
+  while (l.length < SEEK_N && ok.length) { const i = pick(ok), x = i % S.W, y = Math.floor(i / S.W); if (l.every((e) => Math.hypot(e[0] % S.W - x, Math.floor(e[0] / S.W) - y) >= 3.5)) l.push([i, pick(fs), pick(avs), 0]); }
+  if (l.length < 3) return { why: 'spot' }; S.seek = { t: now, by: P.id, l }; return { ok: 1 };
+}
+export function findSeek(S, P, k, now) {
+  if (!seekOn(S, now) || !whole(k, 0, S.seek.l.length - 1)) return { why: 'gone' }; const q = S.seek.l[k]; if (q[3]) return { why: 'gone' };
+  if (!nearTo(S, P, q[0], 3.2)) return { why: 'far' }; q[3] = P.id; return { ok: 1, left: S.seek.l.filter((e) => !e[3]).length };
 }
 // ---- 🎁 うめる プレゼント。S.hid = [ます, しなもの, うめた ひと]。なかみは ほるまで だれにも おくらない ----
 export const HIDE_EACH = 5, HIDE_MAX = 40;

@@ -1,28 +1,29 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=23';
-import * as R from './rules.js?v=35';
-import { voyage } from './voyage.js?v=42';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=11';
-import * as A from './art.js?v=19';
-import { drawForage, isArt, watchText } from './forage-art.js?v=13';
+import { SEEK_MS } from './mates.js?v=11';
+import {meals} from './meals.js?v=24';
+import * as R from './rules.js?v=36';
+import { voyage } from './voyage.js?v=43';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=12';
+import * as A from './art.js?v=20';
+import { drawForage, isArt, watchText } from './forage-art.js?v=14';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=13';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=13';
-import { drawHold, drawKite } from './hold-art.js?v=5';
-import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=6';
-import { atelier } from './atelier.js?v=13';
-import {plaza,drawBench} from './plaza.js?v=13';
-import { lifeView } from './life-ui.js?v=11';
-import * as Lf from './life.js?v=11';
-import { mateView } from './mate-ui.js?v=10';
-import { guide as makeGuide } from './guide.js?v=9';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=8';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=11';
+import * as Gd from './garden.js?v=14';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=14';
+import { drawHold, drawKite } from './hold-art.js?v=6';
+import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=7';
+import { atelier } from './atelier.js?v=14';
+import {plaza,drawBench} from './plaza.js?v=14';
+import { lifeView } from './life-ui.js?v=12';
+import * as Lf from './life.js?v=12';
+import { mateView } from './mate-ui.js?v=11';
+import { guide as makeGuide } from './guide.js?v=10';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=9';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=12';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -149,7 +150,7 @@ function onMsg(m) {
     pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); return;
   }
   if (!S) return;
-  if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
+  if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid', 'seek'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
   if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
   if (m.t === 'song') return craft.song(m);
   if (m.t === 'gd') { setGarden(m.d); gver = m.v; if (m.seen) S.garden.seen.push(...m.seen); if (m.born) notice(m.bloom ? '🌈 はじめての いろが さいた！　' + craft.name(m.bloom[0]) : '🌷 あたらしい はなが さいたよ'); rebuild(); return; }
@@ -587,6 +588,17 @@ function drawForm(f, id, x, y, isMe, t) { // とまると ますに ぴったり
   drawMood(id, X + 21, Y - 24, 21, t);
 }
 const formHit = (id, o, x, y) => { const f = formOf(id), X = Math.floor(o.x) + 0.5, Y = Math.floor(o.y) + 0.5, tall = f === 'tree' || f === 'apple' || f === 'lamp' ? 1.6 : 0.8; return Math.abs(x - X) < 0.55 && y < Y + 0.5 && y > Y - tall; };
+function drawSeek(t, L) { // 👀 かくれた どうぶつ。みつかると とびだして かえる
+  const q = S.seek; if (!q || now() - q.t > SEEK_MS) return;
+  q.l.forEach(([i, f, av, by, at0], k) => {
+    const x = (i % V.W + 0.5) * T, y = (Math.floor(i / V.W) + 0.5) * T, u = t - at0; if (by && !(u < 2600)) return;
+    L.push([y / T + 0.3, () => {
+      if (by) { const h = Math.abs(Math.sin(u / 170)) * 22; ctx.globalAlpha = Math.min(1, (2600 - u) / 500); shadow(x, y + 14, 15, 6); drawEmoji(ctx, av, x, y - 6 - h, 38); ctx.globalAlpha = 1; return; }
+      const w = (t + k * 1370) % 5200, shake = w < 700 ? Math.sin(w / 28) * 2.2 : 0; paintForm(f, x + shake, y, t, i);
+      if (w < 900 && f !== 'snowman') for (const e of [-1, 1]) { dot(x + e * 7, y + EYES[f], 5, '#fff'); dot(x + e * 7 + 1, y + EYES[f] + 0.5, 2.6, '#2d2a32'); }
+    }]);
+  });
+}
 function openForms() {
   closeMood(); moodBar = document.createElement('div'); moodBar.id = 'mood'; moodBar.className = 'hide'; const p = document.createElement('p'); p.textContent = '🌳 なにに へんしん する？'; moodBar.append(p);
   for (const [k, name] of Object.entries(Gd.FORMS)) {
@@ -594,6 +606,7 @@ function openForms() {
     if (k === 'none') { const e = document.createElement('span'); e.textContent = myAv; b.append(e); } else { const cv = document.createElement('canvas'), z = k === 'tree' || k === 'apple' ? 0.92 : k === 'lamp' || k === 'snowman' || k === 'bear' ? 1.15 : 1.5; cv.width = cv.height = 96; const keep = ctx; ctx = cv.getContext('2d'); ctx.scale(z, z); try { paintForm(k, 48 / z, (k === 'rock' || k === 'grass' || k === 'box' ? 50 : 72) / z, 0); } finally { ctx = keep; } b.append(cv); }
     b.onclick = () => { closeMood(); if (setMyLook('form', k)) { Sfx.pop(); if (k !== 'none') notice('🌳 へんしん！　とまると みつからないよ'); } }; moodBar.append(b);
   }
+  { const b = document.createElement('button'); b.className = 'wide'; b.textContent = '👀 どうぶつを さがす'; b.onclick = () => { closeMood(); send({ t: 'seek', a: 'go' }); }; moodBar.append(b); }
   moodBar.style.bottom = innerHeight - bagEl.getBoundingClientRect().top + 8 + 'px'; document.body.append(moodBar);
 }
 function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
@@ -651,7 +664,7 @@ function draw(t) {
     for (const [k, o] of others) if (!(o.in >= 0)) kick(V, o.x, o.y, day, k);
   }
   if (cold.on) drawSteps(ctx, t, air.k === 'snow' ? air.f : 0, [x0 * T, y0 * T, x1 * T, y1 * T]);
-  life.draw(ctx, t, L, snowy); mate.draw(ctx, t, L);
+  life.draw(ctx, t, L, snowy); mate.draw(ctx, t, L); drawSeek(t, L);
   if (mark && t - mark.t < 600) { const i = mark.i, a = 1 - (t - mark.t) / 600; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(i % V.W * T + 3, Math.floor(i / V.W) * T + 3, T - 6, T - 6, 10); ctx.stroke(); }
   // ものと ひとを 足もとの Y 座標で奥から順に描く
   for (let y = y0 - R.SHOP_H; y < y1; y++) for (let x = x0 - R.SHOP_W; x < x1; x++) { // おおきい ものは ひだりうえの ますで かく（がめんの そとでも）
@@ -1387,6 +1400,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (x < 0 || y < 0 || x >= V.W || y >= V.H) return;
   if (craft.mode === 'garden') { if (craft.paints) { craft.down(x, y); painting = e.pointerId; return; } walkTo(y * V.W + x); mark = { i: y * V.W + x, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: y * V.W + x, at: 0 }; return; }
   { const j = y * V.W + x; if (P.mode === 'hand' && racing(devId, performance.now()) && R.walkable(V, j)) { P.task = null; walkTo(j); mark = { i: j, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: j, at: 0 }; return; } } // かけっこ中は ひとや どうぶつを おしても はしりつづける
+  if (P.mode === 'hand' && mate.seekTap(wx / T, wy / T, now())) return;
   if(P.mode==='hand'){
     for(const [id,o] of others){
       if(formOf(id)&&o.in<0&&!at.has(id)){if(formHit(id,o,wx/T,wy/T)&&Math.hypot(o.x-P.x,o.y-P.y)<Gd.FIND_REACH){send({t:'found',id});return}continue}

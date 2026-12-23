@@ -8,11 +8,11 @@ import * as G from '../../shima/song.js';
 export class Mates {
   constructor(island) {
     this.w = island; this.dirty = new Set(); this.hits = new Map(); const S = island.S, read = (k) => { const r = island.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r && JSON.parse(r.v); };
-    S.tree = read('tree') || M.newTree(0); S.melon = read('melon') || null; S.song = read('song') || G.FIRST; S.hid = read('hid') || []; S.folk = read('folk') || { n: 0, pts: 0, day: -1, vis: {} };
+    S.tree = read('tree') || M.newTree(0); S.melon = read('melon') || null; S.song = read('song') || G.FIRST; S.hid = read('hid') || []; S.seek = read('seek') || null; S.folk = read('folk') || { n: 0, pts: 0, day: -1, vis: {} };
   }
   flush() { for (const k of this.dirty) this.w.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, JSON.stringify(this.w.S[k])); const n = this.dirty.size; this.dirty.clear(); return n; }
   save(k) { this.dirty.add(k); this.w.later(); }
-  all() { const S = this.w.S; return { tree: S.tree, song: S.song, hid: S.hid.map(([i, , by]) => [i, by]), melon: S.melon, vfolk: S.folk, pets: [...this.w.players.values()].map((p) => [p.id, M.petPub(p)]).filter(([, q]) => q) }; }
+  all() { const S = this.w.S; return { tree: S.tree, song: S.song, seek: S.seek, hid: S.hid.map(([i, , by]) => [i, by]), melon: S.melon, vfolk: S.folk, pets: [...this.w.players.values()].map((p) => [p.id, M.petPub(p)]).filter(([, q]) => q) }; }
   morning(day, now, quiet) {
     const S = this.w.S, F = S.folk, y = M.treeYear(now);
     if (M.treeOn(now) && S.tree.y !== y) { S.tree = M.newTree(y); this.save('tree'); if (!quiet) this.w.all({ t: 'tr', tree: S.tree }); }
@@ -35,6 +35,11 @@ export class Mates {
     w.all({ t: 'melon', melon: w.S.melon, by: P.id, open: r.open ? 1 : undefined, got: r.got });
     if (r.open) for (const id of r.open) w.giveTo(id, w.players.get(id)); else if (r.got) w.giveTo(P.id, P);
   }
+  seek(ws, P, m, now) { // 👀 どうぶつ さがし
+    const w = this.w, r = m.a === 'go' ? M.startSeek(w.S, P, now) : m.a === 'got' ? M.findSeek(w.S, P, m.k, now) : null; if (!r) return;
+    if (!r.ok) return w.send(ws, { t: 'seek', ...r }); this.save('seek');
+    w.all(m.a === 'go' ? { t: 'seek', seek: w.S.seek } : { t: 'seek', k: m.k, by: P.id, left: r.left });
+  }
   hide(ws, P, m) {
     const w = this.w; if (m.a === 'seen') { if (P.hf) { delete P.hf; w.dirty.p.add(P.id); w.later(); } return; }
     if (m.a !== 'put' && m.a !== 'dig') return; const r = M.runHide(w.S, P, m); if (!r.ok) return w.send(ws, { t: 'hid', ...r, me: w.mine(P) });
@@ -56,5 +61,5 @@ export class Mates {
     w.dirty.p.add(P.id); if (m.a === 'get') w.ctx.storage.transactionSync(() => w.flush()); else w.later();
     if (r.pub) w.all({ t: 'pet', id: P.id, q: M.petPub(P) }, ws); reply(r);
   }
-  message(ws, P, m, now) { return m.t === 'hid' ? this.hide(ws, P, m) : m.t === 'song' ? this.song(ws, P, m, now) : m.t === 'melon' ? this.melon(ws, P, now) : m.t === 'leaf' ? this.leaf(ws, P, m, now) : m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
+  message(ws, P, m, now) { return m.t === 'seek' ? this.seek(ws, P, m, now) : m.t === 'hid' ? this.hide(ws, P, m) : m.t === 'song' ? this.song(ws, P, m, now) : m.t === 'melon' ? this.melon(ws, P, now) : m.t === 'leaf' ? this.leaf(ws, P, m, now) : m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
 }
