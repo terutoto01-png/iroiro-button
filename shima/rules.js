@@ -858,6 +858,13 @@ export function apply(S, P, a, now) {
       P.lh = now; P.hun = Math.max(0, P.hun - 0.5); S.g[i] = G.SOIL;
       return { ok: true, tiles: [i] };
     }
+    case 'level': { // なにも うえて いない はたけを くさちに もどす
+      if (!intIn(i, 0, N - 1) || S.g[i] !== G.SOIL || S.o[i] !== O.NONE) return no('target');
+      if (!near(S, P, i, REACH)) return no('far');
+      if (now - (P.lh || 0) < HIT_GAP) return no('fast');
+      P.lh = now; S.g[i] = G.GRASS;
+      return { ok: true, tiles: [i] };
+    }
     case 'plant': {
       const k = SEED_TO_CROP[a.k];
       if (!k || !(P.bag[a.k] > 0)) return no('item');

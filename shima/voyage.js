@@ -1,15 +1,15 @@
-import * as R from './rules.js?v=26';
-import { moneyText, coinHTML } from './coin.js?v=2';
-import { gearIcon } from './gear-art.js?v=5';
-import { caveView } from './cave-ui.js?v=22';
-import { workshops } from './workshops.js?v=17';
-import { itemIcon } from './art.js?v=10';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=8';
-import { drawGrove, groveLights } from './grove-art.js?v=8';
-import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=4';
-import { FLOWERS, PETAL_NAMES } from './garden.js?v=4';
-import { gardenIcon } from './garden-art.js?v=4';
-import { drawTide, availableSupply } from './tide-art.js?v=4';
+import * as R from './rules.js?v=27';
+import { moneyText, coinHTML } from './coin.js?v=3';
+import { gearIcon } from './gear-art.js?v=6';
+import { caveView } from './cave-ui.js?v=24';
+import { workshops } from './workshops.js?v=18';
+import { itemIcon } from './art.js?v=11';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=9';
+import { drawGrove, groveLights } from './grove-art.js?v=9';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=5';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=5';
+import { gardenIcon } from './garden-art.js?v=5';
+import { drawTide, availableSupply } from './tide-art.js?v=5';
 
 export function voyage({
   share,
@@ -23,6 +23,7 @@ export function voyage({
   stop,
   focus,
   avatar,
+  hero,
   drawEmoji,
   sound,
   now,
@@ -749,7 +750,7 @@ export function voyage({
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
       frame('mine', '⛏️ 水晶どうくつ');
-      cave = caveView({ finish, share, sheet, button, footer, bag, avatar, send, sound, drawEmoji, now });
+      cave = caveView({ finish, share, sheet, button, footer, bag, avatar, hero, send, sound, drawEmoji, now });
       send({ t: 'shore', a: 'mine', enter: true });
       return;
     }
@@ -1389,6 +1390,7 @@ export function voyage({
       if (page === 'map') map();
     },
     refreshFood: () => cave?.refreshFood(),
+    caveTurn: () => cave?.turn,
     welcome,
     reply,
     update,

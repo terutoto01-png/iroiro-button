@@ -1,7 +1,7 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=4';
-import { coinHTML } from './coin.js?v=2';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=4';
+import * as G from './garden.js?v=5';
+import { coinHTML } from './coin.js?v=3';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=5';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
 const TABS = {
@@ -45,7 +45,12 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
     const nav = el('nav'), items = el('div', 'items'), opts = el('div', 'opts'); items.dataset.tab = tab;
     if (mode === 'garden') {
       nav.append(button('🚶', tool === 'walk', () => { tool = tool === 'walk' ? 'put' : 'walk'; render(true); }, 'tool'), button('🧽', tool === 'lift', () => { tool = tool === 'lift' ? 'put' : 'lift'; W.notice(tool === 'lift' ? '🧽 なぞって しまう（ざいりょうは もどるよ）' : '🎨 なぞって おこう'); render(true); }, 'tool'));
-      for (const k in TABS) nav.append(button(TABS[k][0], tab === k && tool === 'put', () => { tab = k; tool = 'put'; sel = TABS[k][1](me)[0]; render(true); }));
+      for (const k in TABS) nav.append(button(TABS[k][0], tab === k && (tool === 'put' || tool === 'grass'), () => { tab = k; tool = 'put'; sel = TABS[k][1](me)[0]; render(true); }));
+      if (tab === 'path') { // くさちに もどす（はたけ・じぶんの みち）
+        const b = el('button', 'it' + (tool === 'grass' ? ' sel' : '')), c = el('canvas'), q = c.getContext('2d'); c.width = c.height = 96; q.fillStyle = '#8fce5c'; q.beginPath(); q.roundRect(6, 6, 84, 84, 16); q.fill(); q.strokeStyle = '#4a9a34'; q.lineWidth = 6; q.lineCap = 'round';
+        for (const [x, y] of [[30, 44], [62, 36], [48, 74]]) for (const d of [-9, 0, 9]) { q.beginPath(); q.moveTo(x, y); q.lineTo(x + d, y - 16 + Math.abs(d) * 0.4); q.stroke(); }
+        b.append(c, el('small', '', 'もどす')); b.setAttribute('aria-label', 'くさちに もどす'); b.onclick = () => { W.sound.pop(); tool = 'grass'; W.notice('🌱 なぞると くさちに もどるよ（はたけ・じぶんの みち）'); render(true); }; items.append(b);
+      }
       for (const k of TABS[tab][1](me)) {
         const code = tab === 'my' ? k : codeOf(k), b = el('button', 'it' + (sel === k && tool === 'put' ? ' sel' : '') + (G.affords(me, code) ? '' : ' no'));
         b.append(pics(gardenIcon(code, look()))); b.append(el('small', '', costHTML(code))); b.setAttribute('aria-label', name(k));
@@ -91,20 +96,20 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
   function warn(r, i) {
     if (!r.why || performance.now() - warned < 1200) return; warned = performance.now(); W.bump();
     const who = (S) => W.avatar((S.garden.d.get(i) || S.garden.p.get(i))?.[1]);
-    W.notice(r.why === 'short' ? 'ざいりょうが たりないよ' : r.why === 'owner' ? (who(W.S()) || '') + ' ほかの ひとが おいた ものだよ' : r.why === 'max' ? 'もう いっぱい！ すこし しまってね' : 'そこには おけないよ');
+    W.notice(r.why === 'crop' ? '🥕 とりいれて から もどしてね' : r.why === 'short' ? 'ざいりょうが たりないよ' : r.why === 'owner' ? (who(W.S()) || '') + ' ほかの ひとが おいた ものだよ' : r.why === 'max' ? 'もう いっぱい！ すこし しまってね' : 'そこには おけないよ');
   }
   function touch(i) {
     if (stroke.has(i)) return; stroke.add(i);
     const S = W.S(), P = W.wallet(), far = Math.hypot(W.player.x - (i % S.W) - 0.5, W.player.y - Math.floor(i / S.W) - 0.5) > G.GARDEN_REACH - 0.5;
     if (far) return;
-    const lift = tool === 'lift', c = lift ? '' : code(), r = lift ? G.lift(S, P, [i]) : G.put(S, P, c, [i]);
+    const back = tool === 'grass', lift = back || tool === 'lift', c = back ? '*' : lift ? '' : code(), r = back ? G.grass(S, P, [i]) : lift ? G.lift(S, P, [i]) : G.put(S, P, c, [i]);
     if (!r.done.length) return warn(r, i);
     W.spend(P); W.sound.tone(lift ? 420 : 560 + Math.random() * 120, 0.05, 'triangle', 0.09); W.puff(i, lift);
     if (queue && (queue.c !== c || queue.l.length >= G.STROKE)) flush();
     if (!queue) { queue = { c, l: [] }; qT = performance.now(); }
     queue.l.push(i); render();
   }
-  function flush() { if (!queue) return; W.move(); W.send({ t: 'gd', n: ++n, ...(queue.c ? { a: 'put', c: queue.c } : { a: 'lift' }), l: queue.l }); queue = null; }
+  function flush() { if (!queue) return; W.move(); W.send({ t: 'gd', n: ++n, ...(queue.c === '*' ? { a: 'grass' } : queue.c ? { a: 'put', c: queue.c } : { a: 'lift' }), l: queue.l }); queue = null; }
   let lastXY;
   function down(x, y) { stroke = new Set(); lastXY = [x, y]; touch(y * W.S().W + x); }
   function drag(x, y) { // すばやく なぞっても とぎれない

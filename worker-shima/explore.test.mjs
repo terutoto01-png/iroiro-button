@@ -102,7 +102,10 @@ test('踏破したフロアはスキップされ、HP0でKO、がんばりクー
 
 test('caveView：自動進行・がんばり・ごはん回復・KOくるくる後の自動帰還', (t) => {
   const noop = () => {};
-  const ctx = new Proxy({}, { get: () => noop });
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop: noop }), set: () => true });
+  let tick = 1000; // うごきの とけいを じぶんで すすめる
+  t.mock.method(performance, 'now', () => tick);
+  const run = (ms, each) => { for (const end = tick + ms; tick < end; ) { tick += 16; view.paint(tick); each?.(); } };
   const element = () => ({
     style: {},
     dataset: {},
@@ -138,6 +141,7 @@ test('caveView：自動進行・がんばり・ごはん回復・KOくるくる�
     },
     bag: () => p,
     avatar: '🐶',
+    hero: () => 0,
     send: (m) => sent.push(m),
     sound: { pop: noop, chime: noop },
     drawEmoji: noop,
@@ -150,12 +154,27 @@ test('caveView：自動進行・がんばり・ごはん回復・KOくるくる�
     view.update(structuredClone({ d: p.miner, floor: cave.floors[p.miner.z], result, outcome }));
   push('enter');
 
-  // 自動ステップ送信
-  view.paint(performance.now() + 2000);
+  // あるいて ついてから 自動ステップ送信
+  run(400);
+  assert.equal(sent.length, 0);
+  run(500);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].step, true);
-  const out = play(cave, p, sent.shift(), ITEMS, clock);
+  sent.length = 0;
+
+  // こうげきは こうたい: さきに てきの HP、あとから じぶんの HP が へる
+  p.miner.target = { kind: 'enemy', k: 'golem', name: 'ゴーレム', hp: 90, max: 90, atk: 4 };
+  push('enter');
+  run(900);
+  const hp0 = p.miner.hp, out = play(cave, p, sent.shift(), ITEMS, clock), log = [];
+  assert.equal(out.result, 'clash');
   push(out.result, out);
+  run(1000, () => { const { d } = view.turn.shown, k = d.target.hp + ',' + d.hp; if (log.at(-1) !== k) log.push(k); });
+  assert.deepEqual(log, ['90,' + hp0, 90 - out.dmg + ',' + hp0, 90 - out.dmg + ',' + (hp0 - out.edmg)]);
+  assert.equal(sent.length, 0, 'てきの ばんが おわるまで つぎへ いかない');
+  run(300);
+  assert.equal(sent.length, 1);
+  sent.length = 0;
 
   // がんばりボタン送信
   const gBtn = buttons.find((b) => b.textContent.includes('がんばり'));
@@ -167,8 +186,9 @@ test('caveView：自動進行・がんばり・ごはん回復・KOくるくる�
 
   // KO受信後、くるくる演出時間経過で自動帰還
   p.miner.hp = 0;
-  push('ko', { result: 'ko', edmg: 5 });
+  push('ko', { result: 'ko', dmg: 1, edmg: 5 });
+  run(1000);
   assert.equal(finishedLoot, null);
-  view.paint(performance.now() + 2000);
+  run(2200);
   assert(finishedLoot !== null);
 });

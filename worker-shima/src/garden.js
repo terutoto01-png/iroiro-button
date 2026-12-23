@@ -57,6 +57,11 @@ export class Garden {
     }
     const list = Array.isArray(m.l) ? m.l.slice(0, G.STROKE).filter((i) => Number.isInteger(i) && Math.hypot(P.x - (i % S.W) - 0.5, P.y - Math.floor(i / S.W) - 0.5) <= G.GARDEN_REACH) : [];
     if (m.a === 'lift') { const r = G.lift(S, P, list); this.changed(r.done); return reply({ done: r.done.length, why: r.why, who: r.who && w.players.get(r.who)?.av, ...(r.done.length < m.l?.length && { d: this.cells(list) }) }); }
+    if (m.a === 'grass') {
+      const r = G.grass(S, P, list), miss = (m.l || []).slice?.(0, G.STROKE).filter((i) => Number.isInteger(i) && i >= 0 && i < S.g.length && !r.done.includes(i)) || [];
+      this.changed(r.paves); if (r.soil.length || miss.length) w.changed([...r.soil, ...miss], null); // さきよみと ちがった ますは ほんとうの ようすを くばる
+      return reply({ done: r.done.length, why: r.why, who: r.who && w.players.get(r.who)?.av, ...(miss.length && { d: this.cells(miss) }) });
+    }
     if (m.a !== 'put') return;
     const r = G.put(S, P, m.c, list), fresh = r.done.length ? this.see([m.c]) : undefined;
     if (r.weeds.length) w.changed(r.weeds, null);

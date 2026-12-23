@@ -280,11 +280,12 @@ test('橋の開通前に木工所と食堂を共同建設し、再送と再起�
     a = join(w, 'aaaaaaaaaaaaaaaa'),
     b = join(w, 'bbbbbbbbbbbbbbbb');
   let rev = 0;
+  const now = [...Array(7).keys()].map((d) => R.WEEK_MS * 100 + d * R.DAY_MS).find((d) => R.weekEvent(d).id === 'ore'); // 料理が ふえない日に きめておく
   for (const [site, spec] of Object.entries(R.FACILITIES)) {
     const target = w.S.sites[site],
       i = target.door;
     const call = ({ s, p }, m) => {
-      coastAction(w, s, p, { site, ...m }, Date.now());
+      coastAction(w, s, p, { site, ...m }, now);
       return s.messages.at(-1).event;
     };
     const first = { a: 'give', k: 'wood', n: 1, rev: 0 };

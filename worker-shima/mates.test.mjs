@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import * as R from '../shima/rules.js';
 import * as M from '../shima/mates.js';
+import * as Gd from '../shima/garden.js';
 import { initCoast, coastAction } from './src/coast.js';
 import { Social } from './src/social.js';
 import { Garden } from './src/garden.js';
@@ -52,4 +53,22 @@ test('なかよしに なると おくりもの・ひっこし・おうちに �
   assert.equal(a.p.fr[0], 44); assert.equal(a.p.bag.fr0, 1); assert.equal(a.p.bag.ph0, 1); assert.equal(R.villN(S()), 5); f.restart(); assert.equal(R.villN(S()), 5); const c = await f.join('c'), hi = c.last('w'); assert.equal(hi.vfolk.n, 2); assert(Array.isArray(hi.folk)); assert.equal(hi.tree.y !== undefined, true);
   let came = 0; for (let d = 0; d < 14 && !came; d++) { clock.off += R.DAY_MS; await a.send({ t: 'day' }); if (S().folk.vis[0] !== lot) continue; came = 1; clock.off += 7 * 6e4; assert.equal(R.villHome(S(), 0, FD.now()), lot); f.w.rates.clear(); a.p.in = -1; stand(0); assert.equal((await act({ a: 'talk', v: 0 })).why, 'far', 'おうちに いる ときは そとに いない'); a.p.in = lot; assert((await act({ a: 'talk', v: 0 })).ok); }
   assert(came);
+});
+test('はたけは くわで くさちに もどせる（うえた ところは もどせない・再起動しても のこる）', async (t) => {
+  at('2027-05-10T03:01:00Z'); const f = fixture(t), a = await f.join('a'), S = () => f.w.S; let n = 0; const act = async (o) => { clock.off += 1000; await a.send({ t: 'do', n: ++n, ...o }); return a.last('r'); };
+  const soil = [...S().g.keys()].filter((i) => S().g[i] === R.G.SOIL && !S().o[i]), [i, j] = soil; Object.assign(a.p, { x: i % 96 + 0.5, y: Math.floor(i / 96) + 0.5 });
+  const seed = Object.keys(a.p.bag).find((k) => R.SEED_TO_CROP[k]); assert((await act({ a: 'plant', i: j, k: seed })).ok); assert.equal((await act({ a: 'level', i: j })).why, 'target');
+  assert((await act({ a: 'level', i })).ok); assert.equal(S().g[i], R.G.GRASS); assert.equal((await act({ a: 'level', i })).why, 'target'); assert.equal((await act({ a: 'level', i: soil.at(-1) + 960 })).ok, false);
+  f.restart(); assert.equal(S().g[i], R.G.GRASS); assert.equal(S().g[j], R.G.SOIL); assert((await act({ a: 'till', i })).ok); assert.equal(S().g[i], R.G.SOIL);
+});
+test('みちモードの「もどす」: はたけと じぶんの みちが くさちに。うえた ところ・ひとの みち・とおい ますは そのまま', async (t) => {
+  at('2027-05-10T03:01:00Z'); const f = fixture(t), a = await f.join('a'), b = await f.join('b'), S = () => f.w.S, W = 96; let n = 0;
+  const soil = [...S().g.keys()].filter((i) => S().g[i] === R.G.SOIL).slice(0, 4); for (const q of [a, b]) Object.assign(q.p, { x: soil[0] % W + 0.5, y: Math.floor(soil[0] / W) + 0.5, money: 500 });
+  const free = [...S().g.keys()].filter((i) => Gd.canPut(S(), i) && S().g[i] === R.G.GRASS && Math.hypot(a.p.x - i % W - 0.5, a.p.y - Math.floor(i / W) - 0.5) < 4), code = Object.keys(Gd.PAVE).find((k) => Object.keys(Gd.spec(k).cost).every((c) => c === 'money' || (a.p.bag[c] = b.p.bag[c] = 20)));
+  const gd = (q, o) => { clock.off += 1000; return q.send({ t: 'gd', n: ++n, ...o }); }, has = () => JSON.stringify([a.p.money, a.p.bag]), before = has();
+  await gd(a, { a: 'put', c: code, l: [free[0]] }); await gd(b, { a: 'put', c: code, l: [free[1]] }); assert.equal(S().garden.p.size, 2);
+  S().o[soil[1]] = R.O.CROP; S().crop.set(soil[1], { k: 'carrot', own: 'a', gr: 0, u: FD.now(), w: 0 }); const far = [...S().g.keys()].filter((i) => S().g[i] === R.G.SOIL).at(-1);
+  await gd(a, { a: 'grass', l: [soil[0], soil[1], soil[2], free[0], free[1], -5, 1e9, 'x', null] }); assert.deepEqual([S().g[soil[0]], S().g[soil[1]], S().g[soil[2]], S().g[soil[3]]], [2, 3, 2, 3]);
+  assert.deepEqual([S().garden.p.has(free[0]), S().garden.p.has(free[1])], [false, true]); assert.equal(has(), before, 'ざいりょうが もどる'); assert.equal(a.last('gr').done, 3); assert(b.last('d') || b.last('gd'));
+  a.p.x = 5; a.p.y = 5; await gd(a, { a: 'grass', l: [far] }); assert.equal(S().g[far], R.G.SOIL); await gd(a, { a: 'grass' }); f.restart(); assert.deepEqual([S().g[soil[0]], S().g[soil[1]], S().garden.p.size], [2, 3, 1]);
 });

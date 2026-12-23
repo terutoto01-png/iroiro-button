@@ -1,7 +1,7 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=26';
+import * as R from './rules.js?v=27';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
@@ -87,6 +87,18 @@ export function lift(S, P, list) {
     const L = g.d.has(i) ? g.d : g.p, c = L.get(i); if (!c) continue;
     if (c[1] !== P.id) { out.why ||= 'owner'; out.who = c[1]; continue; }
     refund(P, c[0]); L.delete(i); out.done.push(i);
+  }
+  return out;
+}
+// くさちに もどす: なにも うえて いない はたけ と、じぶんの みち（ざいりょうは もどる）。はな・かざりは そのまま
+export function grass(S, P, list) {
+  const g = S.garden, out = { done: [], paves: [], soil: [] };
+  for (const i of list) {
+    const c = g.p.get(i);
+    if (c) { if (c[1] !== P.id) { out.why ||= 'owner'; out.who = c[1]; continue; } refund(P, c[0]); g.p.delete(i); out.paves.push(i); }
+    else if (S.g[i] === R.G.SOIL) { if (S.o[i] !== R.O.NONE) { out.why ||= 'crop'; continue; } S.g[i] = R.G.GRASS; out.soil.push(i); }
+    else continue;
+    out.done.push(i);
   }
   return out;
 }

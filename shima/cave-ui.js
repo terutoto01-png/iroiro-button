@@ -1,6 +1,6 @@
-import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=15';
-import { drawGear } from './gear-art.js?v=5';
-import { ITEMS, untilReset } from './rules.js?v=26';
+import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=16';
+import { FOE_H, HIT, burst, drawFoe, drawTool, reach, slash, styleOf, swing } from './cave-art.js?v=2';
+import { ITEMS, untilReset } from './rules.js?v=27';
 
 const oreColors = { iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
 const oreNames = { iron: '鉄', silver: '銀', gold: '金', shard: '水晶', gem: '宝石', star: 'ほしのかけら' };
@@ -13,7 +13,7 @@ const palettes = [
   ['#291828', '#3e233c', '#573252'],
 ];
 
-export function caveView({ finish, sheet, button, footer, bag, avatar, send, sound, drawEmoji, now }) {
+export function caveView({ finish, sheet, button, footer, bag, avatar, hero, send, sound, drawEmoji, now }) {
   const el = (tag, cls = '') => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -49,8 +49,8 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
 
   // 5. 横スクロールキャンバス
   const board = el('canvas', 'cavern side');
-  board.width = 700;
-  board.height = 310;
+  board.width = 1400; // 700×310 を 2ばいで かく（iPad・スマホで ぼやけない）
+  board.height = 620;
 
   // 6. 今回の収穫
   const lootEl = el('div', 'caveLoot');
@@ -80,13 +80,30 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
     lockedAt = 0,
     lastSec = -1,
     scrollX = 0,
-    lungeAt = 0,
-    hurtAt = 0,
-    enterNodeAt = 0,
+    shown = null, // いま えに でている ところ。サーバーの こたえ（state）に、うごきに あわせて おいつく
+    cues = [],
+    move = null, // いま うごいている ほう { who: 'me'|'foe'|'mine', at, ms }
+    walkAt = -9999,
+    fadeAt = -9999,
+    hitFoe = -9999,
+    hitMe = -9999,
+    deadAt = 0,
+    openAt = 0,
+    foeHp = 0,
+    lastT = 0,
     bannerMsg = 'どうくつへ 出発！';
 
+  const WALK = 700, SWING = 440, FOE_AT = 520, FOE_MS = 560;
+  const sync = () => { shown = { d: structuredClone(state.d), floor: state.floor }; };
+  const cue = (ms, f) => cues.push({ at: performance.now() + ms, f });
+  const flush = () => { for (const q of cues.splice(0)) q.f(performance.now()); };
+  const say = (text) => { bannerMsg = text; refresh(); };
+  const isFoe = (e) => e?.kind === 'enemy' || e?.kind === 'boss';
+  const targetX = (e) => (isFoe(e) ? 478 : 330); // てきとは はなれて むきあう。ほかは すぐ そばまで いく
+  // つぎの ところへ あるく
+  function walk(ms = 0) { cue(ms, (t) => { sync(); walkAt = t; deadAt = openAt = 0; move = null; foeHp = shown.d.target?.hp || 0; refresh(); }); return ms + WALK; }
   function addPopup(x, y, text, color = '#fff7cc') {
-    popups.push({ x, y, text, color, born: performance.now() });
+    popups.push({ x, y: Math.max(56, y), text, color, born: performance.now() });
     if (popups.length > 10) popups.shift();
   }
 
@@ -104,138 +121,74 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
   }
 
   function update(m) {
-    const prevZ = state?.d?.z;
-    const prevNode = state?.d?.node;
-    const prevWeek = state?.d?.week;
+    const prevWeek = state?.d?.week, tNow = performance.now(), { d, outcome } = m, r = outcome?.result;
+    if (cues.length && (m.result === 'enter' || (r && !['eat', 'ganbari', 'cd', 'invalid'].includes(r)) || (prevWeek !== undefined && prevWeek !== d.week))) flush();
     state = m;
-    const { d, outcome } = m;
-    const tNow = performance.now();
-
-    if (prevWeek !== undefined && prevWeek !== d.week) {
-      koAt = 0;
-      pending = false;
-      bannerMsg = '🌅 新しい1週間！ 地下1階から スタート！';
-      nextStep = tNow + 700;
-    } else if (m.result === 'enter') {
-      pending = false;
-      koAt = 0;
-      enterNodeAt = tNow;
-      nextStep = tNow + 650;
-      bannerMsg = d.won
-        ? '🏆 今週のダンジョンは 制覇済み！ 次の月曜にリセット'
-        : d.cleared > 0
-          ? '⏭️ B' + d.cleared + 'までスキップ！ 地下' + (d.z + 1) + '階から スタート'
-          : '🏃 地下1階 スタート！ 自動で 進むよ';
-    } else if (outcome) {
-      const r = outcome.result;
-      if (r === 'eat') {
-        addPopup(185, 165, (ITEMS[outcome.food]?.e || '🍙') + ' HP+' + outcome.heal, '#98f5b1');
-        bannerMsg = (ITEMS[outcome.food]?.e || '🍙') + ' を食べて HPが ' + outcome.heal + ' 回復！';
-        sound.pop();
-      } else if (r === 'ganbari') {
-        addPopup(185, 150, '🔥 がんばり！', '#ffcf56');
-        bannerMsg = '🔥 がんばり発動！ 次の攻撃と防御がアップ！';
-        sound.chime();
-      } else if (r !== 'cd' && r !== 'invalid') {
-        pending = false;
-        if (outcome.item) loot[outcome.item] = (loot[outcome.item] || 0) + (outcome.qty || 1);
-        if (r === 'mineHit') {
-          lungeAt = tNow;
-          addPopup(490, 175, '⛏️ -' + outcome.dmg, '#fff0a8');
-          bannerMsg = '⛏️ 鉱脈を ほっているよ！';
-          sound.pop();
-        } else if (r === 'mined') {
-          lungeAt = tNow;
-          addPopup(490, 165, (ITEMS[outcome.item]?.e || '⛏️') + ' +' + outcome.qty, '#ffe66d');
-          bannerMsg = '⛏️ ' + (oreNames[outcome.item] || '鉱石') + ' ×' + outcome.qty + ' をゲット！';
-          sound.pop();
-        } else if (r === 'event') {
-          if (outcome.ev === 'spring') {
-            addPopup(185, 165, '💧 HP+' + outcome.heal, '#7ce8ff');
-            bannerMsg = '💧 いやしの泉！ HPが ' + outcome.heal + ' 回復した！';
-            sound.chime();
-          } else if (outcome.ev === 'vein') {
-            addPopup(490, 165, '🔷 +1', '#7ce8ff');
-            bannerMsg = '✨ キラキラ鉱脈！ 水晶を みつけた！';
-            sound.chime();
-          } else if (outcome.ev === 'pouch') {
-            addPopup(490, 165, '🍙 +1', '#ffe66d');
-            bannerMsg = '🎒 旅人のわすれもの！ おにぎりを 拾った！';
-            sound.chime();
-          } else if (outcome.ev === 'coins') {
-            addPopup(490, 165, '🪙 +' + outcome.money, '#ffe66d');
-            bannerMsg = '🪙 落ちていたコイン！ ' + outcome.money + '円を ゲット！';
-            sound.chime();
-          } else if (outcome.ev === 'campfire') {
-            addPopup(185, 155, '🔥 勇気UP！', '#ffcf56');
-            bannerMsg = '🔥 勇気のたき火！ 自動で がんばり発動！';
-            sound.chime();
-          } else if (outcome.ev === 'box') {
-            addPopup(490, 165, (ITEMS[outcome.item]?.e || '📦') + ' +1', '#ffe66d');
-            bannerMsg = '📦 ふしぎな小箱から ' + (oreNames[outcome.item] || 'お宝') + '！';
-            sound.chime();
-          } else if (outcome.ev === 'done') {
-            bannerMsg = '👣 ここは もう とった あと。 先へ進もう！';
-          } else if (outcome.ev === 'herbs') {
-            addPopup(185, 165, '🌿 HP+' + outcome.heal + (outcome.item ? ' 🍎+1' : ''), '#98f5b1');
-            bannerMsg = outcome.item ? '🌿 薬草のしげみ！ HP回復＆りんごゲット！' : '🌿 薬草のしげみ！ HPが 回復した！';
-            sound.chime();
-          } else {
-            if (outcome.edmg > 0) {
-              hurtAt = tNow;
-              addPopup(185, 165, '-' + outcome.edmg, '#ff7d6b');
-              bannerMsg = '🪨 落石！ HP -' + outcome.edmg;
-            } else {
-              addPopup(185, 165, '🛡️ ガード！', '#9ee8ff');
-              bannerMsg = '🛡️ 落石を しっかり防いだ！';
-            }
-            sound.pop();
-          }
-        } else if (r === 'chest') {
-          addPopup(490, 160, (ITEMS[outcome.item]?.e || '🎁') + ' +' + outcome.qty, '#ffe66d');
-          bannerMsg = '🎁 宝箱から ' + (oreNames[outcome.item] || 'お宝') + ' ×' + outcome.qty + '！';
-          sound.chime();
-        } else if (r === 'clash') {
-          lungeAt = tNow;
-          hurtAt = tNow;
-          addPopup(490, 165, (outcome.boosted ? '🔥 ' : '⚔️ ') + '-' + outcome.dmg, outcome.boosted ? '#ffd34e' : '#ffb399');
-          if (outcome.counter) addPopup(490, 130, '🛡️ 反撃-' + outcome.counter, '#9ee8ff');
-          addPopup(185, 165, '-' + outcome.edmg, '#ff7d6b');
-          bannerMsg = '⚔️ 攻撃 -' + outcome.dmg + ' ／ ダメージ -' + outcome.edmg;
-          sound.pop();
-        } else if (r === 'beat') {
-          lungeAt = tNow;
-          addPopup(490, 160, '💥 たおした！', '#ffe66d');
-          bannerMsg = '💥 敵を たおした！ 先へ進もう！';
-          sound.chime();
-        } else if (r === 'down') {
-          lungeAt = tNow;
-          addPopup(490, 150, '🎉 フロア突破！', '#ffe66d');
-          bannerMsg = '🎉 ボス撃破！ 地下' + (d.z + 1) + '階へ！';
-          sound.chime();
-        } else if (r === 'won') {
-          lungeAt = tNow;
-          addPopup(490, 145, '🌟 全踏破！', '#ffe66d');
-          bannerMsg = '🏆 地下6階 古代ドラゴン撃破！ 今週クリア！';
-          sound.chime();
-        } else if (r === 'ko') {
-          hurtAt = tNow;
-          koAt = tNow;
-          addPopup(185, 155, '💫 くるくる…', '#ffb399');
-          bannerMsg = '💫 HPが0に！ くるくるして 島に戻るよ…';
-          sound.pop();
-        }
-        nextStep = tNow + (r === 'down' ? 1150 : 820);
-      }
-    }
-
-    if (prevZ !== d.z || prevNode !== d.node) enterNodeAt = tNow;
+    if ((prevWeek !== undefined && prevWeek !== d.week) || m.result === 'enter' || !shown) {
+      cues.length = 0; koAt = 0; pending = false;
+      bannerMsg = prevWeek !== undefined && prevWeek !== d.week ? '🌅 新しい1週間！ 地下1階から スタート！'
+        : d.won ? '🏆 今週のダンジョンは 制覇済み！ 次の月曜にリセット'
+          : d.cleared > 0 ? '⏭️ B' + d.cleared + 'までスキップ！ 地下' + (d.z + 1) + '階から スタート' : '🏃 地下1階 スタート！ 自動で 進むよ';
+      sync(); walkAt = tNow; deadAt = openAt = 0; move = null; foeHp = d.target?.hp || 0; nextStep = tNow + WALK + 80;
+    } else if (r === 'eat') {
+      if (cues.length) shown.d.hp = Math.min(d.maxHp, shown.d.hp + outcome.heal); else sync();
+      addPopup(185, 120, (ITEMS[outcome.food]?.e || '🍙') + ' HP+' + outcome.heal, '#98f5b1');
+      bannerMsg = (ITEMS[outcome.food]?.e || '🍙') + ' を食べて HPが ' + outcome.heal + ' 回復！'; sound.pop();
+    } else if (r === 'ganbari') {
+      shown.d.ganbari = d.ganbari; shown.d.ganbariAt = d.ganbariAt;
+      addPopup(185, 110, '🔥 がんばり！', '#ffcf56'); bannerMsg = '🔥 がんばり発動！ 次の攻撃と防御がアップ！'; sound.chime();
+    } else if (r && r !== 'cd' && r !== 'invalid') { pending = false; if (r === 'stale') { sync(); nextStep = tNow + 400; } else nextStep = tNow + act(outcome); }
     refresh();
   }
 
+  // サーバーの けっか 1つを、じゅんばんの ある うごきに する。もどりち = つぎを たのむ までの ミリびょう
+  function act(o) {
+    const r = o.result, e = shown.d.target || {}, item = o.item && (ITEMS[o.item]?.e || '🎁'), tx = targetX(e), top = 232 - (FOE_H[e.k] || 60) * (e.kind === 'boss' ? 1.55 : 1.28), go = (who, ms) => { move = { who, at: performance.now(), ms }; };
+    if (o.item) loot[o.item] = (loot[o.item] || 0) + (o.qty || 1);
+    if (r === 'mineHit' || r === 'mined') {
+      go('mine', 420);
+      cue(420 * HIT, (t) => { hitFoe = t; shown.d.target.hp = Math.max(0, shown.d.target.hp - o.dmg); shown.d.ganbari = 0; sound.pop(); if (r === 'mined') { deadAt = t; addPopup(tx, 130, item + ' +' + o.qty, '#ffe66d'); say('⛏️ ' + (oreNames[o.item] || '鉱石') + ' ×' + o.qty + ' をゲット！'); } else { addPopup(tx, 150, '-' + o.dmg, '#fff0a8'); say('⛏️ 鉱脈を ほっているよ！'); } });
+      return r === 'mined' ? walk(640) + 60 : 520;
+    }
+    if (r === 'chest') {
+      openAt = performance.now(); cue(260, () => { addPopup(tx, 120, item + ' +' + o.qty, '#ffe66d'); sound.chime(); say('🎁 宝箱から ' + (oreNames[o.item] || 'お宝') + ' ×' + o.qty + '！'); }); return walk(950) + 60;
+    }
+    if (o.ev) { // できごと（落石で たおれる ときも）
+      if (o.ev === 'done') { say('👣 ここは もう とった あと。 先へ進もう！'); return walk(120) + 60; }
+      openAt = performance.now();
+      const [mine, text, col, msg] = {
+        spring: [1, '💧 HP+' + o.heal, '#7ce8ff', '💧 いやしの泉！ HPが ' + o.heal + ' 回復した！'], vein: [0, '🔷 +1', '#7ce8ff', '✨ キラキラ鉱脈！ 水晶を みつけた！'], pouch: [0, '🍙 +1', '#ffe66d', '🎒 旅人のわすれもの！ おにぎりを 拾った！'],
+        coins: [0, '🪙 +' + o.money, '#ffe66d', '🪙 落ちていたコイン！ ' + o.money + '円を ゲット！'], campfire: [1, '🔥 勇気UP！', '#ffcf56', '🔥 勇気のたき火！ 自動で がんばり発動！'], box: [0, item + ' +1', '#ffe66d', '📦 ふしぎな小箱から ' + (oreNames[o.item] || 'お宝') + '！'],
+        herbs: [1, '🌿 HP+' + o.heal + (o.item ? ' 🍎+1' : ''), '#98f5b1', o.item ? '🌿 薬草のしげみ！ HP回復＆りんごゲット！' : '🌿 薬草のしげみ！ HPが 回復した！'],
+        rockfall: [1, o.edmg > 0 ? '-' + o.edmg : '🛡️ ガード！', o.edmg > 0 ? '#ff7d6b' : '#9ee8ff', o.edmg > 0 ? '🪨 落石！ HP -' + o.edmg : '🛡️ 落石を しっかり防いだ！'],
+      }[o.ev];
+      cue(o.ev === 'rockfall' ? 420 : 240, (t) => { addPopup(mine ? 185 : tx, 120, text, col); if (o.heal) shown.d.hp = Math.min(shown.d.maxHp, shown.d.hp + o.heal); if (o.ev === 'rockfall') { hitMe = t; shown.d.hp = Math.max(0, shown.d.hp - o.edmg); sound.pop(); } else sound.chime(); say(msg); if (r === 'ko') faint(); });
+      return r === 'ko' ? 3000 : walk(850) + 60;
+    }
+    // ---- たたかい: ① こちらの ばん → ② てきの ばん（→ よろいの はんげき）----
+    const end = ['beat', 'down', 'won'].includes(r), first = end && o.edmg === undefined, name = e.name || 'てき';
+    go('me', SWING); say((o.boosted ? '🔥 がんばり こうげき！' : '⚔️ きみの こうげき！'));
+    const defeat = (ms) => {
+      cue(ms, (t) => { deadAt = t; shown.d.target.hp = 0; sound.chime(); addPopup(tx, top + 14, r === 'won' ? '🌟 全踏破！' : r === 'down' ? '🎉 フロア突破！' : '💥 たおした！', '#ffe66d'); if (item) addPopup(tx, top + 50, item + ' +' + o.qty, '#ffe66d'); say(r === 'won' ? '🏆 地下6階 古代ドラゴン撃破！ 今週クリア！' : r === 'down' ? '🎉 ボス撃破！ 地下' + (state.d.z + 1) + '階へ！' : '💥 ' + name + 'を たおした！ 先へ進もう！'); });
+      if (r === 'beat') return walk(ms + 520) + 60;
+      if (r === 'won') { cue(ms + 900, () => { sync(); refresh(); }); return ms + 1000; }
+      cue(ms + 900, (t) => { fadeAt = t; }); return walk(ms + 1200) + 60; // くらく なっている あいだに つぎの かいへ
+    };
+    cue(SWING * HIT, (t) => { hitFoe = t; shown.d.ganbari = 0; shown.d.target.hp = Math.max(0, shown.d.target.hp - o.dmg); addPopup(tx + 56, top + 14, (o.boosted ? '🔥 ' : '') + '-' + o.dmg, o.boosted ? '#ffd34e' : '#fff0a8'); sound.pop(); });
+    if (first) return defeat(SWING * HIT + 60);
+    cue(FOE_AT, () => { go('foe', FOE_MS); say('👾 ' + name + 'の こうげき！'); });
+    const hit = FOE_AT + FOE_MS * HIT;
+    cue(hit, (t) => { hitMe = t; shown.d.hp = Math.max(0, shown.d.hp - o.edmg); addPopup(185, 100, '-' + o.edmg, '#ff7d6b'); sound.pop(); refresh(); if (r === 'ko') faint(); });
+    if (r === 'ko') return 4000;
+    if (o.counter) cue(hit + 130, (t) => { hitFoe = t; shown.d.target.hp = Math.max(0, shown.d.target.hp - o.counter); addPopup(tx + 40, top + 30, '🛡️ はんげき -' + o.counter, '#9ee8ff'); });
+    if (end) return defeat(hit + 200);
+    cue(FOE_AT + FOE_MS + 60, () => { move = null; sync(); refresh(); }); return FOE_AT + FOE_MS + 100;
+  }
+  function faint() { cue(260, (t) => { koAt = t; say('💫 HPが0に！ くるくるして 島に戻るよ…'); sound.pop(); }); }
+
   function refresh() {
-    if (!state) return;
-    const { d, floor } = state;
+    if (!shown) return;
+    const { d, floor } = shown;
     const gear = loadout(bag(), ITEMS);
 
     // 1. フロアピル（B1〜B6）
@@ -328,10 +281,13 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
   }
 
   const c = board.getContext('2d');
+  c.scale(2, 2);
   function paint(t) {
-    if (!state) return;
-    const { d } = state;
-    const gear = loadout(bag(), ITEMS);
+    t = performance.now(); // うごきの はじまりと おなじ とけいで はかる（rAF の t は すこし まえ）
+    if (!shown) return;
+    for (let k; (k = cues.findIndex((q) => q.at <= t && !cues.some((o) => o.at < q.at))) >= 0; ) cues.splice(k, 1)[0].f(t);
+    const { d } = shown, dt = Math.min(60, t - lastT); lastT = t;
+    const gear = loadout(bag(), ITEMS), walking = t - walkAt < WALK;
 
     // KO くるくる演出が終わったら自動で島へ帰還
     if (koAt) {
@@ -344,7 +300,7 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
         pending = false;
         nextStep = t + 400;
       }
-      if (!returning && !document.hidden && !pending && !d.won && t >= nextStep) step();
+      if (!returning && !document.hidden && !pending && !cues.length && !d.won && t >= nextStep) step();
     }
 
     // がんばりボタンのクールタイム表示更新
@@ -372,11 +328,14 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
 
     // ---- 横スクロール描画 ----
     const [bg, wall, ground] = palettes[d.z] || palettes[0];
-    if (!koAt && !d.won) scrollX = (scrollX + 1.4) % 140;
+    if (walking) scrollX = (scrollX + (dt * 330) / WALK) % 1400; // あるいて いる ときだけ すすむ
     const wave = Math.sin(t / 180);
 
+    c.save();
+    const jolt = Math.max(0, 1 - (t - Math.max(hitMe, hitFoe)) / 170) * 5;
+    c.translate(Math.sin(t / 11) * jolt, Math.cos(t / 9) * jolt * 0.6);
     c.fillStyle = bg;
-    c.fillRect(0, 0, 700, 310);
+    c.fillRect(-10, -10, 720, 330);
 
     // 奥の鍾乳洞アーチ（パララックス）
     c.fillStyle = wall;
@@ -400,187 +359,85 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
 
     // 地面
     c.fillStyle = ground;
-    c.fillRect(0, 232, 700, 78);
+    c.fillRect(-10, 232, 720, 90);
     c.fillStyle = '#ffffff18';
-    c.fillRect(0, 232, 700, 6);
+    c.fillRect(-10, 232, 720, 6);
     c.fillStyle = '#00000024';
-    for (let x = -scrollX; x < 840; x += 70) {
+    for (let x = -(scrollX % 70); x < 840; x += 70) {
       c.beginPath();
       c.roundRect(x + 12, 252, 44, 14, 6);
       c.fill();
     }
 
-    // プレイヤー描画（左）
-    const lunge = Math.max(0, 1 - (t - lungeAt) / 260);
-    const hurt = Math.max(0, 1 - (t - hurtAt) / 260);
-    let px = 185 + Math.sin(lunge * Math.PI) * 58 - Math.sin(hurt * Math.PI) * 18;
-    let py = 200 + Math.abs(wave) * -5;
-    c.save();
-    if (koAt) {
-      const k = Math.min(1, (t - koAt) / 1450);
-      px = 185 - k * 210;
-      py = 195 - Math.sin(k * Math.PI) * 45;
-      c.translate(px, py);
-      c.rotate(-k * Math.PI * 6); // くるくる回転！
-    } else {
-      c.translate(px, py);
-    }
-    // 影
-    if (!koAt) {
-      c.fillStyle = '#00000045';
-      c.beginPath();
-      c.ellipse(0, 34, 34, 10, 0, 0, Math.PI * 2);
-      c.fill();
-    }
-    // がんばりオーラ
-    if (d.ganbari && !koAt) {
-      c.strokeStyle = '#ffcf48';
-      c.lineWidth = 6;
-      c.beginPath();
-      c.arc(0, 0, 44 + wave * 3, 0, Math.PI * 2);
-      c.stroke();
-    }
-    c.fillStyle = hurt > 0.2 ? '#ff8b7b' : '#f9d36c';
-    c.beginPath();
-    c.arc(0, 0, 34, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#fff4ce';
-    c.beginPath();
-    c.arc(0, 0, 29, 0, Math.PI * 2);
-    c.fill();
-    drawEmoji(c, avatar, 0, 2, 48);
-    if (gear.weapon) drawGear(c, gear.weapon, 28, 4, 44);
-    if (gear.armor) drawGear(c, gear.armor, -24, 14, 36);
-    if (koAt) drawEmoji(c, '💫', 0, -44, 34);
-    c.restore();
+    // うごきの ぐあい
+    const FY = 246, target = d.won ? null : d.target, foe = isFoe(target), tx0 = targetX(target), wp = Math.min(1, (t - walkAt) / WALK), tx = tx0 + (1 - wp) * 330;
+    const ph = (who) => (move?.who === who ? Math.min(1, (t - move.at) / move.ms) : 0), am = ph('me'), af = ph('foe'), pick = ph('mine');
+    const boss = !foe ? 1 : target.kind === 'boss' ? 1.55 : 1.28, ko = koAt ? Math.min(1, (t - koAt) / 1450) : 0;
+    const hurtMe = Math.max(0, 1 - (t - hitMe) / 300), hurtFoe = Math.max(0, 1 - (t - hitFoe) / 260), style = foe ? styleOf(target) : '';
 
-    // 遭遇ターゲット描画（右からスライドイン）
-    const target = d.target;
-    if (target && !d.won) {
-      const slide = Math.min(1, (t - enterNodeAt) / 280);
-      const tx = 490 + (1 - slide) * 180;
-      const ty = 198;
-      c.save();
-      c.translate(tx, ty);
-      c.fillStyle = '#00000045';
-      c.beginPath();
-      c.ellipse(0, 36, 40, 11, 0, 0, Math.PI * 2);
-      c.fill();
-
-      if (target.kind === 'mine') {
-        const col = oreColors[target.ore] || '#f49a63';
-        c.fillStyle = '#747087';
-        c.beginPath();
-        c.roundRect(-42, -26, 84, 60, 18);
-        c.fill();
-        c.fillStyle = col;
-        for (const dx of [-18, 12]) {
-          c.beginPath();
-          c.moveTo(dx - 12, 8);
-          c.lineTo(dx, -36);
-          c.lineTo(dx + 14, -4);
-          c.lineTo(dx + 4, 18);
-          c.closePath();
-          c.fill();
-        }
-        drawEmoji(c, '⛏️', 0, -48 + wave * 3, 30);
-      } else if (target.kind === 'event') {
-        c.fillStyle = '#ffffff22';
-        c.beginPath();
-        c.arc(0, -4, 42 + wave * 3, 0, Math.PI * 2);
-        c.fill();
-        drawEmoji(c, target.icon || '✨', 0, 0, 56);
+    function drawHero() {
+      const x = 185 + reach(am) * (tx0 - 185 - 66 * boss) - Math.sin(hurtMe * Math.PI) * 24, hop = d.won ? Math.abs(Math.sin(t / 190)) * 22 : am > 0.26 && am < HIT ? Math.sin(((am - 0.26) / (HIT - 0.26)) * Math.PI) * 26 : 0;
+      c.fillStyle = '#00000045'; if (!koAt) { c.beginPath(); c.ellipse(x, FY + 3, 34 - hop * 0.4, 9, 0, 0, Math.PI * 2); c.fill(); }
+      c.save(); c.translate(x - ko * 215, FY - hop - Math.sin(ko * Math.PI) * 60);
+      if (koAt) { c.translate(0, -55); c.rotate(-ko * Math.PI * 6); c.translate(0, 55); }
+      if (d.ganbari && !koAt) { const g = c.createRadialGradient(0, -48, 20, 0, -48, 76 + wave * 5); g.addColorStop(0, 'rgba(255,190,50,.75)'); g.addColorStop(1, 'rgba(255,120,30,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, -48, 84, 0, Math.PI * 2); c.fill(); }
+      if (hurtMe > 0 && Math.floor(t / 55) % 2) c.globalAlpha = 0.45;
+      c.rotate(-hurtMe * 0.22 + (am > 0.26 && am < 0.62 ? 0.16 : walking ? 0.05 : 0)); c.scale(2.25, 2.25);
+      const lift = hero(c, walking ? t / 95 : 0, walking || koAt ? 0 : Math.sin(t / 330) * 0.8);
+      if (gear.armor) { c.save(); c.translate(0, -13 - lift); drawTool(c, gear.armor, 0.58, 21); c.restore(); }
+      if (!koAt) { const p = pick || am, k = target?.kind === 'mine' ? 'pick' : gear.weapon || 'pick'; c.save(); c.translate(13, -16 - lift); drawTool(c, k, walking ? 0.3 + Math.sin(t / 95) * 0.1 : swing(p), 34); c.fillStyle = '#ffe0bd'; c.beginPath(); c.arc(0, 0, 4, 0, Math.PI * 2); c.fill(); c.restore(); }
+      else drawEmoji(c, '💫', 0, -60, 22);
+      c.restore(); return x;
+    }
+    function drawTarget() {
+      const gone = deadAt ? Math.min(1, (t - deadAt) / 480) : 0, open = openAt ? Math.min(1, (t - openAt) / 300) : 0, bye = openAt ? Math.max(0, Math.min(1, (t - openAt - 650) / 280)) : 0;
+      const near = style === 'shot' || style === 'breath' ? 0.12 : 1, rx = reach(af) * near, jump = style === 'jump' && af > 0.26 && af < 0.95 ? (af < HIT ? Math.sin(((af - 0.26) / (HIT - 0.26)) * Math.PI) * 78 + ((af - 0.26) / (HIT - 0.26)) * 26 : (1 - (af - HIT) / 0.45) * 26 + Math.sin(((af - HIT) / 0.45) * Math.PI) * 30) : style === 'dive' && af > 0 && af < 1 ? Math.sin(Math.min(1, af / HIT) * Math.PI) * 60 - Math.max(0, reach(af)) * 14 : 0;
+      const x = tx - rx * (tx0 - 185 - 62 * boss) + Math.sin(hurtFoe * Math.PI) * 22;
+      if (!gone || foe) { c.fillStyle = '#00000045'; c.globalAlpha = 1 - Math.max(gone, bye); c.beginPath(); c.ellipse(x, FY + 3, Math.max(8, 40 * boss - Math.max(0, jump) * 0.2), 10, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
+      c.save(); c.translate(x, FY - jump);
+      if (foe) {
+        c.scale(boss, boss); drawFoe(c, target, { t, a: af, flash: t - hitFoe < 90, hurt: hurtFoe, dead: gone });
+        if (target.kind === 'boss' && !gone) drawEmoji(c, '👑', target.k === 'dragon' ? -12 : 0, -(FOE_H[target.k] || 60) - 10 + wave * 2, 27);
+      } else if (target.kind === 'mine') {
+        if (gone) for (let k = 0; k < 7; k++) { const u = gone, a = k * 0.9; c.globalAlpha = 1 - u; c.fillStyle = k % 2 ? '#747087' : oreColors[target.ore] || '#f49a63'; c.beginPath(); c.arc(Math.cos(a) * 62 * u, -26 - Math.sin(u * 3) * 46 + Math.sin(a) * 26, 9, 0, 7); c.fill(); }
+        else { c.translate(Math.sin(t / 14) * hurtFoe * 5, 0); c.fillStyle = '#747087'; c.beginPath(); c.moveTo(-46, 0); c.lineTo(-40, -42); c.lineTo(-14, -62); c.lineTo(22, -58); c.lineTo(44, -30); c.lineTo(48, 0); c.closePath(); c.fill(); c.fillStyle = '#8e8aa3'; c.beginPath(); c.moveTo(-36, -38); c.lineTo(-14, -56); c.lineTo(16, -52); c.lineTo(-6, -36); c.closePath(); c.fill(); c.fillStyle = oreColors[target.ore] || '#f49a63'; for (const [dx, dy, k] of [[-20, -18, 1], [16, -30, 1.1], [26, -8, 0.7]]) { c.beginPath(); c.moveTo(dx - 11 * k, dy + 5 * k); c.lineTo(dx, dy - 15 * k); c.lineTo(dx + 11 * k, dy); c.lineTo(dx + 2 * k, dy + 13 * k); c.closePath(); c.fill(); } }
       } else if (target.kind === 'chest') {
-        c.fillStyle = '#ffd25355';
-        c.beginPath();
-        c.arc(0, 0, 44 + wave * 3, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#763e29';
-        c.beginPath();
-        c.roundRect(-36, -24, 72, 54, 10);
-        c.fill();
-        c.fillStyle = '#f99c38';
-        c.beginPath();
-        c.roundRect(-35, -26, 70, 22, 8);
-        c.fill();
-        c.fillStyle = '#ffd363';
-        c.fillRect(-26, -26, 10, 54);
-        c.fillRect(16, -26, 10, 54);
-        drawEmoji(c, '✨', 28, -32, 26);
+        c.globalAlpha = 1 - bye; if (open) { const g = c.createRadialGradient(0, -36, 4, 0, -36, 78 * open); g.addColorStop(0, 'rgba(255,236,140,.95)'); g.addColorStop(1, 'rgba(255,220,90,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, -36, 80, 0, 7); c.fill(); }
+        c.fillStyle = '#763e29'; c.beginPath(); c.roundRect(-38, -38, 76, 40, 8); c.fill(); c.save(); c.translate(38, -34); c.rotate(open * 0.62); c.fillStyle = '#f99c38'; c.beginPath(); c.roundRect(-78, -26, 80, 28, [16, 16, 4, 4]); c.fill(); c.fillStyle = '#ffd363'; c.fillRect(-66, -26, 10, 28); c.fillRect(-20, -26, 10, 28); c.restore(); c.fillStyle = '#ffd363'; c.fillRect(-28, -34, 10, 36); c.fillRect(18, -34, 10, 36); c.fillRect(-7, -38, 14, 14); if (!open) drawEmoji(c, '✨', 32, -66, 24);
       } else {
-        // 敵・ボス
-        const big = target.kind === 'boss' ? 1.18 : 1;
-        c.scale(big, big);
-        c.translate(0, wave * 4);
-        const k = target.k;
-        if (k === 'golem') {
-          c.fillStyle = '#8d9cb0';
-          c.beginPath();
-          c.roundRect(-34, -34, 68, 62, 12);
-          c.fill();
-          c.fillStyle = '#3ae8ff';
-          c.beginPath();
-          c.arc(-13, -12, 6, 0, Math.PI * 2);
-          c.arc(13, -12, 6, 0, Math.PI * 2);
-          c.fill();
-        } else if (k === 'dragon') {
-          c.fillStyle = '#9c2c44';
-          c.beginPath();
-          c.arc(0, -2, 34, 0, Math.PI * 2);
-          c.fill();
-          c.fillStyle = '#ffe052';
-          c.beginPath();
-          c.arc(-13, -8, 6, 0, Math.PI * 2);
-          c.arc(13, -8, 6, 0, Math.PI * 2);
-          c.fill();
-          drawEmoji(c, '🐉', 0, -4, 52);
-        } else if (k === 'bat') {
-          c.fillStyle = '#6c5ce7';
-          c.beginPath();
-          c.moveTo(-46, -12); c.quadraticCurveTo(-24, -34, -10, -8); c.lineTo(-34, 14); c.closePath();
-          c.moveTo(46, -12); c.quadraticCurveTo(24, -34, 10, -8); c.lineTo(34, 14); c.closePath();
-          c.fill();
-          c.fillStyle = '#4a3d9e';
-          c.beginPath(); c.arc(0, 0, 22, 0, Math.PI * 2); c.fill();
-          c.fillStyle = '#ffe052';
-          c.beginPath(); c.arc(-8, -4, 4, 0, Math.PI * 2); c.arc(8, -4, 4, 0, Math.PI * 2); c.fill();
-        } else {
-          const col = k === 'fire' ? '#ff8b3d' : k === 'king' ? '#cb80ff' : '#78dcb7';
-          c.fillStyle = col;
-          c.beginPath();
-          c.arc(0, -2, 32, 0, Math.PI * 2);
-          c.fill();
-          c.beginPath();
-          c.roundRect(-38, 2, 76, 26, 13);
-          c.fill();
-          c.fillStyle = '#201d36';
-          c.beginPath();
-          c.arc(-13, -4, 5, 0, Math.PI * 2);
-          c.arc(13, -4, 5, 0, Math.PI * 2);
-          c.fill();
-        }
-        if (target.kind === 'boss') drawEmoji(c, '👑', 0, -38, 34);
+        const fall = target.ev === 'rockfall', y = fall && openAt ? -34 : -36 - Math.sin(t / 260) * 4; c.globalAlpha = 1 - bye;
+        if (fall) for (let k = 0; k < 4; k++) { const u = openAt ? Math.max(0, Math.min(1, (t - openAt - k * 60) / 330)) : 0; if (u > 0 && u < 1) drawEmoji(c, '🪨', 185 - x + (k - 1.5) * 26, -230 + u * u * 165, 30); }
+        c.fillStyle = '#ffffff22'; c.beginPath(); c.arc(0, y, 44 + wave * 3, 0, Math.PI * 2); c.fill(); drawEmoji(c, target.icon || '✨', 0, y - open * 10, 56 + Math.sin(open * Math.PI) * 18);
       }
-      c.restore();
+      c.restore(); return { x, gone };
+    }
 
-      // ターゲット名 & HPバー
-      if (target.hp > 0) {
-        const bw = 110;
-        c.fillStyle = '#1b172e';
-        c.beginPath();
-        c.roundRect(tx - bw / 2, 246, bw, 12, 6);
-        c.fill();
-        c.fillStyle = target.kind === 'mine' ? '#ffd34e' : '#ff7a66';
-        c.beginPath();
-        c.roundRect(tx - bw / 2 + 2, 248, ((bw - 4) * Math.max(0, target.hp)) / target.max, 8, 4);
-        c.fill();
+    // こうげきする ほうを まえに かく
+    let hx, T = null; if (target && af > 0 && af < 1) { hx = drawHero(); T = drawTarget(); } else { if (target) T = drawTarget(); hx = drawHero(); }
+    // とびどうぐ・きった あと・あたった ひかり
+    const midF = FY - (FOE_H[target?.k] || 60) * boss * 0.5;
+    if (foe && af > 0.24 && af < HIT + 0.02 && style === 'shot') { const u = (af - 0.24) / (HIT - 0.24), x = tx - 40 * boss - u * (tx0 - 215 - 40 * boss), y = FY - 50 - Math.sin(u * Math.PI) * 30; for (let k = 4; k >= 0; k--) { c.globalAlpha = 1 - k * 0.19; c.fillStyle = k ? '#ff8b2d' : '#ffe27a'; c.beginPath(); c.arc(x + k * 13, y + Math.sin(t / 40 + k) * 3, 17 - k * 2.6, 0, 7); c.fill(); } c.globalAlpha = 1; }
+    if (foe && af > 0.28 && af < 0.74 && style === 'breath') { const u = Math.min(1, (af - 0.28) / 0.2), sx = tx - 72 * boss, sy = FY - 88 * boss; for (let k = 0; k < 16; k++) { const p = (k / 16 + t / 420) % 1; if (p > u) continue; c.globalAlpha = (1 - p * 0.5) * Math.min(1, (0.74 - af) / 0.12); c.fillStyle = ['#ff6a2b', '#ffb02e', '#ffe27a'][k % 3]; c.beginPath(); c.arc(sx + (195 - sx) * p, sy + (FY - 55 - sy) * p + Math.sin(k * 5 + t / 60) * 20 * p, 9 + p * 17, 0, 7); c.fill(); } c.globalAlpha = 1; }
+    if (foe && am > 0.3) slash(c, tx - 6, midF, (t - hitFoe) / 260 > 0 && t - hitFoe < 260 ? (t - hitFoe) / 260 : 0, 62 * boss, gear.weapon === 'crystal_blade' ? '#9ff6ff' : gear.weapon === 'star_blade' ? '#ffe98a' : '#fffbe2');
+    if (target && (am > 0 || pick > 0 || af > 0)) burst(c, T.x, target.kind === 'mine' ? FY - 32 : midF, (t - hitFoe) / 320, '#ffe066', 9, 58 * boss);
+    burst(c, hx + 16, FY - 62, (t - hitMe) / 320, '#ff8d6e', 8, 58);
+    // いま だれの ばんか
+    const turn = am > 0 && am < 1 ? [hx, FY - 146, '#ffe066'] : af > 0 && af < 1 ? [T.x, Math.max(24, FY - (FOE_H[target?.k] || 60) * boss - (target.kind === 'boss' ? 58 : 34)), '#ff8d7a'] : null;
+    if (turn && foe) { const y = turn[1] + Math.sin(t / 70) * 4; c.fillStyle = turn[2]; c.strokeStyle = '#1c1830'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); c.moveTo(turn[0] - 13, y - 9); c.lineTo(turn[0] + 13, y - 9); c.lineTo(turn[0], y + 9); c.closePath(); c.stroke(); c.fill(); }
+
+    if (target) {
+      if (target.max > 0) {
+        const bw = foe ? 130 * Math.min(1.3, boss) : 100, w = (h) => ((bw - 4) * Math.max(0, h)) / target.max; foeHp += (target.hp - foeHp) * Math.min(1, dt / 130);
+        c.fillStyle = '#1b172e'; c.beginPath(); c.roundRect(tx - bw / 2, 260, bw, 14, 7); c.fill();
+        c.fillStyle = '#fff3c9'; if (foeHp > target.hp + 0.05) { c.beginPath(); c.roundRect(tx - bw / 2 + 2, 262, w(foeHp), 10, 5); c.fill(); }
+        c.fillStyle = target.kind === 'mine' ? '#ffd34e' : '#ff7a66'; if (target.hp > 0) { c.beginPath(); c.roundRect(tx - bw / 2 + 2, 262, w(target.hp), 10, 5); c.fill(); }
       }
       const label = target.name || target.label || (target.kind === 'chest' ? 'たからばこ' : (oreNames[target.ore] || '') + 'の鉱脈');
-      c.font = '800 18px system-ui, sans-serif';
-      c.textAlign = 'center';
-      c.fillStyle = '#fff7e0';
-      c.fillText(label + (target.atk ? '  ⚔️' + target.atk : ''), tx, 282);
+      c.font = '800 18px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = '#fff7e0';
+      c.fillText(label + (target.atk ? '  ⚔️' + target.atk : ''), tx, 297);
     }
+    c.restore();
+    const dark = t - fadeAt; if (dark < 700) { c.fillStyle = 'rgba(12,8,22,' + (dark < 300 ? dark / 300 : 1 - (dark - 300) / 400) + ')'; c.fillRect(0, 0, 700, 310); }
 
     // フローティング演出テキスト
     for (let k = popups.length - 1; k >= 0; k--) {
@@ -611,5 +468,6 @@ export function caveView({ finish, sheet, button, footer, bag, avatar, send, sou
     },
     update,
     paint,
+    get turn() { return { shown, move, cues: cues.length, pending, koAt, at: performance.now() }; },
   };
 }

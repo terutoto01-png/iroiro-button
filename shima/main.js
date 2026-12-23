@@ -1,24 +1,24 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=14';
-import * as R from './rules.js?v=26';
-import { voyage } from './voyage.js?v=32';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=2';
-import * as A from './art.js?v=10';
-import { drawForage, isArt, watchText } from './forage-art.js?v=4';
+import {meals} from './meals.js?v=15';
+import * as R from './rules.js?v=27';
+import { voyage } from './voyage.js?v=34';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=3';
+import * as A from './art.js?v=11';
+import { drawForage, isArt, watchText } from './forage-art.js?v=5';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=4';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=4';
-import { atelier } from './atelier.js?v=4';
-import {plaza,drawBench} from './plaza.js?v=4';
-import { lifeView } from './life-ui.js?v=2';
-import * as Lf from './life.js?v=2';
-import { mateView } from './mate-ui.js?v=1';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=2';
+import * as Gd from './garden.js?v=5';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=5';
+import { atelier } from './atelier.js?v=5';
+import {plaza,drawBench} from './plaza.js?v=5';
+import { lifeView } from './life-ui.js?v=3';
+import * as Lf from './life.js?v=3';
+import { mateView } from './mate-ui.js?v=2';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=3';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -304,6 +304,7 @@ function tapTile(i) {
     if (!R.cropWet(c, t)) return setTask({ a: 'water', i });
     return walkTo(i);
   }
+  if (P.mode === 'till' && g === R.G.SOIL && o === R.O.NONE) return setTask({ a: 'level', i }); // くわで はたけを くさちに もどす
   if (g === R.G.SOIL && o === R.O.NONE) { const k = P.seed && Vme.bag[P.seed] > 0 ? P.seed : Object.keys(Vme.bag).find(k => R.SEED_TO_CROP[k]); if (k) return setTask({ a: 'plant', i, k }); }
   if (P.mode === 'till' && g === R.G.GRASS && o === R.O.NONE) return setTask({ a: 'till', i });
   const fl = S.garden.d.get(i); if (Gd.isFlower(fl) && fl[2] !== S.day) return setTask({ a: 'gd', i, k: { a: 'wet', i } });
@@ -370,7 +371,7 @@ function fxFor(a, res) {
   if (['build', 'place', 'take', 'deco', 'style', 'expand', 'gift', 'eat', 'buy', 'sell'].includes(a.a)) { if (a.a === 'sell') Sfx.tone(1180, 0.1, 'square', 0.06); return; }
   const x = (a.i % V.W + 0.5) * T, y = (Math.floor(a.i / V.W) + 0.5) * T;
   if (a.a === 'hit') { const o = S.o[a.i]; Sfx.tone(o === R.O.TREE || o === R.O.STUMP ? 220 : 520, 0.08, 'square', 0.08, 0, o === R.O.TREE ? 160 : 380); for (let k = 0; k < 5; k++) fx.push({ x, y: y - 20, vx: (Math.random() - 0.5) * 220, vy: -120 - Math.random() * 160, c: o === R.O.ROCK || o === R.O.BIG ? '#a8a29a' : o === R.O.WEED ? '#6cbf4a' : '#c58a4a', life: 0.6 }); }
-  if (a.a === 'till') { Sfx.tone(160, 0.1, 'triangle', 0.15, 0, 90); for (let k = 0; k < 6; k++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -80 - Math.random() * 120, c: '#8a5a32', life: 0.5 }); }
+  if (a.a === 'till' || a.a === 'level') { Sfx.tone(160, 0.1, 'triangle', 0.15, 0, 90); for (let k = 0; k < 6; k++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -80 - Math.random() * 120, c: a.a === 'level' && k % 2 ? '#7cc94e' : '#8a5a32', life: 0.5 }); }
   if (a.a === 'plant') Sfx.tone(660, 0.12, 'sine', 0.12, 0, 900);
   if (a.a === 'water') { Sfx.noise(0.3, 0.12, 2400); for (let k = 0; k < 8; k++) fx.push({ x: x + (Math.random() - 0.5) * 30, y: y - 40, vx: (Math.random() - 0.5) * 60, vy: 60 + Math.random() * 80, c: '#7fd0ff', life: 0.5 }); }
   for (const [id, k, n] of res.gave || []) if (id === devId) { pop.push({ x, y: y - 40, e: R.ITEMS[k].e, n, life: 1.4 }); Sfx.tone(880, 0.08, 'square', 0.06); Sfx.tone(1320, 0.14, 'square', 0.06, 0.06); }
@@ -1099,7 +1100,7 @@ function bagUi() {
   if (key === bagKey) return; bagKey = key; bagEl.textContent = '';
   const btn = (e, n, sel, on) => { const b = document.createElement('button'); if (typeof e === 'string') b.textContent = e; else b.append(e); if (n) { const c = document.createElement('b'); c.textContent = n; b.append(c); } if (sel) b.className = 'sel'; b.onclick = () => {trip.cancel();resetPlan();project.hidden=true;if(seated!==null){seated=null;sendPose()} on(); Sfx.pop(); }; bagEl.append(b); return b; };
   btn('✋', 0, P.mode === 'hand', () => { if(P.mode==='hand')send({t:'wave'}); P.mode = 'hand'; bagUi(); });
-  if (!inn) { const hoe = btn('', 0, P.mode === 'till', () => { P.mode = P.mode === 'till' ? 'hand' : 'till'; bagUi(); }); hoe.append(hoeIcon()); }
+  if (!inn) { const hoe = btn('', 0, P.mode === 'till', () => { P.mode = P.mode === 'till' ? 'hand' : 'till'; if (P.mode === 'till') notice('くさちを おすと はたけ、はたけを おすと くさちに もどるよ'); bagUi(); }); hoe.append(hoeIcon()); }
   // したの バーは いま つかう ものだけ。ほかの どうぐと もちものは 🎒 の なか（ふえても バーは ながく ならない）
   const seeds = keys.filter(k => R.SEED_TO_CROP[k]), kit = keys.find(k => R.ITEMS[k].kit);
   const picked = inn ? (P.mode === 'item' && Vme.bag[P.sel] > 0 ? P.sel : '') : seeds.includes(P.seed) ? P.seed : seeds[0];
@@ -1346,6 +1347,8 @@ const craft = atelier({
   model(g, t) { const was = ctx; ctx = g; g.save(); g.translate(110, 250); g.scale(3, 3); drawPlayer(0, 0, myAv, colOf(devId), 0, 1, false, t, undefined, devId); g.restore(); g.save(); g.translate(290, 78); g.scale(1.12, 1.12); drawHouse(0, t, { own: devId, lv: V.house.get(R.houseOf(V, devId))?.lv || 0 }); g.restore(); ctx = was; },
 });
 const trip=voyage({
+  // どうくつの じぶん（しまと おなじ ふく・ぼうし。(0,0)=あしもと）。もどりち = からだの うきあがり
+  hero(c, wk, br = 0) { const keep = ctx, run = Math.sin(wk), up = Math.abs(run) * 3 + br; ctx = c; try { for (const k of [-1, 1]) dot(k * 6 + run * k * 3, -2, 5, shade(colOf(devId))); bodyFill(devId, colOf(devId), 0, -15 - up, 12, 13); drawEmoji(ctx, myAv, 0, -36 - up, 30); hatOn(devId, 0, -36 - up, 1); } finally { ctx = keep; } return up; },
   share:(peers,d)=>foodMenu.open(peers,{floor:d.z,day:d.day},null,true),
   state:()=>S,visible:()=>V,player:P,bag:()=>Vme,send,notice,now,avatar:myAv,drawEmoji,sound:Sfx,
   stop(){
@@ -1383,4 +1386,4 @@ const mate = mateView({
   },
 });
 connect(); requestAnimationFrame(loop);
-window.__shima = { craft, life, mate, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };
+window.__shima = { craft, life, mate, trip, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };

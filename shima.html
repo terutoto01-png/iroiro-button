@@ -178,6 +178,7 @@
 #voyage .caveClock{margin:2px 0 0;font-size:12px;opacity:.85}
 #voyage canvas.cavern{height:auto;width:min(100%,46vh);margin:auto;cursor:pointer;touch-action:manipulation}
 @media(max-height:540px){#voyage canvas.cavern{float:left;width:min(48%,62vh);margin-right:10px}#voyage article:has(.cavern){width:min(96vw,700px)}}
+@media(max-height:540px) and (orientation:landscape){#voyage article:has(.cavern.side){display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-auto-rows:min-content;column-gap:12px;width:min(700px,calc(100vw - 144px))}#voyage article:has(.cavern.side)>*{grid-column:2;min-width:0}#voyage article:has(.cavern.side)>header{grid-column:1/-1;grid-row:1}#voyage canvas.cavern.side{grid-column:1;grid-row:2/span 8;float:none;width:100%;margin:0;align-self:start;position:sticky;top:58px}#voyage .caveNodeMap{gap:1px}}
 #voyage .pin{position:absolute;transform:translate(-50%,-50%);font-size:22px;border-radius:50%;background:#fff9e8;padding:1px;box-shadow:0 3px #86623c80}
 #voyage .here{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,calc(-100% - 6px));border-radius:50%;width:34px;height:34px;box-sizing:border-box;background:#ff7054;border:3px solid #fff;box-shadow:0 2px 6px rgba(60,35,10,.5);transition:left .25s linear,top .25s linear}#voyage .here:not(.pal){background:#fff;border-color:#ff5a36}#voyage .here.pal{z-index:2}#voyage .here:after{content:'';position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);border:6px solid transparent;border-bottom:0;border-top-color:#fff}#voyage .here:not(.pal):after{border-top-color:#ff5a36}#voyage .here b,#voyage .here i{position:absolute;font-style:normal;line-height:28px;text-align:center}#voyage .here b{inset:0;font-size:21px}#voyage .here i{right:-10px;top:-12px;font-size:16px;line-height:20px}
 #voyage .pin.goal{background:#ffe06b;outline:3px solid #fff}
@@ -276,6 +277,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=50"></script>
+<script type="module" src="shima/main.js?v=52"></script>
 </body>
 </html>
