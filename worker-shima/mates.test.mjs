@@ -174,3 +174,9 @@ test('しまの にっき: できごとが のこり、るすの あいだの �
   assert.deepEqual(S.diary.at(-1).slice(1), [b.p.id, 'hid', [a.p.id, 'wood']]); assert.equal(f.w.mates.unread(a.p), 1);
   for (let k = 0; k < 90; k++) f.w.mates.note(a.p, 'house'); assert.equal(S.diary.length, M.DIARY_MAX); assert.equal(M.note(S, Date.now(), 'zz', 'come'), true); assert.equal(M.note(S, Date.now(), 'zz', 'come'), false); assert.equal(f.restart().S.diary.length, M.DIARY_MAX);
 });
+test('うめた うえに いえを たてると、プレゼントは うめた ひとに もどる', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'), S = f.w.S; let lot = 0; while (!R.canBuild(S, lot) || !M.hideOk(S, lot + 96 + 1)) lot++;
+  const i = lot + 97; Object.assign(a.p, { x: i % 96 + 0.5, y: Math.floor(i / 96) + 0.5, in: -1 }); a.p.bag.wood = 1; await a.send({ t: 'hid', a: 'put', i, k: 'wood' }); assert.equal(S.hid.length, 1); assert.equal(a.p.bag.wood || 0, 0);
+  a.p.x = 90.5; Object.assign(b.p, { x: lot % 96 + 2, y: Math.floor(lot / 96) + 4, in: -1 }); await b.send({ t: 'do', n: 1, a: 'build', k: 'house', i: lot }); assert(b.last('r').ok, b.last('r').why);
+  assert.equal(S.hid.length, 0); assert.equal(a.p.bag.wood, 1); assert.equal(b.last('hid').del, i);
+});

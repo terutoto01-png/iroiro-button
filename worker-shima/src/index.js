@@ -301,7 +301,7 @@ export class Island extends DurableObject {
       if (res.warm) this.mates.warm(res.warm, P);
       for (const [id, k, n] of res.gave || []) if (id !== P.id) { const q = this.players.get(id); if (q) { q.bag[k] = (q.bag[k] || 0) + n; this.dirty.p.add(id); this.giveTo(id, q); } }
       if (a.a === 'build') this.mates.note(P, 'house'); if (a.a === 'expand') this.mates.note(P, 'wide');
-      if (a.a === 'build') { this.garden.clear(res.tiles); this.life.clear(res.tiles); }
+      if (a.a === 'build') { this.garden.clear(res.tiles); this.life.clear(res.tiles); this.mates.clear(res.tiles); }
       tiles = tiles.concat(res.tiles); if (res.sold) this.dirty.meta = true;
       for (const i of res.houses || []) { this.dirty.h.add(i); this.all({ t: 'h', h: this.hs(i) }, ws); }
     }

@@ -41,6 +41,11 @@ export class Mates {
     if (!r.ok) return w.send(ws, { t: 'seek', ...r }); this.save('seek'); if (r.left === 0) this.note(P, 'seek', w.S.seek.l.length);
     w.all(m.a === 'go' ? { t: 'seek', seek: w.S.seek } : { t: 'seek', k: m.k, by: P.id, left: r.left });
   }
+  clear(tiles) { // いえの したに なった プレゼントは うめた ひとに もどす
+    const w = this.w, S = w.S, on = new Set(tiles), l = S.hid.filter((q) => on.has(q[0])); if (!l.length) return;
+    S.hid = S.hid.filter((q) => !on.has(q[0])); this.save('hid');
+    for (const [i, k, by] of l) { const q = w.players.get(by); if (q) { q.bag[k] = (q.bag[k] || 0) + 1; w.dirty.p.add(by); w.giveTo(by, q); } w.all({ t: 'hid', del: i }); }
+  }
   ball(P, m, now) { // ⚽ けった ときに 1かい くばるだけ
     if (now - (this.kicks.get(P.id) || 0) < M.KICK_GAP - 80) return; const b = M.kickBall(this.w.S, P, m.v, now); if (!b) return;
     this.kicks.set(P.id, now); this.save('ball'); this.w.all({ t: 'ball', ball: b });
