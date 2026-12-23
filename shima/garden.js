@@ -1,7 +1,7 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=24';
+import * as R from './rules.js?v=25';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
@@ -49,7 +49,7 @@ export const newGarden = () => ({ p: new Map(), d: new Map(), seen: [] });
 export const gardenSize = (g) => g.p.size + g.d.size;
 
 export function canPut(S, i) {
-  if (!Number.isInteger(i) || i < 0 || i >= S.W * S.H || S.reserved?.has(i)) return false;
+  if (!Number.isInteger(i) || i < 0 || i >= S.W * S.H || S.reserved?.has(i) || S.taken?.has(i)) return false;
   const g = S.g[i], o = S.o[i];
   if ((g !== R.G.GRASS && g !== R.G.SAND && g !== R.G.PLAZA) || (o !== R.O.NONE && o !== R.O.WEED)) return false;
   if (i === R.FEST_DOOR || i === R.FOOD_DOOR || i === R.GOODS_DOOR || i === S.coast?.start) return false;

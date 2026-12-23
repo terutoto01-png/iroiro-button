@@ -9,6 +9,7 @@ import { initCoast, coastAction } from './src/coast.js';
 import { drawTide } from '../shima/tide-art.js';
 import { Social } from './src/social.js';
 import { Garden } from './src/garden.js';
+import { Life } from './src/life.js';
 import * as Gd from '../shima/garden.js';
 const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8')
   .replace(/^import .*$/gm, '')
@@ -21,6 +22,7 @@ const Island = Function(
   'coastAction',
   'R',
   'Garden',
+  'Life',
   src + '\nreturn Island'
 )(
   class {
@@ -32,7 +34,8 @@ const Island = Function(
   initCoast,
   coastAction,
   R,
-  Garden
+  Garden,
+  Life
 );
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
@@ -178,7 +181,7 @@ test('500島の橋は元の海だけを使い、開通後に広場から釣り�
   for (let seed = 1; seed <= 500; seed++) {
     const s = R.newState(R.makeWorld(seed, 96, 80));
     const sites = R.planSites(s, []);
-    assert.deepEqual(Object.keys(sites), ['mill', 'cafe', 'mine', 'forge']);
+    assert.deepEqual(Object.keys(sites), ['mill', 'cafe', 'mine', 'forge', 'aqua']);
     const c = R.planCoast(s);
     assert(c, 'seed ' + seed);
     const ends = [R.fishHut(s), ...R.fishingSpots(s)];

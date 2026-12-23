@@ -130,6 +130,7 @@ export function coastAction(w, ws, p, m, now) {
       const [from, to] = m.back ? [isle.dock, site.door] : [site.door, isle.dock];
       if (!near(from, 1.6)) return answer('far');
       (w.hops ||= new Map()).set(p.id, { x: p.x, y: p.y, t: now }); // このあと とどく 出発まえの 位置を むしする
+      w.life?.drop(p);
       p.x = (to % s.W) + 0.5;
       p.y = Math.floor(to / s.W) + 0.5;
       p.mt = now;

@@ -76,6 +76,7 @@ export class Garden {
     const fresh = this.see(born.map((q) => q[1]));
     this.changed([...new Set(born.map((q) => q[0]))], { born: born.length, ...(fresh && { seen: fresh, bloom: fresh }) });
   }
+  rain(day) { const S = this.w.S, l = [...S.garden.d.keys()].filter((i) => G.wet(S, i, day)); this.changed(l); } // あめの ひの あさは はな ぜんぶに みず
   look(ws, P, m) {
     if (typeof m.k !== 'string' || !G.setLook(P, m.k, m.v)) return;
     this.w.dirty.p.add(P.id); this.w.later();

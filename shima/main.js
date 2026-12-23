@@ -1,20 +1,23 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=12';
-import * as R from './rules.js?v=24';
-import { voyage } from './voyage.js?v=30';
+import {meals} from './meals.js?v=13';
+import * as R from './rules.js?v=25';
+import { voyage } from './voyage.js?v=31';
 import { coinHTML, moneyText, drawCoin } from './coin.js?v=1';
-import * as A from './art.js?v=8';
-import { drawForage, isArt, watchText } from './forage-art.js?v=2';
+import * as A from './art.js?v=9';
+import { drawForage, isArt, watchText } from './forage-art.js?v=3';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=2';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=2';
-import { atelier } from './atelier.js?v=2';
+import * as Gd from './garden.js?v=3';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=3';
+import { atelier } from './atelier.js?v=3';
 import {plaza,drawBench} from './plaza.js?v=3';
+import { lifeView } from './life-ui.js?v=1';
+import * as Lf from './life.js?v=1';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=1';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -63,7 +66,7 @@ function disconnect(socket, code) {
   ws = null;
   stopProbe();
   if (socket.readyState < 2) socket.close();
-  online=false;pending=[];project.hidden=true;trip.cancel();resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
+  online=false;pending=[];project.hidden=true;trip.cancel();life.sea.close();resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
   resetInput();foodMenu.close();craft.hideAll();
   if(S)rebuild();
   if (code === 4000) {
@@ -124,6 +127,7 @@ function onMsg(m) {
       for (const d of f.d) R.setTile(S, d);
     } else for (const d of m.d) R.setTile(S, d);
     S.stock = m.stock || {};
+    S.snow = m.snow; S.aqua = m.aqua; S.stalls = new Map(); Lf.setStalls(S); for (const [id, st] of m.stalls || []) Lf.setStalls(S, id, st); at.clear(); for (const [id, w] of m.at || []) at.set(id, w);
     S.garden = kept || Gd.newGarden();
     if (m.garden) { const q = m.garden, un = (a) => new Map(a.map(([i, c, o, w]) => [i, w ? [c, q.own[o], w] : [c, q.own[o]]])); S.garden = { p: un(q.p), d: un(q.d), seen: q.seen }; gver = q.v; }
     mail = m.mail || []; for (const [id, av] of m.folk || []) avOf.set(id, av);
@@ -140,6 +144,7 @@ function onMsg(m) {
     pending = []; rebuild(); bagUi(); return;
   }
   if (!S) return;
+  if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
   if (m.t === 'gd') { setGarden(m.d); gver = m.v; if (m.seen) S.garden.seen.push(...m.seen); if (m.born) notice(m.bloom ? '🌈 はじめての いろが さいた！　' + craft.name(m.bloom[0]) : '🌷 あたらしい はなが さいたよ'); rebuild(); return; }
   if (m.t === 'gr') { me = { ...me, ...m.me, ...(m.ms && { ms: m.ms }), ...(m.shore && { shore: m.shore }) }; if (m.d) setGarden(m.d); rebuild(); craft.render();
     if (m.got?.code) craft.letter(m.got.code, m.got.note); else if (m.got) { Sfx.tone(980, 0.09, 'sine', 0.13, 0, 1400); notice('🐚 ＋1'); }
@@ -166,7 +171,7 @@ function onMsg(m) {
   if(m.t==='day'){
     foodMenu.close();
     S.day=m.day;S.sold=m.sold;if(m.ms)me={...me,ms:m.ms};rebuild();trip.refreshMap();trip.refreshMissions();
-    notice('☀️ あさだよ！ 浜と どうくつが 新しくなったよ');
+    { const k = R.dayWeather(S, S.day); notice(k === 'rain' ? '🌧️ きょうは あめ。はたけの みずやりは おやすみ！' : k === 'snow' ? '❄️ ゆきが ふって いるよ。⛄ ゆきだまを ころがそう！' : '☀️ あさだよ！ 浜と どうくつが 新しくなったよ'); }
     return;
   }
   if(m.t==='fw'){trip.firework(m);return}
@@ -209,6 +214,7 @@ function onMsg(m) {
   if (m.t === 'pl') {waves.delete(m.id); others.delete(m.id); return; }
 }
 let gver = -1, mail = [];
+const at = new Map(); // うみ・すいぞくかんに いる ひと
 function setGarden(d) { const g = S.garden; for (const [i, p, q] of d) { stalePaves(S, i); if (p) g.p.set(i, p); else g.p.delete(i); if (q) g.d.set(i, q); else g.d.delete(i); } }
 // view = auth ＋ まだの しごと
 function rebuild() {
@@ -328,6 +334,7 @@ function doTask() {
   if (k.rep && (pending.some(p => p.a.a === 'hit') || now() - (Vme.lh || 0) < R.HIT_GAP)) return;
   const tt = performance.now(); if (tt - P.hitT < 420) return; P.hitT = tt;
   if (k.a === 'gd') { P.task = null; P.face = (k.i % V.W + 0.5) >= P.x ? 1 : -1; sendMv(); send({ t: 'gd', ...k.k }); if (k.k.a === 'wet') { Sfx.noise(0.3, 0.12, 2400); const x = (k.i % V.W + 0.5) * T, y = Math.floor(k.i / V.W) * T; for (let q = 0; q < 14; q++) fx.push({ x: x + (Math.random() - 0.5) * 90, y: y - 26, vx: (Math.random() - 0.5) * 60, vy: 60 + Math.random() * 80, c: '#7fd0ff', life: 0.5 }); } return; }
+  if (k.a === 'life') { P.task = null; sendMv(); k.go(); return; }
   if(k.a==='coast'){P.task=null;sendMv();trip.arrive(k.kind,k.i);return}
   if(k.a==='bench'){P.task=null;sendMv();if(R.complete(bench))sendPose(0,0);else showProject();return;}
   if (k.a === 'shop') { P.task = null; openShop(); return; }
@@ -390,10 +397,11 @@ function drawGround(x0, y0, x1, y1, t) {
       if (hr(i) < 0.12) { const s = Math.sin(t / 700 + hr(i, 1) * 9); ctx.strokeStyle = `rgba(255,255,255,${0.25 + s * 0.15})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(X + 10 + s * 4, Y + 24); ctx.quadraticCurveTo(X + 24 + s * 4, Y + 18, X + 38 + s * 4, Y + 24); ctx.stroke(); }
       continue;
     }
-    if (g === R.G.SAND) { ctx.fillStyle = mix('#f4e2ad', '#ecd393', vnoise(x, y, 4, 3)); ctx.fillRect(X, Y, E, E); ctx.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + hr(i, k + 3) * (T - 4), Y + hr(i, k + 6) * (T - 4), 3, 3); }
+    if (g === R.G.SAND) { ctx.fillStyle = cold.on ? mix('#f1ead6', '#e6dcc0', vnoise(x, y, 4, 3)) : mix('#f4e2ad', '#ecd393', vnoise(x, y, 4, 3)); ctx.fillRect(X, Y, E, E); ctx.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + hr(i, k + 3) * (T - 4), Y + hr(i, k + 6) * (T - 4), 3, 3); }
     else if (g === R.G.GRASS || g === R.G.PLAZA || g === R.G.SOIL) {
-      ctx.fillStyle = mix('#8fd468', '#71bd52', vnoise(x, y, 5, 1) * 0.7 + vnoise(x, y, 2, 2) * 0.3); ctx.fillRect(X, Y, E, E);
-      if (g === R.G.GRASS) {
+      const nz = vnoise(x, y, 5, 1) * 0.7 + vnoise(x, y, 2, 2) * 0.3; ctx.fillStyle = cold.on ? mix('#fafcff', '#e6eef7', nz) : mix('#8fd468', '#71bd52', nz); ctx.fillRect(X, Y, E, E);
+      if (g === R.G.GRASS && cold.on) { const v = hr(i, 2); if (v > 0.9) { ctx.strokeStyle = '#a9c79a'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; const a = X + 8 + hr(i, 4) * 32, b = Y + 14 + hr(i, 5) * 26; ctx.beginPath(); ctx.moveTo(a - 4, b - 6); ctx.lineTo(a - 1, b); ctx.moveTo(a + 1, b - 8); ctx.lineTo(a, b); ctx.moveTo(a + 5, b - 5); ctx.lineTo(a + 1, b); ctx.stroke(); } else if (v < 0.14) { ctx.fillStyle = 'rgba(165,190,220,.3)'; ctx.beginPath(); ctx.ellipse(X + 24, Y + 14 + hr(i, 5) * 22, 15, 4, 0, 0, TAU); ctx.fill(); if (v < 0.05 && Math.sin(t / 500 + i) > 0.4) { ctx.fillStyle = '#fff'; ctx.fillRect(X + hr(i, 6) * 40, Y + hr(i, 7) * 40, 3, 3); } } }
+      else if (g === R.G.GRASS) {
         const v = hr(i, 2);
         if (v > 0.8) { ctx.strokeStyle = 'rgba(50,120,35,.45)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; const a = X + 8 + hr(i, 4) * (T - 16), b = Y + 14 + hr(i, 5) * (T - 22); ctx.beginPath(); ctx.moveTo(a - 5, b - 7); ctx.lineTo(a - 1, b); ctx.moveTo(a, b - 10); ctx.lineTo(a, b); ctx.moveTo(a + 5, b - 7); ctx.lineTo(a + 1, b); ctx.stroke(); }
         if (v < 0.035) { const a = X + 10 + hr(i, 6) * 28, b = Y + 10 + hr(i, 7) * 28, c = ['#ffffff', '#ffd1e6', '#ffe27a', '#d8c8ff'][Math.floor(hr(i, 8) * 4)]; for (let k = 0; k < 5; k++) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a + Math.cos(k * 1.257) * 4, b + Math.sin(k * 1.257) * 4, 3.4, 0, TAU); ctx.fill(); } ctx.fillStyle = '#ffb300'; ctx.beginPath(); ctx.arc(a, b, 2.4, 0, TAU); ctx.fill(); }
@@ -423,6 +431,7 @@ function drawObj(i, t, serverTime) {
   if (o === R.O.TREE) {
     shadow(x + 6, y + 16, 26, 9); ctx.fillStyle = '#8a5a34'; ctx.fillRect(x - 6 + sh * 0.3, y - 22, 12, 36);
     const cs = ['#3d9a45', '#51b556', '#76cc6c']; for (const [dx, dy, r, c] of [[-14, -34, 20, 0], [14, -34, 20, 0], [0, -48, 24, 1], [-6, -54, 12, 2]]) dot(x + dx + sh, y + dy, r, cs[c]);
+    if (cold.on) { ctx.fillStyle = '#fbfdff'; for (const [a, b, r] of [[-17, -46, 11], [15, -45, 11], [-2, -64, 16], [-9, -58, 11], [9, -60, 11]]) { ctx.beginPath(); ctx.ellipse(x + a + sh, y + b, r, r * 0.62, 0, 0, TAU); ctx.fill(); } }
     if (R.hasApple(V,i)) for (let k = 0; k < 3; k++) dot(x - 12 + k * 12 + sh, y - 36 - (k % 2) * 12, 4.5, '#e84a3a');
   } else if (o === R.O.STUMP) {
     shadow(x + 3, y + 12, 20, 7); ctx.fillStyle = '#7a4c2a'; ctx.beginPath(); ctx.ellipse(x + sh, y + 4, 17, 11, 0, 0, Math.PI); ctx.fill(); ctx.fillRect(x - 17 + sh, y - 6, 34, 10);
@@ -431,7 +440,8 @@ function drawObj(i, t, serverTime) {
     const s = o === R.O.BIG ? 1.6 : 1; shadow(x + 4, y + 13 * s, 22 * s, 8 * s);
     ctx.fillStyle = '#8f949b'; ctx.beginPath(); ctx.moveTo(x - 20 * s + sh, y + 10 * s); ctx.lineTo(x - 16 * s + sh, y - 10 * s); ctx.lineTo(x - 2 * s + sh, y - 20 * s); ctx.lineTo(x + 15 * s + sh, y - 13 * s); ctx.lineTo(x + 21 * s + sh, y + 6 * s); ctx.lineTo(x + 10 * s + sh, y + 13 * s); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#b4b9bf'; ctx.beginPath(); ctx.moveTo(x - 12 * s + sh, y - 8 * s); ctx.lineTo(x - 1 * s + sh, y - 16 * s); ctx.lineTo(x + 10 * s + sh, y - 10 * s); ctx.lineTo(x + sh, y - 3 * s); ctx.closePath(); ctx.fill();
-    if (o === R.O.BIG) { dot(x + 12 * s + sh, y - 9 * s, 7, '#7fb35a'); dot(x + 18 * s + sh, y - 4 * s, 5, '#7fb35a'); if (hr(i, 12) < 0.5) dot(x - 6 + sh, y + 2, 4, '#7fd6ff'); }
+    if (cold.on) { ctx.fillStyle = '#fbfdff'; ctx.beginPath(); ctx.moveTo(x - 16 * s + sh, y - 8 * s); ctx.quadraticCurveTo(x - 8 * s + sh, y - 23 * s, x - s + sh, y - 22 * s); ctx.quadraticCurveTo(x + 14 * s + sh, y - 20 * s, x + 16 * s + sh, y - 10 * s); ctx.quadraticCurveTo(x + 8 * s + sh, y - 13 * s, x + 3 * s + sh, y - 9 * s); ctx.quadraticCurveTo(x - 6 * s + sh, y - 14 * s, x - 16 * s + sh, y - 8 * s); ctx.fill(); }
+    else if (o === R.O.BIG) { dot(x + 12 * s + sh, y - 9 * s, 7, '#7fb35a'); dot(x + 18 * s + sh, y - 4 * s, 5, '#7fb35a'); if (hr(i, 12) < 0.5) dot(x - 6 + sh, y + 2, 4, '#7fd6ff'); }
   } else if (o === R.O.WEED) {
     ctx.strokeStyle = '#4a9a34'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); for (const [a, b] of [[-10, -14], [-3, -20], [5, -17], [11, -11]]) { ctx.moveTo(x + a * 0.4, y + 8); ctx.quadraticCurveTo(x + a * 0.7, y - 2, x + a + sh, y + b + 4); } ctx.stroke();
   } else if (o === R.O.CROP) {
@@ -499,12 +509,14 @@ const shade = (c) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.max(0
 
 function draw(t) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#3896cc'; ctx.fillRect(0, 0, SW, SH);
+  if (life.sea.on) return life.sea.paint(t);
   if (!V) { const a = t / 300; for (let k = 0; k < 3; k++) dot(SW / 2 + (k - 1) * 30, SH / 2 + Math.sin(a + k) * 8, 8, '#fff'); drawEmoji(ctx, '🏝️', SW / 2, SH / 2 - 70, 80); return; }
   if (P.inside >= 0) { drawRoom(t); if (!snapping) hud(t); return; }
   // カメラ
   const {vw,vh,cx,cy} = camera();
   ctx.setTransform(dpr * Z, 0, 0, dpr * Z, dpr * (SW / 2 - cx * Z), dpr * (SH / 2 - cy * Z));
   const x0 = Math.max(0, Math.floor((cx - vw / 2) / T) - 1), x1 = Math.min(V.W, Math.ceil((cx + vw / 2) / T) + 1), y0 = Math.max(0, Math.floor((cy - vh / 2) / T) - 1), y1 = Math.min(V.H, Math.ceil((cy + vh / 2) / T) + 2);
+  const air = skySet || R.skyAt(S, now()); cold.on = coldSet ?? R.winter(now());
   drawGround(x0, y0, x1, y1, t);
   const L = [], G_ = S.garden.d, nf = nightF(), busy = new Set();
   const seat = (x, y) => { const q = seatAt(x, y); if (q && !busy.has(q.i)) { busy.add(q.i); return q; } return null; };
@@ -512,6 +524,8 @@ function draw(t) {
   plaza(ctx, V, T, L, drawEmoji);
   trip.draw(ctx,t,L);
   drawPaves(ctx, S, x0, y0, x1, y1, lookOf);
+  if (cold.on) drawSteps(ctx, t, air.k === 'snow' ? air.f : 0, [x0 * T, y0 * T, x1 * T, y1 * T]);
+  life.draw(ctx, t, L, snowy);
   if (mark && t - mark.t < 600) { const i = mark.i, a = 1 - (t - mark.t) / 600; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(i % V.W * T + 3, Math.floor(i / V.W) * T + 3, T - 6, T - 6, 10); ctx.stroke(); }
   // ものと ひとを 足もとの Y 座標で奥から順に描く
   for (let y = y0 - R.SHOP_H; y < y1; y++) for (let x = x0 - R.SHOP_W; x < x1; x++) { // おおきい ものは ひだりうえの ますで かく（がめんの そとでも）
@@ -533,7 +547,7 @@ function draw(t) {
   for (const [lx, ly] of lamps()) L.push([ly + 12 / T, () => drawLamp(lx, ly)]);
   const tn = now(), villagers = R.VILL.map((_, v) => R.villPos(V, v, tn));
   villagers.forEach((q, v) => L.push([q.y, () => drawVill(v, q, t)]));
-  for (const [id, o] of others) { const [x, y] = lerpBuf(o, t); if (o.in >= 0) continue; if(o.h===-1&&o.social?.key==='bench'){sitter(o.social.slot,id,o.av);continue} if (t - (o.mt || 0) > 260) { const q = seat(x, y); if (q) { L.push([y, () => drawSitting(q, id, o.av, t)]); continue; } } L.push([y, () => drawPlayer(x * T, y * T, o.av, colOf(id), o.wk || 0, o.face || 1, false, t,undefined,id)]); }
+  for (const [id, o] of others) { const [x, y] = lerpBuf(o, t); if (o.in >= 0 || at.has(id)) continue; if(o.h===-1&&o.social?.key==='bench'){sitter(o.social.slot,id,o.av);continue} if (t - (o.mt || 0) > 260) { const q = seat(x, y); if (q) { L.push([y, () => drawSitting(q, id, o.av, t)]); continue; } } L.push([y, () => drawPlayer(x * T, y * T, o.av, colOf(id), o.wk || 0, o.face || 1, false, t,undefined,id)]); }
   if (ghost && P.mode==='build') { const g = ghost, X = g.i % V.W * T, Y = Math.floor(g.i / V.W) * T; ctx.fillStyle = g.ok ? 'rgba(120,255,140,.35)' : 'rgba(255,90,90,.35)'; ctx.strokeStyle = g.ok ? '#fff' : '#ff5a5a'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.roundRect(X + 3, Y + 3, R.HOUSE_W * T - 6, R.HOUSE_H * T - 6, 12); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
   if(ghost&&P.mode==='build'){
     const a=ghost.i,x=a%V.W*T,y=Math.floor(a/V.W)*T;
@@ -549,9 +563,10 @@ function draw(t) {
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
   L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f();
-  drawBugs(t, false);
+  if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
-  drawBugs(t, true);
+  if (!cold.on && !air.f) drawBugs(t, true);
+  if (air.f || air.bow) { ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawSky(ctx, t, air, SW, SH, cx * Z, cy * Z, nightF()); ctx.restore(); }
   { const g = R.festOpen(V.fest, tn) ? 0.85 : trip.skyBusy(t) ? 0.8 : 0; festDark += (g - festDark) * 0.05; if (Math.abs(g - festDark) < 0.01) festDark = g; }
   trip.sky(ctx, t, cx, cy, vw, vh);
   villagers.forEach((q, v) => drawVillBubble(v, q, t));
@@ -561,7 +576,9 @@ function draw(t) {
   for (const p of pop) { ctx.globalAlpha = Math.min(1, p.life * 2); const py=p.y-(1.4-p.life)*40; if(p.e==='🪙')drawCoin(ctx,p.x-10,py,26);else drawEmoji(ctx,p.e,p.x-10,py,26); ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); ctx.fillStyle = '#fff'; ctx.fillText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); } ctx.globalAlpha = 1;
   if (!snapping) hud(t);
 }
-let snapping = false;
+let snapping = false, skySet = null, coldSet = null;
+// ゆきの つもって いる ところ（あしあとが つく）
+const snowy = (x, y) => { const i = Math.floor(y) * V.W + Math.floor(x); return V.g[i] === R.G.GRASS && !S.garden.p.has(i) || !!V.farmland?.has(i) || !!V.grove?.has(i); };
 function lerpBuf(o, t) { // ほかの ひとは 0.15びょう まえの いちを なめらかに
   const tt = t - 170, b = o.buf; let x = b[b.length - 1][1], y = b[b.length - 1][2];
   for (let k = b.length - 1; k > 0; k--) if (b[k - 1][0] <= tt) { const [t0, x0, y0] = b[k - 1], [t1, x1, y1] = b[k], u = Math.min(1, (tt - t0) / Math.max(1, t1 - t0)); x = x0 + (x1 - x0) * u; y = y0 + (y1 - y0) * u; break; }
@@ -584,7 +601,8 @@ function hud(t) {
   const cy=y+41*s, cx=x+(w+164*s)/2, fo=R.festOpen(S.fest,now()), ev=R.festBig(S.fest,now())?{day:'🏮',icon:'',name:'おおまつり'}:R.weekEvent(now());
   const bw2=264*s;
   ctx.fillStyle='rgba(255,250,235,.91)';ctx.beginPath();ctx.roundRect(cx-bw2/2,cy-14*s,bw2,28*s,14*s);ctx.fill();
-  drawEmoji(ctx,nightF()>.5?'🌙':'☀️',cx-bw2/2+18*s,cy,18*s);
+  const air=skySet||R.skyAt(S,now());
+  drawEmoji(ctx,air.k==='snow'?'❄️':air.k==='rain'?'🌧️':nightF()>.5?'🌙':air.bow>.3?'🌈':'☀️',cx-bw2/2+18*s,cy,18*s);
   ctx.font='800 '+14.5*s+'px system-ui';ctx.fillStyle='#68421e';ctx.textAlign='center';
   const sleeping=P.inside>=0&&IP.pose?.k==='sleep';
   ctx.fillText(sleeping?(Vme.hun>=100?'おなか いっぱい！':'回復中 '+Math.floor(Vme.hun)+' / 100'):fo&&R.festBig(S.fest,now())?'🏮 おおまつり '+mmss(R.festEnd(S.fest,now())-now()):ev.day+'・'+ev.icon+ev.name+' '+R.untilMorning(now()),cx+12*s,cy);
@@ -630,7 +648,7 @@ function confirmAction(label,go,valid=true){
   plan=go;confirmBar.hidden=false;
   confirmBar.querySelector('span').textContent=label;confirmBar.lastElementChild.disabled=!valid;
 }
-confirmBar.firstElementChild.onclick=()=>{resetPlan();P.mode='hand';bagUi()};
+confirmBar.firstElementChild.onclick=()=>{life.cancel();resetPlan();P.mode='hand';bagUi()};
 confirmBar.lastElementChild.onclick=()=>{if(online&&plan)plan()};
 function previewLot(i){
   P.path=[];P.task=null;
@@ -717,6 +735,7 @@ function drawHouse(a, t,h=V.house.get(a)) {
   ctx.fillStyle = rc; ctx.beginPath(); ctx.moveTo(X - 7, Y + 45); ctx.lineTo(X + 28, Y - 20); ctx.lineTo(X + HW - 28, Y - 20); ctx.lineTo(X + HW + 7, Y + 45); ctx.closePath(); ctx.fill();
   if (typeof roof === 'string') { ctx.save(); ctx.clip(); paintDesign(ctx, designOf(lk, +roof[1]), X - 7, Y - 20, HW + 14, 65, 65); ctx.restore(); }
   ctx.strokeStyle = 'rgba(255,255,255,.26)'; ctx.lineWidth = 3; ctx.beginPath(); for (let k = 0; k < 5; k++) { const yy = Y - 10 + k * 12; ctx.moveTo(X + 24 - k * 6.5, yy); ctx.lineTo(X + HW - 24 + k * 6.5, yy); } ctx.stroke();
+  roofSnow(ctx, X + 28, X + HW - 28, Y - 20, X - 7, X + HW + 7, Y + 45, 0.36);
   if (lv >= 2) {
     // Lv.3: 2階ふうの屋根窓と金飾り
     ctx.fillStyle = '#fff4df'; ctx.beginPath(); ctx.roundRect(X + HW / 2 - 22, Y - 4, 44, 34, [10, 10, 4, 4]); ctx.fill();
@@ -745,6 +764,7 @@ function drawShop(i, t) {
   // やね
   ctx.fillStyle = '#b8443b'; ctx.beginPath(); ctx.moveTo(X - 10, Y + 30); ctx.lineTo(X + 30, Y - 30); ctx.lineTo(X + SW_ - 30, Y - 30); ctx.lineTo(X + SW_ + 10, Y + 30); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#d9544a'; ctx.beginPath(); ctx.moveTo(X - 5, Y + 24); ctx.lineTo(X + 32, Y - 24); ctx.lineTo(X + SW_ - 32, Y - 24); ctx.lineTo(X + SW_ + 5, Y + 24); ctx.closePath(); ctx.fill();
+  roofSnow(ctx, X + 32, X + SW_ - 32, Y - 24, X - 5, X + SW_ + 5, Y + 24, 0.5);
   // しまもようの ひさし
   const nA = 12, aw = (wr - wl + 16) / nA;
   for (let k = 0; k < nA; k++) { const ax = wl - 8 + k * aw; ctx.fillStyle = k % 2 ? '#fff' : '#ff8a7a'; ctx.beginPath(); ctx.moveTo(ax, Y + 30); ctx.lineTo(ax + aw, Y + 30); ctx.lineTo(ax + aw, Y + 46); ctx.arc(ax + aw / 2, Y + 46, aw / 2, 0, Math.PI); ctx.fill(); }
@@ -812,7 +832,7 @@ function night(t, x0, y0, x1, y1, cx, cy, vw, vh) {
   { const a = V.o.indexOf(R.O.SHOP), X = a % V.W * T, Y = Math.floor(a / V.W) * T, SW_ = R.SHOP_W * T; glow(X + 60, Y + 88, 70, 0.5 * n); glow(X + SW_ - 60, Y + 88, 70, 0.5 * n); glow(X + SW_ / 2, Y + R.SHOP_H * T, 60, 0.35 * n); }
   for (const [x, y] of lamps()) glow(x * T, y * T - 52, 95, 0.5 * n);
   decorLights(S, x0, y0, x1, y1, glow, n, t);
-  trip.lights(ctx, t, glow, n);
+  trip.lights(ctx, t, glow, n); life.lights(glow, n);
   ctx.restore();
 }
 // ちょうちょ（ひる）と ほたる（よる）
@@ -1111,6 +1131,7 @@ function sackUi() {
   const tools = el('div', 'tools'), tool = (e, name, n, on) => { const b = el('button', '', '', tools); el('span', '', e, b); el('small', '', name, b); if (n) el('i', '', String(n), b); b.onclick = () => { closeSack(); trip.cancel(); resetPlan(); project.hidden = true; if (seated !== null) { seated = null; sendPose(); } on(); Sfx.pop(); }; };
   tool('🧺', 'そうこ', 0, () => online ? trip.stock() : notice('つなぎなおしているよ'));
   tool('📖', 'ずかん', 0, () => trip.dex());
+  if (!inn) tool('🏪', 'じぶんの みせ', 0, () => life.goStall());
   if (has.some(k => R.ITEMS[k].food)) tool('🎁', 'あげる', 0, () => openMeals(null, true));
   if (mail.length) tool('💌', 'えはがき', mail.length, () => craft.mail());
   const h = mine && V.house.get(P.inside);
@@ -1240,6 +1261,7 @@ cv.addEventListener('pointerdown', (e) => {
       if(o.in<0&&Math.hypot(wx/T-o.x,wy/T-o.y+.58)<.48)return openMeals(id,true);
     }
   }
+  if (P.mode !== 'build' && P.mode !== 'till' && life.tap(wx / T, wy / T)) return;
   if(P.mode!=='build'&&trip.tap(wx/T,wy/T,y*V.W+x))return;
   // ものは すこし うえに はみだして いるので、すぐ したの ますの ものを ゆうせん
   let i = y * V.W + x; const below = (y + 1) * V.W + x; if (!V.o[i] && y + 1 < V.H && [R.O.TREE, R.O.BIG, R.O.HOUSE, R.O.SHOP, R.O.FOUNT].includes(V.o[below]) && wy % T > T * 0.35) i = below;
@@ -1270,7 +1292,7 @@ function loop(t) {
   // 操作がなくても、区切りを迎えた時だけサーバーへ更新を依頼する。
   if(online&&S&&S.day<R.dayOf(now())&&t>=nextDayCheck){send({t:'day'});nextDayCheck=t+2000;}
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
-  move(dt); updZoom(dt);trip.tick(t);craft.tick(t);
+  move(dt); updZoom(dt);trip.tick(t);if(S)life.tick(t);craft.tick(t);
   for (const f of fx) { f.life -= dt; f.vy += 500 * dt; f.x += f.vx * dt; f.y += f.vy * dt; } for (let k = fx.length - 1; k >= 0; k--) if (fx[k].life <= 0) fx.splice(k, 1);
   for (const p of pop) p.life -= dt; for (let k = pop.length - 1; k >= 0; k--) if (pop[k].life <= 0) pop.splice(k, 1);
   for (const L of [hearts, notes, rpuff]) { for (const p of L) { p.life -= dt; if (p.vx) p.x += p.vx * dt; if (p.vy !== undefined) { p.vy += 500 * dt; p.y += p.vy * dt; } } for (let k = L.length - 1; k >= 0; k--) if (L[k].life <= 0) L.splice(k, 1); }
@@ -1329,6 +1351,8 @@ const trip=voyage({
     P.task=null;P.path=[];P.mode='hand';hold=null;project.hidden=true;resetPlan();bagUi();
   },
   focus:q=>{focus=q},
+  people:()=>[...others].map(([id,o])=>{const b=o.buf.at(-1)||[0,o.x,o.y],h=o.in>=0?o.in:-1;return {id,av:o.av,color:colOf(id),x:h<0?b[1]:h%S.W+2,y:h<0?b[2]:Math.floor(h/S.W)+2,note:h>=0?'🏠':at.get(id)==='dive'?'🤿':at.get(id)==='aqua'?'🐠':''}}),
+  dive:()=>life.diveRow(),aqua:()=>life.aqua(),
   beast(v, bug){ P.path = []; P.task = { a: 'beast', v, bug, t0: performance.now(), pt: 0 }; mark = null; },
   warp(x,y){ P.x = x; P.y = y; P.path = []; P.task = null; },
   task(kind,i,r){
@@ -1337,5 +1361,12 @@ const trip=voyage({
     setTask({a,kind,i,r,rep:kind==='hit'});return !!P.task;
   }
 });
+const life = lifeView({
+  state: () => S, bag: () => Vme, send, notice, sound: Sfx, now, id: devId, player: P, others, emoji: drawEmoji, look: lookOf, ui: trip.ui, at,
+  who: (id) => ({ av: id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '', col: colOf(id) }),
+  task({ i, r, go }) { if (!online) return false; setTask({ a: 'life', i, r, go }); return !!P.task; },
+  confirm: (label, go, ok) => confirmAction(label, () => { resetPlan(); go(); bagUi(); }, ok),
+  stop() { if (seated !== null) { seated = null; sendPose(); } P.task = null; P.path = []; P.mode = 'hand'; hold = null; project.hidden = true; resetPlan(); bagUi(); },
+});
 connect(); requestAnimationFrame(loop);
-window.__shima = { craft, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };
+window.__shima = { craft, life, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };

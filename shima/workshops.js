@@ -1,8 +1,9 @@
-import { FACILITIES, finished } from './rules.js?v=24';
+import { FACILITIES, finished } from './rules.js?v=25';
+import { cap } from './season-art.js?v=1';
 
 export function workshops(c, s, layers, t, emoji) {
   for (const [name, p] of Object.entries(s.sites || {})) {
-    if (['port', 'barn', 'pier', 'kobo', 'wharf'].includes(name)) continue; // farm-art.js・grove-art.js
+    if (['port', 'barn', 'pier', 'kobo', 'wharf', 'aqua'].includes(name)) continue; // farm-art.js・grove-art.js
     const x = ((p.door % s.W) + 0.5) * 48,
       y = Math.floor(p.door / s.W) * 48;
     layers.push([
@@ -174,6 +175,7 @@ export function workshops(c, s, layers, t, emoji) {
               rect(a - 10, -9, 20, 8, roof);
             }
         }
+        if (f === 1) { const [y, w] = { mill: [-119, 112], cafe: [-99, 140], forge: [-117, 106], mine: [-104, 56] }[name]; cap(c, name === 'mine' ? 0 : 0, y, w, 9, 4); if (name === 'mine') for (const a of [-46, 46]) cap(c, a, -90, 48, 8, a); }
         c.restore();
       },
     ]);

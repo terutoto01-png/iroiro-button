@@ -35,6 +35,10 @@ export const ITEMS = {
   mush:{e:'\uE101',p:22}, redcap:{e:'\uE102',p:34}, glow:{e:'\uE103',p:70}, goldm:{e:'\uE104',p:220}, honey:{e:'🍯',p:55,food:20},
   ladybug:{e:'🐞',p:30}, hopper:{e:'🦗',p:36}, bluefly:{e:'\uE108',p:60}, hotaru:{e:'\uE107',p:90}, kabuto:{e:'\uE105',p:120}, kuwa:{e:'\uE106',p:140},
   mrice:{e:'🍚',p:85,food:65}, mstew:{e:'🥘',p:130,food:75}, candy:{e:'🍬',p:78,food:40}, pizza:{e:'🍕',p:310,food:100},
+  // うみに もぐって とる もの（え は sea-art.js）
+  kumanomi:{e:'\uE109',p:22}, hagi:{e:'\uE10A',p:26}, tatsu:{e:'\uE10B',p:40}, ebi:{e:'\uE119',p:18}, kurage:{e:'\uE10C',p:32}, tako:{e:'\uE118',p:44}, ei:{e:'\uE10E',p:58}, kame:{e:'\uE10D',p:85}, mambo:{e:'\uE10F',p:110},
+  ika:{e:'\uE110',p:60}, mendako:{e:'\uE111',p:74}, chouchin:{e:'\uE112',p:92}, ryugu:{e:'\uE113',p:210}, jinbei:{e:'\uE114',p:300}, hitode:{e:'\uE115',p:15}, sango:{e:'\uE116',p:22}, pearl:{e:'\uE117',p:80},
+  bouquet:{e:'💐',p:80},
   wood: { e: '🪵', p: 5 },
   stone: { e: '🪨', p: 6 },
   pick:{e:'⛏️',p:70},silver:{e:'◻️',p:32}, gold:{e:'🟨',p:50}, shard:{e:'🔷',p:12},
@@ -103,6 +107,7 @@ export const ITEMS = {
   fl2: { e: '🍀', p: 30, buy: 60, deco: 'fl' },
   fl3: { e: '❄️', p: 30, buy: 60, deco: 'fl' },
 };
+export const SEA_ITEMS = ['kumanomi', 'hagi', 'tatsu', 'ebi', 'kurage', 'tako', 'ei', 'kame', 'mambo', 'ika', 'mendako', 'chouchin', 'ryugu', 'jinbei', 'hitode', 'sango', 'pearl'];
 // そうびの せつめいは じっさいの かず から つくる（洞窟の けいさん = mine.js の loadout も おなじ かずを つかう）
 for (const it of Object.values(ITEMS)) if (it.slot) it.effect = [['攻撃', it.power], ['採掘＋', it.dig], ['HP＋', it.hp], ['防御', it.def], ['反撃', it.counter]].filter(q => q[1]).map(q => q.join('')).join('・');
 export const ITEM_KEYS = Object.keys(ITEMS);
@@ -131,11 +136,14 @@ export const STOCK = {
   mush:'ちゃいろきのこ', redcap:'あかきのこ', glow:'ひかりきのこ', goldm:'きんのきのこ', honey:'はちみつ',
   ladybug:'てんとうむし', hopper:'ばった', bluefly:'あおいちょう', hotaru:'ほたる', kabuto:'かぶとむし', kuwa:'くわがた',
   mrice:'きのこごはん', mstew:'きのこシチュー', candy:'はちみつあめ', pizza:'きのこピザ',
-  shell:'かいがら', mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ'
+  shell:'かいがら', mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ',
+  kumanomi:'クマノミ', hagi:'ナンヨウハギ', tatsu:'タツノオトシゴ', ebi:'エビ', kurage:'クラゲ', tako:'タコ', ei:'エイ', kame:'ウミガメ', mambo:'マンボウ',
+  ika:'ホタルイカ', mendako:'メンダコ', chouchin:'チョウチンアンコウ', ryugu:'リュウグウノツカイ', jinbei:'ジンベエザメ', hitode:'ヒトデ', sango:'さんご', pearl:'しんじゅ', bouquet:'はなたば'
 };
 export const DEX = [
   { title: '🌱 さくもつ', hint: 'はたけで そだてる', items: [['carrot','にんじん'],['strawberry','いちご'],['corn','とうもろこし'],['tomato','トマト'],['pumpkin','かぼちゃ']] },
   { title: '🐟 うみ', hint: 'はしの さきで つる・すなはまで ひろう', items: [['mackerel','サバ'],['butterfly','チョウチョウウオ'],['puffer','フグ'],['shell','かいがら']] },
+  { title: '🤿 うみの なか', hint: 'おおきな ふなつきばから もぐる', items: SEA_ITEMS.map(k => [k, STOCK[k]]) },
   { title: '🐄 どうぶつの島', hint: 'ふねで わたって せわを する', items: [['egg','たまご'],['milk','ミルク'],['wool','けいと'],['omelet','オムレツ'],['pancake','パンケーキ'],['cheese','チーズ'],['sheep','ひつじの ぬいぐるみ']] },
   { title: '🍄 きのこの森', hint: 'まいあさ かわる きのこと はちみつ', items: [['mush','ちゃいろきのこ'],['redcap','あかきのこ'],['glow','ひかりきのこ'],['goldm','きんのきのこ'],['honey','はちみつ'],['mrice','きのこごはん'],['mstew','きのこシチュー'],['candy','はちみつあめ'],['pizza','きのこピザ']] },
   { title: '🦋 むし', hint: 'きのこの森で つかまえる', items: [['ladybug','てんとうむし'],['hopper','ばった'],['bluefly','あおいちょう'],['hotaru','ほたる'],['kabuto','かぶとむし'],['kuwa','くわがた']] },
@@ -177,6 +185,7 @@ export function missionOpen(S, p, id, now) {
   if (id === 'cook') return !!S.sites?.cafe && finished('cafe', S.sites.cafe);
   if (id === 'mine') return !!S.sites?.mine && finished('mine', S.sites.mine) && !(p.miner?.won && p.miner.week === weekOf(now));
   if (id === 'forage') return !!S.grove;
+  if (id === 'flower' && dayWeather(S, dayOf(now)) === 'rain') return false; // あめが みずを やって くれる
   if (id === 'flower') { let n = 0; for (const c of S.garden?.d.values() || []) if (/^(tulip|cosmos|rose|pansy):/.test(c[0]) && ++n >= 5) return true; return false; }
   if (id === 'care') return !!S.farm?.herd.length;
   return true;
@@ -241,6 +250,28 @@ export function islandHour(now){
 export function untilMorning(now){
   const seconds=Math.ceil((DAY_MS-now%DAY_MS)/1000);
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+
+// ---- きせつと てんき ----
+// きせつは ほんとうの こよみ（12〜2月 = ふゆ。しまが ゆきに なる）、てんきは しまの 1日ごと。どちらも とけいと たねから きまるので くばらない
+export const winter = now => { const m = new Date(now + JST).getUTCMonth(); return m === 11 || m < 2; };
+export function dayWeather(S, day) {
+  const now = day * DAY_MS, d = new Date(now + JST), r = hash(S.seed, day, 0, 81);
+  if (!winter(now)) return r < 0.3 ? 'rain' : 'clear';
+  return d.getUTCMonth() === 11 && [24, 25].includes(d.getUTCDate()) || r < 0.45 ? 'snow' : r < 0.6 ? 'rain' : 'clear'; // クリスマスは かならず ゆき
+}
+// いまの そら { k, f: つよさ 0〜1, bow: にじ 0〜1 }。あめは あさから ひるまで、そのあと にじ
+export function skyAt(S, now) {
+  const day = dayOf(now), k = dayWeather(S, day), h = 6 + 18 * (now % DAY_MS) / DAY_MS;
+  if (k === 'snow') return { k, f: 0.6 + 0.4 * Math.sin(now / 90e3), bow: 0 };
+  if (k !== 'rain') return { k, f: 0, bow: 0 };
+  const end = 10.5 + 2.5 * hash(S.seed, day, 0, 82), f = Math.max(0, Math.min(1, (end - h) / 0.6));
+  return { k: f ? 'rain' : 'clear', f, bow: h < end - 0.2 || h > end + 3.4 ? 0 : Math.min(1, (h - end + 0.2) / 0.7, (end + 3.4 - h) / 0.8) };
+}
+function rainCrops(S, now) { // あめの ひの あさ、はたけ ぜんぶに みず
+  const out = [];
+  for (const [i, c] of S.crop) if (!cropRipe(S, c, now)) { c.gr = cropGrown(S, c, now); c.u = now; c.w = now + DAY_MS / (S.fast || 1); out.push(i); }
+  return out;
 }
 
 export const REACH = 1.75; // ます の まんなかから この きょり（ます）まで とどく
@@ -314,6 +345,7 @@ export const FACILITIES={
  mine:{name:'北の石だん',icon:'⛏️',cost:{stone:24,wood:12,money:200},recipes:[]},
  mill:{name:'木こうじょ',icon:'🪵',cost:{wood:18,stone:6,money:100},recipes:[
  ['chair','いす',{wood:3}],['lamp','ランプ',{wood:3,stone:2}],['bed','ベッド',{wood:7,weed:3}],['sofa','ソファ',{wood:9,weed:5}],['clock','銀のとけい',{silver:1,wood:2}],['radio','水晶ラジオ',{shard:3,iron:1}],['pick','強いツルハシ',{iron:2,silver:1,wood:3}],['aquarium','大きなすいそう',{wood:4,shard:2,butterfly:1}],['piano','金のピアノ',{gold:1,wood:8}],['trophy','ぼうけんトロフィー',{gold:1,gem:1,stone:2}],['dragon_statue','ドラゴン像',{star:1,stone:5,gold:1}],['sheep','ひつじの ぬいぐるみ',{wool:3,weed:3}]]},
+ aqua:{name:'すいぞくかん',icon:'🐠',cost:{wood:35,stone:45,money:900},recipes:[]},
  cafe:{name:'あおぞら食堂',icon:'🍲',cost:{wood:12,stone:12,carrot:3,money:120},recipes:[
  ['soup','にんじんスープ',{carrot:1}],['juice','りんごジュース',{apple:2}],['grill','やきざかな',{mackerel:1}],['stew','海のシチュー',{carrot:1,butterfly:1}],
  ['popcorn','焼きとうもろこし',{corn:1}],['salad','トマトサラダ',{tomato:1,carrot:1}],['cake','いちごショート',{strawberry:2,apple:1}],['pie','かぼちゃパイ',{pumpkin:1,strawberry:1}],['curry','しまカレー',{carrot:1,tomato:1,pumpkin:1}],
@@ -343,15 +375,16 @@ export function setSites(s,sites){
 export function planSites(s,players,sites={}){
  setSites(s,sites);
  const occupied=new Set([...players].map(p=>Math.floor(p.y)*s.W+Math.floor(p.x)));
- for(const [name,x,y] of [['mill',36,41],['cafe',55,51],['mine',48,22],['forge',59,34]]){
+ for(const [name,x,y] of [['mill',36,41],['cafe',55,51],['mine',48,22],['forge',59,34],['aqua',64,45]]){
    if(sites[name])continue;
+   const wide=name==='aqua'?24:10; // あとから できた しせつは、いえや はたけで うまった しまでも おける ように ひろく さがす
    const dist=i=>Math.hypot(i%s.W-x,Math.floor(i/s.W)-y);
-   const choices=Array.from(s.g.keys()).filter(i=>dist(i)<10&&s.g[i]===G.GRASS).sort((i,j)=>dist(i)-dist(j));
+   const choices=Array.from(s.g.keys()).filter(i=>dist(i)<wide&&s.g[i]===G.GRASS).sort((i,j)=>dist(i)-dist(j));
    for(const door of choices){
      let ok=true;
      for(let dy=-3;dy<=1;dy++)for(let dx=-2;dx<=2;dx++){
        const j=door+dy*s.W+dx;
-       if(!walkable(s,j)||occupied.has(j)||s.o[j]||s.g[j]===G.SOIL||dy<0&&s.g[j]!==G.GRASS)ok=false;
+       if(!walkable(s,j)||occupied.has(j)||s.garden?.p.has(j)||s.garden?.d.has(j)||s.taken?.has(j)||s.o[j]||s.g[j]===G.SOIL||dy<0&&s.g[j]!==G.GRASS)ok=false;
      }
      if(!ok)continue;
      sites[name]={door,rev:0,by:{},...Object.fromEntries(Object.keys(FACILITIES[name].cost).map(k=>[k,0]))};
@@ -674,7 +707,7 @@ export function canBuild(S, i) {
     const o = S.o[yy * S.W + xx]; if (o === O.HOUSE || o === O.SHOP) return false; // となりの いえとは はなす
   }
   for (let yy = y - 1; yy <= y + HOUSE_H + 1; yy++) for (let xx = x - 1; xx <= x + HOUSE_W; xx++) { // まわり 1ます と げんかんの まえ 2れつは あいて いる こと
-    const j = yy * S.W + xx; if (S.reserved?.has(j) || S.g[j] === G.WATER || (OBJ[S.o[j]] && OBJ[S.o[j]].block)) return false;
+    const j = yy * S.W + xx; if (S.reserved?.has(j) || S.taken?.has(j) || S.g[j] === G.WATER || (OBJ[S.o[j]] && OBJ[S.o[j]].block)) return false;
   }
   return true;
 }
@@ -743,6 +776,7 @@ function regrow(S, days, people) {
   const guard = (i, r) => { const x = tx(S, i), y = ty(S, i); for (let v = Math.max(0, y - r); v <= Math.min(S.H - 1, y + r); v++) for (let u = Math.max(0, x - r); u <= Math.min(S.W - 1, x + r); u++) keep[v * S.W + u] = 1; };
   for (let i = 0; i < N; i++) if (S.o[i] === O.HOUSE || S.o[i] === O.SHOP) guard(i, YARD); else if (S.g[i] === G.SOIL) guard(i, 1);
   for (const i of S.reserved || []) guard(i, 2);
+  for (const i of S.taken || []) guard(i, 1);
   if (S.coast) guard(S.coast.start, 2);
   if (S.garden) for (const M of [S.garden.p, S.garden.d]) for (const i of M.keys()) keep[i] = 1; // かざった ところは そのまま
   for (const p of people) guard(Math.floor(p.y) * S.W + Math.floor(p.x), 1);
@@ -759,9 +793,10 @@ export function daily(S, now, people = []) {
   const d = dayOf(now); if (S.day === d) return [];
   const first = S.day === 0, days = Math.max(1, d - S.day); S.day = d; S.sold = {}; if (first) return [];
   const out = regrow(S, days, people);
+  if (dayWeather(S, d) === 'rain') out.push(...rainCrops(S, now));
   for (let k = 0, n = 0; k < 400 && n < 14; k++) {
     const i = Math.floor(hash(S.seed, d, k) * S.W * S.H);
-    if (!S.reserved?.has(i) && !S.garden?.p.has(i) && !S.garden?.d.has(i) && S.g[i] === G.GRASS && S.o[i] === O.NONE) { S.o[i] = O.WEED; out.push(i); n++; }
+    if (!S.reserved?.has(i) && !S.taken?.has(i) && !S.garden?.p.has(i) && !S.garden?.d.has(i) && S.g[i] === G.GRASS && S.o[i] === O.NONE) { S.o[i] = O.WEED; out.push(i); n++; }
   }
   return out;
 }
@@ -791,7 +826,7 @@ export function apply(S, P, a, now) {
       return { ok: true, tiles: [i], gave, broke: 1 };
     }
     case 'till': {
-      if (!intIn(i, 0, N - 1) || S.reserved?.has(i) || S.garden?.p.has(i) || S.garden?.d.has(i) || S.g[i] !== G.GRASS || S.o[i] !== O.NONE) return no('target');
+      if (!intIn(i, 0, N - 1) || S.reserved?.has(i) || S.taken?.has(i) || S.garden?.p.has(i) || S.garden?.d.has(i) || S.g[i] !== G.GRASS || S.o[i] !== O.NONE) return no('target');
       if (!near(S, P, i, REACH)) return no('far');
       if (now - (P.lh || 0) < HIT_GAP) return no('fast');
       P.lh = now; P.hun = Math.max(0, P.hun - 0.5); S.g[i] = G.SOIL;
@@ -802,7 +837,7 @@ export function apply(S, P, a, now) {
       if (!k || !(P.bag[a.k] > 0)) return no('item');
       if (!intIn(i, 0, N - 1) || S.g[i] !== G.SOIL || S.o[i] !== O.NONE) return no('target');
       if (!near(S, P, i, REACH)) return no('far');
-      add(P, a.k, -1); S.o[i] = O.CROP; S.crop.set(i, { k, own: P.id, gr: 0, u: now, w: now });
+      add(P, a.k, -1); S.o[i] = O.CROP; S.crop.set(i, { k, own: P.id, gr: 0, u: now, w: skyAt(S, now).k === 'rain' ? now + DAY_MS / (S.fast || 1) : now }); // あめの なかなら みずは いらない
       return { ok: true, tiles: [i] };
     }
     case 'water': {

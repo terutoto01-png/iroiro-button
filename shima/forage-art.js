@@ -1,5 +1,6 @@
 // きのこの森の しなもの（きのこ・むし）の え。(x, y) = まんなか、s = おおきさ。
 // ITEMS の e が 私用文字（U+E1xx）の ものは、文字の ところも この えに おきかえる
+import { SEA_ART } from './sea-art.js?v=1';
 const TAU = Math.PI * 2;
 const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
 const line = (c, col, w, ...p) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); for (let k = 0; k < p.length; k += 2) c.lineTo(p[k], p[k + 1]); c.stroke(); };
@@ -19,6 +20,7 @@ function beetle(c, body, dark, horn) {
   oval(c, -11, 0, 5, 11, 'rgba(255,255,255,.3)', 0.25); for (const s of [-1, 1]) oval(c, s * 9, -26, 3, 3, '#fff');
 }
 const ART = {
+  ...SEA_ART,
   1: (c) => shroom(c, '#c08552', '#93592f', '#d9a878'),
   2: (c) => shroom(c, '#ec4b3f', '#b52f2b', '#fff6ea'),
   3: (c) => { const g = c.createRadialGradient(0, -8, 8, 0, -8, 50); g.addColorStop(0, '#8ff7ffaa'); g.addColorStop(1, '#8ff7ff00'); c.fillStyle = g; c.fillRect(-50, -58, 100, 100); c.save(); c.scale(0.88, 0.88); shroom(c, '#49cfe0', '#2a93c4', '#d9ffff', '#dcfbff'); c.restore(); },
@@ -34,8 +36,8 @@ const ART = {
     oval(c, 0, 0, 5.5, 27, '#22283f');
   },
 };
-export const isArt = (e) => typeof e === 'string' && e.charCodeAt(0) >= 0xe101 && e.charCodeAt(0) <= 0xe108;
-export function drawForage(c, e, x, y, s) { c.save(); c.translate(x, y); c.scale(s / 100, s / 100); ART[e.charCodeAt(0) - 0xe100](c); c.restore(); }
+export const isArt = (e) => typeof e === 'string' && e.charCodeAt(0) >= 0xe101 && e.charCodeAt(0) <= 0xe119;
+export function drawForage(c, e, x, y, s, w = 0) { c.save(); c.translate(x, y); c.scale(s / 100, s / 100); ART[e.charCodeAt(0) - 0xe100](c, w); c.restore(); }
 const urls = {};
 function url(e) {
   if (!urls[e]) { const cv = document.createElement('canvas'); cv.width = cv.height = 96; drawForage(cv.getContext('2d'), e, 48, 50, 88); urls[e] = cv.toDataURL(); }
@@ -43,12 +45,12 @@ function url(e) {
 }
 // がめんの 文字に まざった 私用文字を、ずっと えに おきかえる（ペイントの まえに おわる）
 export function watchText(root = document.body) {
-  const re = /[\ue101-\ue108]/;
+  const re = /[\ue101-\ue119]/;
   const swap = (n) => {
     if (n.nodeType === 1) { if (re.test(n.textContent)) for (const q of [...n.childNodes]) swap(q); return; }
     if (n.nodeType !== 3 || !re.test(n.data) || !n.parentNode) return;
     const f = document.createDocumentFragment();
-    for (const part of n.data.split(/([\ue101-\ue108])/)) if (re.test(part)) { const im = new Image(); im.src = url(part); im.alt = ''; im.draggable = false; im.style.cssText = 'width:1.25em;height:1.25em;vertical-align:-.25em;pointer-events:none'; f.append(im); } else if (part) f.append(part);
+    for (const part of n.data.split(/([\ue101-\ue119])/)) if (re.test(part)) { const im = new Image(); im.src = url(part); im.alt = ''; im.draggable = false; im.style.cssText = 'width:1.25em;height:1.25em;vertical-align:-.25em;pointer-events:none'; f.append(im); } else if (part) f.append(part);
     n.replaceWith(f);
   };
   swap(root);

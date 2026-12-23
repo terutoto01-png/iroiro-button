@@ -1,15 +1,15 @@
-import * as R from './rules.js?v=24';
+import * as R from './rules.js?v=25';
 import { moneyText, coinHTML } from './coin.js?v=1';
 import { gearIcon } from './gear-art.js?v=4';
-import { caveView } from './cave-ui.js?v=20';
-import { workshops } from './workshops.js?v=15';
-import { itemIcon } from './art.js?v=8';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=6';
-import { drawGrove, groveLights } from './grove-art.js?v=6';
-import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=2';
-import { FLOWERS, PETAL_NAMES } from './garden.js?v=2';
-import { gardenIcon } from './garden-art.js?v=2';
-import { drawTide, availableSupply } from './tide-art.js?v=2';
+import { caveView } from './cave-ui.js?v=21';
+import { workshops } from './workshops.js?v=16';
+import { itemIcon } from './art.js?v=9';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=7';
+import { drawGrove, groveLights } from './grove-art.js?v=7';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=3';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=3';
+import { gardenIcon } from './garden-art.js?v=3';
+import { drawTide, availableSupply } from './tide-art.js?v=3';
 
 export function voyage({
   share,
@@ -28,6 +28,9 @@ export function voyage({
   now,
   beast,
   warp,
+  dive,
+  aqua,
+  people,
 }) {
   const atlas = document.querySelector('#atlas'),
     panel = document.querySelector('#voyage'),
@@ -144,6 +147,39 @@ export function voyage({
     }
     go('gather', i);
   }
+  // ちずの うえの みんな。いちは もう とどいて いるので、つうしんは ふえない
+  let crowd = null,
+    crowdT = 0;
+  function markPeople() {
+    const s = state(),
+      all = [...people(), { me: true, av: avatar, x: player.x, y: player.y }],
+      put = [],
+      { wrap, tags } = crowd;
+    for (const q of all) {
+      const key = q.me ? 'me' : q.id;
+      let tag = tags.get(key);
+      if (!tag) {
+        tags.set(key, (tag = document.createElement('span')));
+        tag.className = 'here' + (q.me ? '' : ' pal');
+        if (q.color) tag.style.background = q.color;
+        tag.append(document.createElement('b'), document.createElement('i'));
+        wrap.append(tag);
+      }
+      if (tag.firstChild.dataset.v !== q.av) tag.firstChild.textContent = tag.firstChild.dataset.v = q.av;
+      if ((tag.lastChild.dataset.v || '') !== (q.note || '')) tag.lastChild.textContent = tag.lastChild.dataset.v = q.note || '';
+      // おなじ ところの ひとは よこに ならべる
+      const n = put.filter(([x, y]) => Math.hypot(x - q.x, y - q.y) < 5).length;
+      put.push([q.x, q.y]);
+      tag.style.left = (q.x / s.W) * 100 + '%';
+      tag.style.top = (q.y / s.H) * 100 + '%';
+      tag.style.marginLeft = (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 27 + 'px';
+    }
+    for (const [key, tag] of tags)
+      if (!all.some((q) => (q.me ? 'me' : q.id) === key)) {
+        tag.remove();
+        tags.delete(key);
+      }
+  }
   function map() {
     cancel();
     stop();
@@ -204,14 +240,8 @@ export function voyage({
       el.style.left = (px / size) * 100 + '%';
       el.style.top = (((py / size) * s.W) / s.H) * 100 + '%';
     };
-    const px = player.x * 6,
-      py = player.y * 6;
-    const marker = document.createElement('span');
-    marker.textContent = avatar;
-    marker.style.left = px / 5.76 + '%';
-    marker.style.top = py / 4.8 + '%';
-    marker.className = 'here';
-    wrap.append(marker);
+    crowd = { wrap, tags: new Map() };
+    markPeople();
     const approach = () => go('visit', c.start);
     if (c)
       pin(
@@ -616,7 +646,9 @@ export function voyage({
       here = R.guests(state(), now()),
       pals = bag().pals || [];
     current = 'fame';
-    frame('fame', '⭐ 人気度 ' + lv);
+    frame('fame', '🚢 ふなつきば　⭐ ' + lv);
+    if (near(state().sites.wharf.door, 2.9)) dive();
+    else button(sheet, '🤿 うみに もぐりに いく', () => go('wharf', state().sites.wharf.door, 1.15), 'wide');
     const bar = document.createElement('span');
     bar.className = 'meter';
     const fill = document.createElement('i');
@@ -702,7 +734,7 @@ export function voyage({
   }
   // 工事の がめんを ひらいたまま できあがったとき。船は かってに 出さず、できた すがたを みせる
   function built(site) {
-    if (R.SEASIDE.includes(site) && R.finished(site, state().sites[site])) close();
+    if ((R.SEASIDE.includes(site) || site === 'aqua') && R.finished(site, state().sites[site])) close();
     else workshop(site);
   }
   function workshop(site) {
@@ -712,6 +744,7 @@ export function voyage({
     if (!R.finished(site, p)) return build(site);
     if (site === 'port' || site === 'pier') return request('sail', { isle: site === 'pier' ? 1 : 0 });
     if (site === 'wharf') return fameView();
+    if (site === 'aqua') return aqua();
     if (site === 'barn') return barn();
     if (site === 'mine') {
       if (!near(state().stairs, 0.9)) return go(site, p.door);
@@ -815,7 +848,9 @@ export function voyage({
     frame('build', '🔨 ' + (site ? R.FACILITIES[site].name : 'しおだまり島への はし'));
     label(
       site === 'wharf'
-        ? '🚢 おまつりの 日に、どうぶつの おきゃくさんが ふねで くるよ'
+        ? '🚢 おまつりに おきゃくさんが くるよ。🤿 うみにも もぐれる！'
+        : site === 'aqua'
+        ? '🐠 つかまえた さかなが およぐよ。なかは みんなで かざろう'
         : site === 'pier'
         ? '🍄 ふねで きのこの森へ わたれるように なるよ'
         : site === 'kobo'
@@ -1275,6 +1310,10 @@ export function voyage({
     crewKey;
   function tick(t) {
     if (cave) cave.paint(t);
+    if (page === 'map' && t > crowdT) {
+      crowdT = t + 250;
+      markPeople();
+    }
     const s = state();
     atlas.hidden = !s?.sites || player.inside >= 0;
     if (!s?.coast) return;
@@ -1333,6 +1372,8 @@ export function voyage({
       groveLights(c, state(), t, glow, n, now(), bag());
       festLights(c, state(), t, glow, n, now());
     },
+    ui: { frame, label, button, footer, close, get page() { return page; } },
+    fame: fameView,
     firework: (m) => sky.fire(m),
     skyBusy: sky.busy,
     sky: sky.draw,

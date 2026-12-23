@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#7cc8e8">
 <title>しまぐらし</title>
-<link rel="stylesheet" href="common.css?v=35">
+<link rel="stylesheet" href="common.css?v=36">
 <link rel="stylesheet" href="shima/atelier.css?v=1">
 <style>
   html, body { background: #4aa8d8; touch-action: none; }
@@ -179,7 +179,7 @@
 #voyage canvas.cavern{height:auto;width:min(100%,46vh);margin:auto;cursor:pointer;touch-action:manipulation}
 @media(max-height:540px){#voyage canvas.cavern{float:left;width:min(48%,62vh);margin-right:10px}#voyage article:has(.cavern){width:min(96vw,700px)}}
 #voyage .pin{position:absolute;transform:translate(-50%,-50%);font-size:22px;border-radius:50%;background:#fff9e8;padding:1px;box-shadow:0 3px #86623c80}
-#voyage .here{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;font-size:14px;width:20px;height:20px;background:white;border:2px solid #ff7054;text-align:center;line-height:20px}
+#voyage .here{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,calc(-100% - 6px));border-radius:50%;width:34px;height:34px;box-sizing:border-box;background:#ff7054;border:3px solid #fff;box-shadow:0 2px 6px rgba(60,35,10,.5);transition:left .25s linear,top .25s linear}#voyage .here:not(.pal){background:#fff;border-color:#ff5a36}#voyage .here.pal{z-index:2}#voyage .here:after{content:'';position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);border:6px solid transparent;border-bottom:0;border-top-color:#fff}#voyage .here:not(.pal):after{border-top-color:#ff5a36}#voyage .here b,#voyage .here i{position:absolute;font-style:normal;line-height:28px;text-align:center}#voyage .here b{inset:0;font-size:21px}#voyage .here i{right:-10px;top:-12px;font-size:16px;line-height:20px}
 #voyage .pin.goal{background:#ffe06b;outline:3px solid #fff}
 #voyage .offer{margin:9px 0;padding:8px;background:#f0e2bd;border-radius:16px}
 #voyage .offer span{flex:1;font-size:15px}
@@ -191,6 +191,48 @@
 /* スマホ縦: みぎうえの かぞくの しるしに × が かくれない ように さげる */
 @media(max-width:619px) and (min-height:541px){#voyage{padding-top:104px;box-sizing:border-box}#voyage article{max-height:calc(100vh - 116px)}}
 @media(max-height:540px){#voyage article{padding:10px;max-height:94vh;width:min(80vw,570px)}#voyage .chart{width:min(64vh,58%);float:left;margin-right:10px}#voyage .offer{padding:4px;margin:5px}#voyage header{margin-bottom:4px}#voyage footer{margin-top:4px}#atlas{left:auto;right:12px;bottom:calc(var(--zb) + var(--cb)*2 + 28px)}}
+#sea{position:fixed;inset:0;z-index:54;background:#0b2a55;touch-action:none}
+#sea[hidden],#sea section[hidden]{display:none}
+#sea canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#sea nav{position:absolute;left:50%;transform:translateX(-50%);bottom:max(10px,var(--sab));display:flex;gap:7px;padding:7px;border-radius:22px;background:rgba(255,250,235,.9);max-width:calc(100vw - 16px);box-sizing:border-box;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+#sea button{position:relative;flex:0 0 auto;min-width:48px;min-height:48px;padding:4px 11px;border:none;border-radius:15px;background:#fff;box-shadow:0 3px #cbb48a;color:#63472c;font:800 16px system-ui;cursor:pointer;white-space:nowrap;touch-action:pan-x}
+#sea button.sel{box-shadow:0 0 0 4px #ffb703}
+#sea button.go{background:#188467;color:#fff;box-shadow:0 3px #0e5a44}
+#sea button.no,#sea button:disabled{opacity:.5}
+#sea button>i{margin-left:5px;padding:1px 6px;border-radius:9px;background:#e5484d;color:#fff;font:800 12px system-ui}
+@media(max-width:620px){#sea nav{gap:5px}#sea nav button{min-width:38px;padding:4px 6px;font-size:14px}#sea nav .go{padding:4px 14px;font-size:16px}#sea button>i{margin-left:3px;padding:1px 5px}}
+#sea section{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(10px,var(--sab)) + 70px);display:flex;align-items:center;gap:8px;padding:8px;border-radius:20px;background:rgba(255,246,220,.94);max-width:calc(100vw - 16px);box-sizing:border-box;overflow-x:auto;touch-action:pan-x;color:#63472c;font:800 15px system-ui}
+#sea section p{margin:4px 8px;white-space:nowrap}
+#sea section button span{display:block;font-size:34px;line-height:40px}
+#sea section button small{display:block;font:800 12px/16px system-ui}
+#sea section button.new{background:#fff3b0}
+#sea section button canvas{position:static;display:block;width:52px;height:52px;margin:auto}
+#sea section div{display:grid;grid-template-columns:repeat(5,36px);gap:5px;flex:0 0 auto}
+#sea section .tint{min-width:36px;min-height:36px;padding:0;border-radius:50%}
+#voyage .manPic{display:block;width:200px;height:auto;margin:0 auto 6px}
+#voyage .choices{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:7px 0}
+#voyage .choices .pick{width:52px;height:52px;padding:2px}
+#voyage .choices .pick canvas{width:44px;height:44px;pointer-events:none}
+#voyage .choices .dot{width:44px;height:44px;padding:3px;font-size:23px;overflow:hidden}
+#voyage .choices canvas{width:100%;height:100%;border-radius:10px;image-rendering:pixelated;pointer-events:none}
+#voyage .choices .pick canvas{image-rendering:auto}
+#voyage .choices .sel,#voyage .mkGrid .sel{outline:4px solid #ffb703;outline-offset:-1px}
+#voyage .mkNote{text-align:center;margin:8px 0;line-height:1.6;font-size:15px}
+#voyage .mkNote b,#voyage .hot{color:#d2491f}
+#voyage .mkGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+#voyage .mkGrid button{height:92px;font-size:42px;padding:4px 2px}
+#voyage .mkGrid button canvas{width:54px;height:54px;display:block;margin:auto;pointer-events:none}
+#voyage .mkGrid span{display:block;line-height:54px}
+#voyage .mkGrid small{margin:0;font-size:12.5px;white-space:nowrap}
+#voyage .mkGrid .none{background:#efe2bf;box-shadow:none;opacity:.8}
+#voyage .mkPick{background:#f4e5bd;border-radius:18px;padding:9px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px}
+#voyage .mkPick .offer{flex:1 1 220px;margin:0;padding:6px 8px;font-size:44px}
+#voyage .mkPick .offer canvas{width:54px;height:54px}
+#voyage .mkPick .offer>span{font-size:19px;text-align:left}
+#voyage .mkPick .offer>span:first-child{flex:0 0 56px;font-size:44px;line-height:54px;text-align:center}
+#voyage .mkPick .offer small{margin:0;text-align:left;font-size:17px}
+#voyage .mkPick .offer .goldCoin{pointer-events:none}
+#voyage footer.wrap{flex-wrap:wrap;justify-content:center}
 #meals{position:fixed;inset:0;z-index:55;background:#17334480;display:grid;place-items:center}
 #meals[hidden]{display:none}
 #meals section{position:relative;display:grid;gap:12px;width:min(325px,90vw);max-height:86vh;overflow-y:auto;touch-action:pan-y;padding:16px;border-radius:24px;background:#fff6dc;box-shadow:0 6px #b48451;color:#634929;font:800 17px system-ui;box-sizing:border-box}
@@ -214,12 +256,14 @@
 <div class="islandPanel" id="project" hidden></div>
 <button class="camb" id="zoomIn"><canvas></canvas></button>
 <button class="camb" id="zoomOut"><canvas></canvas></button>
+<div id="sea" hidden><canvas></canvas><section></section><nav></nav></div>
+<div id="roll" class="islandPanel" hidden><span>⛄ もう 1つに のせよう</span><button>おく</button></div>
 <div id="craft" hidden></div>
 <div id="salon" hidden><article></article></div>
 <div id="shutter" hidden><button class="no" aria-label="やめる">×</button><button class="go" aria-label="とる">📸</button></div>
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=48"></script>
+<script type="module" src="shima/main.js?v=49"></script>
 </body>
 </html>
