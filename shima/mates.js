@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=33';
-import { TINTS } from './garden.js?v=11';
+import * as R from './rules.js?v=34';
+import { TINTS } from './garden.js?v=12';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -97,6 +97,19 @@ export function leafAt(S, P, i, now) { // この ひとが この やまで み�
 export function runLeaf(S, P, i, now) {
   if (!whole(i, 0, S.W * S.H - 1) || P.in >= 0 || Math.hypot((i % S.W) + 0.5 - P.x, Math.floor(i / S.W) + 0.5 - P.y) > 2) return { why: 'far' };
   const k = leafAt(S, P, i, now); if (!k) return { why: 'gone' }; const L = leafOf(P, dayOf(now)); P.leaf = { day: L.day, got: [...L.got, i] }; add(P, k, 1); return { ok: 1, got: k };
+}
+// ---- 🎁 うめる プレゼント。S.hid = [ます, しなもの, うめた ひと]。なかみは ほるまで だれにも おくらない ----
+export const HIDE_EACH = 5, HIDE_MAX = 40;
+export const hideOk = (S, i) => whole(i, 0, S.W * S.H - 1) && [G.GRASS, G.SAND].includes(S.g[i]) && !S.o[i] && R.walkable(S, i) && !S.reserved?.has(i) && !S.taken?.has(i) && !S.garden?.p.has(i) && !S.garden?.d.has(i) && !S.hid?.some((q) => q[0] === i);
+const nearTo = (S, P, i, r) => !(P.in >= 0) && Math.hypot((i % S.W) + 0.5 - P.x, Math.floor(i / S.W) + 0.5 - P.y) <= r;
+export function runHide(S, P, m) {
+  S.hid ||= []; if (!whole(m.i, 0, S.W * S.H - 1) || !nearTo(S, P, m.i, 2.4)) return { why: 'far' };
+  if (m.a === 'put') {
+    if (typeof m.k !== 'string' || !Object.hasOwn(R.STOCK, m.k) || !(P.bag[m.k] > 0)) return { why: 'item' };
+    if (S.hid.length >= HIDE_MAX || S.hid.filter((q) => q[2] === P.id).length >= HIDE_EACH) return { why: 'max' }; if (!hideOk(S, m.i)) return { why: 'spot' };
+    add(P, m.k, -1); S.hid.push([m.i, m.k, P.id]); return { ok: 1, add: [m.i, P.id] };
+  }
+  const j = S.hid.findIndex((q) => q[0] === m.i); if (j < 0) return { why: 'gone' }; const [[i, k, by]] = S.hid.splice(j, 1); add(P, k, 1); return { ok: 1, del: i, k, from: by };
 }
 // ---- 🍉 スイカわり（7・8月）。しまの 1日に 1つ すなはまに でて、みんなで たたいて わる ----
 export const MELON_HP = 20, MELON_GAP = 380; // 1かいごとに すこし まつ（ひとりで 8びょう くらい）

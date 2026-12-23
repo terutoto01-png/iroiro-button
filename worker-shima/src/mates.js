@@ -8,11 +8,11 @@ import * as G from '../../shima/song.js';
 export class Mates {
   constructor(island) {
     this.w = island; this.dirty = new Set(); this.hits = new Map(); const S = island.S, read = (k) => { const r = island.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r && JSON.parse(r.v); };
-    S.tree = read('tree') || M.newTree(0); S.melon = read('melon') || null; S.song = read('song') || G.FIRST; S.folk = read('folk') || { n: 0, pts: 0, day: -1, vis: {} };
+    S.tree = read('tree') || M.newTree(0); S.melon = read('melon') || null; S.song = read('song') || G.FIRST; S.hid = read('hid') || []; S.folk = read('folk') || { n: 0, pts: 0, day: -1, vis: {} };
   }
   flush() { for (const k of this.dirty) this.w.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, JSON.stringify(this.w.S[k])); const n = this.dirty.size; this.dirty.clear(); return n; }
   save(k) { this.dirty.add(k); this.w.later(); }
-  all() { const S = this.w.S; return { tree: S.tree, song: S.song, melon: S.melon, vfolk: S.folk, pets: [...this.w.players.values()].map((p) => [p.id, M.petPub(p)]).filter(([, q]) => q) }; }
+  all() { const S = this.w.S; return { tree: S.tree, song: S.song, hid: S.hid.map(([i, , by]) => [i, by]), melon: S.melon, vfolk: S.folk, pets: [...this.w.players.values()].map((p) => [p.id, M.petPub(p)]).filter(([, q]) => q) }; }
   morning(day, now, quiet) {
     const S = this.w.S, F = S.folk, y = M.treeYear(now);
     if (M.treeOn(now) && S.tree.y !== y) { S.tree = M.newTree(y); this.save('tree'); if (!quiet) this.w.all({ t: 'tr', tree: S.tree }); }
@@ -35,6 +35,13 @@ export class Mates {
     w.all({ t: 'melon', melon: w.S.melon, by: P.id, open: r.open ? 1 : undefined, got: r.got });
     if (r.open) for (const id of r.open) w.giveTo(id, w.players.get(id)); else if (r.got) w.giveTo(P.id, P);
   }
+  hide(ws, P, m) {
+    const w = this.w; if (m.a === 'seen') { if (P.hf) { delete P.hf; w.dirty.p.add(P.id); w.later(); } return; }
+    if (m.a !== 'put' && m.a !== 'dig') return; const r = M.runHide(w.S, P, m); if (!r.ok) return w.send(ws, { t: 'hid', ...r, me: w.mine(P) });
+    const q = r.from && r.from !== P.id && w.players.get(r.from); if (q) { q.hf = [...(q.hf || []), [P.av, r.k]].slice(-6); w.dirty.p.add(q.id); }
+    this.save('hid'); w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); w.all({ t: 'hid', add: r.add, del: r.del, by: P.id }); // なかみは ほった ひとと うめた ひとだけに
+    w.send(ws, { t: 'hid', k: r.k, from: r.from, put: r.add ? 1 : undefined, me: w.mine(P) }); if (q) w.giveTo(q.id, q);
+  }
   song(ws, P, m, now) { // 1つの おとだけ おくりあうので、いっしょに つくっても けしあわない
     const w = this.w; if (m.play) { if (now - (this.rung || 0) < G.RING_MS || G.silent(w.S.song)) return w.send(ws, { t: 'song', why: 'wait' }); this.rung = now; return w.all({ t: 'song', play: 1, by: P.id }); }
     const s = G.setNote(w.S.song, m.i, m.v); if (!s) return; if (s !== w.S.song) { w.S.song = s; this.save('song'); } w.all({ t: 'song', i: m.i, v: m.v, by: P.id });
@@ -49,5 +56,5 @@ export class Mates {
     w.dirty.p.add(P.id); if (m.a === 'get') w.ctx.storage.transactionSync(() => w.flush()); else w.later();
     if (r.pub) w.all({ t: 'pet', id: P.id, q: M.petPub(P) }, ws); reply(r);
   }
-  message(ws, P, m, now) { return m.t === 'song' ? this.song(ws, P, m, now) : m.t === 'melon' ? this.melon(ws, P, now) : m.t === 'leaf' ? this.leaf(ws, P, m, now) : m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
+  message(ws, P, m, now) { return m.t === 'hid' ? this.hide(ws, P, m) : m.t === 'song' ? this.song(ws, P, m, now) : m.t === 'melon' ? this.melon(ws, P, now) : m.t === 'leaf' ? this.leaf(ws, P, m, now) : m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
 }

@@ -131,3 +131,16 @@ test('きもちは きまった ばんごうだけ とどく', async (t) => {
   const f = fixture(t), a = await f.join('a'), b = await f.join('b'); await a.send({ t: 'wave', k: 4 }); assert.equal(b.last('wave').k, 4); await a.send({ t: 'wave', k: 2 }); assert.equal(b.last('wave').k, 4);
   for (const k of [99, -1, '1', 1.5, undefined]) { a.p.wave = 0; await a.send({ t: 'wave', k }); assert.equal(b.last('wave').k, 0); }
 });
+test('うめる プレゼント: なかみは かくれ、ほった ひとの ものに なる。ものは ふえも へりも しない', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'), S = f.w.S; let i = 0; while (!M.hideOk(S, i)) i++; const x = i % 96 + 0.5, y = Math.floor(i / 96) + 0.5; for (const q of [a, b]) Object.assign(q.p, { x, y, in: -1 }); a.p.bag.wood = 9; b.p.bag.wood = 0;
+  const total = () => (a.p.bag.wood || 0) + (b.p.bag.wood || 0) + S.hid.filter((q) => q[1] === 'wood').length, put = (o) => a.send({ t: 'hid', a: 'put', i, k: 'wood', ...o });
+  await put(); assert.equal(S.hid.length, 1); assert.equal(total(), 9); assert(!JSON.stringify(b.last('hid')).includes('wood')); await put(); assert.equal(a.last('hid').why, 'spot');
+  for (const o of [{ k: 'toString' }, { k: 'gold' }, { i: -1 }, { i: 1e9 }, { i: '5' }, { i: 5 }]) await put(o); assert.equal(S.hid.length, 1); assert.equal(total(), 9);
+  const near = []; for (let d = -2; d <= 2; d++) for (let e = -2; e <= 2; e++) { const j = i + d * 96 + e; if (Math.hypot(d, e) <= 2 && M.hideOk(S, j)) near.push(j); } for (const j of near.slice(0, 6)) await put({ i: j }); assert(S.hid.length <= M.HIDE_EACH); assert.equal(total(), 9);
+  const w = f.restart(); assert.equal(w.S.hid[0][1], 'wood'); assert(!JSON.stringify(w.mates.all().hid).includes('wood'));
+});
+test('うめる プレゼント: ほると うめた ひとに しらせが のこる', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'), S = f.w.S; let i = 0; while (!M.hideOk(S, i)) i++; for (const q of [a, b]) Object.assign(q.p, { x: i % 96 + 0.5, y: Math.floor(i / 96) + 0.5, in: -1 }); a.p.bag.wood = 1; const n = b.p.bag.wood || 0;
+  await a.send({ t: 'hid', a: 'put', i, k: 'wood' }); await b.send({ t: 'hid', a: 'dig', i }); await b.send({ t: 'hid', a: 'dig', i }); assert.equal(b.last('hid').why, 'gone'); assert.equal(b.p.bag.wood, n + 1); assert.equal(a.p.bag.wood || 0, 0);
+  assert.deepEqual(a.p.hf, [[b.p.av, 'wood']]); await a.send({ t: 'hid', a: 'seen' }); assert.equal(a.p.hf, undefined);
+});
