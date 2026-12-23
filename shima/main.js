@@ -1,29 +1,29 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=13';
-import {meals} from './meals.js?v=26';
-import * as R from './rules.js?v=38';
-import { voyage } from './voyage.js?v=45';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=14';
-import * as A from './art.js?v=22';
-import { drawForage, isArt, watchText } from './forage-art.js?v=16';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=14';
+import {meals} from './meals.js?v=27';
+import * as R from './rules.js?v=39';
+import { voyage } from './voyage.js?v=46';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=15';
+import * as A from './art.js?v=23';
+import { drawForage, isArt, watchText } from './forage-art.js?v=17';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=16';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=16';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=8';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=9';
-import { atelier } from './atelier.js?v=16';
-import {plaza,drawBench} from './plaza.js?v=16';
-import { lifeView } from './life-ui.js?v=14';
-import * as Lf from './life.js?v=14';
-import { mateView } from './mate-ui.js?v=13';
-import { guide as makeGuide } from './guide.js?v=12';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=11';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=14';
+import * as Gd from './garden.js?v=17';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=17';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=9';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=10';
+import { atelier } from './atelier.js?v=17';
+import {plaza,drawBench} from './plaza.js?v=17';
+import { lifeView } from './life-ui.js?v=15';
+import * as Lf from './life.js?v=15';
+import { mateView } from './mate-ui.js?v=14';
+import { guide as makeGuide } from './guide.js?v=13';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=12';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=15';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
