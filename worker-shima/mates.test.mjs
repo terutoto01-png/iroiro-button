@@ -125,7 +125,7 @@ test('いろちがいの おと・おんせんは 1しゅるいと かぞえる'
 });
 test('てに もつものは きまった ものだけ', async (t) => {
   const f = fixture(t), a = await f.join('a'), b = await f.join('b'); await a.send({ t: 'look', k: 'hold', v: 'kite' }); assert.equal(a.p.look.hold, 'kite'); assert.equal(b.last('look').L.hold, 'kite');
-  for (const v of ['toString', '__proto__', 'gun', 1, null]) await a.send({ t: 'look', k: 'hold', v }); assert.equal(a.p.look.hold, 'kite');
+  for (const v of ['bubble', 'sparkler', 'kite']) { await a.send({ t: 'look', k: 'hold', v }); assert.equal(b.last('look').L.hold, v); } for (const v of ['toString', '__proto__', 'gun', 1, null]) await a.send({ t: 'look', k: 'hold', v }); assert.equal(a.p.look.hold, 'kite');
 });
 test('きもちは きまった ばんごうだけ とどく', async (t) => {
   const f = fixture(t), a = await f.join('a'), b = await f.join('b'); await a.send({ t: 'wave', k: 4 }); assert.equal(b.last('wave').k, 4); await a.send({ t: 'wave', k: 2 }); assert.equal(b.last('wave').k, 4);

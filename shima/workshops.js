@@ -1,5 +1,5 @@
-import { FACILITIES, finished } from './rules.js?v=36';
-import { cap } from './season-art.js?v=12';
+import { FACILITIES, finished } from './rules.js?v=37';
+import { cap } from './season-art.js?v=13';
 
 export function workshops(c, s, layers, t, emoji) {
   for (const [name, p] of Object.entries(s.sites || {})) {

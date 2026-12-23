@@ -1,7 +1,7 @@
 // きせつと てんきの え（ゆきの じめん・あしあと・ふる ゆき・あめ・にじ・ゆきだま・ゆきだるま）。T=48 の せかいの ざひょう
-import { drawHat } from './garden-art.js?v=14';
-import { TINTS } from './garden.js?v=14';
-import { ballR } from './life.js?v=12';
+import { drawHat } from './garden-art.js?v=15';
+import { TINTS } from './garden.js?v=15';
+import { ballR } from './life.js?v=13';
 const T = 48, TAU = Math.PI * 2;
 const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
 const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };

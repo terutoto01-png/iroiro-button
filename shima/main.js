@@ -1,29 +1,29 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { SEEK_MS } from './mates.js?v=11';
-import {meals} from './meals.js?v=24';
-import * as R from './rules.js?v=36';
-import { voyage } from './voyage.js?v=43';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=12';
-import * as A from './art.js?v=20';
-import { drawForage, isArt, watchText } from './forage-art.js?v=14';
+import { SEEK_MS } from './mates.js?v=12';
+import {meals} from './meals.js?v=25';
+import * as R from './rules.js?v=37';
+import { voyage } from './voyage.js?v=44';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=13';
+import * as A from './art.js?v=21';
+import { drawForage, isArt, watchText } from './forage-art.js?v=15';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=14';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=14';
-import { drawHold, drawKite } from './hold-art.js?v=6';
-import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=7';
-import { atelier } from './atelier.js?v=14';
-import {plaza,drawBench} from './plaza.js?v=14';
-import { lifeView } from './life-ui.js?v=12';
-import * as Lf from './life.js?v=12';
-import { mateView } from './mate-ui.js?v=11';
-import { guide as makeGuide } from './guide.js?v=10';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=9';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=12';
+import * as Gd from './garden.js?v=15';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=15';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=7';
+import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=8';
+import { atelier } from './atelier.js?v=15';
+import {plaza,drawBench} from './plaza.js?v=15';
+import { lifeView } from './life-ui.js?v=13';
+import * as Lf from './life.js?v=13';
+import { mateView } from './mate-ui.js?v=12';
+import { guide as makeGuide } from './guide.js?v=11';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=10';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=13';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -567,6 +567,7 @@ function raced(s) { // じぶんの いちばんは この たんまつに、ゴ
 }
 let gliding = false; const kites = []; // たこは 木の うえに でるので、さいごに かく
 const kitePic = (id) => (g, n) => paintDesign(g, designOf(lookOf(id), 0), 0, 0, n, n);
+const popSnd = (v) => Sfx.tone(900 + Math.random() * 500, 0.05, 'sine', 0.13 * v, 0, 1900);
 function setMyLook(k, v) { if (!online) { bump(); return false; } const q = { look: { ...LOOKS.get(devId) } }; if (!Gd.setLook(q, k, v)) return false; LOOKS.set(devId, q.look); if (/^d\d/.test(k)) stalePaves(S); send({ t: 'look', k, v }); return true; }
 // ---- 🌳 へんしん（かくれんぼ） ----
 const formOf = (id) => { const f = lookOf(id)?.form; return f && f !== 'none' ? f : null; };
@@ -622,7 +623,7 @@ function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
   dot(x - 3, y - 18 - bob, 4, 'rgba(255,255,255,.35)');
   if (swing && t - swing < 260) { const a = (t - swing) / 260; ctx.save(); ctx.translate(x + face * 12, y - 22 - bob); ctx.rotate(face * (-1.2 + a * 2.2)); ctx.fillStyle = '#8a5a34'; ctx.fillRect(-2, -18, 4, 20); ctx.fillStyle = '#9aa3ad'; ctx.fillRect(-7 * face, -20, 9, 6); ctx.restore(); }
   drawEmoji(ctx, av, x, y - 36 - bob, 30); hatOn(pid ?? devId, x, y - 36 - bob, 1); if (baths.size) warmth(x, y - bob, t, pid ?? devId);
-  { const id = pid ?? devId, k = lookOf(id)?.hold; if (k === 'kite') { if (P.inside < 0 && (x || y)) kites.push([id, x, y - bob, face]); else drawKite(ctx, 'v' + id, x, y, face, t, kitePic(id)); } else if (k && k !== 'none') { ctx.save(); ctx.translate(x, y - bob); drawHold(ctx, k, { s: face, c: col, t }); ctx.restore(); } }
+  { const id = pid ?? devId, k = lookOf(id)?.hold; if (k === 'kite') { if (P.inside < 0 && (x || y)) kites.push([id, x, y - bob, face]); else drawKite(ctx, 'v' + id, x, y, face, t, kitePic(id)); } else if (k && k !== 'none') { ctx.save(); ctx.translate(x, y - bob); drawHold(ctx, k, { s: face, c: col, t }); ctx.restore(); if (k === 'bubble' && P.inside < 0 && (x || y)) blow(id, x, y - bob, face, t); } }
   drawMood(pid??(isMe?devId:''),x+21,y-35,21,t);
 }
 function bodyFill(id, col, x, y, rx, ry) {
@@ -703,7 +704,7 @@ function draw(t) {
   }
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !formOf(devId) && !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
-  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); if (S.garden.p.size) drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
+  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); { const n = drawBubbles(ctx, t, [[devId, P.x * T, P.y * T], ...[...others].filter(([, o]) => !(o.in >= 0)).map(([id, o]) => [id, o.x * T, o.y * T])]); if (n && !snapping) popSnd(0.4); } if (S.garden.p.size) drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);
@@ -976,6 +977,7 @@ function night(t, x0, y0, x1, y1, cx, cy, vw, vh) {
   for (const [x, y] of lamps()) glow(x * T, y * T - 52, 95, 0.5 * n);
   decorLights(S, x0, y0, x1, y1, glow, n, t);
   for (const [id, o] of [[devId, P], ...others]) if (lookOf(id)?.hold === 'lantern' && !formOf(id) && !(o.in >= 0) && !at.has(id)) glow(o.x * T + (o.face || 1) * 26, o.y * T - 20, 105, 0.6 * n);
+  for (const [id, o] of [[devId, P], ...others]) if (lookOf(id)?.hold === 'sparkler' && !formOf(id) && !(o.in >= 0) && !at.has(id)) glow(o.x * T + (o.face || 1) * 29, o.y * T - 33, 92 + Math.sin(t / 47) * 9, 0.62 * n, '255,210,120');
   trip.lights(ctx, t, glow, n); life.lights(glow, n); mate.lights(glow, n);
   ctx.restore();
 }
@@ -1400,6 +1402,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (x < 0 || y < 0 || x >= V.W || y >= V.H) return;
   if (craft.mode === 'garden') { if (craft.paints) { craft.down(x, y); painting = e.pointerId; return; } walkTo(y * V.W + x); mark = { i: y * V.W + x, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: y * V.W + x, at: 0 }; return; }
   { const j = y * V.W + x; if (P.mode === 'hand' && racing(devId, performance.now()) && R.walkable(V, j)) { P.task = null; walkTo(j); mark = { i: j, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: j, at: 0 }; return; } } // かけっこ中は ひとや どうぶつを おしても はしりつづける
+  if (P.mode === 'hand' && popBubble(wx, wy, performance.now())) { popSnd(1); return; }
   if (P.mode === 'hand' && mate.seekTap(wx / T, wy / T, now())) return;
   if(P.mode==='hand'){
     for(const [id,o] of others){

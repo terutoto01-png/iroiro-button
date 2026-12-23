@@ -10,7 +10,35 @@ export function drawHold(g, k, { s = 1, c = '#e8564a', t = 0 }) {
   else if (k === 'umbrella') { const x = s * 9; line(g, '#8a5a34', 2.6, x, Y + 5, x, -66); for (let n = 0; n < 6; n++) { g.fillStyle = n % 2 ? '#fffdf5' : c; g.beginPath(); g.moveTo(x, -76); g.lineTo(x - 27 + n * 9, -54); g.quadraticCurveTo(x - 22.5 + n * 9, -59, x - 18 + n * 9, -54); g.fill(); } g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.moveTo(x, -76); g.lineTo(x - 27, -54); g.lineTo(x - 9, -54); g.fill(); oval(g, x, -77, 2.2, 2.2, '#8a5a34'); }
   else if (k === 'lantern') { const w = Math.sin(t / 480) * 0.12; line(g, '#7a4c2c', 2.8, X, Y, X + s * 12, -34); g.save(); g.translate(X + s * 12, -34); g.rotate(w); line(g, '#4a3a30', 1.4, 0, 0, 0, 6); oval(g, 0, 16, 9.5, 11, '#ff7a4a'); oval(g, 0, 16, 6, 10, '#ffb45e'); for (const y of [11, 16, 21]) line(g, 'rgba(160,50,20,.4)', 1, -8, y, 8, y); g.fillStyle = '#4a3a30'; g.fillRect(-5, 4, 10, 3); g.fillRect(-5, 26, 10, 3); g.restore(); }
   else if (k === 'pinwheel') { line(g, '#c79a5c', 2.6, X, Y + 4, X + s * 4, -42); g.save(); g.translate(X + s * 4, -43); g.rotate(t / 260); for (let n = 0; n < 4; n++) { g.rotate(TAU / 4); g.fillStyle = ['#ff7f7f', '#ffd23f', '#7fce5a', '#5fb2f0'][n]; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(3, -13, 13, -10); g.lineTo(0, 0); g.fill(); } oval(g, 0, 0, 2.4, 2.4, '#fff'); g.restore(); }
+  else if (k === 'bubble') { line(g, '#4aa3f0', 2.6, X, Y, X + s * 9, -30); g.strokeStyle = '#4aa3f0'; g.lineWidth = 2.6; g.beginPath(); g.arc(X + s * 12, -35, 5.5, 0, TAU); g.stroke(); oval(g, X + s * 12, -35, 4.4, 4.4, 'rgba(190,235,255,.6)'); }
+  else if (k === 'sparkler') {
+    const x = X + s * 15, y = -33; line(g, '#8a6a4a', 2, X, Y, x, y); const n = Math.floor(t / 55);
+    for (let j = 0; j < 14; j++) { const a = rnd(n, j) * TAU, r = 7 + rnd(j, n) * 15; line(g, ['#fff3b0', '#ffd23f', '#ff9a4a', '#fff'][j % 4], 1.6, x + Math.cos(a) * 3, y + Math.sin(a) * 3, x + Math.cos(a) * r, y + Math.sin(a) * r); }
+    for (let j = 0; j < 4; j++) { const u = (t / 620 + j / 4) % 1; g.globalAlpha = 1 - u; oval(g, x + Math.sin(j * 2.4 + Math.floor(t / 620 + j / 4)) * 13 * u, y + u * u * 30, 1.8, 1.8, '#ffc23f'); } g.globalAlpha = 1; oval(g, x, y, 4.5, 4.5, '#fffbe0');
+  }
   else return; hand(g, k === 'umbrella' ? s * 9 : X, Y, c);
+}
+const rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+// 🫧 しゃぼんだま。それぞれの がめんで うかべるだけ（おすか、ひとが ふれると はじける）
+const bubbles = [], blown = new Map(), LIFE = 5200;
+export function blow(id, x, y, s, t) {
+  const q = blown.get(id) || 0; if (t - q < 420 && t >= q) return; blown.set(id, t); if (bubbles.length >= 70) bubbles.shift();
+  const n = Math.floor(t / 420); bubbles.push({ id, x: x + s * 27, y: y - 36, t, r: 6 + rnd(n, 3) * 8, vx: s * (3 + rnd(n, 5) * 34), vy: -2 - rnd(n, 7) * 24, h: rnd(n, 9) * 360 });
+}
+const spot = (b, t) => { const u = (t - b.t) / 1000; return [b.x + b.vx * u + Math.sin(u * 1.9 + b.h) * 7, b.y + b.vy * u + Math.sin(u * 2.6 + b.h) * 3]; };
+const burst = (b, t) => { if (!b.pop) b.pop = t; };
+export function popBubble(x, y, t) { for (let k = bubbles.length - 1; k >= 0; k--) { const b = bubbles[k]; if (b.pop) continue; const [a, c] = spot(b, t); if (Math.hypot(a - x, c - y) < b.r + 11) { burst(b, t); return true; } } return false; }
+export function drawBubbles(g, t, folk) { // folk = [[だれ, x, y]]。はじけた かずを かえす
+  let n = 0;
+  for (let k = bubbles.length - 1; k >= 0; k--) {
+    const b = bubbles[k], age = t - b.t; if (age < 0 || b.pop && t - b.pop > 220 || age > LIFE + 300) { bubbles.splice(k, 1); continue; }
+    const [x, y] = spot(b, b.pop || t), r = b.r * Math.min(1, age / 260);
+    if (!b.pop) { if (age > LIFE) burst(b, t); else if (folk.some(([id, px, py]) => (id !== b.id || age > 1800) && Math.hypot(px - x, py - 26 - y) < 17 + r)) { burst(b, t); n++; } }
+    if (b.pop) { const u = (t - b.pop) / 220; g.globalAlpha = 1 - u; for (let j = 0; j < 7; j++) { const a = j / 7 * TAU; oval(g, x + Math.cos(a) * r * (1 + u), y + Math.sin(a) * r * (1 + u), 1.8, 1.8, '#fff'); } g.globalAlpha = 1; continue; }
+    oval(g, x, y, r, r, 'rgba(200,238,255,.26)'); g.lineWidth = 1.8; g.strokeStyle = `hsla(${(b.h + age / 14) % 360},85%,72%,.9)`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+    g.strokeStyle = 'rgba(120,170,215,.55)'; g.lineWidth = 0.8; g.beginPath(); g.arc(x, y, r + 1.2, 0, TAU); g.stroke(); oval(g, x - r * 0.38, y - r * 0.42, r * 0.26, r * 0.16, 'rgba(255,255,255,.95)', -0.7);
+  }
+  return n;
 }
 const fly = new Map();
 export function drawKite(g, id, x, y, s, t, pic) { // たこ: はしると たかく あがる。pic(g, おおきさ) = マイデザイン 1ばん

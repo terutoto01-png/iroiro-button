@@ -1,9 +1,9 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=14';
-import { drawHold, kiteAt } from './hold-art.js?v=6';
-import * as Sg from './song.js?v=7';
-import { coinHTML } from './coin.js?v=12';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=14';
+import * as G from './garden.js?v=15';
+import { drawHold, kiteAt } from './hold-art.js?v=7';
+import * as Sg from './song.js?v=8';
+import { coinHTML } from './coin.js?v=13';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=15';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
 const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice || G.PAVE[k].race;
@@ -172,7 +172,7 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
     const plain = (c, on, go) => swatch(c, on, go, c);
     sec('ふく', 'cl', G.ROOFS, plain, 1);
     sec('ぼうし', 'hat', Object.keys(G.HATS), (k, on, go) => { const b = swatch('#fffdf6', on || (k === 'none' && !look().hat), go, G.HATS[k]); b.classList.add('hat'); const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.scale(2, 2); g.translate(24, 38); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#8a6a45'; g.fillText('なし', 0, -9); } else drawHat(g, k, W.color(W.id)); b.append(pics(c)); return b; });
-    sec('てに もつもの', 'hold', Object.keys(G.HOLDS), (k, on, go) => { const b = swatch('#cfeaf5', on || (k === 'none' && !look().hold), go, G.HOLDS[k]); b.classList.add('hat'); const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.scale(2, 2); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#6a5a45'; g.fillText('なし', 24, 28); } else if (k === 'kite') kiteAt(g, 24, 20, 0.62, 0, (q, n) => paintDesign(q, designOf(look(), 0), 0, 0, n, n)); else { const [x, y, z] = { balloon: [8, 74, 0.78], umbrella: [17, 66, 0.72], lantern: [2, 54, 1], pinwheel: [5, 66, 1] }[k]; g.translate(x, y); g.scale(z, z); drawHold(g, k, { c: W.color(W.id) }); } b.append(pics(c)); return b; });
+    sec('てに もつもの', 'hold', Object.keys(G.HOLDS), (k, on, go) => { const b = swatch('#cfeaf5', on || (k === 'none' && !look().hold), go, G.HOLDS[k]); b.classList.add('hat'); const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.scale(2, 2); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#6a5a45'; g.fillText('なし', 24, 28); } else if (k === 'kite') kiteAt(g, 24, 20, 0.62, 0, (q, n) => paintDesign(q, designOf(look(), 0), 0, 0, n, n)); else { const [x, y, z] = { balloon: [8, 74, 0.78], umbrella: [17, 66, 0.72], lantern: [2, 54, 1], pinwheel: [5, 66, 1], bubble: [-4, 56, 1.15], sparkler: [-6, 52, 1] }[k]; g.translate(x, y); g.scale(z, z); drawHold(g, k, { c: W.color(W.id) }); } b.append(pics(c)); return b; });
     sec('やね', 'roof', G.ROOFS, plain, 1); sec('いえの かべ', 'wall', G.WALLS, plain); sec('ドア', 'door', G.DOORS, plain);
     let on = true; leave = () => { on = false; };
     const tick = (t) => { if (!on || !view.isConnected) return; const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#a9dcf2'; g.fillRect(0, 0, 640, 300); g.fillStyle = '#8fd468'; g.fillRect(0, 214, 640, 86); W.model(g, t); requestAnimationFrame(tick); };
