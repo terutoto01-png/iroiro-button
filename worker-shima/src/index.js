@@ -172,7 +172,7 @@ export class Island extends DurableObject {
     }
     if (m.t === 'gd') return this.garden.message(ws, P, m, now);
     if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq') return this.life.message(ws, P, m, now);
-    if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon' || m.t === 'song' || m.t === 'hid' || m.t === 'seek' || m.t === 'ball') return this.mates.message(ws, P, m, now);
+    if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon' || m.t === 'song' || m.t === 'hid' || m.t === 'seek' || m.t === 'ball' || m.t === 'diary') return this.mates.message(ws, P, m, now);
     if (m.t === 'post') return this.garden.post(ws, P, m, now);
     if (m.t === 'look') return this.garden.look(ws, P, m);
     if (m.t === 'found') return this.garden.found(P, m);
@@ -253,9 +253,10 @@ export class Island extends DurableObject {
     P.mt = now; P.in = -1; this.dirty.p.add(P.id); this.later();
     this.advanceDay(now);
     this.ensureMissions(P, now);
+    this.mates.note(P, 'come');
     ws.serializeAttachment({ pid: P.id, h:null });
     const others = [...this.online()].filter(p => p.id !== P.id).map(p => this.pub(p));
-    const w = { t: 'w', stock:this.stock, coast:{...this.coast,cave:undefined}, bench:this.bench, ...this.life.all(), ...this.mates.all(), garden:m.epoch===this.epoch&&m.gv===this.garden.ver?undefined:this.garden.all(), looks:this.garden.looks(), mail:P.mail||[], folk:[...this.players.values()].filter(p=>p.id!==P.id&&(p.look||R.houseOf(this.S,p.id)>=0)).map(p=>[p.id,p.av]), epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
+    const w = { t: 'w', stock:this.stock, coast:{...this.coast,cave:undefined}, bench:this.bench, ...this.life.all(), ...this.mates.all(), dn:this.mates.unread(P), garden:m.epoch===this.epoch&&m.gv===this.garden.ver?undefined:this.garden.all(), looks:this.garden.looks(), mail:P.mail||[], folk:[...this.players.values()].filter(p=>p.id!==P.id&&(p.look||R.houseOf(this.S,p.id)>=0)).map(p=>[p.id,p.av]), epoch: this.epoch, v: this.ver, now, fast: this.fast, me: { ...this.pub(P), ...this.mine(P) }, others, day: this.S.day, sold: this.S.sold, houses: [...this.S.house.keys()].map(i => this.hs(i)) };
     const since = m.epoch === this.epoch && this.log.length && m.v >= this.log[0].v - 1 ? m.v : -1;
     if (since >= 0) { const set = new Set(); for (const e of this.log) if (e.v > since) for (const i of e.tiles) set.add(i); w.d = [...set].map(i => R.tileInfo(this.S, i)); }
     else { const S = this.S; w.full = { W: S.W, H: S.H, seed: S.seed, g: b64(S.g), o: b64(S.o), d: [...new Set([...S.hp.keys(), ...S.crop.keys()])].map(i => R.tileInfo(S, i)) }; }
@@ -299,6 +300,7 @@ export class Island extends DurableObject {
       if (a.a === 'gift') this.progMission(P, 'gift', now);
       if (res.warm) this.mates.warm(res.warm, P);
       for (const [id, k, n] of res.gave || []) if (id !== P.id) { const q = this.players.get(id); if (q) { q.bag[k] = (q.bag[k] || 0) + n; this.dirty.p.add(id); this.giveTo(id, q); } }
+      if (a.a === 'build') this.mates.note(P, 'house'); if (a.a === 'expand') this.mates.note(P, 'wide');
       if (a.a === 'build') { this.garden.clear(res.tiles); this.life.clear(res.tiles); }
       tiles = tiles.concat(res.tiles); if (res.sold) this.dirty.meta = true;
       for (const i of res.houses || []) { this.dirty.h.add(i); this.all({ t: 'h', h: this.hs(i) }, ws); }

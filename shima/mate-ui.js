@@ -1,10 +1,10 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=39';
-import * as M from './mates.js?v=14';
-import { TINTS } from './garden.js?v=17';
-import { itemIcon } from './art.js?v=23';
-import { coinHTML } from './coin.js?v=15';
-import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=14';
+import * as R from './rules.js?v=40';
+import * as M from './mates.js?v=15';
+import { TINTS } from './garden.js?v=18';
+import { itemIcon } from './art.js?v=24';
+import { coinHTML } from './coin.js?v=16';
+import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=15';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
@@ -149,6 +149,17 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
       const h = R.villHome(S(), v, now()), l = lvOf(v); el('span', 'villFace', R.VILL[v].e, r); el('span', '', R.VILL[v].name + '<br><b class="villHeart">' + hearts(v) + '</b><small>' + (h >= 0 ? '🏠 ' + (S().house.get(h).own === id ? 'きみの おうちに きてるよ！' : who(S().house.get(h).own).av + ' の おうちに いるよ') : gave(v) ? '💕 きょうは もう あげたよ' : l ? 'すき: ' + R.VILL[v].love.slice(0, l).map(nameOf).join('・') : 'すきな ものは なにかな？') + '</small>', r); }
     btn(ui.footer(), 'とじる', ui.close, 'ok');
   }
+  // ---- 📅 しまの にっき ----
+  function showDiary(l) {
+    const it = (k) => (R.ITEMS[k]?.e || '') + ' ' + nameOf(k), av = (i) => (i === id ? 'きみ' : who(i).av || 'だれか'), day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; }, today = day(now());
+    const SAY = { come: ['👋', () => 'あそびに きたよ'], house: ['🏠', () => 'おうちを たてたよ'], wide: ['🔨', () => 'おうちを ひろく したよ'], melon: ['🍉', () => 'さいごの ひとうちで スイカが われたよ！'], hid: ['🎁', ([q, k]) => av(q) + ' が うめた ' + it(k) + 'を みつけたよ'], seek: ['👀', () => 'かくれた どうぶつを ぜんぶ みつけたよ'], found: ['🌳', (q) => 'へんしん してた ' + av(q) + ' を みつけたよ'], folk: ['💛', (v) => R.VILL[v].e + ' ' + R.VILL[v].name + 'が ひっこして きたよ'] };
+    ui.frame('diary', '📅 しまの にっき'); let last = null;
+    for (const [t, by, k, x] of [...l].reverse()) {
+      if (!SAY[k]) continue; const d = day(t); if (d !== last) { last = d; const n = Math.round((today - d) / 864e5), q = new Date(t); ui.label(n <= 0 ? 'きょう' : n === 1 ? 'きのう' : (q.getMonth() + 1) + 'がつ ' + q.getDate() + 'にち'); }
+      const r = el('div', 'offer folkRow'), q = new Date(t); el('span', 'villFace', who(by).av || '🐾', r); const b = el('span', '', '', r); b.textContent = SAY[k][0] + ' ' + SAY[k][1](x); const s = document.createElement('small'); s.textContent = q.getHours() + ':' + String(q.getMinutes()).padStart(2, '0'); b.append(s);
+    }
+    if (!l.length) ui.label('まだ なにも ないよ'); btn(ui.footer(), 'とじる', ui.close, 'ok');
+  }
   // へやの なか: あそびに きた じゅうにんと ペット。g = { C, X0, Y0, RW, RH }
   const guestsIn = (a) => { const s = S(), out = []; for (let v = 0; v < R.villN(s); v++) if (R.villHome(s, v, now()) === a) out.push(v); return out; };
   function roam(h, key, g, t) { // かぐの ない ますを あるく
@@ -192,6 +203,7 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
       bonk = performance.now(); bonkN = m.open ? 46 : 5; for (let k = 0; k < bonkN; k++) juice.push({ t: bonk, x: q.x * T, y: q.y * T - 18, vx: (Math.random() - 0.5) * (m.open ? 420 : 200), vy: -80 - Math.random() * (m.open ? 300 : 120), r: 2 + Math.random() * 3, c: k % 5 ? '#ef5350' : k % 2 ? '#3a2a26' : '#8fd07a' });
       if (m.open) { if (near) sound.yay(); const mineToo = m.melon.by.includes(id); notice(mineToo ? '🍉 われた！　すいか ＋2' : '🍉 すなはまの スイカが われたよ！'); } else if (near && m.by !== id) sound.tone(150, 0.09, 'triangle', 0.08, 0, 90); return;
     }
+    if (m.t === 'diary') { s.dn = 0; return showDiary(m.l); }
     if (m.t === 'seek') {
       if (m.why) return m.why === 'gone' ? undefined : notice({ busy: '👀 いま さがして いる ところだよ', far: 'もうすこし ちかくへ' }[m.why] || 'もっと ひろい ところで やろう');
       if (m.seek) { s.seek = m.seek; sound.chime(); return notice('👀 どうぶつが ' + m.seek.l.length + 'ひき かくれたよ。さがそう！'); }
@@ -224,5 +236,5 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     else if (cv.classList.contains('treePic')) { if (!treeOn()) return ui.close(); const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#26356f'); g.addColorStop(0.8, '#5b6fb5'); g.addColorStop(0.81, '#eef5fd'); c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, VW, VH, 26); c.fill(); for (let k = 0; k < 26; k++) { c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc((k * 97) % VW + Math.sin(t / 900 + k) * 8, ((k * 61 + t / 34) % (VH - 60)), 1.6 + (k % 3), 0, 7); c.fill(); } c.translate(VX, VY); c.scale(VK, VK); drawTree(c, hold ? { ...S().tree, o: [...S().tree.o, hold] } : S().tree, t, gifts()); }
     else if (mine()) { c.fillStyle = '#d8efc0'; c.beginPath(); c.roundRect(0, 0, 400, 230, 24); c.fill(); c.fillStyle = '#c3e2a4'; c.beginPath(); c.ellipse(200, 200, 150, 24, 0, 0, 7); c.fill(); const w = t - wagT < 1600; drawPet(c, mine(), 190, 200 - (w ? Math.abs(Math.sin(t / 130)) * 16 : 0), { t, k: 4.3, sit: 1, wag: w }); if (w) for (let k = 0; k < 4; k++) emoji(c, '💛', 110 + k * 62, 90 - ((t - wagT) / 1600) * 60 + (k % 2) * 22, 32); }
   }
-  return { hide, found, seekTap, leaf, goMelon, melonAt, draw, drawRoom, roomTap, tap, tick, lights, sky, message, meet, folk, pet: () => petUi(), tree, goTree, sims, pets, spots, goDig, get vill() { return vill; }, load(m) { pets.clear(); for (const [k, q] of m.pets || []) if (k !== id) pets.set(k, q); const s = S(); s.tree = m.tree; s.melon = m.melon; s.hid = m.hid || []; s.seek = m.seek || null; s.ball = m.ball || null; setTimeout(found, 1500); s.folk = m.vfolk; lastDay = -1; digging = null; } };
+  return { diary: () => send({ t: 'diary' }), hide, found, seekTap, leaf, goMelon, melonAt, draw, drawRoom, roomTap, tap, tick, lights, sky, message, meet, folk, pet: () => petUi(), tree, goTree, sims, pets, spots, goDig, get vill() { return vill; }, load(m) { pets.clear(); for (const [k, q] of m.pets || []) if (k !== id) pets.set(k, q); const s = S(); s.tree = m.tree; s.melon = m.melon; s.hid = m.hid || []; s.seek = m.seek || null; s.ball = m.ball || null; s.dn = m.dn || 0; setTimeout(found, 1500); s.folk = m.vfolk; lastDay = -1; digging = null; } };
 }

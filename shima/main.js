@@ -1,29 +1,29 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=14';
-import {meals} from './meals.js?v=27';
-import * as R from './rules.js?v=39';
-import { voyage } from './voyage.js?v=46';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=15';
-import * as A from './art.js?v=23';
-import { drawForage, isArt, watchText } from './forage-art.js?v=17';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=15';
+import {meals} from './meals.js?v=28';
+import * as R from './rules.js?v=40';
+import { voyage } from './voyage.js?v=47';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=16';
+import * as A from './art.js?v=24';
+import { drawForage, isArt, watchText } from './forage-art.js?v=18';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=17';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=17';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=9';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=10';
-import { atelier } from './atelier.js?v=17';
-import {plaza,drawBench} from './plaza.js?v=17';
-import { lifeView } from './life-ui.js?v=15';
-import * as Lf from './life.js?v=15';
-import { mateView } from './mate-ui.js?v=14';
-import { guide as makeGuide } from './guide.js?v=13';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=12';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=15';
+import * as Gd from './garden.js?v=18';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=18';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=10';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=11';
+import { atelier } from './atelier.js?v=18';
+import {plaza,drawBench} from './plaza.js?v=18';
+import { lifeView } from './life-ui.js?v=16';
+import * as Lf from './life.js?v=16';
+import { mateView } from './mate-ui.js?v=15';
+import { guide as makeGuide } from './guide.js?v=14';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=13';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=16';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -151,7 +151,7 @@ function onMsg(m) {
   }
   if (!S) return;
   if (m.t === 'ball') { S.ball = m.ball; if (m.ball && m.ball.by !== devId) kickSnd(m.ball); return; }
-  if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid', 'seek', 'ball'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
+  if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid', 'seek', 'ball', 'diary'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
   if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
   if (m.t === 'song') return craft.song(m);
   if (m.t === 'gd') { setGarden(m.d); gver = m.v; if (m.seen) S.garden.seen.push(...m.seen); if (m.born) notice(m.bloom ? '🌈 はじめての いろが さいた！　' + craft.name(m.bloom[0]) : '🌷 あたらしい はなが さいたよ'); rebuild(); return; }
@@ -1292,6 +1292,7 @@ function sackUi() {
   if (!inn) tool('🏪', 'じぶんの みせ', 0, () => life.goStall());
   tool('🐾', 'ペット', Vme.pet ? mate.spots().length : 1, () => mate.pet());
   if (!inn && has.some(k => Object.hasOwn(R.STOCK, k))) tool('⛏️', 'うめる', 0, openHide);
+  tool('📅', 'にっき', S.dn || 0, () => mate.diary());
   tool('💛', 'なかま', 0, () => mate.folk());
   if (has.some(k => R.ITEMS[k].food)) tool('🎁', 'あげる', 0, () => openMeals(null, true));
   if (mail.length) tool('💌', 'えはがき', mail.length, () => craft.mail());

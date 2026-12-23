@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=39';
-import { TINTS } from './garden.js?v=17';
+import * as R from './rules.js?v=40';
+import { TINTS } from './garden.js?v=18';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -97,6 +97,12 @@ export function leafAt(S, P, i, now) { // この ひとが この やまで み�
 export function runLeaf(S, P, i, now) {
   if (!whole(i, 0, S.W * S.H - 1) || P.in >= 0 || Math.hypot((i % S.W) + 0.5 - P.x, Math.floor(i / S.W) + 0.5 - P.y) > 2) return { why: 'far' };
   const k = leafAt(S, P, i, now); if (!k) return { why: 'gone' }; const L = leafOf(P, dayOf(now)); P.leaf = { day: L.day, got: [...L.got, i] }; add(P, k, 1); return { ok: 1, got: k };
+}
+// ---- 📅 しまの にっき。S.diary = [[とき, だれ, できごと, なに]] あたらしい ものが うしろ ----
+export const DIARY_MAX = 60;
+export function note(S, now, id, k, x) {
+  const l = (S.diary ||= []); if (k === 'come' && l.some((q) => q[1] === id && q[2] === 'come' && now - q[0] < 6 * 3600e3)) return false;
+  l.push(x === undefined ? [now, id, k] : [now, id, k, x]); if (l.length > DIARY_MAX) l.splice(0, l.length - DIARY_MAX); return true;
 }
 // ---- ⚽ みんなの ボール。S.ball = { x, y, a: けった むき, t: けった とき, by }。とちゅうの みちすじは どの がめんでも おなじに けいさんする ----
 export const BALL_R = 0.28, KICK_GAP = 280; const FPS = 60;

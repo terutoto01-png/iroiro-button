@@ -90,7 +90,7 @@ export class Garden {
   found(P, m) { // 🌳 へんしん している ひとを みつけた
     const q = typeof m.id === 'string' && m.id !== P.id && this.w.players.get(m.id);
     if (!q || !G.hidden(q.look) || P.in >= 0 || q.in >= 0 || !(Math.hypot(P.x - q.x, P.y - q.y) < G.FIND_REACH + 1.6)) return;
-    this.reveal(q); this.w.all({ t: 'found', id: q.id, by: P.id });
+    this.reveal(q); this.w.all({ t: 'found', id: q.id, by: P.id }); this.w.mates.note(P, 'found', q.id);
   }
   reveal(q) { q.look.form = 'none'; this.w.dirty.p.add(q.id); this.w.later(); this.w.all({ t: 'look', id: q.id, L: { form: 'none' } }); }
   // 💌 えはがき: { to, d } で おくる / { drop: ばんごう } で よみおわる。もちぬしに だけ とどく

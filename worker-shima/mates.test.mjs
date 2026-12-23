@@ -167,3 +167,10 @@ test('みんなの ボール: ちかくの ひとだけ けれて、うみや �
   await a.send({ t: 'ball', v: 0 }); assert.equal(b.last('ball').ball.by, a.p.id); assert(M.ballAt(S, S.ball.t + 3000).x !== h.x); assert.deepEqual(f.restart().S.ball, S.ball);
   const S2 = { ...S, garden: { ...S.garden, d: new Map([[Math.floor(h.y) * S.W + Math.floor(h.x) + 2, ['net:0', 'a']]]) } }, r = M.rollOf(S2, { ...h, a: 0, t: 0 }); assert(r.goal > 0); assert.equal(Math.floor(r.p.at(-2)), Math.floor(h.x) + 2);
 });
+test('しまの にっき: できごとが のこり、るすの あいだの かずが わかる', async (t) => {
+  const f = fixture(t), a = await f.join('a'), S = f.w.S; assert.deepEqual(S.diary.map((q) => q[2]), ['come']); const b = await f.join('b'); assert.equal(f.w.mates.unread(a.p), 1); assert.equal(f.w.mates.unread(b.p), 1);
+  await a.send({ t: 'diary' }); assert.equal(a.last('diary').l.length, 2); assert.equal(f.w.mates.unread(a.p), 0);
+  let i = 0; while (!M.hideOk(S, i)) i++; for (const q of [a, b]) Object.assign(q.p, { x: i % 96 + 0.5, y: Math.floor(i / 96) + 0.5, in: -1 }); a.p.bag.wood = 1; await a.send({ t: 'hid', a: 'put', i, k: 'wood' }); await new Promise((r) => setTimeout(r, 5)); await b.send({ t: 'hid', a: 'dig', i });
+  assert.deepEqual(S.diary.at(-1).slice(1), [b.p.id, 'hid', [a.p.id, 'wood']]); assert.equal(f.w.mates.unread(a.p), 1);
+  for (let k = 0; k < 90; k++) f.w.mates.note(a.p, 'house'); assert.equal(S.diary.length, M.DIARY_MAX); assert.equal(M.note(S, Date.now(), 'zz', 'come'), true); assert.equal(M.note(S, Date.now(), 'zz', 'come'), false); assert.equal(f.restart().S.diary.length, M.DIARY_MAX);
+});

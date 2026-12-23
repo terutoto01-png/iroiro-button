@@ -1,4 +1,4 @@
-import { around, boss, enemy, EXIT, goals, loadout } from './mine.js?v=28';
+import { around, boss, enemy, EXIT, goals, loadout } from './mine.js?v=29';
 
 export const modes = { balanced: '✨ おまかせ', mining: '⛏️ 鉱石重視', adventure: '⚔️ 最速クリア' };
 const ore = (t) => ['iron', 'silver', 'gold'].includes(t?.k);
