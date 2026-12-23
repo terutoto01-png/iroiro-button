@@ -1,9 +1,9 @@
 // クリスマスツリー・かざり・ペット・おくりものの かぐ の え
-import { TAU, box, dot, line as ln, oval, poly } from './draw.js?v=1';
-import { TINTS } from './garden.js?v=23';
-import { COATS } from './mates.js?v=20';
-import { VILL } from './rules.js?v=45';
-import { cold } from './season-art.js?v=21';
+import { box, dot, line as ln, lively, oval, poly, TAU } from './draw.js?v=2';
+import { TINTS } from './garden.js?v=24';
+import { COATS } from './mates.js?v=21';
+import { VILL } from './rules.js?v=46';
+import { cold } from './season-art.js?v=22';
 const dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 export function starShape(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.48 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.fill(); }
 
@@ -25,20 +25,38 @@ export function ornament(c, k, x, y, col, s = 1) {
 }
 const BULB = [['#ff5a5a', '#ffd84d', '#6fe07a', '#6bb7ff', '#ff8fe0'], ['#ffe9a8', '#ffcf66'], ['#dff4ff', '#a8dcff']];
 function present(c, x, y, w, col, rib, open) { box(c, x - w / 2, y - w * 0.8, w, w * 0.8, 3, col); box(c, x - w * 0.09, y - w * 0.8, w * 0.18, w * 0.8, 0, rib); if (!open) { box(c, x - w * 0.56, y - w * 0.92, w * 1.12, w * 0.24, 3, dark(col, 0.88)); box(c, x - w * 0.09, y - w * 0.92, w * 0.18, w * 0.24, 0, rib); ornament(c, 'bow', x, y - w * 0.98, rib, w / 34); } else oval(c, x, y - w * 0.8, w * 0.44, w * 0.1, dark(col, 0.55)); }
-export function drawTree(c, Q, t, gifts = [], hide = 0) { // gifts = [まって いる, もらえる, もらった] の かず 0〜2 の ならび
+let T0 = 0; // ツリーの いまの じかん（うごく ところが つかう）
+export function drawTree(main, Q, t, gifts = [], hide = 0) { // gifts = [まって いる, もらえる, もらった] の かず 0〜2 の ならび
+  T0 = t; lively(main, 'xmas', -84, TOP - 34, 168, 66 - TOP, (c, mv) => paintXmas(c, Q, gifts, hide, mv), [cold.on, Q.li, Q.top, hide, gifts.join('.'), Q.o.map((e) => [e.id, e.k, e.c, e.x, e.y].join('.')).join()].join('/'));
+}
+function paintXmas(c, Q, gifts, hide, mv) {
   c.save(); c.lineJoin = 'round';
   oval(c, 0, 2, 74, 17, 'rgba(40,50,40,.25)'); box(c, -11, -34, 22, 36, 4, '#7b4f30'); box(c, -24, -8, 48, 14, 6, '#c9473c'); box(c, -24, -8, 48, 5, 3, '#e8685c');
-  const sway = Math.sin(t / 1700) * 1.2;
+  const sway = 0;
   for (const [y, h, w, col] of [[BOT, 74, HALF, '#1f7049'], [BOT - 44, 66, 62, '#27835a'], [BOT - 84, 58, 45, '#30966a']]) {
     const n = 6, edge = (d, x0) => { c.beginPath(); c.moveTo(sway, y - h + d); c.quadraticCurveTo(w * 0.45, y - h * 0.42 + d, w - x0, y + d); for (let k = n - 1; k >= 0; k--) c.quadraticCurveTo(-w + x0 + (k + 0.5) * (2 * w - 2 * x0) / n, y + 13 + d, -w + x0 + k * (2 * w - 2 * x0) / n, y + d); c.quadraticCurveTo(-w * 0.45, y - h * 0.42 + d, sway, y - h + d); c.fill(); };
     c.fillStyle = dark('#1f7049', 0.7); edge(4, 0); c.fillStyle = col; edge(0, 0);
     c.fillStyle = 'rgba(255,255,255,.07)'; c.beginPath(); c.moveTo(sway, y - h); c.quadraticCurveTo(-w * 0.45, y - h * 0.42, -w, y); c.lineTo(-w * 0.35, y + 4); c.fill();
     if (cold.on) { c.fillStyle = '#f7fbff'; c.beginPath(); c.moveTo(sway, y - h - 3); c.quadraticCurveTo(w * 0.3, y - h * 0.5, w * 0.42, y - h * 0.44); c.quadraticCurveTo(w * 0.25, y - h * 0.34, w * 0.14, y - h * 0.52); c.quadraticCurveTo(0, y - h * 0.3, -w * 0.12, y - h * 0.5); c.quadraticCurveTo(-w * 0.26, y - h * 0.32, -w * 0.42, y - h * 0.44); c.quadraticCurveTo(-w * 0.3, y - h * 0.5, sway, y - h - 3); c.fill(); }
   }
-  if (Q.li < 3) { const cols = BULB[Q.li]; for (let r = 0; r < 5; r++) { const y0 = -160 + r * 30, w = 8 + r * 15.5, n = 3 + r * 2; c.strokeStyle = 'rgba(20,60,40,.5)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-w, y0); c.quadraticCurveTo(0, y0 + 17, w, y0 + 3); c.stroke(); for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, X = -w + 2 * w * u, Y = y0 + 3 * u + 34 * u * (1 - u) * 0.95, on = Math.sin(t / 420 + k * 2.1 + r * 1.3) > -0.35, col = cols[(k + r) % cols.length]; if (on) { c.globalAlpha = 0.32; dot(c, X, Y, 7.5, col); c.globalAlpha = 1; } dot(c, X, Y, 2.9, on ? col : dark(col, 0.6)); } } }
+  if (Q.li < 3) {
+    const cols = BULB[Q.li], lit = [], hid = Q.o.filter((e) => e.id !== hide).map((e) => treeAt(e.x, e.y));
+    for (let r = 0; r < 5; r++) {
+      const y0 = -160 + r * 30, w = 8 + r * 15.5, n = 3 + r * 2; c.strokeStyle = 'rgba(20,60,40,.5)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-w, y0); c.quadraticCurveTo(0, y0 + 17, w, y0 + 3); c.stroke();
+      for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, X = -w + 2 * w * u, Y = y0 + 3 * u + 34 * u * (1 - u) * 0.95, col = cols[(k + r) % cols.length]; dot(c, X, Y, 2.9, dark(col, 0.6)); if (!hid.some(([a, b]) => Math.hypot(a - X, b - Y) < 11)) lit.push([X, Y, col, k * 2.1 + r * 1.3]); } // かざりの うしろの でんきゅうは ひからせない
+    }
+    mv((c) => { // いろごとに まとめて ぬる
+      const on = lit.filter((e) => Math.sin(T0 / 420 + e[3]) > -0.35);
+      for (const [a, r] of [[0.32, 7.5], [1, 2.9]]) { c.globalAlpha = a; for (const col of new Set(cols)) { c.fillStyle = col; c.beginPath(); for (const [X, Y, k] of on) if (k === col) { c.moveTo(X + r, Y); c.arc(X, Y, r, 0, TAU); } c.fill(); } }
+    });
+  }
   for (const e of Q.o) { if (e.id === hide) continue; const [X, Y] = treeAt(e.x, e.y); ornament(c, e.k, X, Y, TINTS[e.c], 0.95); }
-  const s = 1 + Math.sin(t / 500) * 0.06; c.globalAlpha = 0.3; dot(c, sway, TOP - 2, 25 * s, '#fff3a8'); c.globalAlpha = 1; starShape(c, sway, TOP - 2, 19, dark(TINTS[Q.top], 0.8)); starShape(c, sway, TOP - 3, 16, TINTS[Q.top]); oval(c, sway - 4, TOP - 7, 3, 2, 'rgba(255,255,255,.7)', -0.5);
-  for (const [k, X, w, a, b] of [[0, -44, 30, '#4d86e0', '#ffd23f'], [1, 42, 34, '#e8564a', '#fffaf0']]) { const g = gifts[k] ?? 0, hop = g === 1 ? Math.abs(Math.sin(t / 260 + k)) * 6 : 0; present(c, X, 10 - hop, w, a, b, g === 2); if (g === 1) starShape(c, X + 13, -28 - hop - Math.sin(t / 200) * 3, 5, '#fff3a8'); }
+  mv((c) => { c.globalAlpha = 0.3; dot(c, 0, TOP - 2, 25 * (1 + Math.sin(T0 / 500) * 0.06), '#fff3a8'); c.globalAlpha = 1; });
+  mv((c) => Star(c)); function Star(c) { starShape(c, sway, TOP - 2, 19, dark(TINTS[Q.top], 0.8)); starShape(c, sway, TOP - 3, 16, TINTS[Q.top]); oval(c, sway - 4, TOP - 7, 3, 2, 'rgba(255,255,255,.7)', -0.5); }
+  for (const [k, X, w, a, b] of [[0, -44, 30, '#4d86e0', '#ffd23f'], [1, 42, 34, '#e8564a', '#fffaf0']]) {
+    const g = gifts[k] ?? 0; if (g !== 1) { present(c, X, 10, w, a, b, g === 2); continue; }
+    mv((c) => { const hop = Math.abs(Math.sin(T0 / 260 + k)) * 6; present(c, X, 10 - hop, w, a, b, false); starShape(c, X + 13, -28 - hop - Math.sin(T0 / 200) * 3, 5, '#fff3a8'); });
+  }
   present(c, -4, 14, 22, '#6cc065', '#ff8fb8'); c.restore();
 }
 

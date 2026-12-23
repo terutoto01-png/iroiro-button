@@ -1,4 +1,4 @@
-import { still } from './draw.js?v=1';
+import { seen, still } from './draw.js?v=2';
 // ひろばの道と植栽。位置は噴水からのマス数で指定する。
 export function plaza(main, s, T, layers, emoji) {
   const cx = s.W / 2,
@@ -25,7 +25,7 @@ export function plaza(main, s, T, layers, emoji) {
   let bits = ''; for (let y = 2; y < 12; y++) bits += road(y) ? 1 : 0;
   main.save();
   main.translate(cx * T, cy * T);
-  keep('plaza' + bits, -110, -7 * T - 4, 220, 19 * T + 8, () => {
+  if (seen(cx * T - 110, cy * T - 110, cx * T + 110, cy * T + 110)) keep('ring', -106, -106, 212, 212, () => {
   // 噴水のまわりのモザイクと、店に続く敷石
   for (const [r, w, col] of [
     [97, 14, '#cd9563'],
@@ -42,10 +42,14 @@ export function plaza(main, s, T, layers, emoji) {
     const a = (i * Math.PI) / 12;
     oval(97 * Math.cos(a), 97 * Math.sin(a), 3, 3, '#fff6cf');
   }
+  });
+  if (seen(cx * T - 66, (cy - 7) * T, cx * T + 66, (cy - 2) * T)) keep('shopway', -66, -7 * T, 132, 5 * T, () => {
   for (let y = -7; y < -2; y++)
     for (let i = -2; i < 2; i++) {
       box(i * 32 + 1, y * T + 1, 30, 46, 6, (i + y) % 2 ? '#f1c689' : '#f7d7a5');
     }
+  });
+  if (seen(cx * T - T, (cy + 2) * T, cx * T + T, (cy + 12) * T)) keep('road' + bits, -T, 2 * T, 2 * T, 10 * T + 1, () => {
   for (let y = 2; y < 12; y++) {
     if (!road(y)) continue;
     const up = road(y - 1) ? 0 : 8, dn = road(y + 1) ? 0 : 8;
@@ -97,6 +101,22 @@ export function plaza(main, s, T, layers, emoji) {
 export function drawBench(c, site, T, b, t, emoji) {
   c.save();
   c.translate(site.x * T, site.y * T);
+  still(c, 'bench', -60, -58, 120, 74, (g) => paintBench(g, b, emoji), [b.wood, b.stone, ...Object.values(b.by)].join());
+  if (b.wood < 6 || b.stone < 3) {
+    const y = -80 + Math.sin(t / 350) * 3;
+    c.fillStyle = '#fff9da';
+    c.beginPath();
+    c.roundRect(-34, y - 17, 68, 34, 16);
+    c.fill();
+    emoji(c, '🔨', -15, y, 23);
+    c.fillStyle = '#87512d';
+    c.font = 'bold 17px system-ui';
+    c.textAlign = 'center';
+    c.fillText(b.wood + b.stone + '/9', 12, y + 6);
+  }
+  c.restore();
+}
+function paintBench(c, b, emoji) {
   const box = (x, y, w, h, r, col) => {
     c.fillStyle = col;
     c.beginPath();
@@ -116,17 +136,8 @@ export function drawBench(c, site, T, b, t, emoji) {
     box(-52, y, 104, i < 3 ? 5 : 9, 3, i < b.wood ? '#a4552a' : '#fffbebac');
     if (i < b.wood) box(-52, y, 104, i < 3 ? 3 : 6, 2, '#f2a94e');
   }
-  if (!done) {
-    const y = -80 + Math.sin(t / 350) * 3;
-    box(-34, y - 17, 68, 34, 16, '#fff9da');
-    emoji(c, '🔨', -15, y, 23);
-    c.fillStyle = '#87512d';
-    c.font = 'bold 17px system-ui';
-    c.textAlign = 'center';
-    c.fillText(b.wood + b.stone + '/9', 12, y + 6);
-  } else {
+  if (done) {
     const a = Object.values(b.by);
     a.forEach((av, i) => emoji(c, av, (i - (a.length - 1) / 2) * 15, 4, 14));
   }
-  c.restore();
 }

@@ -1,7 +1,7 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { box, dot, line, oval, poly } from './draw.js?v=1';
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=23';
+import { box, dot, line, oval, poly } from './draw.js?v=2';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=24';
 const T = 48, TAU = Math.PI * 2;
 const tone = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const shadow = (g, rx, ry = 6, y = -1) => oval(g, 0, y, rx, ry, 'rgba(20,40,10,.2)');

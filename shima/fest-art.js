@@ -1,6 +1,6 @@
 // 広場の おまつり（やぐら・やたい・ちょうちん）と 花火の え
-import { TAU, box, oval, poly, still } from './draw.js?v=1';
-import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=45';
+import { box, lively, oval, poly, still, TAU } from './draw.js?v=2';
+import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=46';
 
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 const LAN = ['#ff6b57', '#ffd05a', '#ff9bb0', '#8fd9c8'];
@@ -11,33 +11,38 @@ function paintLantern(c, x, y, r, col) {
   c.strokeStyle = 'rgba(90,30,20,.22)'; c.lineWidth = 1.2; for (const k of [-0.45, 0, 0.45]) { c.beginPath(); c.ellipse(x, y + k * r, r * Math.sqrt(1 - k * k), r * 0.16, 0, 0, Math.PI); c.stroke(); }
   oval(c, x - r * 0.35, y - r * 0.35, r * 0.2, r * 0.36, 'rgba(255,255,255,.5)'); box(c, x - r * 0.4, y + r * 0.95, r * 0.8, r * 0.3, 1, '#4a3029');
 }
-function yagura(c, x, y, t, f, open, lv, emoji) {
-  c.save(); c.translate(x, y); oval(c, 0, 2, 70, 14, '#6c4c2933');
+let T0 = 0; // いまの じかん（うごく ところが つかう）
+function yagura(main, x, y, t, f, open, lv, emoji) {
+  T0 = t; main.save(); main.translate(x, y); lively(main, 'yagura', -80, -156, 160, 176, (c, mv) => paintYagura(c, mv, f, open, lv, emoji), [open, lv, f.pot].join()); main.restore();
+}
+function paintYagura(c, mv, f, open, lv, emoji) {
+  oval(c, 0, 2, 70, 14, '#6c4c2933');
   // やぐらの あし・だい
   for (const a of [-50, 42]) box(c, a, -92, 9, 94, 2, '#9b5731');
   c.strokeStyle = '#b86d3f'; c.lineWidth = 5; for (const [a, b] of [[-44, 44], [44, -44]]) { c.beginPath(); c.moveTo(a, -52); c.lineTo(b, 0); c.stroke(); }
   box(c, -60, -62, 120, 11, 3, '#d98f50'); 
-  for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#fff8ec' : '#e8503f'; c.beginPath(); c.roundRect(-58 + k * 14.5, -52, 14.5, 20 + 2 * Math.sin(t / 400 + k), [0, 0, 6, 6]); c.fill(); }
+  mv((c) => { for (const o of [0, 1]) { c.fillStyle = o ? '#fff8ec' : '#e8503f'; c.beginPath(); for (let k = o; k < 8; k += 2) c.roundRect(-58 + k * 14.5, -52, 14.5, 20 + 2 * Math.sin(T0 / 400 + k), [0, 0, 6, 6]); c.fill(); } });
   // たいこ
-  const beat = open ? Math.max(0, Math.sin(t / 190)) ** 6 : 0;
-  box(c, -8, -70, 16, 10, 2, '#7a4329'); oval(c, 0, -80, 23 + beat * 2, 19 + beat * 2, '#a83f2b'); oval(c, 0, -80, 17 + beat * 2, 14 + beat * 2, '#fff3d6'); oval(c, 0, -80, 5, 4.5, '#e8503f');
+  const beatNow = () => open ? Math.max(0, Math.sin(T0 / 190)) ** 6 : 0;
+  box(c, -8, -70, 16, 10, 2, '#7a4329'); (open ? mv : (fn) => fn(c))((c) => { const beat = beatNow(); oval(c, 0, -80, 23 + beat * 2, 19 + beat * 2, '#a83f2b'); oval(c, 0, -80, 17 + beat * 2, 14 + beat * 2, '#fff3d6'); oval(c, 0, -80, 5, 4.5, '#e8503f'); });
   // やね
   box(c, -50, -110, 100, 7, 2, '#d98f50'); poly(c, '#33507e', -72, -106, -30, -144, 30, -144, 72, -106); poly(c, '#4a6ca5', -64, -109, -27, -140, 27, -140, 64, -109); box(c, -33, -149, 66, 8, 3, '#ffcf48');
-  for (const a of [-52, -26, 26, 52]) lantern(c, a, -93 + Math.sin(t / 500 + a) * 1.5, 9, open ? LAN[(a + 78) / 26 % 4 | 0] : '#d9c6b0');
+  mv((c) => { for (const a of [-52, -26, 26, 52]) lantern(c, a, -93 + Math.sin(T0 / 500 + a) * 1.5, 9, open ? LAN[(a + 78) / 26 % 4 | 0] : '#d9c6b0'); });
   // あつまった ぶん
   if (!open || lv < 3) { const q = Math.min(1, f.pot / FEST_GOAL); box(c, -39, -27, 78, 25, 7, '#8e4e2d'); box(c, -36, -24, 72, 19, 5, '#fff0c5'); emoji(c, '🏮', -26, -15, 15); box(c, -14, -18, 45, 7, 3, '#d1bb94'); if (q) box(c, -14, -18, Math.max(6, 45 * q), 7, 3, '#ff7a4f'); }
-  else emoji(c, '🎉', 0, -14 - beat * 5, 27);
-  c.restore();
+  else mv((c) => emoji(c, '🎉', 0, -14 - beatNow() * 5, 27));
 }
-function stall(c, x, y, t, a, b, goods, emoji) {
-  c.save(); c.translate(x, y); oval(c, 0, 1, 66, 12, '#6c4c2933');
+function stall(main, x, y, t, a, b, goods, emoji) {
+  T0 = t; main.save(); main.translate(x, y); lively(main, 'stall' + a, -72, -112, 144, 128, (c, mv) => paintStall(c, mv, a, b, goods, emoji)); main.restore();
+}
+function paintStall(c, mv, a, b, goods, emoji) {
+  oval(c, 0, 1, 66, 12, '#6c4c2933');
   for (const d of [-54, 47]) box(c, d, -88, 7, 88, 2, '#8a4b2d');
   box(c, -52, -66, 104, 40, 2, '#5b3a30'); box(c, -58, -38, 116, 36, 5, '#b86d3f'); box(c, -58, -41, 116, 9, 3, '#f0b569');
-  goods.forEach((e, k) => emoji(c, e, (k - (goods.length - 1) / 2) * 31, -52 + Math.sin(t / 420 + k) * 1.5, 27));
+  mv((c) => goods.forEach((e, k) => emoji(c, e, (k - (goods.length - 1) / 2) * 31, -52 + Math.sin(T0 / 420 + k) * 1.5, 27)));
   for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#fff8ec' : a; c.beginPath(); c.moveTo(-52 + k * 13, -104); c.lineTo(-39 + k * 13, -104); c.lineTo(-48 + k * 16, -78); c.arc(-56 + k * 16, -78, 8, 0, Math.PI); c.fill(); }
   box(c, -56, -109, 112, 8, 3, b);
-  for (const d of [-60, 60]) lantern(c, d, -70 + Math.sin(t / 480 + d) * 1.5, 9, '#ff6b57');
-  c.restore();
+  mv((c) => { for (const d of [-60, 60]) lantern(c, d, -70 + Math.sin(T0 / 480 + d) * 1.5, 9, '#ff6b57'); });
 }
 // ちょうちんの つな（ひろばを ひとまわり）
 const POLES = [[41.2, 36], [48, 34.4], [54.8, 36], [55.6, 41], [54.8, 46], [48, 47.4], [41.2, 46], [40.4, 41]];
@@ -76,8 +81,10 @@ function wharf(c, s, t, L, emoji, now) {
     L.push([y / 48 - 0.55, () => { c.save(); c.translate(x, y - 14); for (const d of [-30, 30]) box(c, d - 4, -18, 8, 20, 2, '#76442d'); box(c, -42, -62, 84, 50, 7, '#8e4e2d'); box(c, -38, -58, 76, 42, 5, '#fff0c5'); emoji(c, '🚢', -15, -41, 28); emoji(c, '🔨', 17, -41, 23); box(c, -30, -23, 60, 5, 2, '#d1bb94'); if (f) box(c, -30, -23, 60 * f, 5, 2, '#36a376'); c.restore(); }]);
     return;
   }
-  for (let k = 0; k < 11; k++) { box(c, x + 18 + k * 13, y - 42, 12, 88, 2, '#6d3a27'); box(c, x + 18 + k * 13, y - 45, 12, 84, 2, k % 2 ? '#d9924f' : '#edaf64'); }
-  for (const k of [2, 6, 10]) for (const d of [-46, 40]) { box(c, x + 18 + k * 13, y + d - 16, 12, 24, 4, '#76442d'); oval(c, x + 24 + k * 13, y + d - 16, 6, 4, '#f4c075'); }
+  c.save(); c.translate(x, y); still(c, 'wharf', 14, -70, 152, 122, (c) => {
+    for (let k = 0; k < 11; k++) { box(c, 18 + k * 13, -42, 12, 88, 2, '#6d3a27'); box(c, 18 + k * 13, -45, 12, 84, 2, k % 2 ? '#d9924f' : '#edaf64'); }
+    for (const k of [2, 6, 10]) for (const d of [-46, 40]) { box(c, 18 + k * 13, d - 16, 12, 24, 4, '#76442d'); oval(c, 24 + k * 13, d - 16, 6, 4, '#f4c075'); }
+  }); c.restore();
   // もんと 人気度の ほし
   L.push([y / 48 - 1.05, () => {
     for (const d of [-44, 44]) { box(c, x + d - 5, y - 122, 10, 104, 3, '#8a4b2d'); lantern(c, x + d, y - 74 + Math.sin(t / 500 + d) * 1.5, 10, '#ff6b57'); }

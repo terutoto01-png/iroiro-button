@@ -1,16 +1,25 @@
-import { FACILITIES, finished } from './rules.js?v=45';
-import { cap } from './season-art.js?v=21';
+import { FACILITIES, finished } from './rules.js?v=46';
+import { lively, seen } from './draw.js?v=2';
+import { cap, cold } from './season-art.js?v=22';
 
-export function workshops(c, s, layers, t, emoji) {
+let T0 = 0; // いまの じかん（うごく ところが つかう）
+export function workshops(main, s, layers, t, emoji) {
+  T0 = t;
   for (const [name, p] of Object.entries(s.sites || {})) {
     if (['port', 'barn', 'pier', 'kobo', 'wharf', 'aqua'].includes(name)) continue; // farm-art.js・grove-art.js
     const x = ((p.door % s.W) + 0.5) * 48,
       y = Math.floor(p.door / s.W) * 48;
+    if (!seen(x - 90, y - 180, x + 90, y + 25)) continue;
     layers.push([
       y / 48 - (name === 'mine' ? 1 : 0),
       () => {
-        c.save();
-        c.translate(x, y);
+        const need = Object.keys(FACILITIES[name].cost);
+        main.save();
+        main.translate(x, y);
+        lively(main, 'work' + name, -90, -180, 180, 205, paint, need.map((k) => p[k]).join() + cold.on);
+        main.restore();
+        function paint(c, mv) {
+        const move = (fn) => mv((m) => { const keep = c; c = m; try { fn(); } finally { c = keep; } });
         const rect = (x, y, w, h, color, r = 3) => {
           c.fillStyle = color;
           c.beginPath();
@@ -69,7 +78,6 @@ export function workshops(c, s, layers, t, emoji) {
             rect(-32, -11, 64, 5, '#c3aa80', 2);
             if (f) rect(-32, -11, 64 * f, 5, '#309775', 2);
           } else emoji(c, '🔷', 0, -102, 29);
-          c.restore();
           return;
         }
         rect(-73, -83, 146, 91, '#66301940', 14);
@@ -87,7 +95,7 @@ export function workshops(c, s, layers, t, emoji) {
           rect(-41, -66, 82, 55, wood, 7);
           rect(-38, -63, 76, 49, cream, 6);
           emoji(c, spec.icon, -14, -41, 29);
-          emoji(c, '🔨', 15, -42 + Math.sin(t / 300) * 3, 25);
+          move(() => emoji(c, '🔨', 15, -42 + Math.sin(T0 / 300) * 3, 25));
           rect(-31, -24, 62, 6, '#d1bb94');
           if (f) rect(-31, -24, 62 * f, 6, '#36a376');
         } else if (name === 'forge') {
@@ -99,35 +107,45 @@ export function workshops(c, s, layers, t, emoji) {
           rect(24, -147, 28, 60, '#864135');
           for (let j = 0; j < 5; j++) rect(24, -145 + j * 10, 28, 3, '#bc7051');
           rect(20, -147, 36, 9, '#3b354d');
-          for (let j = 0; j < 3; j++) {
-            const u = (t / 2100 + j / 3) % 1;
-            dot(38 + u * 12, -150 - u * 24, 4 + u * 7, 'rgba(222,209,194,' + (0.75 - u * 0.7) + ')');
-          }
+          move(() => {
+            for (let j = 0; j < 3; j++) {
+              const u = (T0 / 2100 + j / 3) % 1;
+              dot(38 + u * 12, -150 - u * 24, 4 + u * 7, 'rgba(222,209,194,' + (0.75 - u * 0.7) + ')');
+            }
+          });
           for (let j = 0; j < 4; j++) {
             rect(-51 - j * 7, -120 + j * 11, 102 + j * 14, 16, '#313047', 6);
             rect(-51 - j * 7, -120 + j * 11, 102 + j * 14, 9, j % 2 ? '#4e586a' : '#606e80', 5);
           }
           rect(-49, -65, 56, 55, '#623e44', 20);
           rect(-43, -59, 44, 49, '#281f34', 17);
-          for (let j = 0; j < 5; j++) {
-            const a = -38 + j * 8,
-              h = 8 + Math.sin(t / 142 + j) * 5 + (2 - Math.abs(j - 2)) * 6;
-            rect(a, -22 - h, 9, h + 8, '#fa6927', 5);
-            rect(a, -21 - h * 0.55, 9, h * 0.55 + 5, '#ffd961', 5);
-          }
-          rect(-54, -19, 67, 12, '#71382a');
-          rect(-54, -20, 67, 6, '#efa653');
+          const ledge = () => {
+            rect(-54, -19, 67, 12, '#71382a');
+            rect(-54, -20, 67, 6, '#efa653');
+          };
+          ledge();
+          move(() => {
+            for (let j = 0; j < 5; j++) {
+              const a = -38 + j * 8,
+                h = 8 + Math.sin(T0 / 142 + j) * 5 + (2 - Math.abs(j - 2)) * 6;
+              rect(a, -22 - h, 9, h + 8, '#fa6927', 5);
+              rect(a, -21 - h * 0.55, 9, h * 0.55 + 5, '#ffd961', 5);
+            }
+            ledge();
+          });
           rect(24, -36, 23, 30, wood);
           rect(17, -16, 37, 10, '#522c30');
           rect(27, -43, 18, 12, '#343447');
           rect(12, -49, 47, 10, '#627489');
           rect(12, -50, 47, 4, '#a5c2d6');
-          c.save();
-          c.translate(57, -56);
-          c.rotate(0.45 + Math.sin(t / 280) * 0.5);
-          rect(-28, -2, 30, 5, light);
-          rect(-32, -9, 12, 19, '#393c50');
-          c.restore();
+          move(() => {
+            c.save();
+            c.translate(57, -56);
+            c.rotate(0.45 + Math.sin(T0 / 280) * 0.5);
+            rect(-28, -2, 30, 5, light);
+            rect(-32, -9, 12, 19, '#393c50');
+            c.restore();
+          });
           rect(-23, -118, 46, 38, wood);
           rect(-20, -115, 40, 32, cream);
           emoji(c, spec.icon, 0, -99, 26);
@@ -155,12 +173,18 @@ export function workshops(c, s, layers, t, emoji) {
               rect(-70 + j * 14, -102, 14, 38, k, 2);
               dot(-63 + j * 14, -65, 7, k);
             }
-            for (let j = 0; j < 3; j++) {
-              const u = (t / 1400 + j / 3) % 1;
-              dot(18 + Math.sin(u * 6) * 5, -43 - u * 23, 4 + u * 3, 'rgba(255,255,255,' + (1 - u) * 0.74 + ')');
-            }
-            rect(3, -41, 30, 16, '#a3c0bc', 6);
-            rect(0, -43, 36, 4, cream);
+            const pot = () => {
+              rect(3, -41, 30, 16, '#a3c0bc', 6);
+              rect(0, -43, 36, 4, cream);
+            };
+            pot();
+            move(() => {
+              for (let j = 0; j < 3; j++) {
+                const u = (T0 / 1400 + j / 3) % 1;
+                dot(18 + Math.sin(u * 6) * 5, -43 - u * 23, 4 + u * 3, 'rgba(255,255,255,' + (1 - u) * 0.74 + ')');
+              }
+              pot();
+            });
             emoji(c, '🥕', -25, -39, 24);
           }
           rect(-50, -26, 100, 20, wood);
@@ -175,8 +199,8 @@ export function workshops(c, s, layers, t, emoji) {
               rect(a - 10, -9, 20, 8, roof);
             }
         }
-        if (f === 1) { const [y, w] = { mill: [-119, 112], cafe: [-99, 140], forge: [-117, 106], mine: [-104, 56] }[name]; cap(c, name === 'mine' ? 0 : 0, y, w, 9, 4); if (name === 'mine') for (const a of [-46, 46]) cap(c, a, -90, 48, 8, a); }
-        c.restore();
+        if (f === 1) { const [y, w] = { mill: [-119, 112], cafe: [-99, 140], forge: [-117, 106] }[name]; cap(c, 0, y, w, 9, 4); }
+        }
       },
     ]);
   }

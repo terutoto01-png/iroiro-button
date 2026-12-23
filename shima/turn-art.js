@@ -1,7 +1,7 @@
 // 🌸 はる（3・4月）と 🍁 あき（10・11月）の え。T=48 の せかいの ざひょう。
 // どこに なにが あるかは たねと 日づけから きまり、ふんだ ときの まいあがりは それぞれの がめんで だすので つうしんは いらない
-import * as R from './rules.js?v=45';
-import { pileAt } from './mates.js?v=20';
+import * as R from './rules.js?v=46';
+import { pileAt } from './mates.js?v=21';
 const T = 48, TAU = Math.PI * 2;
 const PETAL = ['#ffd3e1', '#ffb9d0', '#fff0f5'], LEAF = ['#e2572f', '#f08a2c', '#f5bd38', '#c9402f', '#b5743a'];
 const GREEN = ['#3d9a45', '#51b556', '#76cc6c'], CHERRY = ['#e892b0', '#f7b3ca', '#ffd9e5'], FALL = [['#c4452c', '#dd5f36', '#f08a55'], ['#cf7420', '#ea952f', '#fbbd58'], ['#c99a1e', '#e6bb35', '#f8dc70'], ['#7d9a35', '#9cb545', '#c3d068']];

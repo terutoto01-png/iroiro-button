@@ -1,12 +1,12 @@
 // じぶんの おみせ と すいぞくかん の たてもの の え。T=48 の せかいの ざひょう
-import { TAU, box, oval } from './draw.js?v=1';
-import { FACILITIES, finished } from './rules.js?v=45';
-import { ROOFS, WALLS } from './garden.js?v=23';
-import { STALL_SIGNS } from './life.js?v=21';
-import { designOf, mainColor, paintDesign } from './garden-art.js?v=23';
-import { lantern } from './fest-art.js?v=23';
-import { SEA_ART } from './sea-art.js?v=21';
-import { cap } from './season-art.js?v=21';
+import { TAU, box, lively, oval, seen } from './draw.js?v=2';
+import { FACILITIES, finished } from './rules.js?v=46';
+import { ROOFS, WALLS } from './garden.js?v=24';
+import { STALL_SIGNS } from './life.js?v=22';
+import { designOf, mainColor, paintDesign } from './garden-art.js?v=24';
+import { lantern } from './fest-art.js?v=24';
+import { SEA_ART } from './sea-art.js?v=22';
+import { cap, cold } from './season-art.js?v=22';
 const tone = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 
 // (x, y) = まんなかの ますの したの へり。o: { emoji, icon(c,k,x,y,s), look, av, open }
@@ -42,24 +42,28 @@ export function drawStall(c, st, x, y, t, o) {
 }
 
 // すいぞくかん。(x, y) = いりぐちの ますの うえの へり
-export function aquaHouse(c, s, t, L, emoji) {
+let T0 = 0;
+export function aquaHouse(main, s, t, L, emoji) {
+  T0 = t;
   const p = s.sites?.aqua; if (!p) return; const x = ((p.door % s.W) + 0.5) * 48, y = Math.floor(p.door / s.W) * 48, cost = FACILITIES.aqua.cost;
-  L.push([y / 48, () => {
-    c.save(); c.translate(x, y); oval(c, 0, -2, 78, 13, 'rgba(40,50,70,.25)');
+  if (!seen(x - 85, y - 150, x + 85, y + 15)) return;
+  L.push([y / 48, () => { main.save(); main.translate(x, y); lively(main, 'aqua', -85, -150, 170, 165, paint, Object.keys(cost).map((k) => p[k]).join() + cold.on); main.restore(); }]);
+  function paint(c, mv) {
+    oval(c, 0, -2, 78, 13, 'rgba(40,50,70,.25)');
     if (!finished('aqua', p)) {
       const f = Object.keys(cost).reduce((n, k) => n + p[k] / cost[k], 0) / Object.keys(cost).length;
       box(c, -62, -16 - f * 66, 124, 16 + f * 66, 6, '#9fd3e6'); for (const a of [-62, 54]) box(c, a, -92, 8, 92, 2, '#8a5a34'); box(c, -64, -94, 128, 8, 3, '#b98450');
-      box(c, -42, -60, 84, 48, 7, '#8e4e2d'); box(c, -38, -56, 76, 40, 5, '#fff0c5'); emoji(c, '🐠', -16, -39, 27); emoji(c, '🔨', 16, -39, 23); box(c, -30, -22, 60, 5, 2, '#d1bb94'); if (f) box(c, -30, -22, 60 * f, 5, 2, '#36a376'); c.restore(); return;
+      box(c, -42, -60, 84, 48, 7, '#8e4e2d'); box(c, -38, -56, 76, 40, 5, '#fff0c5'); emoji(c, '🐠', -16, -39, 27); emoji(c, '🔨', 16, -39, 23); box(c, -30, -22, 60, 5, 2, '#d1bb94'); if (f) box(c, -30, -22, 60 * f, 5, 2, '#36a376'); return;
     }
     // かべと まるやね
     c.fillStyle = '#2e6f9e'; c.beginPath(); c.moveTo(-62, -74); c.bezierCurveTo(-58, -142, 58, -142, 62, -74); c.fill(); c.fillStyle = '#4f9fcb'; c.beginPath(); c.moveTo(-54, -76); c.bezierCurveTo(-50, -132, 30, -138, 46, -76); c.fill(); for (const k of [-28, 0, 28]) { c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(k, -76); c.quadraticCurveTo(k * 0.8, -112, k * 0.25, -124); c.stroke(); }
     box(c, -70, -80, 140, 78, 8, '#f3f8f7'); box(c, -74, -84, 148, 11, 5, '#ffcf5c'); box(c, -70, -14, 140, 13, 4, '#bcd4d8');
     // ガラスの まどに さかな
     for (const s2 of [-1, 1]) { const wx = s2 * 45; box(c, wx - 21, -67, 42, 47, 9, '#2c5876'); c.save(); c.beginPath(); c.roundRect(wx - 17, -63, 34, 39, 6); c.clip(); c.fillStyle = '#5cc5e4'; c.fillRect(wx - 18, -64, 36, 42); c.fillStyle = '#2f9fce'; c.fillRect(wx - 18, -46, 36, 24); c.fillStyle = '#f0dba6'; c.fillRect(wx - 18, -28, 36, 6);
-      const u = ((t / 5200 + (s2 > 0 ? 0.4 : 0)) % 1) * 2, d = u < 1 ? 1 : -1; c.save(); c.translate(wx + ((u < 1 ? u : 2 - u) - 0.5) * 46, -46 + Math.sin(t / 700 + s2) * 5); c.scale(d * 0.25, 0.25); SEA_ART[s2 < 0 ? 9 : 10](c, Math.sin(t / 150)); c.restore(); c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.moveTo(wx - 14, -24); c.lineTo(wx - 4, -64); c.lineTo(wx + 3, -64); c.lineTo(wx - 7, -24); c.fill(); c.restore(); }
+      mv((c) => { const t = T0; c.save(); c.beginPath(); c.roundRect(wx - 17, -63, 34, 39, 6); c.clip(); const u = ((t / 5200 + (s2 > 0 ? 0.4 : 0)) % 1) * 2, d = u < 1 ? 1 : -1; c.save(); c.translate(wx + ((u < 1 ? u : 2 - u) - 0.5) * 46, -46 + Math.sin(t / 700 + s2) * 5); c.scale(d * 0.25, 0.25); SEA_ART[s2 < 0 ? 9 : 10](c, Math.sin(t / 150)); c.restore(); c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.moveTo(wx - 14, -24); c.lineTo(wx - 4, -64); c.lineTo(wx + 3, -64); c.lineTo(wx - 7, -24); c.fill(); c.restore(); }); c.restore(); }
     // いりぐちと かんばん
     box(c, -19, -56, 38, 55, [19, 19, 2, 2], '#2c5876'); box(c, -14, -51, 28, 50, [14, 14, 2, 2], '#8fdcf0'); box(c, -1, -51, 2, 50, 0, '#2c5876');
-    c.save(); c.translate(0, -98 + Math.sin(t / 900) * 1.5); c.scale(0.62, 0.62); oval(c, 0, 0, 42, 32, '#fff6dc'); SEA_ART[9](c, Math.sin(t / 220)); c.restore();
-    cap(c, 0, -122, 62, 9, 3); for (const q of [-56, 56]) cap(c, q, -82, 32, 6, q); c.restore();
-  }]);
+    mv((c) => { const t = T0; c.save(); c.translate(0, -98 + Math.sin(t / 900) * 1.5); c.scale(0.62, 0.62); oval(c, 0, 0, 42, 32, '#fff6dc'); SEA_ART[9](c, Math.sin(t / 220)); c.restore(); cap(c, 0, -122, 62, 9, 3); });
+    for (const q of [-56, 56]) cap(c, q, -82, 32, 6, q);
+  }
 }

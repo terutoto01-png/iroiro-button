@@ -1,14 +1,15 @@
 // どうぶつの島（ちけい・こや・ふね・どうぶつ）の え。T=48 の せかいの ざひょう
-import { TAU, box, oval, poly, seen, seg as line } from './draw.js?v=1';
-import { BARN_DOOR, BEASTS, FACILITIES, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=45';
+import { box, oval, poly, seen, seg as line, still, TAU } from './draw.js?v=2';
+import { BARN_DOOR, BEASTS, FACILITIES, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=46';
 
-import { cap, isleSnow } from './season-art.js?v=21';
+import { cap, isleSnow } from './season-art.js?v=22';
 
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 const hay = (s, i) => s.picked?.[i] !== s.day;
 
 // さんばし（x, y から ひだり dir=-1 / みぎ 1 へ）
-export function pier(c, x, y, dir) {
+export function pier(c, x, y, dir) { c.save(); c.translate(x, y); still(c, 'pier' + dir, -100, -36, 200, 62, (g) => paintPier(g, 0, 0, dir)); c.restore(); }
+function paintPier(c, x, y, dir) {
   for (let k = 0; k < 7; k++) {
     const X = x + dir * (6 + k * 13);
     box(c, X - 6, y - 17, 12, 37, 2, '#78402b');
