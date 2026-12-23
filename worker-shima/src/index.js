@@ -167,7 +167,7 @@ export class Island extends DurableObject {
     if(m.t==='stock')return this.transferStock(ws,P,m,att);
     if(m.t==='food')return this.social.food(ws,P,m);
     if (m.t === 'wave') {
-      if(now-(P.wave||0)>1000){P.wave=now;for(const peer of this.social.peers(P.in)) this.send(peer,{t:'wave',id:P.id});}
+      if(now-(P.wave||0)>1000){P.wave=now;for(const peer of this.social.peers(P.in)) this.send(peer,{t:'wave',id:P.id,k:Number.isInteger(m.k)&&R.MOODS[m.k]?m.k:0});}
       return;
     }
     if (m.t === 'gd') return this.garden.message(ws, P, m, now);

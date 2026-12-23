@@ -1,28 +1,28 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=20';
-import * as R from './rules.js?v=32';
-import { voyage } from './voyage.js?v=39';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=8';
-import * as A from './art.js?v=16';
-import { drawForage, isArt, watchText } from './forage-art.js?v=10';
+import {meals} from './meals.js?v=21';
+import * as R from './rules.js?v=33';
+import { voyage } from './voyage.js?v=40';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=9';
+import * as A from './art.js?v=17';
+import { drawForage, isArt, watchText } from './forage-art.js?v=11';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=10';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=10';
-import { drawHold, drawKite } from './hold-art.js?v=2';
-import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=3';
-import { atelier } from './atelier.js?v=10';
-import {plaza,drawBench} from './plaza.js?v=10';
-import { lifeView } from './life-ui.js?v=8';
-import * as Lf from './life.js?v=8';
-import { mateView } from './mate-ui.js?v=7';
-import { guide as makeGuide } from './guide.js?v=6';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=5';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=8';
+import * as Gd from './garden.js?v=11';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=11';
+import { drawHold, drawKite } from './hold-art.js?v=3';
+import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=4';
+import { atelier } from './atelier.js?v=11';
+import {plaza,drawBench} from './plaza.js?v=11';
+import { lifeView } from './life-ui.js?v=9';
+import * as Lf from './life.js?v=9';
+import { mateView } from './mate-ui.js?v=8';
+import { guide as makeGuide } from './guide.js?v=7';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=6';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=9';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -186,7 +186,7 @@ function onMsg(m) {
   if(m.t==='cave'){if(m.me){me={...me,...m.me};rebuild()}trip.reply(m);return}
   if(m.t==='shore'){me={...me,...m.me};rebuild();trip.reply(m);return}
   if(m.t==='bench'){bench=m.b;announceBench();if(!project.hidden)showProject();return;}
-  if(m.t==='wave'){waves.set(m.id,performance.now());return;}
+  if(m.t==='wave'){{const k=R.MOODS[m.k]?m.k:0;waves.set(m.id,{t:performance.now(),k});const o=others.get(m.id),far=m.id===devId||P.inside>=0||!o?0:Math.hypot(o.x-P.x,o.y-P.y);if(k&&far<10)moodSnd(k,1-far/13);}return;}
   if(m.t==='stand' && m.h===P.inside){if(m.exit)exitHouse();else {stand();bump();notice('まんせきだよ');}return;}
   if(m.t==='pose'){
     if(m.h!==P.inside)return;
@@ -245,6 +245,25 @@ function act(a) {
 
 let pendingBuild=-1, seated=null, bench, nextPose=0;
 const waves=new Map();
+// ---- ✋ きもち ----
+const mood = (id, t) => { const w = waves.get(id); if (!w) return null; const u = t - w.t; if (u < R.MOODS[w.k][2]) return { k: w.k, u }; waves.delete(id); return null; };
+function moodSnd(k, v) { const f = (h, d, w = 0, y = 'sine', to) => Sfx.tone(h, d, y, 0.12 * v, w, to); if (k === 1) { f(660, 0.15); f(880, 0.25, 0.12); } else if (k === 2) for (let n = 0; n < 4; n++) f(620 - n * 40, 0.08, n * 0.1, 'triangle'); else if (k === 3) f(420, 0.25, 0, 'triangle', 980); else if (k === 4) [523, 659, 784, 659, 523, 659, 784, 1047].forEach((h, n) => f(h, 0.16, n * 0.2, 'triangle')); else if (k === 5) for (let n = 0; n < 6; n++) Sfx.noise(0.06, 0.14 * v, 1900, n * 0.13, 'highpass'); else if (k === 6) [523, 659, 784, 1047].forEach((h, n) => f(h, 0.2, n * 0.08)); else if (k === 7) f(300, 0.7, 0, 'sine', 190); else if (k === 8) f(440, 0.22, 0, 'triangle', 700); }
+function drawMood(id, x, y, s, t) { // (x, y) = かおの よこ、s = え の おおきさ
+  const m = mood(id, t); if (!m) return; const e = R.MOODS[m.k][0], u = m.u / 1000;
+  if (!m.k) return drawEmoji(ctx, e, x, y + Math.sin(t / 65) * 6, s); const n = m.k === 1 || m.k === 4 || m.k === 7 ? 3 : 1;
+  for (let j = 0; j < n; j++) { const v = n > 1 ? (u / 1.5 + j / n) % 1 : 0, p = Math.min(1, m.u / 160); ctx.globalAlpha = n > 1 ? Math.sin(v * Math.PI) : 1; drawEmoji(ctx, e, x + (n > 1 ? Math.sin(v * 5 + j * 2) * s * 0.35 : 0), y - s * 0.35 - (n > 1 ? v * s * 1.4 : Math.abs(Math.sin(t / 130)) * s * 0.18), s * (n > 1 ? 0.85 : 1.25) * p); } ctx.globalAlpha = 1;
+}
+function moodPose(id, t) { // からだの うごき [かたむき, うえへ]
+  const m = mood(id, t); if (!m) return null; const b = Math.abs(Math.sin(t / 125));
+  return m.k === 4 ? [Math.sin(t / 200) * 0.24, Math.abs(Math.sin(t / 200)) * 9] : m.k === 2 ? [Math.sin(t / 60) * 0.06, b * 4] : m.k === 3 ? [0, m.u < 320 ? Math.sin(m.u / 320 * Math.PI) * 20 : 0] : m.k === 6 ? [0, b * 13] : m.k === 7 ? [0.2 + Math.sin(t / 700) * 0.05, 0] : m.k === 8 ? [-0.16, 0] : null;
+}
+let moodBar = null;
+function closeMood() { moodBar?.remove(); moodBar = null; }
+function openMood() {
+  if (moodBar) return closeMood(); moodBar = document.createElement('div'); moodBar.id = 'mood';
+  R.MOODS.forEach(([e, name], k) => { const b = document.createElement('button'); b.textContent = e; b.setAttribute('aria-label', name); b.onclick = () => { send({ t: 'wave', k }); closeMood(); }; moodBar.append(b); });
+  moodBar.style.bottom = innerHeight - bagEl.getBoundingClientRect().top + 8 + 'px'; document.body.append(moodBar);
+}
 function sendPose(a,b){
   nextPose=performance.now()+165;
   send({t:'pose',h:P.inside,x:+IP.x.toFixed(2),y:+IP.y.toFixed(2),face:IP.face,use:a!==undefined,a,b});
@@ -517,7 +536,7 @@ function drawBath(x, y, av, col, isMe, t, id, water) {
   if (isMe) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y - 4, 20 + Math.sin(t / 160) * 1.5, 8, 0, 0, TAU); ctx.stroke(); }
   drawEmoji(ctx, av, x, y - 23 + sit, 30); const h = lookOf(id)?.hat; if (h && h !== 'none') hatOn(id, x, y - 23 + sit, 1);
   else { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c9d3dc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x - 10, y - 44 + sit, 20, 8, 3); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ff9db5'; ctx.fillRect(x + 4, y - 43 + sit, 3, 6); }
-  if (t - waves.get(id) < 1500) drawEmoji(ctx, '✋', x + 21, y - 22 + Math.sin(t / 65) * 6, 21);
+  drawMood(id, x + 21, y - 22, 21, t);
 }
 function warmth(x, y, t, id) { // ほっぺと ゆげ
   const b = baths.get(id); if (!b || b.last - b.from < WARM_IN) return; const u = t - b.last; if (u > WARM_OUT) return void baths.delete(id);
@@ -533,6 +552,7 @@ const kitePic = (id) => (g, n) => paintDesign(g, designOf(lookOf(id), 0), 0, 0, 
 function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
   const water = S && P.inside < 0 && !(x === 0 && y === 0) && Gd.spaAt(S, x / T, y / T); if (water) return drawBath(x, y, av, col, isMe, t, pid ?? devId, water);
   const ice = S && P.inside < 0 && !(x === 0 && y === 0) && paveAt(S, x / T, y / T)?.ice, run = ice ? 0.4 : Math.sin(wk * 3), bob = ice ? 0 : Math.abs(run) * 3;
+  { const mp = !gliding && !ice && (pid || isMe) && moodPose(pid ?? devId, t); if (mp) { gliding = true; ctx.save(); ctx.translate(x, y - mp[1]); ctx.rotate(mp[0]); ctx.translate(-x, -y); try { drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid); } finally { ctx.restore(); gliding = false; } return; } }
   if (ice && !gliding) { const q = glide(pid ?? devId, t); gliding = true; ctx.save(); ctx.translate(x, y); ctx.rotate(q.lean); ctx.scale(q.spin, 1); ctx.translate(-x, -y); ctx.fillStyle = '#8296a8'; for (const k of [-1, 1]) ctx.fillRect(x + k * 7 - 6, y + 2, 12, 2.5); try { drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid); } finally { ctx.restore(); gliding = false; } return; }
   shadow(x, y + 2, 16, 6);
   if (isMe) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y + 2, 21 + Math.sin(t / 160) * 2, 8, 0, 0, TAU); ctx.stroke(); }
@@ -542,7 +562,7 @@ function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
   if (swing && t - swing < 260) { const a = (t - swing) / 260; ctx.save(); ctx.translate(x + face * 12, y - 22 - bob); ctx.rotate(face * (-1.2 + a * 2.2)); ctx.fillStyle = '#8a5a34'; ctx.fillRect(-2, -18, 4, 20); ctx.fillStyle = '#9aa3ad'; ctx.fillRect(-7 * face, -20, 9, 6); ctx.restore(); }
   drawEmoji(ctx, av, x, y - 36 - bob, 30); hatOn(pid ?? devId, x, y - 36 - bob, 1); if (baths.size) warmth(x, y - bob, t, pid ?? devId);
   { const id = pid ?? devId, k = lookOf(id)?.hold; if (k === 'kite') { if (P.inside < 0 && (x || y)) kites.push([id, x, y - bob, face]); else drawKite(ctx, 'v' + id, x, y, face, t, kitePic(id)); } else if (k && k !== 'none') { ctx.save(); ctx.translate(x, y - bob); drawHold(ctx, k, { s: face, c: col, t }); ctx.restore(); } }
-  if(t-waves.get(pid??(isMe?devId:''))<1500)drawEmoji(ctx,'✋',x+21,y-35+Math.sin(t/65)*6,21);
+  drawMood(pid??(isMe?devId:''),x+21,y-35,21,t);
 }
 function bodyFill(id, col, x, y, rx, ry) {
   const pic = myPic(id, lookOf(id)?.cl); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill();
@@ -555,7 +575,7 @@ const swingOf = (i, t) => Math.sin(t / 520 + i) * 13;
 function drawSitting(q, id, av, t) {
   const x = (q.i % V.W + 0.5) * T + (q.k === 'swing' ? swingOf(q.i, t) : 0), y = Math.floor(q.i / V.W) * T + 40 - (q.k === 'stool' ? 24 : 27), c = colOf(id);
   bodyFill(id, c, x, y, 12, 13); for (const s of [-1, 1]) dot(x + s * 6, y + 13, 5, shade(c)); drawEmoji(ctx, av, x, y - 21 + Math.sin(t / 600) * 1.2, 30); hatOn(id, x, y - 21, 1);
-  if (t - waves.get(id) < 1500) drawEmoji(ctx, '✋', x + 21, y - 20 + Math.sin(t / 65) * 6, 21);
+  drawMood(id, x + 21, y - 20, 21, t);
 }
 const shade = (c) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.max(0, Math.round(v * 0.72)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 
@@ -599,12 +619,14 @@ function draw(t) {
   function sitter(slot,id,av){
     const x=(site.x+ (slot? .46:-.46))*T,y=site.y*T-15;
     L.push([site.y+.1,()=>{bodyFill(id,colOf(id),x,y-8,13,13);for(const dx of [-7,7])dot(x+dx,y+2,5,shade(colOf(id)));drawEmoji(ctx,av,x,y-28,30);hatOn(id,x,y-28,1);
-      if(t-waves.get(id)<1500)drawEmoji(ctx,'✋',x+19,y-23+Math.sin(t/65)*6,20);
+      drawMood(id,x+19,y-23,20,t);
     }]);
   }
   for (const [lx, ly] of lamps()) L.push([ly + 12 / T, () => drawLamp(lx, ly)]);
   const tn = now(), villagers = R.VILL.slice(0, R.villN(V)).map((_, v) => R.villHome(V, v, tn) >= 0 ? null : R.villPos(V, v, tn)); // いえに あそびに いって いる ときは null
-  villagers.forEach((q, v) => { if (!q) return; if (S.garden.p.size) tread(S, 'v' + v, q.x, q.y, t, Sfx, Math.hypot(q.x - P.x, q.y - P.y) + 4); L.push([q.y, () => drawVill(v, q, t)]); }); // どうぶつも おとを ならす（すこし ちいさく）
+  const dancers = [...waves].filter(([, w]) => w.k === 4 && t - w.t < 6000).map(([id]) => id === devId ? P : others.get(id)).filter(Boolean);
+  villagers.forEach((q, v) => { if (!q) return; if (dancers.length && t - vjump[v] > 620 && dancers.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 5)) vjump[v] = t; // いっしょに はねる
+    if (S.garden.p.size) tread(S, 'v' + v, q.x, q.y, t, Sfx, Math.hypot(q.x - P.x, q.y - P.y) + 4); L.push([q.y, () => drawVill(v, q, t)]); }); // どうぶつも おとを ならす（すこし ちいさく）
   for (const [id, o] of others) { const [x, y] = lerpBuf(o, t); if (o.in >= 0 || at.has(id)) continue; if(o.h===-1&&o.social?.key==='bench'){sitter(o.social.slot,id,o.av);continue} if (t - (o.mt || 0) > 260) { const q = seat(x, y); if (q) { L.push([y, () => drawSitting(q, id, o.av, t)]); continue; } } L.push([y, () => drawPlayer(x * T, y * T, o.av, colOf(id), o.wk || 0, o.face || 1, false, t,undefined,id)]); }
   if (ghost && P.mode==='build') { const g = ghost, X = g.i % V.W * T, Y = Math.floor(g.i / V.W) * T; ctx.fillStyle = g.ok ? 'rgba(120,255,140,.35)' : 'rgba(255,90,90,.35)'; ctx.strokeStyle = g.ok ? '#fff' : '#ff5a5a'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.roundRect(X + 3, Y + 3, R.HOUSE_W * T - 6, R.HOUSE_H * T - 6, 12); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
   if(ghost&&P.mode==='build'){
@@ -1136,7 +1158,7 @@ function drawMeRoom(C, X0, Y0, t, col, IP, myAv, id) {
   } else { // すわる
     const cx = x + ps.w * C / 2 + (ps.w > 1 ? (ps.slot?0.4:-0.4)*C : 0), sy = y - 0.52 * C;
     bodyFill(id, colOf(id), cx, sy - 0.14 * C, 0.27 * C, 0.27 * C); for (const s of [-1, 1]) dot(cx + s * 0.13 * C, sy + 0.08 * C, 0.1 * C, shade(colOf(id)));
-    if(t-waves.get(id)<1500)drawEmoji(ctx,'✋',cx+.42*C,sy-.6*C+Math.sin(t/65)*4,.4*C);
+    drawMood(id,cx+.42*C,sy-.6*C,.4*C,t);
     drawEmoji(ctx, myAv, cx, sy - 0.62 * C + Math.sin(t / 600) * 1.5, 0.66 * C); hatOn(id, cx, sy - 0.62 * C, 0.022 * C);
   }
 }
@@ -1156,7 +1178,7 @@ function bagUi() {
   const key = [mail.length, inn, mine, home, furN, Vme.ms?.day === S.day && JSON.stringify([Vme.ms.p, Vme.ms.c]), mine && V.house.get(P.inside)?.lv, P.mode, P.sel, P.seed, keys.map(k => k + Vme.bag[k]).join()].join('|');
   if (key === bagKey) return; bagKey = key; bagEl.textContent = '';
   const btn = (e, n, sel, on) => { const b = document.createElement('button'); if (typeof e === 'string') b.textContent = e; else b.append(e); if (n) { const c = document.createElement('b'); c.textContent = n; b.append(c); } if (sel) b.className = 'sel'; b.onclick = () => {trip.cancel();resetPlan();project.hidden=true;if(seated!==null){seated=null;sendPose()} on(); Sfx.pop(); }; bagEl.append(b); return b; };
-  btn('✋', 0, P.mode === 'hand', () => { if(P.mode==='hand')send({t:'wave'}); P.mode = 'hand'; bagUi(); });
+  btn('✋', 0, P.mode === 'hand', () => { if(P.mode==='hand')return openMood(); P.mode = 'hand'; bagUi(); });
   if (!inn) { const hoe = btn('', 0, P.mode === 'till', () => { P.mode = P.mode === 'till' ? 'hand' : 'till'; if (P.mode === 'till') notice('くさちを おすと はたけ、はたけを おすと くさちに もどるよ'); bagUi(); }); hoe.append(hoeIcon()); }
   // したの バーは いま つかう ものだけ。ほかの どうぐと もちものは 🎒 の なか（ふえても バーは ながく ならない）
   const seeds = keys.filter(k => R.SEED_TO_CROP[k]), kit = keys.find(k => R.ITEMS[k].kit);
@@ -1301,7 +1323,7 @@ addEventListener('touchcancel',resetInput,{passive:true});
 cv.addEventListener('pointerdown', (e) => {
   // 前回の pointerup が欠けても、次の主指から操作を再開する。
   if (!V || e.isPrimary===false) return;
-  hold=null;
+  hold=null;closeMood();
   Sfx.unlock && Sfx.unlock();
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   if(!project.hidden){project.hidden=true;return}
