@@ -1,8 +1,8 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=40';
-import { isSong } from './song.js?v=11';
+import * as R from './rules.js?v=41';
+import { isSong } from './song.js?v=12';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
@@ -168,7 +168,7 @@ export const HOLDS = { none: 'なし', kite: 'たこ', balloon: 'ふうせん', 
 export const FORMS = { none: 'もどる', tree: 'き', apple: 'りんごの き', rock: 'いわ', grass: 'くさ', box: 'プレゼント', snowman: 'ゆきだるま', lamp: 'がいとう', bear: 'くまの ぞう' };
 export const FIND_REACH = 2.4;
 export const hidden = (look) => !!look?.form && look.form !== 'none';
-export const HATS = { none: 'なし', cap: 'キャップ', straw: 'むぎわら', crown: 'おうかん', ribbon: 'リボン', flower: 'はなかんむり', wizard: 'まほう', party: 'パーティー', knit: 'ニット', chef: 'コック', cat: 'ねこみみ' };
+export const HATS = { none: 'なし', cap: 'キャップ', straw: 'むぎわら', crown: 'おうかん', ribbon: 'リボン', flower: 'はなかんむり', wizard: 'まほう', party: 'パーティー', knit: 'ニット', chef: 'コック', cat: 'ねこみみ', santa: 'サンタ', deer: 'トナカイ' };
 export const ROOFS = ['#ff6b6b', '#ff9f45', '#ffc93c', '#6bcb77', '#3fb6b2', '#4d96ff', '#b388eb', '#ff9ac1', '#8a6a55', '#59606e', '#fff3e0', '#2f8f6b'];
 export const WALLS = ['#fff4df', '#ffe1d6', '#ffeeb0', '#dff3d0', '#d5eef5', '#e6dcf7', '#c99a6b', '#b9bec7'];
 export const DOORS = ['#9a6234', '#d9544a', '#f0a030', '#4f9e58', '#3f87c9', '#8a63c4', '#ff8fb5', '#f7f0e0'];

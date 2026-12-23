@@ -1,6 +1,6 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=18';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=19';
 const T = 48, TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const oval = (g, x, y, rx, ry, c, a = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fill(); };
@@ -241,5 +241,7 @@ export function drawHat(g, k, c = '#e8564a') {
   else if (k === 'party') { poly(g, c, -9, -9, 0, -34, 9, -9); line(g, '#fff', 2.4, -6, -17, 5, -14); line(g, '#ffe27a', 2.4, -3.4, -24, 2.8, -22); dot(g, 0, -34, 4, '#ffe27a'); }
   else if (k === 'knit') { g.fillStyle = c; g.beginPath(); g.ellipse(0, -9, 13, 14, 0, Math.PI, 0); g.fill(); box(g, -14, -12, 28, 6, 3, '#fff6ea'); dot(g, 0, -24, 4.6, '#fff6ea'); }
   else if (k === 'chef') { for (const [x, y, r] of [[-8, -21, 7], [8, -21, 7], [0, -25, 8]]) dot(g, x, y, r, '#fff'); box(g, -10, -19, 20, 11, 2, '#f4f1ec'); }
+  else if (k === 'santa') { g.fillStyle = '#e23b35'; g.beginPath(); g.moveTo(-12, -11); g.quadraticCurveTo(-8, -32, 6, -31); g.quadraticCurveTo(17, -29, 18, -15); g.quadraticCurveTo(12, -21, 11, -11); g.fill(); box(g, -14, -14, 28, 7, 3.5, '#fffaf2'); dot(g, 18, -13, 4.4, '#fffaf2'); }
+  else if (k === 'deer') { for (const s of [-1, 1]) { line(g, '#8a5a34', 3, s * 6, -11, s * 10, -22, s * 9, -31); line(g, '#8a5a34', 2.6, s * 10, -21, s * 17, -26); oval(g, s * 13, -10, 5, 2.8, '#b07a4a', s * 0.4); } dot(g, 0, -13, 3.2, '#e23b35'); }
   else if (k === 'cat') for (const s of [-1, 1]) { poly(g, tone(c, -0.1), s * 3, -13, s * 12, -25, s * 14, -8); poly(g, '#ffd1dc', s * 6, -13, s * 11, -20, s * 12, -10); }
 }
