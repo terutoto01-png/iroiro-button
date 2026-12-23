@@ -1,6 +1,6 @@
 // 🎵 ふむと なる みちと ⛸ スケートリンク。だれが どの ますに いるかだけで きまるので、つうしんは いらない
-import { PAVE } from './garden.js?v=15';
-import { note } from './song.js?v=8';
+import { PAVE } from './garden.js?v=16';
+import { note } from './song.js?v=9';
 const T = 48, WHO = new Map(), hits = [], KEEP = 6000;
 export const paveAt = (S, x, y) => { const c = S.garden.p.get(Math.floor(y) * S.W + Math.floor(x)); return (c && Object.hasOwn(PAVE, c[0]) && PAVE[c[0]]) || null; };
 export function tread(S, id, x, y, t, sound, far) { // まいフレーム ひとりずつ。far = じぶんからの きょり
@@ -15,6 +15,7 @@ export function tread(S, id, x, y, t, sound, far) { // まいフレーム ひと
   Object.assign(q, { i, x, y, t }); return got;
 }
 export const racing = (id, t) => { const q = WHO.get(id); return !!q?.run && t - q.run > 0 && t - q.t < 400 && t - q.go < 2500; }; // かけっこの とちゅう（とまって しばらく したら ふつうに もどる）
+export const confetti = (x, y, t) => { for (let k = 0; k < 40; k++) bits.push({ t, x, y, a: Math.random() * 6.28, v: 50 + Math.random() * 110, c: ['#ff5a5a', '#ffd23f', '#5ad06f', '#4aa3f0', '#e06be0'][k % 5] }); };
 const bits = [], RACE_MAX = 120000;
 export const secs = (s) => s.toFixed(1) + 'びょう';
 export function drawRace(g, t) { // あたまの うえの じかんと かみふぶき

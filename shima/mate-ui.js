@@ -1,10 +1,10 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=37';
-import * as M from './mates.js?v=12';
-import { TINTS } from './garden.js?v=15';
-import { itemIcon } from './art.js?v=21';
-import { coinHTML } from './coin.js?v=13';
-import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=12';
+import * as R from './rules.js?v=38';
+import * as M from './mates.js?v=13';
+import { TINTS } from './garden.js?v=16';
+import { itemIcon } from './art.js?v=22';
+import { coinHTML } from './coin.js?v=14';
+import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=13';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
@@ -222,5 +222,5 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     else if (cv.classList.contains('treePic')) { if (!treeOn()) return ui.close(); const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#26356f'); g.addColorStop(0.8, '#5b6fb5'); g.addColorStop(0.81, '#eef5fd'); c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, VW, VH, 26); c.fill(); for (let k = 0; k < 26; k++) { c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc((k * 97) % VW + Math.sin(t / 900 + k) * 8, ((k * 61 + t / 34) % (VH - 60)), 1.6 + (k % 3), 0, 7); c.fill(); } c.translate(VX, VY); c.scale(VK, VK); drawTree(c, hold ? { ...S().tree, o: [...S().tree.o, hold] } : S().tree, t, gifts()); }
     else if (mine()) { c.fillStyle = '#d8efc0'; c.beginPath(); c.roundRect(0, 0, 400, 230, 24); c.fill(); c.fillStyle = '#c3e2a4'; c.beginPath(); c.ellipse(200, 200, 150, 24, 0, 0, 7); c.fill(); const w = t - wagT < 1600; drawPet(c, mine(), 190, 200 - (w ? Math.abs(Math.sin(t / 130)) * 16 : 0), { t, k: 4.3, sit: 1, wag: w }); if (w) for (let k = 0; k < 4; k++) emoji(c, '💛', 110 + k * 62, 90 - ((t - wagT) / 1600) * 60 + (k % 2) * 22, 32); }
   }
-  return { hide, found, seekTap, leaf, goMelon, melonAt, draw, drawRoom, roomTap, tap, tick, lights, sky, message, meet, folk, pet: () => petUi(), tree, goTree, sims, pets, spots, goDig, get vill() { return vill; }, load(m) { pets.clear(); for (const [k, q] of m.pets || []) if (k !== id) pets.set(k, q); const s = S(); s.tree = m.tree; s.melon = m.melon; s.hid = m.hid || []; s.seek = m.seek || null; setTimeout(found, 1500); s.folk = m.vfolk; lastDay = -1; digging = null; } };
+  return { hide, found, seekTap, leaf, goMelon, melonAt, draw, drawRoom, roomTap, tap, tick, lights, sky, message, meet, folk, pet: () => petUi(), tree, goTree, sims, pets, spots, goDig, get vill() { return vill; }, load(m) { pets.clear(); for (const [k, q] of m.pets || []) if (k !== id) pets.set(k, q); const s = S(); s.tree = m.tree; s.melon = m.melon; s.hid = m.hid || []; s.seek = m.seek || null; s.ball = m.ball || null; setTimeout(found, 1500); s.folk = m.vfolk; lastDay = -1; digging = null; } };
 }

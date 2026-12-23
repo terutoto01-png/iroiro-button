@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=37';
-import { TINTS } from './garden.js?v=15';
+import * as R from './rules.js?v=38';
+import { TINTS } from './garden.js?v=16';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -97,6 +97,27 @@ export function leafAt(S, P, i, now) { // この ひとが この やまで み�
 export function runLeaf(S, P, i, now) {
   if (!whole(i, 0, S.W * S.H - 1) || P.in >= 0 || Math.hypot((i % S.W) + 0.5 - P.x, Math.floor(i / S.W) + 0.5 - P.y) > 2) return { why: 'far' };
   const k = leafAt(S, P, i, now); if (!k) return { why: 'gone' }; const L = leafOf(P, dayOf(now)); P.leaf = { day: L.day, got: [...L.got, i] }; add(P, k, 1); return { ok: 1, got: k };
+}
+// ---- ⚽ みんなの ボール。S.ball = { x, y, a: けった むき, t: けった とき, by }。とちゅうの みちすじは どの がめんでも おなじに けいさんする ----
+export const BALL_R = 0.28, KICK_GAP = 280; const FPS = 60;
+export const rollable = (S, x, y) => x > 0.5 && y > 0.5 && x < S.W - 0.5 && y < S.H - 0.5 && R.walkable(S, Math.floor(y) * S.W + Math.floor(x));
+export function ballHome(S) { for (let r = 0; r < 12; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = S.W / 2 + 2.5 + dx, y = S.H / 2 + 7.5 + dy; if (Math.max(Math.abs(dx), Math.abs(dy)) === r && rollable(S, x, y) && !S.reserved?.has(Math.floor(y) * S.W + Math.floor(x))) return { x, y, a: null, t: 0 }; } return { x: S.W / 2, y: S.H / 2 + 5, a: null, t: 0 }; }
+export const ballOf = (S) => (S.ball && rollable(S, S.ball.x, S.ball.y) ? S.ball : (S.ball = ballHome(S)));
+const rolls = new WeakMap(), isNet = (S, i) => S.garden?.d.get(i)?.[0].startsWith('net:');
+export function rollOf(S, b) { // [x, y, x, y …] と ゴールに はいった コマ
+  let q = rolls.get(b); if (q) return q; const p = [b.x, b.y]; q = { p, goal: -1 }; rolls.set(b, q); if (b.a === null) return q;
+  let x = b.x, y = b.y, dx = Math.cos(b.a), dy = Math.sin(b.a); const from = Math.floor(y) * S.W + Math.floor(x);
+  for (let n = 1; n < 170; n++) {
+    const v = 9.5 * Math.exp(-1.65 * n / FPS) / FPS; if (v * FPS < 0.6) break;
+    if (rollable(S, x + dx * v + Math.sign(dx) * BALL_R, y)) x += dx * v; else dx = -dx; if (rollable(S, x, y + dy * v + Math.sign(dy) * BALL_R)) y += dy * v; else dy = -dy;
+    p.push(x, y); const i = Math.floor(y) * S.W + Math.floor(x); if (i !== from && isNet(S, i)) { q.goal = n; for (let k = 1; k < 9; k++) p.push(x + ((i % S.W) + 0.5 - x) * k / 8, y + (Math.floor(i / S.W) + 0.6 - y) * k / 8); break; }
+  }
+  return q;
+}
+export function ballAt(S, now) { const b = ballOf(S), { p } = rollOf(S, b), n = Math.max(0, Math.min(p.length / 2 - 1, (now - b.t) / 1000 * FPS)), k = Math.floor(n), j = Math.min(p.length / 2 - 1, k + 1), u = n - k; return { x: p[k * 2] + (p[j * 2] - p[k * 2]) * u, y: p[k * 2 + 1] + (p[j * 2 + 1] - p[k * 2 + 1]) * u, go: n < p.length / 2 - 1, n }; }
+export function kickBall(S, P, a, now) {
+  if (typeof a !== 'number' || !Number.isFinite(a) || P.in >= 0) return null; const q = ballAt(S, now); if (!(Math.hypot(q.x - P.x, q.y - P.y) < 3)) return null;
+  const r = (v) => Math.round(v * 1000) / 1000; return (S.ball = { x: r(q.x), y: r(q.y), a: r(a % (Math.PI * 2)), t: now, by: P.id });
 }
 // ---- 👀 どうぶつ さがし。S.seek = { t: はじめた とき, by, l: [[ます, すがた, どうぶつ, みつけた ひと]] }。みんなで 1つ ----
 export const SEEK_N = 5, SEEK_MS = 300e3, SEEK_FORMS = ['tree', 'apple', 'rock', 'grass', 'box', 'snowman', 'lamp', 'bear'], SEEK_AV = ['🐨', '🐯', '🐮', '🐷', '🐭', '🐺', '🐔', '🐴', '🐑'];

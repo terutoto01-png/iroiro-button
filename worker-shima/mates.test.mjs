@@ -159,3 +159,11 @@ test('どうぶつ さがし: いける ところに かくれ、ちかくの �
   for (let k = 0; k < M.SEEK_N; k++) { const i = S.seek.l[k][0]; Object.assign(b.p, { x: i % 96 + 20.5, y: Math.floor(i / 96) + 0.5 }); await b.send({ t: 'seek', a: 'got', k }); assert.equal(S.seek.l[k][3], 0); b.p.x -= 20; await b.send({ t: 'seek', a: 'got', k }); assert.equal(a.last('seek').left, M.SEEK_N - 1 - k); await b.send({ t: 'seek', a: 'got', k }); assert.equal(b.last('seek').why, 'gone'); }
   assert(!M.seekOn(S, Date.now())); Object.assign(a.p, { x: 48.5, y: 50.5, in: -1 }); await a.send({ t: 'seek', a: 'go' }); assert(S.seek.l.every((q) => !q[3])); assert.equal(f.restart().S.seek.l.length, M.SEEK_N);
 });
+test('みんなの ボール: ちかくの ひとだけ けれて、うみや いえに はいらない', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'), S = f.w.S, h = M.ballHome(S); assert(M.rollable(S, h.x, h.y));
+  for (let k = 0; k < 400; k++) { const o = { ...M.ballHome(S), a: k * 0.7, t: 0, by: 'x' }, { p } = M.rollOf(S, o); assert(p.length < 400); for (let j = 0; j < p.length; j += 2) assert(M.rollable(S, p[j], p[j + 1])); }
+  Object.assign(a.p, { x: 5, y: 5, in: -1 }); await a.send({ t: 'ball', v: 0 }); assert.equal(b.last('ball'), undefined); Object.assign(a.p, { x: h.x - 0.5, y: h.y });
+  for (const v of ['0', null, NaN, Infinity, undefined]) await a.send({ t: 'ball', v }); assert.equal(b.last('ball'), undefined);
+  await a.send({ t: 'ball', v: 0 }); assert.equal(b.last('ball').ball.by, a.p.id); assert(M.ballAt(S, S.ball.t + 3000).x !== h.x); assert.deepEqual(f.restart().S.ball, S.ball);
+  const S2 = { ...S, garden: { ...S.garden, d: new Map([[Math.floor(h.y) * S.W + Math.floor(h.x) + 2, ['net:0', 'a']]]) } }, r = M.rollOf(S2, { ...h, a: 0, t: 0 }); assert(r.goal > 0); assert.equal(Math.floor(r.p.at(-2)), Math.floor(h.x) + 2);
+});

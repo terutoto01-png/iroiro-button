@@ -1,6 +1,6 @@
 // きのこの森の しなもの（きのこ・むし）の え。(x, y) = まんなか、s = おおきさ。
 // ITEMS の e が 私用文字（U+E1xx）の ものは、文字の ところも この えに おきかえる
-import { SEA_ART } from './sea-art.js?v=13';
+import { SEA_ART } from './sea-art.js?v=14';
 const TAU = Math.PI * 2;
 const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
 const line = (c, col, w, ...p) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); for (let k = 0; k < p.length; k += 2) c.lineTo(p[k], p[k + 1]); c.stroke(); };

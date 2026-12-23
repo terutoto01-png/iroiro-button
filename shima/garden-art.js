@@ -1,6 +1,6 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=15';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=16';
 const T = 48, TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const oval = (g, x, y, rx, ry, c, a = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fill(); };
@@ -176,6 +176,7 @@ const DRAW = {
   mill(g, c, o) { shadow(g, 7, 3); post(g, 0, 42, '#f3ead9', 3.5); g.save(); g.translate(0, -44); g.rotate((o.t || 0) / 500); for (let k = 0; k < 4; k++) { g.rotate(TAU / 4); g.fillStyle = k % 2 ? tone(c, 0.5) : c; g.beginPath(); g.moveTo(0, 0); g.lineTo(3, -17); g.quadraticCurveTo(14, -14, 11, -5); g.closePath(); g.fill(); } g.restore(); dot(g, 0, -44, 3, '#fff'); },
   bear(g) { shadow(g, 19, 6); box(g, -18, -10, 36, 10, 3, ST2); box(g, -16, -13, 32, 6, 2, ST3); oval(g, 0, -27, 13, 15, ST); for (const s of [-1, 1]) { dot(g, s * 9, -54, 5, ST); dot(g, s * 9, -54, 2.4, ST2); oval(g, s * 9, -15, 6, 4.4, ST3); oval(g, s * 11, -30, 4, 8, ST2, s * 0.4); } dot(g, 0, -46, 12, ST); oval(g, 0, -42, 6, 4.4, ST3); for (const s of [-1, 1]) dot(g, s * 5, -48, 1.8, '#565a62'); oval(g, 0, -44, 2.4, 1.7, '#565a62'); oval(g, 0, -26, 7, 9, ST3); },
   snowman(g) { shadow(g, 18, 6); dot(g, 0, -14, 15, '#fff'); dot(g, 0, -37, 11, '#fff'); oval(g, -5, -20, 5, 8, 'rgba(140,180,220,.2)'); box(g, -10, -31, 20, 5, 2, '#e8564a'); box(g, 4, -30, 5, 12, 2, '#e8564a'); for (const s of [-1, 1]) { dot(g, s * 4, -40, 1.7, '#33363c'); line(g, W2, 2.4, s * 13, -18, s * 23, -29); } poly(g, '#ff9a3d', -1, -37, 9, -35, -1, -33.5); dot(g, 0, -19, 1.7, '#33363c'); dot(g, 0, -12, 1.7, '#33363c'); box(g, -10, -49, 20, 3.4, 1, '#3c4a63'); box(g, -7, -61, 14, 13, 2, '#3c4a63'); },
+  net(g, c) { shadow(g, 25, 6); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.2; g.beginPath(); for (let k = -18; k <= 18; k += 6) { g.moveTo(k * 0.86, -34); g.lineTo(k, -8); } for (let y = -34; y <= -8; y += 6.5) { g.moveTo(-18, y); g.lineTo(18, y); } g.stroke(); for (const s of [-1, 1]) line(g, tone(c, -0.2), 3, s * 18, -34, s * 18, -8, s * 22, 0); line(g, c, 5, -22, 0, -22, -36, 22, -36, 22, 0); line(g, 'rgba(255,255,255,.5)', 1.6, -19, -37, 19, -37); },
   sakura(g) { bush(g, ['#f59fc0', '#ffc2d8', '#ffdfea'], '#8a5a48'); },
   momiji(g) { bush(g, ['#d8502e', '#f07a35', '#ffb24a'], '#7a5038'); },
   pine(g, c, o) { shadow(g, 20, 6); box(g, -4, -12, 8, 12, 2, W2); for (const [y, w] of [[-10, 25], [-30, 20], [-48, 14]]) { poly(g, '#2f7d4a', -w, y, 0, y - 32, w, y); poly(g, '#3f9a5c', -w, y, 0, y - 32, -w * 0.1, y); } const cs = ['#ff6b6b', '#ffd23f', '#6cb8ff', '#ff9ad5']; for (let k = 0; k < 9; k++) { const y = -14 - k * 7.4, w = (1 - k / 11) * 17, x = Math.sin(k * 2.2) * w, on = o.n > 0.3 && Math.sin((o.t || 0) / 420 + k * 1.7) > -0.2; if (on) dot(g, x, y, 6, 'rgba(255,240,170,.4)'); dot(g, x, y, 3, cs[k % 4]); } star(g, 0, -82, 7, '#ffd23f'); },

@@ -1,29 +1,29 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { SEEK_MS } from './mates.js?v=12';
-import {meals} from './meals.js?v=25';
-import * as R from './rules.js?v=37';
-import { voyage } from './voyage.js?v=44';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=13';
-import * as A from './art.js?v=21';
-import { drawForage, isArt, watchText } from './forage-art.js?v=15';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=13';
+import {meals} from './meals.js?v=26';
+import * as R from './rules.js?v=38';
+import { voyage } from './voyage.js?v=45';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=14';
+import * as A from './art.js?v=22';
+import { drawForage, isArt, watchText } from './forage-art.js?v=16';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=15';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=15';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=7';
-import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=8';
-import { atelier } from './atelier.js?v=15';
-import {plaza,drawBench} from './plaza.js?v=15';
-import { lifeView } from './life-ui.js?v=13';
-import * as Lf from './life.js?v=13';
-import { mateView } from './mate-ui.js?v=12';
-import { guide as makeGuide } from './guide.js?v=11';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=10';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=13';
+import * as Gd from './garden.js?v=16';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=16';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=8';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=9';
+import { atelier } from './atelier.js?v=16';
+import {plaza,drawBench} from './plaza.js?v=16';
+import { lifeView } from './life-ui.js?v=14';
+import * as Lf from './life.js?v=14';
+import { mateView } from './mate-ui.js?v=13';
+import { guide as makeGuide } from './guide.js?v=12';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=11';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=14';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -150,7 +150,8 @@ function onMsg(m) {
     pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); return;
   }
   if (!S) return;
-  if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid', 'seek'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
+  if (m.t === 'ball') { S.ball = m.ball; if (m.ball && m.ball.by !== devId) kickSnd(m.ball); return; }
+  if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid', 'seek', 'ball'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
   if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
   if (m.t === 'song') return craft.song(m);
   if (m.t === 'gd') { setGarden(m.d); gver = m.v; if (m.seen) S.garden.seen.push(...m.seen); if (m.born) notice(m.bloom ? '🌈 はじめての いろが さいた！　' + craft.name(m.bloom[0]) : '🌷 あたらしい はなが さいたよ'); rebuild(); return; }
@@ -600,6 +601,21 @@ function drawSeek(t, L) { // 👀 かくれた どうぶつ。みつかると �
     }]);
   });
 }
+// ---- ⚽ みんなの ボール ----
+const kickSnd = (b) => { const v = P.inside >= 0 ? 0 : 1 - Math.hypot(b.x - P.x, b.y - P.y) / 13; if (v > 0) { Sfx.tone(210, 0.09, 'triangle', 0.2 * v, 0, 90); } };
+const bs = { x: 0, y: 0, ox: 0, oy: 0, b: null, t: 0, kt: 0, spin: 0, goal: null };
+function drawBall(t, L) {
+  const b = ballOf(S), ms = now(), q = ballAt(S, ms), dt = Math.min(60, t - bs.t); bs.t = t;
+  if (bs.b !== b) { const far = Math.hypot(bs.x - q.x, bs.y - q.y); bs.ox = bs.b && far < 4 ? bs.x - q.x : 0; bs.oy = bs.b && far < 4 ? bs.y - q.y : 0; bs.b = b; } // ずれは なめらかに よせる
+  const k = Math.exp(-dt / 80); bs.ox *= k; bs.oy *= k; const x = q.x + bs.ox, y = q.y + bs.oy; bs.spin += (x - bs.x) * 3.4; bs.x = x; bs.y = y;
+  const g = rollOf(S, b).goal; if (g >= 0 && q.n >= g && bs.goal !== b) { bs.goal = b; if (ms - b.t < 4000) { confetti(x * T, y * T - 20, t); if (Math.hypot(x - P.x, y - P.y) < 13) { [523, 659, 784, 1047].forEach((h, n) => Sfx.tone(h, 0.18, 'triangle', 0.13, n * 0.09)); const who = b.by === devId ? myAv : others.get(b.by)?.av || ''; notice('⚽ ' + who + ' ゴール！'); } } }
+  if (online && P.path.length && t - bs.kt > KICK_GAP && Math.hypot(x - P.x, y - P.y) < 0.6) { // あるいて ぶつかると ける
+    let a = Math.atan2(y - P.y, x - P.x); if (Math.hypot(x - P.x, y - P.y) < 0.12) a = P.face < 0 ? Math.PI : 0;
+    if (kickBall(S, { id: devId, x: P.x, y: P.y, in: -1 }, a, ms)) { bs.kt = t; send({ t: 'ball', v: Math.round(a * 1000) / 1000 }); kickSnd(b); }
+  }
+  const hop = q.go ? Math.abs(Math.sin((ms - b.t) / 105)) * Math.max(0, 13 - (ms - b.t) / 95) : 0;
+  L.push([y + 0.12, () => { const X = x * T, Y = y * T; shadow(X, Y + 7, 11, 4); ctx.save(); ctx.translate(X, Y - 4 - hop); ctx.rotate(bs.spin); drawEmoji(ctx, '⚽', 0, 0, 24); ctx.restore(); }]);
+}
 function openForms() {
   closeMood(); moodBar = document.createElement('div'); moodBar.id = 'mood'; moodBar.className = 'hide'; const p = document.createElement('p'); p.textContent = '🌳 なにに へんしん する？'; moodBar.append(p);
   for (const [k, name] of Object.entries(Gd.FORMS)) {
@@ -665,7 +681,7 @@ function draw(t) {
     for (const [k, o] of others) if (!(o.in >= 0)) kick(V, o.x, o.y, day, k);
   }
   if (cold.on) drawSteps(ctx, t, air.k === 'snow' ? air.f : 0, [x0 * T, y0 * T, x1 * T, y1 * T]);
-  life.draw(ctx, t, L, snowy); mate.draw(ctx, t, L); drawSeek(t, L);
+  life.draw(ctx, t, L, snowy); mate.draw(ctx, t, L); drawSeek(t, L); drawBall(t, L);
   if (mark && t - mark.t < 600) { const i = mark.i, a = 1 - (t - mark.t) / 600; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(i % V.W * T + 3, Math.floor(i / V.W) * T + 3, T - 6, T - 6, 10); ctx.stroke(); }
   // ものと ひとを 足もとの Y 座標で奥から順に描く
   for (let y = y0 - R.SHOP_H; y < y1; y++) for (let x = x0 - R.SHOP_W; x < x1; x++) { // おおきい ものは ひだりうえの ますで かく（がめんの そとでも）
@@ -704,7 +720,7 @@ function draw(t) {
   }
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !formOf(devId) && !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
-  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); { const n = drawBubbles(ctx, t, [[devId, P.x * T, P.y * T], ...[...others].filter(([, o]) => !(o.in >= 0)).map(([id, o]) => [id, o.x * T, o.y * T])]); if (n && !snapping) popSnd(0.4); } if (S.garden.p.size) drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
+  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); { const n = drawBubbles(ctx, t, [[devId, P.x * T, P.y * T], ...[...others].filter(([, o]) => !(o.in >= 0)).map(([id, o]) => [id, o.x * T, o.y * T])]); if (n && !snapping) popSnd(0.4); } drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);
