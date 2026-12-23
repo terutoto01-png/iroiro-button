@@ -2,7 +2,8 @@
 // furArt(g, k, u, o): ひだりした（ゆかの てまえの へり）が (0, 0)。よこは w ます × u、うえ（マイナス）へ のびる
 //   かべの もの（frame・clock）は かべの ます（0..u, -u..0）の なかに かく
 //   o = { on, col, t, hour }（on = つけた、col = もちぬしの いろ、t = ミリびょう、hour = とけい）
-import { drawForage } from './forage-art.js?v=3';
+import { drawForage } from './forage-art.js?v=4';
+import { MATE_ART, MATE_H } from './mate-art.js?v=1';
 const TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const box = (g, x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
@@ -284,6 +285,7 @@ const ART = {
   },
 };
 export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, poster: 0.94, rug: 2, mat: 1, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, mstool: 0.86, mlamp: 1.36, bugbox: 0.94, goldshroom: 1.14, flantern: 1.3, gbowl: 0.94, mask: 0.96, taiko: 1.08, myagura: 1.5, sheep: 1.04, dragon_statue: 1.36 };
+Object.assign(ART, MATE_ART); Object.assign(ART_H, MATE_H);
 export function furArt(g, k, u, o = {}) { ART[k](g, u, o); }
 
 // ---- かべがみ と ゆか ----

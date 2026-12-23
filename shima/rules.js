@@ -99,6 +99,10 @@ export const ITEMS = {
   mask: { e: '🦊', p: 200, fur: 1, w: 1, h: 1, wall: 1, fest: 700 },
   taiko: { e: '🥁', p: 360, fur: 1, w: 1, h: 1, use: 'drum', fest: 1200 },
   myagura: { e: '🏮', p: 750, fur: 1, w: 2, h: 1, fest: 2500 },
+  // クリスマスと なかよしの おくりもの（うっていない。え = mate-art.js）
+  mtree: { e: '🎄', p: 200, fur: 1, w: 1, h: 1, use: 'lamp' }, globe: { e: '⛄', p: 260, fur: 1, w: 1, h: 1 },
+  fr0: { e: '🌰', p: 150, fur: 1, w: 1, h: 1, use: 'sit' }, fr1: { e: '🌵', p: 150, fur: 1, w: 1, h: 1 }, fr2: { e: '🪷', p: 150, fur: 1, w: 1, h: 1 }, fr3: { e: '🌙', p: 150, fur: 1, w: 1, h: 1, use: 'lamp' }, fr4: { e: '🌻', p: 150, fur: 1, w: 1, h: 1 }, fr5: { e: '🌿', p: 150, fur: 1, w: 2, h: 1, use: 'sit' }, fr6: { e: '🐚', p: 150, fur: 1, w: 1, h: 1, use: 'sit' },
+  ph0: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph1: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph2: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph3: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph4: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph5: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph6: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 },
   // かべがみ・ゆか（deco。はると まえの ものは かばんに もどる）
   wp1: { e: '🌸', p: 30, buy: 60, deco: 'wp' },
   wp2: { e: '⭐', p: 30, buy: 60, deco: 'wp' },
@@ -152,6 +156,7 @@ export const DEX = [
   { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
   { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['gold_blade','金のつるぎ'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
 ];
+DEX.push({ title: '💛 おくりもの', hint: 'じゅうにんと なかよく なる・クリスマス', items: [['fr0','どんぐりの いす'],['fr1','さぼてん'],['fr2','すいれんばち'],['fr3','つきの ランプ'],['fr4','ひまわり'],['fr5','ハンモック'],['fr6','かいがらの いす'],['ph0','リスさんの しゃしん'],['ph1','ハリネズミさんの しゃしん'],['ph2','カメさんの しゃしん'],['ph3','フクロウさんの しゃしん'],['ph4','ハムスターさんの しゃしん'],['ph5','ナマケモノさんの しゃしん'],['ph6','カワウソさんの しゃしん'],['mtree','ミニツリー'],['globe','スノードーム']] });
 export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;
@@ -751,7 +756,28 @@ export function furnishBed(room,owner){
 }
 
 // ---- じゅうにん（うごきは とけいと たね から きまる。サーバーも がめんも おなじ いちを けいさんできる） ----
-export const VILL = [{ e: '🐿️' }, { e: '🦔' }, { e: '🐢' }];
+// love = だいすきな もの（いつでも よろこぶ）、gift = なかよし 3で くれる かぐ
+export const VILL = [
+  { e: '🐿️', name: 'リスさん', love: ['apple', 'mush', 'pie'], gift: 'fr0' }, { e: '🦔', name: 'ハリネズミさん', love: ['strawberry', 'cake', 'redcap'], gift: 'fr1' }, { e: '🐢', name: 'カメさん', love: ['tomato', 'salad', 'shell'], gift: 'fr2' },
+  { e: '🦉', name: 'フクロウさん', love: ['glow', 'mstew', 'shard'], gift: 'fr3' }, { e: '🐹', name: 'ハムスターさん', love: ['corn', 'popcorn', 'pumpkin'], gift: 'fr4' }, { e: '🦥', name: 'ナマケモノさん', love: ['honey', 'candy', 'juice'], gift: 'fr5' }, { e: '🦦', name: 'カワウソさん', love: ['mackerel', 'grill', 'ebi'], gift: 'fr6' },
+];
+export const MOVE_IN = [12, 30, 60, 100]; // しま ぜんたいの なかよしの かずで ひっこして くる
+export const villN = (S) => 3 + (S.folk?.n || 0);
+export const FRIEND = [3, 8, 16, 26, 40]; // ❤️ 1〜5
+export const friendLv = (n) => FRIEND.filter((q) => (n || 0) >= q).length;
+export const friendGift = (v, lv) => [null, { money: 100 }, { wood: 10, stone: 10 }, { [VILL[v].gift]: 1 }, { money: 500 }, { ['ph' + v]: 1 }][lv];
+const petted = (P, v, n) => { // なかよしが ふえる。だんかいが あがると おくりもの
+  const a = P.fr?.[v] || 0, l0 = friendLv(a), l1 = friendLv(a + n); P.fr = { ...P.fr, [v]: a + n };
+  if (l1 > l0) for (const [k, c] of Object.entries(friendGift(v, l1))) if (k === 'money') P.money += c; else add(P, k, c);
+  return l1 > l0 ? l1 : undefined;
+};
+// あそびに くる: ❤️ 2 いじょうの いえへ、あさから 5ふんご〜17ふんごまで
+export function planVisits(S, day, who) {
+  const out = {}; for (let v = 0; v < villN(S); v++) { const l = [...S.house].filter(([, h]) => friendLv(who(h.own)?.fr?.[v]) >= 2).map(([i]) => i).sort((a, b) => a - b); if (l.length && hash(S.seed, day, v, 91) < 0.7) out[v] = l[Math.floor(hash(S.seed, day, v, 92) * l.length)]; }
+  return out;
+}
+export function villHome(S, v, now) { const F = S.folk, m = (now % DAY_MS) / 6e4, i = F?.day === dayOf(now) && m >= 5 && m < 17 ? F.vis[v] : undefined; return i !== undefined && S.house.has(i) ? i : -1; }
+const byVill = (S, P, v, now) => { const h = villHome(S, v, now); if (h >= 0) return P.in === h; if ((P.in ?? -1) >= 0) return false; const q = villPos(S, v, now); return Math.hypot(P.x - q.x, P.y - q.y) <= 11; }; // がめんを ひらいて いる あいだに あるいて いくので ひろめに
 const VSEG = 9000;
 function villSpot(S, v, k) {
   const cx = S.W / 2, cy = S.H / 2;
@@ -921,11 +947,17 @@ export function apply(S, P, a, now) {
       return { ok: true, tiles: [], houses: [i] };
     }
     case 'gift': {
-      const v = a.v; if (!intIn(v, 0, VILL.length - 1) || a.k !== villWant(S, v, now) || !(P.bag[a.k] > 0)) return no('item');
+      const v = a.v; if (!intIn(v, 0, villN(S) - 1) || !(P.bag[a.k] > 0)) return no('item');
+      const love = VILL[v].love.includes(a.k); if (!love && a.k !== villWant(S, v, now)) return no('item');
       const d = dayOf(now); if (P.gv && P.gv[v] === d) return no('again'); // ひとりに 1日 1かい
-      const q = villPos(S, v, now); if (Math.hypot(P.x - q.x, P.y - q.y) > 2.6) return no('far');
+      if (!byVill(S, P, v, now)) return no('far');
       add(P, a.k, -1); P.money += giftValue(a.k, d); P.gv = { ...P.gv, [v]: d };
-      return { ok: true, tiles: [], gift: v };
+      return { ok: true, tiles: [], gift: v, love, warm: love ? 3 : 2, up: petted(P, v, love ? 3 : 2) };
+    }
+    case 'talk': { // おはなしは 1日 1かい なかよしが ふえる
+      const v = a.v, d = dayOf(now); if (!intIn(v, 0, villN(S) - 1)) return no('item');
+      const tk = P.tk?.d === d ? P.tk.v : []; if (tk.includes(v)) return no('again'); if (!byVill(S, P, v, now)) return no('far');
+      P.tk = { d, v: [...tk, v] }; return { ok: true, tiles: [], warm: 1, up: petted(P, v, 1) };
     }
     case 'eat': {
       const it = ITEMS[a.k];

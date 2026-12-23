@@ -1,0 +1,79 @@
+// しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
+// じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
+import * as R from './rules.js?v=26';
+import { TINTS } from './garden.js?v=4';
+const { hash, ITEMS, dayOf, G } = R;
+const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
+const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+const add = (P, k, n) => { P.bag[k] = (P.bag[k] || 0) + n; if (P.bag[k] <= 0) delete P.bag[k]; };
+
+// ---- 🎄 みんなの ツリー（ほんとうの 12月 だけ） ----
+export const TREE = { x: 44.3, y: 38 }, TREE_MAX = 60, TREE_EACH = 15;
+export const ORNS = { ball: 'たま', star: 'ほし', bell: 'ベル', candy: 'あめの つえ', heart: 'ハート', sock: 'くつした', flake: 'ゆきの けっしょう', bow: 'リボン' };
+export const LIGHTS = ['にじいろ', 'あたたかい いろ', 'ゆきの いろ', 'けす'];
+const jst = (now) => new Date(now + R.JST);
+export const treeOn = (now) => jst(now).getUTCMonth() === 11;
+export const treeYear = (now) => jst(now).getUTCFullYear();
+export const GIFTS = [{ d: 24, k: 'mtree', money: 300 }, { d: 25, k: 'globe', money: 300 }]; // 24にちと 25にちから（12月の あいだは あとからでも もらえる）
+export const giftReady = (now, n) => treeOn(now) && jst(now).getUTCDate() >= GIFTS[n].d;
+export const gotGift = (P, now, n) => P.xm?.y === treeYear(now) && P.xm.g.includes(n);
+export const eve = (now) => treeOn(now) && [24, 25].includes(jst(now).getUTCDate());
+export const newTree = (y) => ({ y, o: [], n: 0, top: 2, li: 0 });
+export function runTree(S, P, m, now) {
+  const no = (why) => ({ why }), Q = S.tree; if (!treeOn(now)) return no('off');
+  if (m.a === 'put') {
+    if (!own(ORNS, m.k) || !whole(m.c, 0, TINTS.length - 1) || !Number.isFinite(m.x) || !Number.isFinite(m.y) || Math.abs(m.x) > 1 || m.y < 0 || m.y > 1) return no('item');
+    if (Q.o.length >= TREE_MAX) return no('full'); if (Q.o.filter((e) => e.own === P.id).length >= TREE_EACH) return no('each');
+    const e = { id: ++Q.n, k: m.k, x: +m.x.toFixed(3), y: +m.y.toFixed(3), c: m.c, own: P.id }; Q.o.push(e); return { ok: 1, put: e };
+  }
+  if (m.a === 'lift') { const e = Q.o.find((q) => q.id === m.id); if (!e) return no('gone'); if (e.own !== P.id) return no('owner'); Q.o = Q.o.filter((q) => q !== e); return { ok: 1, del: e.id }; }
+  if (m.a === 'set') { if (whole(m.top, 0, TINTS.length - 1)) Q.top = m.top; if (whole(m.li, 0, LIGHTS.length - 1)) Q.li = m.li; return { ok: 1, set: { top: Q.top, li: Q.li } }; }
+  if (m.a === 'gift') {
+    const g = whole(m.n, 0, GIFTS.length - 1) && GIFTS[m.n]; if (!g || !giftReady(now, m.n)) return no('wait'); if (gotGift(P, now, m.n)) return no('again');
+    const y = treeYear(now); P.xm = P.xm?.y === y ? P.xm : { y, g: [] }; P.xm.g.push(m.n); add(P, g.k, 1); P.money += g.money; return { ok: 1, got: g.k, money: g.money };
+  }
+  return no('item');
+}
+
+// ---- 🐾 ペット ----
+// ひとり 6しゅるいまで。1ぴきが いっしょに あるき、ほかの こは いえで まっている
+export const PETS = { dog: 'いぬ', cat: 'ねこ', rabbit: 'うさぎ', chick: 'ひよこ', penguin: 'ペンギン', hamster: 'ハムスター' };
+export const COATS = ['#fff6e6', '#f2c48a', '#d98a4a', '#8a5a3c', '#4a4550', '#b9bcc6', '#ffd95c', '#ffb3c6', '#9ad4f0', '#b8a0e8'];
+export const MARKS = ['むじ', 'ぶち', 'しま', 'くつした'];
+export const PET_COST = [0, 600, 1200, 2000, 3000, 4000];
+export const LOVE = [0, 4, 12, 24]; // なかよしの だんかい（ほりだせる かずが ふえる）
+export const petLv = (q) => { let l = 0; while (l + 1 < LOVE.length && (q?.n || 0) >= LOVE[l + 1]) l++; return l; };
+export const petOf = (P) => (P?.pet?.a ? { k: P.pet.a, ...P.pet.l[P.pet.a] } : null);
+export const petPub = (P) => { const q = petOf(P); return q ? { k: q.k, c: q.c, p: q.p, s: q.s, home: Object.entries(P.pet.l).filter(([k]) => k !== q.k).map(([k, e]) => ({ k, c: e.c, p: e.p, s: e.s })) } : null; };
+export const nextPetCost = (P) => PET_COST[Object.keys(P.pet?.l || {}).length];
+export function runPet(S, P, m, now) {
+  const no = (why) => ({ why }), day = dayOf(now), L = P.pet?.l, cur = P.pet?.a && L[P.pet.a];
+  if (m.a === 'get') {
+    if (!own(PETS, m.k) || (L && own(L, m.k))) return no('item'); const c = nextPetCost(P); if (P.money < c) return no('short');
+    P.money -= c; P.pet ||= { a: '', l: {} }; P.pet.l[m.k] = { c: { dog: 2, cat: 1, rabbit: 0, chick: 6, penguin: 4, hamster: 1 }[m.k], p: 0, s: 0, n: 0 }; P.pet.a = m.k; return { ok: 1, pub: 1 };
+  }
+  if (!cur) return no('item');
+  if (m.a === 'go') { if (!own(L, m.k)) return no('item'); P.pet.a = m.k; return { ok: 1, pub: 1 }; }
+  if (m.a === 'look') { if (whole(m.c, 0, COATS.length - 1)) cur.c = m.c; if (whole(m.p, 0, MARKS.length - 1)) cur.p = m.p; if (whole(m.s, -1, TINTS.length - 1)) cur.s = m.s; return { ok: 1, pub: 1 }; }
+  if (m.a === 'pat') { if (cur.d === day) return no('again'); cur.d = day; cur.n += 1; return { ok: 1, n: 1 }; }
+  if (m.a === 'feed') { if (!own(ITEMS, m.k) || !ITEMS[m.k].food || !(P.bag[m.k] > 0)) return no('item'); if (cur.f === day) return no('again'); add(P, m.k, -1); cur.f = day; cur.n += 2; return { ok: 1, n: 2 }; }
+  return no('item');
+}
+// ここほれ: あさ ごとに ひとりずつ べつの ところ。あるいて いける ところ だけ（サーバーが きめて ほぞん）
+export function sniff(S, P, now) {
+  const day = dayOf(now), n = 3 + petLv(petOf(P)); if (P.dig?.day === day) return P.dig;
+  const from = Math.floor(S.H / 2 + 4) * S.W + Math.floor(S.W / 2), seen = new Set([from]);
+  for (const j of seen) for (const i of [j - S.W, j + 1, j - 1, j + S.W]) if (!seen.has(i) && Math.abs(i % S.W - j % S.W) < 2 && R.walkable(S, i)) seen.add(i);
+  const ok = [...seen].filter((i) => [G.GRASS, G.SAND].includes(S.g[i]) && !S.o[i] && R.isleAt(S, i) < 0 && !S.taken?.has(i) && !S.garden?.d.has(i) && !S.garden?.p.has(i) && Math.hypot(i % S.W - S.W / 2, Math.floor(i / S.W) - S.H / 2) > 11), s = [];
+  const me = [...P.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 1e6, 7);
+  for (let k = 0; k < 400 && s.length < n && ok.length; k++) { const i = ok[Math.floor(hash(S.seed, day, me, k) * ok.length)]; if (s.every((j) => Math.hypot(i % S.W - j % S.W, Math.floor(i / S.W) - Math.floor(j / S.W)) > 9)) s.push(i); }
+  return (P.dig = { day, s, g: [] });
+}
+const LOOT = [['shell', 3, 18], ['wood', 5, 16], ['stone', 5, 16], ['money', 80, 18], ['iron', 2, 9], ['tseed', 2, 8], ['silver', 1, 7], ['gold', 1, 4], ['gem', 1, 3], ['pearl', 1, 1]];
+export function dig(S, P, v, now) {
+  const D = P.dig; if (!petOf(P) || D?.day !== dayOf(now) || !whole(v, 0, D.s.length - 1) || D.g.includes(v)) return { why: 'gone' };
+  const i = D.s[v]; if ((P.in ?? -1) >= 0 || Math.hypot(P.x - (i % S.W) - 0.5, P.y - Math.floor(i / S.W) - 0.5) > 2.8) return { why: 'far' };
+  let r = hash(S.seed, D.day, i, 90) * 100, e = LOOT[0]; for (const q of LOOT) if ((r -= q[2]) < 0) { e = q; break; }
+  D.g.push(v); if (e[0] === 'money') P.money += e[1]; else add(P, e[0], e[1]);
+  return { ok: 1, v, got: e[0], c: e[1] };
+}

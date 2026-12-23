@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#7cc8e8">
 <title>しまぐらし</title>
-<link rel="stylesheet" href="common.css?v=36">
+<link rel="stylesheet" href="common.css?v=37">
 <link rel="stylesheet" href="shima/atelier.css?v=1">
 <style>
   html, body { background: #4aa8d8; touch-action: none; }
@@ -232,6 +232,18 @@
 #voyage .mkPick .offer>span:first-child{flex:0 0 56px;font-size:44px;line-height:54px;text-align:center}
 #voyage .mkPick .offer small{margin:0;text-align:left;font-size:17px}
 #voyage .mkPick .offer .goldCoin{pointer-events:none}
+#voyage .treePic{display:block;width:min(100%,330px,43vh);height:auto;margin:0 auto 4px;touch-action:manipulation;cursor:pointer}
+#voyage .petPic{width:min(230px,70%);cursor:pointer}#voyage .petHead~.choices{gap:5px;margin:4px 0}#voyage .petHead~.choices .dot{width:38px;height:38px;min-width:0;min-height:0}#voyage .petHead~.mkNote{margin:4px 0}
+#voyage .petGrid{grid-template-columns:repeat(3,1fr)}#voyage .petGrid button{height:112px}#voyage .petGrid button canvas{width:78px;height:78px}
+#voyage .rowName{flex:0 0 100%;text-align:center;margin:0}
+#voyage .villTop,#voyage .letter{display:flex;align-items:center;gap:12px;margin:4px 0 8px}#voyage .villTop>div{flex:1}
+#voyage .villFace{flex:0 0 74px;width:74px;height:74px;border-radius:50%;background:#fff3c4;font-size:52px;line-height:74px;text-align:center}
+#voyage .villHeart{font-size:18px;letter-spacing:1px}
+#voyage .villBar{display:block;height:9px;margin:5px 0;border-radius:6px;background:#e6d3a3;overflow:hidden}#voyage .villBar i{display:block;height:100%;border-radius:6px;background:#ff7f96}
+#voyage .villSay{margin:6px 0 0;padding:9px 13px;border-radius:15px;background:#fff;font-size:16px;line-height:1.5}
+#voyage .letter{flex-direction:column;padding:14px;border-radius:18px;background:#fffdf4;text-align:center;line-height:1.7}#voyage .letter p{margin:0;font-size:17px}
+#voyage .gotRow{display:flex;justify-content:center;gap:12px;margin:10px 0}#voyage .gotRow div{padding:8px 14px;border-radius:16px;background:#fff;text-align:center}#voyage .gotRow span{display:block;font-size:46px;line-height:58px}#voyage .gotRow canvas{display:block;width:74px;height:74px;margin:auto}#voyage .gotRow small{margin:0;font-size:15px}#voyage .gotRow.big canvas{width:120px;height:120px}
+#voyage .folkRow{justify-content:flex-start}#voyage .folkRow .villFace{flex:0 0 58px;width:58px;height:58px;font-size:40px;line-height:58px}#voyage .folkRow>span:last-child{text-align:left}#voyage .folkRow small{margin:2px 0 0;text-align:left}#voyage .dim{opacity:.5}
 #voyage footer.wrap{flex-wrap:wrap;justify-content:center}
 #meals{position:fixed;inset:0;z-index:55;background:#17334480;display:grid;place-items:center}
 #meals[hidden]{display:none}
@@ -264,6 +276,6 @@
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=49"></script>
+<script type="module" src="shima/main.js?v=50"></script>
 </body>
 </html>

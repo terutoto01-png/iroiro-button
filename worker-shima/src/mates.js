@@ -1,0 +1,37 @@
+import * as R from '../../shima/rules.js';
+import * as M from '../../shima/mates.js';
+
+// ツリー・ペット・じゅうにんの なかよし。
+// ほぞんは tree / folk の 2ぎょう。ペットと なかよしの かずは その ひとの ぎょうに いれる。
+// ペットの いちは それぞれの がめんで かいぬしの うしろを あるかせるので、くばらない
+export class Mates {
+  constructor(island) {
+    this.w = island; this.dirty = new Set(); const S = island.S, read = (k) => { const r = island.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r && JSON.parse(r.v); };
+    S.tree = read('tree') || M.newTree(0); S.folk = read('folk') || { n: 0, pts: 0, day: -1, vis: {} };
+  }
+  flush() { for (const k of this.dirty) this.w.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, JSON.stringify(this.w.S[k])); const n = this.dirty.size; this.dirty.clear(); return n; }
+  save(k) { this.dirty.add(k); this.w.later(); }
+  all() { const S = this.w.S; return { tree: S.tree, vfolk: S.folk, pets: [...this.w.players.values()].map((p) => [p.id, M.petPub(p)]).filter(([, q]) => q) }; }
+  morning(day, now, quiet) {
+    const S = this.w.S, F = S.folk, y = M.treeYear(now);
+    if (M.treeOn(now) && S.tree.y !== y) { S.tree = M.newTree(y); this.save('tree'); if (!quiet) this.w.all({ t: 'tr', tree: S.tree }); }
+    if (F.day === day) return; F.day = day; F.vis = R.planVisits(S, day, (id) => this.w.players.get(id)); this.save('folk'); if (!quiet) this.w.all({ t: 'folk', folk: F });
+  }
+  warm(n, P) { // なかよしが ふえると あたらしい じゅうにんが ひっこして くる
+    const S = this.w.S, F = S.folk; F.pts += n; this.save('folk');
+    if (F.n < R.MOVE_IN.length && F.pts >= R.MOVE_IN[F.n]) { F.n++; this.w.all({ t: 'folk', folk: F, come: 2 + F.n }); }
+  }
+  tree(ws, P, m, now) {
+    const w = this.w, S = w.S, r = P.in >= 0 || Math.hypot(P.x - M.TREE.x, P.y - M.TREE.y) > 3.4 ? { why: 'far' } : M.runTree(S, P, m, now);
+    if (!r.ok || r.got) { if (r.got) { w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); } return w.send(ws, { t: 'tr', a: m.a, ...r, me: w.mine(P) }); }
+    this.save('tree'); w.all({ t: 'tr', put: r.put, del: r.del, set: r.set });
+  }
+  pet(ws, P, m, now) {
+    const w = this.w, reply = (r) => w.send(ws, { t: 'pet', a: m.a, ...r, pub: undefined, me: w.mine(P) });
+    if (m.a === 'sniff') { if (!M.petOf(P) || P.dig?.day === R.dayOf(now)) return; M.sniff(w.S, P, now); w.dirty.p.add(P.id); w.later(); return reply({ ok: 1 }); }
+    const r = m.a === 'dig' ? M.dig(w.S, P, m.v, now) : M.runPet(w.S, P, m, now); if (!r.ok) return reply(r);
+    w.dirty.p.add(P.id); if (m.a === 'get') w.ctx.storage.transactionSync(() => w.flush()); else w.later();
+    if (r.pub) w.all({ t: 'pet', id: P.id, q: M.petPub(P) }, ws); reply(r);
+  }
+  message(ws, P, m, now) { return m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
+}

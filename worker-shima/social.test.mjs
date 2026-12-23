@@ -10,6 +10,7 @@ import { drawTide } from '../shima/tide-art.js';
 import { Social } from './src/social.js';
 import { Garden } from './src/garden.js';
 import { Life } from './src/life.js';
+import { Mates } from './src/mates.js';
 import * as Gd from '../shima/garden.js';
 const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8')
   .replace(/^import .*$/gm, '')
@@ -23,6 +24,7 @@ const Island = Function(
   'R',
   'Garden',
   'Life',
+  'Mates',
   src + '\nreturn Island'
 )(
   class {
@@ -35,7 +37,8 @@ const Island = Function(
   coastAction,
   R,
   Garden,
-  Life
+  Life,
+  Mates
 );
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
@@ -265,9 +268,11 @@ test('共同工事・日替わり採取・釣り・売却・再起動', (t) => {
   assert(R.FISH.includes(fish));
   assert.equal(run(a, reel, bite + 550).event, 'miss');
   go(a, R.shopDoor(w.S));
+  w.advanceDay(bite + 2000);
+  const fishPrice = R.price(w.S, fish); // 大漁の日は たかい
   w.act(a.s, a.p, { a: 'sell', k: fish, c: 1, n: 4 }, bite + 2000);
   w.flush();
-  assert.equal(load().players.get(a.p.id).money, R.ITEMS[fish].p);
+  assert.equal(load().players.get(a.p.id).money, fishPrice);
 });
 test('橋の開通前に木工所と食堂を共同建設し、再送と再起動で材料や製品が増減しない', (t) => {
   const { load, join } = fixture(t),

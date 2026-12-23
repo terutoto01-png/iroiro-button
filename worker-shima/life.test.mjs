@@ -10,10 +10,11 @@ import { initCoast, coastAction } from './src/coast.js';
 import { Social } from './src/social.js';
 import { Garden } from './src/garden.js';
 import { Life } from './src/life.js';
+import { Mates } from './src/mates.js';
 const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export default', 'const worker =').replace('export class Island', 'class Island');
 const clock = { off: 0 }, RD = Date;
 class FD extends RD { constructor(...a) { a.length ? super(...a) : super(RD.now() + clock.off); } static now() { return RD.now() + clock.off; } }
-const Island = Function('DurableObject', 'Social', 'initCoast', 'coastAction', 'R', 'Garden', 'Life', 'Date', src + '\nreturn Island')(class { constructor(c) { this.ctx = c; } }, Social, initCoast, coastAction, R, Garden, Life, FD);
+const Island = Function('DurableObject', 'Social', 'initCoast', 'coastAction', 'R', 'Garden', 'Life', 'Mates', 'Date', src + '\nreturn Island')(class { constructor(c) { this.ctx = c; } }, Social, initCoast, coastAction, R, Garden, Life, Mates, FD);
 Life.prototype.now = () => FD.now();
 const at = (iso) => { clock.off = RD.parse(iso) - RD.now(); };
 function fixture(t) {
