@@ -1,8 +1,8 @@
 // クリスマスツリー・かざり・ペット・おくりものの かぐ の え
-import { TINTS } from './garden.js?v=9';
-import { COATS } from './mates.js?v=6';
-import { VILL } from './rules.js?v=31';
-import { cold } from './season-art.js?v=7';
+import { TINTS } from './garden.js?v=10';
+import { COATS } from './mates.js?v=7';
+import { VILL } from './rules.js?v=32';
+import { cold } from './season-art.js?v=8';
 const TAU = Math.PI * 2, dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
 const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };

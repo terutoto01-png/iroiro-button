@@ -1,6 +1,6 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=9';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=10';
 const T = 48, TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const oval = (g, x, y, rx, ry, c, a = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fill(); };
@@ -80,6 +80,10 @@ function rinkCell(g, m, r) {
   g.beginPath(); g.roundRect(0, 0, T, T, corners(m)); g.save(); g.clip(); g.fillStyle = '#c5e6f5'; g.fillRect(0, 0, T, T); for (let k = 0; k < 3; k++) { const x = r(k) * 34, y = 8 + k * 14; line(g, 'rgba(255,255,255,.75)', 2, x, y + 7, x + 9, y); }
   g.fillStyle = '#fbfdff'; if (!(m & 1)) g.fillRect(0, 0, T, 6); if (!(m & 4)) { g.fillRect(0, 42, T, 6); g.fillStyle = '#cfdbe8'; g.fillRect(0, 46, T, 2); g.fillStyle = '#fbfdff'; } if (!(m & 2)) g.fillRect(42, 0, 6, T); if (!(m & 8)) g.fillRect(0, 0, 6, T); g.restore();
 }
+function raceCell(g, v) { // 1 = スタート（みどりに しろい はた）、2 = ゴール（いちまつ）
+  g.fillStyle = v === 1 ? '#58b957' : '#fff'; g.fillRect(0, 0, T, T);
+  if (v === 1) { oval(g, 24, 24, 17, 17, 'rgba(255,255,255,.28)'); line(g, '#fff', 3.4, 17, 37, 17, 11); poly(g, '#fff', 18, 11, 36, 18, 18, 26); } else { g.fillStyle = '#3c4048'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if ((x + y) % 2) g.fillRect(x * 12, y * 12, 12, 12); }
+}
 let puff = null;
 export function drawSteam(g, S, x0, y0, x1, y1, t) { // ゆげ。1まいの えを うすく はるだけ
   if (!S.garden.p.size) return; let n = 0;
@@ -102,7 +106,7 @@ function paveCell(code, m, v) {
   if (PAVE[code].ice) { rinkCell(g, m, r); cells.set(key, c); return c; }
   if (PAVE[code].spa) { spaCell(g, PAVE[code].spa, m, r); cells.set(key, c); return c; }
   if (!BARE[code]) { g.beginPath(); g.roundRect(0, 0, T, T, corners(m)); g.clip(); }
-  if (PAVE[code].note) noteCell(g, PAVE[code].note); else PAVES[code](g, r);
+  if (PAVE[code].race) raceCell(g, PAVE[code].race); else if (PAVE[code].note) noteCell(g, PAVE[code].note); else PAVES[code](g, r);
   if (!BARE[code]) { g.fillStyle = 'rgba(70,45,20,.22)'; if (!(m & 1)) g.fillRect(0, 0, T, 2); if (!(m & 4)) g.fillRect(0, 45, T, 3); if (!(m & 2)) g.fillRect(46, 0, 2, T); if (!(m & 8)) g.fillRect(0, 0, 2, T); }
   cells.set(key, c); return c;
 }

@@ -1,16 +1,16 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=9';
-import { drawHold, kiteAt } from './hold-art.js?v=1';
-import * as Sg from './song.js?v=2';
-import { coinHTML } from './coin.js?v=7';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=9';
+import * as G from './garden.js?v=10';
+import { drawHold, kiteAt } from './hold-art.js?v=2';
+import * as Sg from './song.js?v=3';
+import { coinHTML } from './coin.js?v=8';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=10';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
-const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice;
+const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice || G.PAVE[k].race;
 const TABS = {
   path: ['みち', () => Object.keys(G.PAVE).filter((k) => !FUN(k))],
   spa: ['おんせん', () => Object.keys(G.PAVE).filter((k) => G.PAVE[k].spa)],
-  fun: ['おと・こおり', () => Object.keys(G.PAVE).filter((k) => G.PAVE[k].note || G.PAVE[k].ice)],
+  fun: ['あそぶ ゆか', () => Object.keys(G.PAVE).filter((k) => FUN(k) && !G.PAVE[k].spa)],
   flower: ['はな', (me) => [...Object.keys(G.FLOWERS).flatMap((k) => [0, 1, 2].map((c) => k + ':' + c)), ...Object.keys(me.yard || {}).sort()]],
   deco: ['かざり', () => Object.keys(G.DECOR).filter((k) => !G.DECOR[k].glow && !G.DECOR[k].big)],
   big: ['おおきい', () => Object.keys(G.DECOR).filter((k) => G.DECOR[k].big && !G.DECOR[k].glow)],

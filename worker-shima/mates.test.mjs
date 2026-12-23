@@ -120,8 +120,8 @@ test('おんせんは みちと おなじ きまり。おいた ますに いる
 
 test('いろちがいの おと・おんせんは 1しゅるいと かぞえる', async (t) => {
   const f = fixture(t), a = await f.join('a'); a.p.money = 999; a.p.bag.stone = 99; const S = f.w.S, X = Math.floor(a.p.x), Y = Math.floor(a.p.y), l = []; for (let y = Y - 9; y < Y + 9; y++) for (let x = X - 9; x < X + 9; x++) if (Gd.canPut(S, y * 96 + x)) l.push(y * 96 + x);
-  const n0 = S.fest.fame || 0; let k = 0; for (const c of ['note1', 'note5', 'note8', 'spa', 'milkspa', 'rosespa', 'rink']) await a.send({ t: 'gd', n: ++k, a: 'put', c, l: [l[k * 3]] });
-  assert.equal(S.garden.p.size, 7); assert.deepEqual(S.garden.seen, ['note', 'spa', 'rink']); assert.equal(S.fest.fame - n0, 90);
+  const n0 = S.fest.fame || 0; let k = 0; for (const c of ['note1', 'note5', 'note8', 'spa', 'milkspa', 'rosespa', 'rink', 'start', 'goal']) await a.send({ t: 'gd', n: ++k, a: 'put', c, l: [l[k * 3]] });
+  assert.equal(S.garden.p.size, 9); assert.deepEqual(S.garden.seen, ['note', 'spa', 'rink', 'start']); assert.equal(S.fest.fame - n0, 120);
 });
 test('てに もつものは きまった ものだけ', async (t) => {
   const f = fixture(t), a = await f.join('a'), b = await f.join('b'); await a.send({ t: 'look', k: 'hold', v: 'kite' }); assert.equal(a.p.look.hold, 'kite'); assert.equal(b.last('look').L.hold, 'kite');

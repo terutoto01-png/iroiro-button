@@ -1,8 +1,8 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=31';
-import { isSong } from './song.js?v=2';
+import * as R from './rules.js?v=32';
+import { isSong } from './song.js?v=3';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
@@ -11,6 +11,7 @@ export const PAVE = {
   petal: { name: 'はなびら', cost: { weed: 1 } }, tile: { name: 'みずいろタイル', cost: { stone: 2 } }, shellway: { name: 'かいがらの みち', cost: { shell: 1 } }, stump: { name: 'きりかぶの とびいし', cost: { wood: 1 } },
   // ふむと なる みち（1〜8 = ひくい〜たかい、song.js と おなじ おと）と スケートリンク（play-art.js）
   ...Object.fromEntries(['ド', 'レ', 'ミ', 'ソ', 'ラ', 'たかい ド', 'たかい レ', 'たかい ミ'].map((n, k) => ['note' + (k + 1), { name: 'おとの みち「' + n + '」', cost: { stone: 1 }, note: k + 1 }])),
+  start: { name: 'かけっこの スタート', cost: { stone: 1 }, race: 1 }, goal: { name: 'かけっこの ゴール', cost: { stone: 1 }, race: 2 },
   rink: { name: 'スケートリンク', cost: { stone: 1, money: 5 }, ice: 1 },
   // ♨️ なぞった かたちの おんせんに なる。はいると つかる（ばしょから きまるので つうしん なし）。となりの ひとの おゆとも つながる
   spa: { name: 'みどりの おんせん', cost: { stone: 2, money: 10 }, spa: ['#7fd6c2', '#a8ebdb'] }, milkspa: { name: 'しろい おんせん', cost: { stone: 2, money: 10 }, spa: ['#d5e6ea', '#f3fafb'] }, rosespa: { name: 'さくらの おんせん', cost: { stone: 2, money: 10 }, spa: ['#f3b3c8', '#ffd5e1'] },

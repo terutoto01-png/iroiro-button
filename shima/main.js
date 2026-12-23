@@ -1,28 +1,28 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=19';
-import * as R from './rules.js?v=31';
-import { voyage } from './voyage.js?v=38';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=7';
-import * as A from './art.js?v=15';
-import { drawForage, isArt, watchText } from './forage-art.js?v=9';
+import {meals} from './meals.js?v=20';
+import * as R from './rules.js?v=32';
+import { voyage } from './voyage.js?v=39';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=8';
+import * as A from './art.js?v=16';
+import { drawForage, isArt, watchText } from './forage-art.js?v=10';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=9';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=9';
-import { drawHold, drawKite } from './hold-art.js?v=1';
-import { drawNotes, drawPlay, glide, paveAt, tread } from './play-art.js?v=2';
-import { atelier } from './atelier.js?v=9';
-import {plaza,drawBench} from './plaza.js?v=9';
-import { lifeView } from './life-ui.js?v=7';
-import * as Lf from './life.js?v=7';
-import { mateView } from './mate-ui.js?v=6';
-import { guide as makeGuide } from './guide.js?v=5';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=4';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=7';
+import * as Gd from './garden.js?v=10';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=10';
+import { drawHold, drawKite } from './hold-art.js?v=2';
+import { drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=3';
+import { atelier } from './atelier.js?v=10';
+import {plaza,drawBench} from './plaza.js?v=10';
+import { lifeView } from './life-ui.js?v=8';
+import * as Lf from './life.js?v=8';
+import { mateView } from './mate-ui.js?v=7';
+import { guide as makeGuide } from './guide.js?v=6';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=5';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=8';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -524,6 +524,10 @@ function warmth(x, y, t, id) { // ほっぺと ゆげ
   ctx.globalAlpha = Math.min(0.55, (WARM_OUT - u) / 9000); for (const k of [-1, 1]) dot(x + k * 9, y - 32, 3.6, '#ff6f8b');
   for (let k = 0; k < 2; k++) { const v = (t / 1500 + k / 2) % 1; ctx.globalAlpha = Math.sin(v * Math.PI) * 0.5; dot(x + (k ? 9 : -8) + Math.sin(v * 5) * 3, y - 50 - v * 22, 4 + v * 4, '#fff'); } ctx.globalAlpha = 1;
 }
+function raced(s) { // じぶんの いちばんは この たんまつに、ゴールの ますごとに おぼえる
+  const k = `shima-race-${room}-${Math.floor(P.y) * S.W + Math.floor(P.x)}`; let b = 0; try { b = +localStorage.getItem(k) || 0; if (!b || s < b) localStorage.setItem(k, s.toFixed(2)); } catch (e) {}
+  Sfx.chime(); notice(!b || s < b ? '🏁 ゴール！　' + secs(s) + (b ? '　いままでで いちばん はやい！' : '') : '🏁 ゴール！　' + secs(s) + '（いちばんは ' + secs(b) + '）');
+}
 let gliding = false; const kites = []; // たこは 木の うえに でるので、さいごに かく
 const kitePic = (id) => (g, n) => paintDesign(g, designOf(lookOf(id), 0), 0, 0, n, n);
 function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
@@ -572,7 +576,7 @@ function draw(t) {
   plaza(ctx, V, T, L, drawEmoji);
   trip.draw(ctx,t,L);
   drawPaves(ctx, S, x0, y0, x1, y1, lookOf);
-  if (S.garden.p.size) { tread(S, devId, P.x, P.y, t, Sfx, 0); for (const [k, o] of others) if (!(o.in >= 0) && !at.has(k)) tread(S, k, o.x, o.y, t, Sfx, Math.hypot(o.x - P.x, o.y - P.y)); drawPlay(ctx, S, t); }
+  if (S.garden.p.size) { const got = tread(S, devId, P.x, P.y, t, Sfx, 0); if (got) raced(got); for (const [k, o] of others) if (!(o.in >= 0) && !at.has(k)) tread(S, k, o.x, o.y, t, Sfx, Math.hypot(o.x - P.x, o.y - P.y)); drawPlay(ctx, S, t); }
   if (tinted()) {
     const day = R.dayOf(now()); drawPiles(ctx, V, x0, y0, x1, y1, day);
     if (kick(V, P.x, P.y, day)) { Sfx.noise(0.22, 0.09, 3800, 0, 'highpass'); mate.leaf(); }
@@ -600,7 +604,7 @@ function draw(t) {
   }
   for (const [lx, ly] of lamps()) L.push([ly + 12 / T, () => drawLamp(lx, ly)]);
   const tn = now(), villagers = R.VILL.slice(0, R.villN(V)).map((_, v) => R.villHome(V, v, tn) >= 0 ? null : R.villPos(V, v, tn)); // いえに あそびに いって いる ときは null
-  villagers.forEach((q, v) => q && L.push([q.y, () => drawVill(v, q, t)]));
+  villagers.forEach((q, v) => { if (!q) return; if (S.garden.p.size) tread(S, 'v' + v, q.x, q.y, t, Sfx, Math.hypot(q.x - P.x, q.y - P.y) + 4); L.push([q.y, () => drawVill(v, q, t)]); }); // どうぶつも おとを ならす（すこし ちいさく）
   for (const [id, o] of others) { const [x, y] = lerpBuf(o, t); if (o.in >= 0 || at.has(id)) continue; if(o.h===-1&&o.social?.key==='bench'){sitter(o.social.slot,id,o.av);continue} if (t - (o.mt || 0) > 260) { const q = seat(x, y); if (q) { L.push([y, () => drawSitting(q, id, o.av, t)]); continue; } } L.push([y, () => drawPlayer(x * T, y * T, o.av, colOf(id), o.wk || 0, o.face || 1, false, t,undefined,id)]); }
   if (ghost && P.mode==='build') { const g = ghost, X = g.i % V.W * T, Y = Math.floor(g.i / V.W) * T; ctx.fillStyle = g.ok ? 'rgba(120,255,140,.35)' : 'rgba(255,90,90,.35)'; ctx.strokeStyle = g.ok ? '#fff' : '#ff5a5a'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.roundRect(X + 3, Y + 3, R.HOUSE_W * T - 6, R.HOUSE_H * T - 6, 12); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
   if(ghost&&P.mode==='build'){
@@ -616,7 +620,7 @@ function draw(t) {
   }
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
-  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
+  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); if (S.garden.p.size) drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);
@@ -1311,6 +1315,7 @@ cv.addEventListener('pointerdown', (e) => {
   const [wx, wy] = toWorld(e.clientX, e.clientY), x = Math.floor(wx / T), y = Math.floor(wy / T);
   if (x < 0 || y < 0 || x >= V.W || y >= V.H) return;
   if (craft.mode === 'garden') { if (craft.paints) { craft.down(x, y); painting = e.pointerId; return; } walkTo(y * V.W + x); mark = { i: y * V.W + x, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: y * V.W + x, at: 0 }; return; }
+  { const j = y * V.W + x; if (P.mode === 'hand' && racing(devId, performance.now()) && R.walkable(V, j)) { P.task = null; walkTo(j); mark = { i: j, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: j, at: 0 }; return; } } // かけっこ中は ひとや どうぶつを おしても はしりつづける
   if(P.mode==='hand'){
     for(const [id,o] of others){
       if(o.in<0&&Math.hypot(wx/T-o.x,wy/T-o.y+.58)<.48)return openMeals(id,true);

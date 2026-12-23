@@ -1,11 +1,11 @@
 // じぶんの おみせ と すいぞくかん の たてもの の え。T=48 の せかいの ざひょう
-import { FACILITIES, finished } from './rules.js?v=31';
-import { ROOFS, WALLS } from './garden.js?v=9';
-import { STALL_SIGNS } from './life.js?v=7';
-import { designOf, mainColor, paintDesign } from './garden-art.js?v=9';
-import { lantern } from './fest-art.js?v=9';
-import { SEA_ART } from './sea-art.js?v=7';
-import { cap } from './season-art.js?v=7';
+import { FACILITIES, finished } from './rules.js?v=32';
+import { ROOFS, WALLS } from './garden.js?v=10';
+import { STALL_SIGNS } from './life.js?v=8';
+import { designOf, mainColor, paintDesign } from './garden-art.js?v=10';
+import { lantern } from './fest-art.js?v=10';
+import { SEA_ART } from './sea-art.js?v=8';
+import { cap } from './season-art.js?v=8';
 const TAU = Math.PI * 2;
 const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 const oval = (c, x, y, w, h, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, 0, 0, TAU); c.fill(); };

@@ -1,6 +1,6 @@
 // 🎵 ふむと なる みちと ⛸ スケートリンク。だれが どの ますに いるかだけで きまるので、つうしんは いらない
-import { PAVE } from './garden.js?v=9';
-import { note } from './song.js?v=2';
+import { PAVE } from './garden.js?v=10';
+import { note } from './song.js?v=3';
 const T = 48, WHO = new Map(), hits = [], KEEP = 6000;
 export const paveAt = (S, x, y) => { const c = S.garden.p.get(Math.floor(y) * S.W + Math.floor(x)); return (c && Object.hasOwn(PAVE, c[0]) && PAVE[c[0]]) || null; };
 export function tread(S, id, x, y, t, sound, far) { // まいフレーム ひとりずつ。far = じぶんからの きょり
@@ -10,7 +10,21 @@ export function tread(S, id, x, y, t, sound, far) { // まいフレーム ひと
   if (d > 0.004) { if (t - q.go > 300) q.start = t; q.go = t; q.vx += (Math.sign(x - q.x) * Math.min(1, Math.abs(x - q.x) / d) - q.vx) * 0.15; }
   if (D?.ice) { const l = q.line, e = l.at(-1); if (!e || Math.hypot(e[0] - x, e[1] - y) > 0.12) { l.push([x, y, t]); if (l.length > 90) l.shift(); } } else if (q.line.length && q.line.at(-1)[2]) q.line.push([x, y, 0]); // 0 = きれめ
   if (i !== q.i && D?.note) { hits.push({ i, v: D.note, t }); if (hits.length > 40) hits.shift(); if (far < 11) note(sound, D.note, +(S.song?.[16] || 0), Math.max(0.25, 1 - far / 12)); }
-  Object.assign(q, { i, x, y, t });
+  let got = 0; // 🏁 スタートを でた ときから はかる。ゴールを ふむと おわり
+  if (D?.race === 1) { q.run = t; if (i !== q.i && far < 8) sound.tone(880, 0.12, 'square', 0.05); } else if (q.run) { if (D?.race === 2) { got = (t - q.run) / 1000; q.run = 0; q.res = { t, s: got }; if (far < 12) for (let k = 0; k < 26; k++) bits.push({ t, x: x * T, y: y * T - 30, a: Math.random() * 6.3, v: 60 + Math.random() * 130, c: `hsl(${k * 47} 85% 62%)` }); } else if (t - q.run > RACE_MAX) q.run = 0; }
+  Object.assign(q, { i, x, y, t }); return got;
+}
+export const racing = (id, t) => { const q = WHO.get(id); return !!q?.run && t - q.run > 0 && t - q.t < 400 && t - q.go < 2500; }; // かけっこの とちゅう（とまって しばらく したら ふつうに もどる）
+const bits = [], RACE_MAX = 120000;
+export const secs = (s) => s.toFixed(1) + 'びょう';
+export function drawRace(g, t) { // あたまの うえの じかんと かみふぶき
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const q of WHO.values()) {
+    if (t - q.t > 400) continue; const run = q.run && t - q.run > 150, done = q.res && t - q.res.t < 5000; if (!run && !done) continue;
+    const s = secs(run ? (t - q.run) / 1000 : q.res.s), x = q.x * T, y = q.y * T - 78; g.font = `800 ${run ? 17 : 21}px system-ui`; const w = g.measureText(s).width + 20; g.fillStyle = run ? 'rgba(255,255,255,.93)' : '#ffd84d'; g.beginPath(); g.roundRect(x - w / 2, y - 15, w, 30, 15); g.fill(); g.fillStyle = '#4a3622'; g.fillText(s, x, y + 1);
+  }
+  while (bits.length && t - bits[0].t > 1300) bits.shift();
+  for (const b of bits) { const u = (t - b.t) / 1000; g.globalAlpha = Math.max(0, 1 - u / 1.3); g.fillStyle = b.c; g.fillRect(b.x + Math.cos(b.a) * b.v * u - 3, b.y + Math.sin(b.a) * b.v * u + 150 * u * u - 3, 7, 5); } g.globalAlpha = 1;
 }
 export function glide(id, t) { // すべる すがた: かたむきと、とまった ときの くるり
   const q = WHO.get(id); if (!q) return { lean: 0, spin: 1 }; const u = t - q.go; if (u < 120) return { lean: q.vx * 0.2, spin: 1 };

@@ -1,10 +1,10 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=31';
-import * as M from './mates.js?v=6';
-import { TINTS } from './garden.js?v=9';
-import { itemIcon } from './art.js?v=15';
-import { coinHTML } from './coin.js?v=7';
-import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=6';
+import * as R from './rules.js?v=32';
+import * as M from './mates.js?v=7';
+import { TINTS } from './garden.js?v=10';
+import { itemIcon } from './art.js?v=16';
+import { coinHTML } from './coin.js?v=8';
+import { drawMelon, drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=7';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
@@ -118,7 +118,9 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
   const gave = (v) => bag().gv?.[v] === R.dayOf(now());
   function words(v) {
     const s = S(), w = R.skyAt(s, now()), l = lvOf(v), love = R.VILL[v].love, own = [['きのみを どこに うめたか わすれちゃった', 'しっぽが あると あったかいよ'], ['まるまると ころがるのが とくい！', 'とげとげ だけど やさしいよ'], ['ゆっくり いくのが すきなんだ', 'こうらの なかは しずかだよ'], ['よるの ほうが よく みえるんだ', 'ほしが きれいな しまだね'], ['ほっぺに いっぱい はいるよ', 'ぐるぐる はしるの だいすき！'], ['……ねむいなあ', 'ゆっくり おいで……'], ['きょうは なに つれるかな', 'いしを てで ころがすのが すき']][v];
-    const out = [...own, ...own]; if (w.k === 'snow') out.push('ゆきだ！　ゆきだるま つくろうよ', 'てが つめたいね'); if (w.k === 'rain' && w.f) out.push('あめの あとは にじが でるかも', 'はたけが よろこんでるね'); { const q = R.season(now()); if (q === 'spring') out.push('さくらが きれいだね！', 'はなびらの やまを とおると ふわっと するよ'); if (M.melonOn(now())) out.push('すなはまに おおきな スイカが あるよ！', 'みんなで スイカわり しよう！'); if (q === 'autumn') out.push('はっぱが まっかだね！', 'はっぱの やま、ふむと たのしいよ'); } if (treeOn()) out.push('ツリー、きれいだね！', 'サンタさん くるかな？'); if (nyOn()) out.push('あけまして おめでとう！', 'おもち たべた？', 'おみくじ、なにが でた？');
+    const out = [...own, ...own]; if (w.k === 'snow') out.push('ゆきだ！　ゆきだるま つくろうよ', 'てが つめたいね'); if (w.k === 'rain' && w.f) out.push('あめの あとは にじが でるかも', 'はたけが よろこんでるね'); { const g = S().garden, ks = new Set([...g.p.values()].map((c) => c[0].replace(/\d$/, ''))), l = S().song; // 🎨の あそび: ある ものは たのしみ、ない ものは おしえる
+      out.push(['spa', 'milkspa', 'rosespa'].some((k) => ks.has(k)) ? 'おんせん、ぽかぽかで さいこう！' : '🎨で なぞると おんせんが つくれるよ', ks.has('note') ? 'おとの みち、ぼくも ふんじゃった！' : '🎨に ふむと なる みちが あるよ', ks.has('rink') ? 'こおりの うえ、すいすい だね！' : '🎨で スケートリンクも つくれるよ', l ? 'しまの うた、おぼえちゃった♪' : ''); if (!out.at(-1)) out.pop(); }
+    { const q = R.season(now()); if (q === 'spring') out.push('さくらが きれいだね！', 'はなびらの やまを とおると ふわっと するよ'); if (M.melonOn(now())) out.push('すなはまに おおきな スイカが あるよ！', 'みんなで スイカわり しよう！'); if (q === 'autumn') out.push('はっぱが まっかだね！', 'はっぱの やま、ふむと たのしいよ'); } if (treeOn()) out.push('ツリー、きれいだね！', 'サンタさん くるかな？'); if (nyOn()) out.push('あけまして おめでとう！', 'おもち たべた？', 'おみくじ、なにが でた？');
     if (R.festOpen(s.fest, now())) out.push('おまつり たのしいね！'); if (mine()) out.push('その子、かわいいね！', 'ペットは たからものの においが わかるんだって'); if (s.stalls?.size) out.push('おみせ、のぞいて みたよ'); if (!mine()) out.push('🎒の 🐾から ペットを おむかえ できるよ', '🎒の 🐾から ペットを おむかえ できるよ'); if (l >= 1) out.push('じつはね、' + nameOf(love[0]) + 'が だいすき'); if (l >= 2) out.push(nameOf(love[1]) + 'も すきなんだ', 'こんど おうちに あそびに いくね'); if (l >= 4) out.push('きみと あえて よかった！', 'ずっと ともだちだよ'); return pick(out);
   }
   function meet(v, fresh = true) { // v と むきあった
