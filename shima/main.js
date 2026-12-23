@@ -1,26 +1,27 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=17';
-import * as R from './rules.js?v=29';
-import { voyage } from './voyage.js?v=36';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=5';
-import * as A from './art.js?v=13';
-import { drawForage, isArt, watchText } from './forage-art.js?v=7';
+import {meals} from './meals.js?v=18';
+import * as R from './rules.js?v=30';
+import { voyage } from './voyage.js?v=37';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=6';
+import * as A from './art.js?v=14';
+import { drawForage, isArt, watchText } from './forage-art.js?v=8';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=7';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=7';
-import { atelier } from './atelier.js?v=7';
-import {plaza,drawBench} from './plaza.js?v=7';
-import { lifeView } from './life-ui.js?v=5';
-import * as Lf from './life.js?v=5';
-import { mateView } from './mate-ui.js?v=4';
-import { guide as makeGuide } from './guide.js?v=3';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=2';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=5';
+import * as Gd from './garden.js?v=8';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=8';
+import { drawNotes, drawPlay, glide, paveAt, tread } from './play-art.js?v=1';
+import { atelier } from './atelier.js?v=8';
+import {plaza,drawBench} from './plaza.js?v=8';
+import { lifeView } from './life-ui.js?v=6';
+import * as Lf from './life.js?v=6';
+import { mateView } from './mate-ui.js?v=5';
+import { guide as makeGuide } from './guide.js?v=4';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=3';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=6';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -135,7 +136,7 @@ function onMsg(m) {
     if (m.garden) { const q = m.garden, un = (a) => new Map(a.map(([i, c, o, w]) => [i, w ? [c, q.own[o], w] : [c, q.own[o]]])); S.garden = { p: un(q.p), d: un(q.d), seen: q.seen }; gver = q.v; }
     mail = m.mail || []; for (const [id, av] of m.folk || []) avOf.set(id, av);
     LOOKS.clear(); for (const id in m.looks) LOOKS.set(id, m.looks[id]);
-    mate.load(m); craft.reset(); stalePaves(S);
+    S.song = m.song; mate.load(m); craft.reset(); stalePaves(S);
     S.day = m.day; S.sold = m.sold; me = m.me; avOf.set(devId, myAv);
     S.house = new Map(); for (const h of m.houses) setHouse(h);
     if (P.inside >= 0 && !S.house.has(P.inside)) P.inside = -1;
@@ -149,6 +150,7 @@ function onMsg(m) {
   if (!S) return;
   if (['tr', 'pet', 'folk', 'leaf', 'melon'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
   if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
+  if (m.t === 'song') return craft.song(m);
   if (m.t === 'gd') { setGarden(m.d); gver = m.v; if (m.seen) S.garden.seen.push(...m.seen); if (m.born) notice(m.bloom ? '🌈 はじめての いろが さいた！　' + craft.name(m.bloom[0]) : '🌷 あたらしい はなが さいたよ'); rebuild(); return; }
   if (m.t === 'gr') { me = { ...me, ...m.me, ...(m.ms && { ms: m.ms }), ...(m.shore && { shore: m.shore }) }; if (m.d) setGarden(m.d); rebuild(); craft.render();
     if (m.got?.code) craft.letter(m.got.code, m.got.note); else if (m.got) { Sfx.tone(980, 0.09, 'sine', 0.13, 0, 1400); notice('🐚 ＋1'); }
@@ -174,7 +176,7 @@ function onMsg(m) {
   }
   if(m.t==='day'){
     foodMenu.close();
-    S.day=m.day;S.sold=m.sold;if(m.ms)me={...me,ms:m.ms};rebuild();trip.refreshMap();trip.refreshMissions();
+    craft.morning();S.day=m.day;S.sold=m.sold;if(m.ms)me={...me,ms:m.ms};rebuild();trip.refreshMap();trip.refreshMissions();
     { const k = R.dayWeather(S, S.day); notice(k === 'rain' ? '🌧️ きょうは あめ。はたけの みずやりは おやすみ！' : k === 'snow' ? '❄️ ゆきが ふって いるよ。⛄ ゆきだまを ころがそう！' : '☀️ あさだよ！ 浜と どうくつが 新しくなったよ'); }
     return;
   }
@@ -213,7 +215,7 @@ function onMsg(m) {
     return;
   }
   if (m.t === 'pos') { P.x = m.x; P.y = m.y; P.path = []; P.task = null; return; }
-  if (m.t === 'ps') { const t = performance.now(); for (const [id, x, y, hin] of m.p) { const o = others.get(id); if (o) { o.buf.push([t, x, y]); if (o.buf.length > 20) o.buf.shift(); o.in = hin; } } return; }
+  if (m.t === 'ps') { const t = performance.now(); for (const [id, x, y, hin] of m.p) { const o = others.get(id); if (o) { o.buf.push([t, x, y]); if (o.buf.length > 20) o.buf.shift(); if (hin >= 0 && hin === P.inside && o.in !== hin) craft.chime(S.house.get(hin)?.own); o.in = hin; } } return; }
   if (m.t === 'pj') { others.set(m.p.id, { av: m.p.av, buf: [[performance.now(), m.p.x, m.p.y]], x: m.p.x, y: m.p.y, in: m.p.in }); avOf.set(m.p.id, m.p.av); return; }
   if (m.t === 'pl') {waves.delete(m.id); others.delete(m.id); return; }
 }
@@ -352,7 +354,7 @@ function doTask() {
 function move(dt) {
   if (!V) return;
   if (P.inside >= 0) return moveRoom(dt);
-  const sp = R.SPEED * (Vme.hun > 0 ? 1 : R.HUNGRY_SPEED);
+  const sp = R.SPEED * (Vme.hun > 0 ? 1 : R.HUNGRY_SPEED) * (paveAt(S, P.x, P.y)?.ice ? 1.3 : 1); // こおりは すいすい
   let left = sp * dt, moved = false;
   while (left > 0 && P.path.length) {
     const [tx, ty] = P.path[0], dx = tx - P.x, dy = ty - P.y, d = Math.hypot(dx, dy);
@@ -505,15 +507,34 @@ function hpBar(i, t) {
   ctx.fillStyle = f > 0.5 ? '#5fd35a' : f > 0.25 ? '#ffc93c' : '#ff6b5a'; ctx.beginPath(); ctx.roundRect(x - w / 2, y, Math.max(6, w * f), 7, 4); ctx.fill();
   ctx.font = '800 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(Math.ceil(h), x, y - 4); ctx.fillStyle = '#fff'; ctx.fillText(Math.ceil(h), x, y - 4);
 }
+// ♨️ おんせんに つかる。5びょう つかると、でてからも しばらく ぽかぽか
+const baths = new Map(), WARM_IN = 5000, WARM_OUT = 40000;
+function drawBath(x, y, av, col, isMe, t, id, water) {
+  let b = baths.get(id); if (!b || t - b.last > 400) { b = { from: t, last: t }; baths.set(id, b); if (Math.hypot(x / T - P.x, y / T - P.y) < 9) Sfx.noise(0.3, 0.1, 900, 0); } b.last = t; const sit = Math.sin(t / 700 + x) * 1.2;
+  ctx.save(); ctx.beginPath(); ctx.rect(x - 40, y - 90, 80, 86); ctx.clip(); bodyFill(id, col, x, y - 3 + sit, 12, 13); ctx.restore();
+  ctx.strokeStyle = water[1]; ctx.lineWidth = 2.5; for (const k of [0, 1]) { const u = (t / 1900 + k / 2) % 1; ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.ellipse(x, y - 4, 14 + u * 13, 5 + u * 5, 0, 0, TAU); ctx.stroke(); } ctx.globalAlpha = 1;
+  if (isMe) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y - 4, 20 + Math.sin(t / 160) * 1.5, 8, 0, 0, TAU); ctx.stroke(); }
+  drawEmoji(ctx, av, x, y - 23 + sit, 30); const h = lookOf(id)?.hat; if (h && h !== 'none') hatOn(id, x, y - 23 + sit, 1);
+  else { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c9d3dc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x - 10, y - 44 + sit, 20, 8, 3); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ff9db5'; ctx.fillRect(x + 4, y - 43 + sit, 3, 6); }
+  if (t - waves.get(id) < 1500) drawEmoji(ctx, '✋', x + 21, y - 22 + Math.sin(t / 65) * 6, 21);
+}
+function warmth(x, y, t, id) { // ほっぺと ゆげ
+  const b = baths.get(id); if (!b || b.last - b.from < WARM_IN) return; const u = t - b.last; if (u > WARM_OUT) return void baths.delete(id);
+  ctx.globalAlpha = Math.min(0.55, (WARM_OUT - u) / 9000); for (const k of [-1, 1]) dot(x + k * 9, y - 32, 3.6, '#ff6f8b');
+  for (let k = 0; k < 2; k++) { const v = (t / 1500 + k / 2) % 1; ctx.globalAlpha = Math.sin(v * Math.PI) * 0.5; dot(x + (k ? 9 : -8) + Math.sin(v * 5) * 3, y - 50 - v * 22, 4 + v * 4, '#fff'); } ctx.globalAlpha = 1;
+}
+let gliding = false;
 function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
-  const run = Math.sin(wk * 3), bob = Math.abs(run) * 3;
+  const water = S && P.inside < 0 && !(x === 0 && y === 0) && Gd.spaAt(S, x / T, y / T); if (water) return drawBath(x, y, av, col, isMe, t, pid ?? devId, water);
+  const ice = S && P.inside < 0 && !(x === 0 && y === 0) && paveAt(S, x / T, y / T)?.ice, run = ice ? 0.4 : Math.sin(wk * 3), bob = ice ? 0 : Math.abs(run) * 3;
+  if (ice && !gliding) { const q = glide(pid ?? devId, t); gliding = true; ctx.save(); ctx.translate(x, y); ctx.rotate(q.lean); ctx.scale(q.spin, 1); ctx.translate(-x, -y); ctx.fillStyle = '#8296a8'; for (const k of [-1, 1]) ctx.fillRect(x + k * 7 - 6, y + 2, 12, 2.5); try { drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid); } finally { ctx.restore(); gliding = false; } return; }
   shadow(x, y + 2, 16, 6);
   if (isMe) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y + 2, 21 + Math.sin(t / 160) * 2, 8, 0, 0, TAU); ctx.stroke(); }
   for (const k of [-1, 1]) dot(x + k * 6 + run * k * 2, y - 2, 5, shade(col));
   bodyFill(pid ?? devId, col, x, y - 15 - bob, 12, 13);
   dot(x - 3, y - 18 - bob, 4, 'rgba(255,255,255,.35)');
   if (swing && t - swing < 260) { const a = (t - swing) / 260; ctx.save(); ctx.translate(x + face * 12, y - 22 - bob); ctx.rotate(face * (-1.2 + a * 2.2)); ctx.fillStyle = '#8a5a34'; ctx.fillRect(-2, -18, 4, 20); ctx.fillStyle = '#9aa3ad'; ctx.fillRect(-7 * face, -20, 9, 6); ctx.restore(); }
-  drawEmoji(ctx, av, x, y - 36 - bob, 30); hatOn(pid ?? devId, x, y - 36 - bob, 1);
+  drawEmoji(ctx, av, x, y - 36 - bob, 30); hatOn(pid ?? devId, x, y - 36 - bob, 1); if (baths.size) warmth(x, y - bob, t, pid ?? devId);
   if(t-waves.get(pid??(isMe?devId:''))<1500)drawEmoji(ctx,'✋',x+21,y-35+Math.sin(t/65)*6,21);
 }
 function bodyFill(id, col, x, y, rx, ry) {
@@ -548,6 +569,7 @@ function draw(t) {
   plaza(ctx, V, T, L, drawEmoji);
   trip.draw(ctx,t,L);
   drawPaves(ctx, S, x0, y0, x1, y1, lookOf);
+  if (S.garden.p.size) { tread(S, devId, P.x, P.y, t, Sfx, 0); for (const [k, o] of others) if (!(o.in >= 0) && !at.has(k)) tread(S, k, o.x, o.y, t, Sfx, Math.hypot(o.x - P.x, o.y - P.y)); drawPlay(ctx, S, t); }
   if (tinted()) {
     const day = R.dayOf(now()); drawPiles(ctx, V, x0, y0, x1, y1, day);
     if (kick(V, P.x, P.y, day)) { Sfx.noise(0.22, 0.09, 3800, 0, 'highpass'); mate.leaf(); }
@@ -591,7 +613,7 @@ function draw(t) {
   }
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
-  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f();
+  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); drawNotes(ctx, S, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);
@@ -885,8 +907,8 @@ const vjump = R.VILL.map(() => 0), vtalk = R.VILL.map(() => 0);
 const gaveToday = (v) => Vme.gv && Vme.gv[v] === R.dayOf(now());
 function drawVill(v, q, t) {
   const X = q.x * T, Y = q.y * T, j = Math.max(0, 1 - (t - vjump[v]) / 500), hop = Math.sin(j * Math.PI) * 26 + (q.walk ? Math.abs(Math.sin(t / 110)) * 4 : 0);
-  shadow(X, Y + 2, 15, 5);
-  ctx.save(); ctx.translate(X, Y - 18 - hop); ctx.scale(-q.face, 1); drawEmoji(ctx, R.VILL[v].e, 0, 0, 38); ctx.restore();
+  const wet = Gd.spaAt(S, q.x, q.y); if (!wet) shadow(X, Y + 2, 15, 5);
+  ctx.save(); if (wet) { ctx.beginPath(); ctx.rect(X - 40, Y - 100, 80, 95); ctx.clip(); } ctx.translate(X, Y - (wet ? 10 : 18) - hop); ctx.scale(-q.face, 1); drawEmoji(ctx, R.VILL[v].e, 0, 0, 38); ctx.restore();
 }
 function drawVillBubble(v, q, t) {
   if (q.walk && !(v===0&&Vme.bag.house)) return;
@@ -932,7 +954,7 @@ const roomDims = (h = V?.house?.get(P.inside)) => R.roomSize(h);
 const IP = { x: 4.5, y: 4.5, path: [], face: 1, wk: 0, job: null, pose: null };
 const on = new Set(); // 室内の共有スイッチ
 function clearGuests(){for(const o of others.values()){o.room=null;o.social=null;o.h=null}}
-function enterHouse(a) { const { h: RH, doorX } = roomDims(S.house.get(a)); clearGuests();P.inside = a; P.path = []; P.task = null; Object.assign(IP, { x: doorX + 0.5, y: RH - 1.5, path: [], job: null, pose: null, face: 1 }); P.mode = P.mode === 'item' && R.ITEMS[P.sel] ? 'item' : 'hand'; shopEl.hidden = true; syncLights(S.house.get(a)?.active); sendMv(); sendPose(); bagKey = ''; bagUi(); doorSnd(); }
+function enterHouse(a) { const { h: RH, doorX } = roomDims(S.house.get(a)); clearGuests();P.inside = a; P.path = []; P.task = null; Object.assign(IP, { x: doorX + 0.5, y: RH - 1.5, path: [], job: null, pose: null, face: 1 }); P.mode = P.mode === 'item' && R.ITEMS[P.sel] ? 'item' : 'hand'; shopEl.hidden = true; syncLights(S.house.get(a)?.active); sendMv(); sendPose(); bagKey = ''; bagUi(); doorSnd(); craft.chime(S.house.get(a)?.own); }
 function exitHouse() {if(craft.mode==='room')craft.close();clearGuests();resetPlan(); P.inside = -1; IP.pose=null; on.clear(); P.mode = 'hand'; sendMv(); bagKey = ''; bagUi(); doorSnd(); }
 function doorSnd() { Sfx.tone(330, 0.12, 'triangle', 0.12); Sfx.tone(494, 0.16, 'triangle', 0.12, 0.1); }
 // 下の バーの たかさ（かばん か 🎨 の パネル。しゃしんの ときは なし）
@@ -1363,7 +1385,7 @@ function openMeals(id,share=false){
   foodMenu.open(peers,{h:P.inside},chosen,share);
 }
 const craft = atelier({
-  id: devId, looks: LOOKS, S: () => S, me: () => Vme, player: P, send, move: sendMv, notice, bump, sound: Sfx, act, items: R.ITEMS, color: colOf,
+  id: devId, looks: LOOKS, S: () => S, online: () => online, me: () => Vme, player: P, send, move: sendMv, notice, bump, sound: Sfx, act, items: R.ITEMS, color: colOf,
   item: (k) => R.ITEMS[k].e, avatar: (id) => avOf.get(id) || '', inside: () => P.inside, fur: ([x, y]) => { const h = V.house.get(P.inside), j = h ? R.furAt(h, x, y) : -1; return j < 0 ? null : h.f[j]; },
   folk: () => [...avOf].filter(([id]) => id !== devId), letters: () => mail, drop(n) { mail = mail.filter((q) => q.n !== n); send({ t: 'post', drop: n }); bagKey = ''; bagUi(); },
   wallet: () => ({ id: devId, money: me.money, bag: { ...me.bag }, yard: { ...me.yard } }), spend(q) { me = { ...me, money: q.money, bag: q.bag, yard: q.yard }; rebuild(); },

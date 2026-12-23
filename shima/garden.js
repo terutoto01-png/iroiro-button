@@ -1,13 +1,19 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=29';
+import * as R from './rules.js?v=30';
+import { isSong } from './song.js?v=1';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
   cobble: { name: 'いしだたみ', cost: { stone: 1 } }, plank: { name: '木の みち', cost: { wood: 1 } }, brick: { name: 'れんが', cost: { stone: 2 } },
   gravel: { name: 'じゃり', cost: { stone: 1 } }, sandy: { name: 'すなの みち', cost: { stone: 1 } }, check: { name: 'いちまつ', cost: { stone: 2 } },
   petal: { name: 'はなびら', cost: { weed: 1 } }, tile: { name: 'みずいろタイル', cost: { stone: 2 } }, shellway: { name: 'かいがらの みち', cost: { shell: 1 } }, stump: { name: 'きりかぶの とびいし', cost: { wood: 1 } },
+  // ふむと なる みち（1〜8 = ひくい〜たかい、song.js と おなじ おと）と スケートリンク（play-art.js）
+  ...Object.fromEntries(['ド', 'レ', 'ミ', 'ソ', 'ラ', 'たかい ド', 'たかい レ', 'たかい ミ'].map((n, k) => ['note' + (k + 1), { name: 'おとの みち「' + n + '」', cost: { stone: 1 }, note: k + 1 }])),
+  rink: { name: 'スケートリンク', cost: { stone: 1, money: 5 }, ice: 1 },
+  // ♨️ なぞった かたちの おんせんに なる。はいると つかる（ばしょから きまるので つうしん なし）。となりの ひとの おゆとも つながる
+  spa: { name: 'みどりの おんせん', cost: { stone: 2, money: 10 }, spa: ['#7fd6c2', '#a8ebdb'] }, milkspa: { name: 'しろい おんせん', cost: { stone: 2, money: 10 }, spa: ['#d5e6ea', '#f3fafb'] }, rosespa: { name: 'さくらの おんせん', cost: { stone: 2, money: 10 }, spa: ['#f3b3c8', '#ffd5e1'] },
 };
 export const DESIGN_COST = { wood: 1, stone: 1 };
 export const TINTS = ['#e8564a', '#ff9a3d', '#ffd23f', '#6cc065', '#45b8c9', '#4d86e0', '#a77be0', '#ff8fb8', '#fffaf0', '#6b4a35']; // かざりの いろ
@@ -44,6 +50,7 @@ export function spec(code) {
   if (v === undefined ? D.tint || D.my : !((D.tint && TINT.test(v)) || (D.my && isMy(v)))) return null;
   return { layer: 'd', cost: D.cost };
 }
+export const spaAt = (S, x, y) => { const c = S.garden.p.get(Math.floor(y) * S.W + Math.floor(x)); return (c && own(PAVE, c[0]) && PAVE[c[0]].spa) || null; };
 export const kindOf = (code) => code.split(':')[0];
 export const newGarden = () => ({ p: new Map(), d: new Map(), seen: [] });
 export const gardenSize = (g) => g.p.size + g.d.size;
@@ -161,6 +168,7 @@ export const WALLS = ['#fff4df', '#ffe1d6', '#ffeeb0', '#dff3d0', '#d5eef5', '#e
 export const DOORS = ['#9a6234', '#d9544a', '#f0a030', '#4f9e58', '#3f87c9', '#8a63c4', '#ff8fb5', '#f7f0e0'];
 const DESIGN = /^[0-9a-f]{256}$/, range = (n) => (v) => Number.isInteger(v) && v >= 0 && v < n;
 export const LOOK_OK = {
+  song: (v) => v === null || isSong(v), // 🎵 げんかんの うた
   cl: (v) => range(ROOFS.length)(v) || isMy(v), hat: (v) => typeof v === 'string' && own(HATS, v),
   rw: (v) => v === null || range(ROOFS.length)(v) || isMy(v), rf: (v) => v === null || range(ROOFS.length)(v) || isMy(v), // へやの かべ・ゆか（null = もとの かべがみ）
   roof: (v) => range(ROOFS.length)(v) || isMy(v), wall: (v) => range(WALLS.length)(v), door: (v) => range(DOORS.length)(v),

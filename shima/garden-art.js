@@ -1,6 +1,6 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=7';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=8';
 const T = 48, TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const oval = (g, x, y, rx, ry, c, a = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fill(); };
@@ -62,6 +62,34 @@ const PAVES = {
   shellway(g, r) { g.fillStyle = '#f7e6c9'; g.fillRect(0, 0, T, T); for (let k = 0; k < 7; k++) shell(g, 7 + (k % 3) * 17 + r(k) * 5, 9 + Math.floor(k / 3) * 16 + r(k + 4) * 4, 5.5, ['#ffc4b0', '#fff3e6', '#f5a9b8'][k % 3], r(k + 9) * 3 - 1.5); },
 };
 const BARE = { petal: 1, stump: 1 };
+function spaCell(g, [deep, lite], m, r) { // おゆ。となりが おなじ おゆで ない がわに いわを ならべる
+  g.beginPath(); g.roundRect(0, 0, T, T, corners(m)); g.save(); g.clip(); g.fillStyle = deep; g.fillRect(0, 0, T, T);
+  for (let k = 0; k < 3; k++) { g.strokeStyle = lite; g.lineWidth = 2.4; g.lineCap = 'round'; const x = 8 + r(k) * 22, y = 10 + k * 14 + r(k + 5) * 5; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 6, y - 3, x + 13, y); g.stroke(); }
+  if (!(m & 1)) { g.fillStyle = 'rgba(40,70,80,.2)'; g.fillRect(0, 0, T, 17); } g.restore();
+  const rock = (x, y, a, b, k) => { oval(g, x, y + 2, a, b, '#6f747d'); oval(g, x, y, a, b, ['#a4a9b1', '#959aa3', '#b1b5bb'][k % 3]); oval(g, x - a * 0.25, y - b * 0.35, a * 0.45, b * 0.3, 'rgba(255,255,255,.35)'); };
+  if (!(m & 1)) for (let k = 0; k < 3; k++) rock(8 + k * 16, 6 + r(k) * 2, 9, 6.5, k + 1);
+  if (!(m & 8)) for (let k = 0; k < 3; k++) rock(5.5 + r(k + 2), 8 + k * 16, 6, 8.5, k);
+  if (!(m & 2)) for (let k = 0; k < 3; k++) rock(42.5 - r(k + 4), 8 + k * 16, 6, 8.5, k + 2);
+  if (!(m & 4)) for (let k = 0; k < 3; k++) rock(8 + k * 16, 41 - r(k + 6), 9, 6.5, k);
+}
+function noteCell(g, v) {
+  g.fillStyle = '#fffaf0'; g.fillRect(0, 0, T, T); g.fillStyle = `hsl(${(v - 1) * 42} 80% 62%)`; g.beginPath(); g.roundRect(4, 4, 40, 40, 9); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.roundRect(8, 7, 32, 8, 4); g.fill();
+  oval(g, 20, 33, 6, 4.6, '#fff', -0.4); line(g, '#fff', 3, 25, 31, 25, 15, 33, 21);
+}
+function rinkCell(g, m, r) {
+  g.beginPath(); g.roundRect(0, 0, T, T, corners(m)); g.save(); g.clip(); g.fillStyle = '#c5e6f5'; g.fillRect(0, 0, T, T); for (let k = 0; k < 3; k++) { const x = r(k) * 34, y = 8 + k * 14; line(g, 'rgba(255,255,255,.75)', 2, x, y + 7, x + 9, y); }
+  g.fillStyle = '#fbfdff'; if (!(m & 1)) g.fillRect(0, 0, T, 6); if (!(m & 4)) { g.fillRect(0, 42, T, 6); g.fillStyle = '#cfdbe8'; g.fillRect(0, 46, T, 2); g.fillStyle = '#fbfdff'; } if (!(m & 2)) g.fillRect(42, 0, 6, T); if (!(m & 8)) g.fillRect(0, 0, 6, T); g.restore();
+}
+let puff = null;
+export function drawSteam(g, S, x0, y0, x1, y1, t) { // ゆげ。1まいの えを うすく はるだけ
+  if (!S.garden.p.size) return; let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const c = S.garden.p.get(y * S.W + x); if (!c || !PAVE[c[0]]?.spa || rnd(x, y) > 0.6) continue; if (++n > 40) return;
+    if (!puff) { puff = mk(64, 64); const q = puff.getContext('2d'), h = q.createRadialGradient(32, 32, 2, 32, 32, 32); h.addColorStop(0, 'rgba(255,255,255,.8)'); h.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = h; q.fillRect(0, 0, 64, 64); }
+    const u = (t / 3200 + rnd(y, x)) % 1, s = 26 + u * 34; g.globalAlpha = Math.sin(u * Math.PI) * 0.5; g.drawImage(puff, (x + 0.5) * T + Math.sin(t / 900 + x * 2 + u * 3) * 8 - s / 2, (y + 0.4) * T - u * 50 - s / 2, s, s);
+  }
+  g.globalAlpha = 1;
+}
 export function shell(g, x, y, r, c, a = 0) {
   g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = c; g.beginPath(); g.moveTo(0, r * 0.9); g.arc(0, 0, r, Math.PI * 0.86, Math.PI * 0.14); g.closePath(); g.fill();
   g.strokeStyle = 'rgba(150,80,60,.4)'; g.lineWidth = Math.max(0.8, r * 0.13); g.beginPath(); for (const q of [-0.62, -0.2, 0.2, 0.62]) { g.moveTo(0, r * 0.75); g.lineTo(Math.sin(q * 1.4) * r * 0.86, -Math.cos(q * 1.4) * r * 0.86); } g.stroke(); g.restore();
@@ -71,8 +99,10 @@ const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; 
 function paveCell(code, m, v) {
   const key = code + m + '.' + v; let c = cells.get(key); if (c) return c;
   c = mk(96, 96); const g = c.getContext('2d'); g.scale(2, 2); const r = (k) => rnd(k + v * 17, 3);
+  if (PAVE[code].ice) { rinkCell(g, m, r); cells.set(key, c); return c; }
+  if (PAVE[code].spa) { spaCell(g, PAVE[code].spa, m, r); cells.set(key, c); return c; }
   if (!BARE[code]) { g.beginPath(); g.roundRect(0, 0, T, T, corners(m)); g.clip(); }
-  PAVES[code](g, r);
+  if (PAVE[code].note) noteCell(g, PAVE[code].note); else PAVES[code](g, r);
   if (!BARE[code]) { g.fillStyle = 'rgba(70,45,20,.22)'; if (!(m & 1)) g.fillRect(0, 0, T, 2); if (!(m & 4)) g.fillRect(0, 45, T, 3); if (!(m & 2)) g.fillRect(46, 0, 2, T); if (!(m & 8)) g.fillRect(0, 0, 2, T); }
   cells.set(key, c); return c;
 }
@@ -174,6 +204,7 @@ export function drawDecor(g, S, i, t, n, look, sw) {
 }
 function wetMark(g, X, Y, i) { for (let k = 0; k < 3; k++) dot(g, X - 9 + k * 9, Y - 17 - rnd(i, k) * 12, 1.8, 'rgba(160,225,255,.95)'); }
 export function decorLights(S, x0, y0, x1, y1, glow, n, t) {
+  if (S.garden.p.size) { let k = 0; for (let y = y0; y < y1 && k < 10; y++) for (let x = x0; x < x1 && k < 10; x++) { const c = S.garden.p.get(y * S.W + x); if (c && PAVE[c[0]]?.spa && rnd(x, y + 9) < 0.35) { k++; glow((x + 0.5) * T, (y + 0.5) * T, 90, 0.3 * n, '150,235,220'); } } } // おんせんの ほのかな あかり
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const c = S.garden.d.get(y * S.W + x); if (!c) continue; const k = kindOf(c[0]); if (!DECOR[k]?.glow) continue;
     const X = (x + 0.5) * T, Y = y * T + 40, f = k === 'fire' || k === 'candle' ? 1 + Math.sin(t / 120 + x) * 0.06 : 1;

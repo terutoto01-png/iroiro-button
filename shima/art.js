@@ -2,8 +2,8 @@
 // furArt(g, k, u, o): ひだりした（ゆかの てまえの へり）が (0, 0)。よこは w ます × u、うえ（マイナス）へ のびる
 //   かべの もの（frame・clock）は かべの ます（0..u, -u..0）の なかに かく
 //   o = { on, col, t, hour }（on = つけた、col = もちぬしの いろ、t = ミリびょう、hour = とけい）
-import { drawForage } from './forage-art.js?v=7';
-import { MATE_ART, MATE_H } from './mate-art.js?v=4';
+import { drawForage } from './forage-art.js?v=8';
+import { MATE_ART, MATE_H } from './mate-art.js?v=5';
 const TAU = Math.PI * 2;
 const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 const box = (g, x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };

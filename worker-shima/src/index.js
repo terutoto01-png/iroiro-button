@@ -172,7 +172,7 @@ export class Island extends DurableObject {
     }
     if (m.t === 'gd') return this.garden.message(ws, P, m, now);
     if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq') return this.life.message(ws, P, m, now);
-    if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon') return this.mates.message(ws, P, m, now);
+    if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon' || m.t === 'song') return this.mates.message(ws, P, m, now);
     if (m.t === 'post') return this.garden.post(ws, P, m, now);
     if (m.t === 'look') return this.garden.look(ws, P, m);
     if (m.t === 'shore') return coastAction(this,ws,P,m,now);

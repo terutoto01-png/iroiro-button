@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import * as R from '../shima/rules.js';
 import * as M from '../shima/mates.js';
 import * as Gd from '../shima/garden.js';
+import * as Sg from '../shima/song.js';
 import { initCoast, coastAction } from './src/coast.js';
 import { Social } from './src/social.js';
 import { Garden } from './src/garden.js';
@@ -99,4 +100,26 @@ test('スイカわり: 7・8月だけ。みんなで たたいて、たたいた
   while (S.melon.hp > 0) { hit(b); if (S.melon.hp > 0) hit(a); } assert.equal(a.p.bag.suika, 2); assert.equal(b.p.bag.suika, 2); hit(a); assert.equal(a.last('melon').why, 'again'); hit(c); assert.equal(c.p.bag.suika, 1); hit(c); assert.equal(c.p.bag.suika, 1);
   const w = f.restart(); assert.equal(w.S.melon.hp, 0); assert.equal(M.melonOf(w.S, n + R.DAY_MS).hp, M.MELON_HP); assert(!M.melonOn(Date.parse('2027-10-01T03:00:00Z')));
   for (let seed = 1; seed <= 25; seed++) assert(M.melonSpot(R.newState(R.makeWorld(seed, 96, 80)), 5) > 0, 'たね ' + seed);
+});
+
+test('しまの うた: おとを 1つずつ かえて みんなに とどき、つなぎなおしても のこる。げんかんの うたは じぶんだけ', async (t) => {
+  const f = fixture(t), a = await f.join('a'), b = await f.join('b'); let s = f.w.S.song; assert(Sg.isSong(s));
+  await a.send({ t: 'song', i: 1, v: 8 }); await b.send({ t: 'song', i: 2, v: 0 }); await b.send({ t: 'song', i: 16, v: 2 });
+  s = f.w.S.song; assert.equal(s[1] + s[2] + s[16], '802'); assert.equal(a.last('song').v, 2);
+  for (const [i, v] of [[-1, 1], [17, 1], [0, 9], [16, 4], [0.5, 1], ['0', 1], [0, '1'], [0, null]]) await a.send({ t: 'song', i, v }); assert.equal(f.w.S.song, s);
+  await a.send({ t: 'song', play: 1 }); assert.equal(b.last('song').play, 1); await b.send({ t: 'song', play: 1 }); assert.equal(b.last('song').why, 'wait');
+  await a.send({ t: 'look', k: 'song', v: s }); assert.equal(a.p.look.song, s); await a.send({ t: 'look', k: 'song', v: s + '1' }); assert.equal(a.p.look.song, s);
+  const w = f.restart(); assert.equal(w.S.song, s); assert.equal(w.mates.all().song, s);
+});
+
+test('おんせんは みちと おなじ きまり。おいた ますに いると つかる', () => {
+  const S = R.newState(R.makeWorld(7, 96, 80)); S.garden = Gd.newGarden(); const l = []; for (let i = 96 * 30; l.length < 3; i++) if (Gd.canPut(S, i)) l.push(i);
+  const P = { id: 'a', money: 25, bag: { stone: 9 } }, r = Gd.put(S, P, 'spa', l); assert.equal(r.done.length, 2); assert.equal(r.why, 'short'); assert.deepEqual([P.money, P.bag.stone], [5, 5]);
+  assert(Gd.spaAt(S, l[0] % 96 + 0.5, Math.floor(l[0] / 96) + 0.5)); assert.equal(Gd.spaAt(S, 1, 1), null); Gd.lift(S, P, l); assert.deepEqual([P.money, P.bag.stone], [25, 9]);
+});
+
+test('いろちがいの おと・おんせんは 1しゅるいと かぞえる', async (t) => {
+  const f = fixture(t), a = await f.join('a'); a.p.money = 999; a.p.bag.stone = 99; const S = f.w.S, X = Math.floor(a.p.x), Y = Math.floor(a.p.y), l = []; for (let y = Y - 9; y < Y + 9; y++) for (let x = X - 9; x < X + 9; x++) if (Gd.canPut(S, y * 96 + x)) l.push(y * 96 + x);
+  const n0 = S.fest.fame || 0; let k = 0; for (const c of ['note1', 'note5', 'note8', 'spa', 'milkspa', 'rosespa', 'rink']) await a.send({ t: 'gd', n: ++k, a: 'put', c, l: [l[k * 3]] });
+  assert.equal(S.garden.p.size, 7); assert.deepEqual(S.garden.seen, ['note', 'spa', 'rink']); assert.equal(S.fest.fame - n0, 90);
 });

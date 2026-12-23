@@ -33,7 +33,7 @@ export class Garden {
   cells(list) { const g = this.w.S.garden; return list.map((i) => [i, g.p.get(i) || 0, g.d.get(i) || 0]); }
   changed(list, extra = {}) { if (!list.length) return; for (const i of list) this.dirty.add(this.chunk(i)); this.w.later(); this.w.all({ t: 'gd', v: ++this.ver, d: this.cells(list), ...extra }); }
   see(list) { // はじめての かざり（いろちがいは おなじ）・はなの いろは、しまの 人気度に なる
-    const codes = list.map((c) => (G.isFlower([c]) ? c : G.kindOf(c))), g = this.w.S.garden, fresh = [...new Set(codes)].filter((c) => !/^m\d$/.test(c) && !g.seen.includes(c)); if (!fresh.length) return;
+    const codes = list.map((c) => (G.isFlower([c]) ? c : /^note\d$/.test(c) ? 'note' : /spa$/.test(c) ? 'spa' : G.kindOf(c))), g = this.w.S.garden, fresh = [...new Set(codes)].filter((c) => !/^m\d$/.test(c) && !g.seen.includes(c)); if (!fresh.length) return;
     g.seen.push(...fresh); this.dirty.add(-1); R.addFame(this.w.S.fest, fresh.length * 30, Date.now()); this.w.dirty.meta = true;
     return fresh;
   }

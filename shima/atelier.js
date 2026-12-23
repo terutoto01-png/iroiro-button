@@ -1,11 +1,15 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=7';
-import { coinHTML } from './coin.js?v=5';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=7';
+import * as G from './garden.js?v=8';
+import * as Sg from './song.js?v=1';
+import { coinHTML } from './coin.js?v=6';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=8';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
+const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice;
 const TABS = {
-  path: ['みち', () => Object.keys(G.PAVE)],
+  path: ['みち', () => Object.keys(G.PAVE).filter((k) => !FUN(k))],
+  spa: ['おんせん', () => Object.keys(G.PAVE).filter((k) => G.PAVE[k].spa)],
+  fun: ['おと・こおり', () => Object.keys(G.PAVE).filter((k) => G.PAVE[k].note || G.PAVE[k].ice)],
   flower: ['はな', (me) => [...Object.keys(G.FLOWERS).flatMap((k) => [0, 1, 2].map((c) => k + ':' + c)), ...Object.keys(me.yard || {}).sort()]],
   deco: ['かざり', () => Object.keys(G.DECOR).filter((k) => !G.DECOR[k].glow && !G.DECOR[k].big)],
   big: ['おおきい', () => Object.keys(G.DECOR).filter((k) => G.DECOR[k].big && !G.DECOR[k].glow)],
@@ -54,7 +58,7 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
       for (const k of TABS[tab][1](me)) {
         const code = tab === 'my' ? k : codeOf(k), b = el('button', 'it' + (sel === k && tool === 'put' ? ' sel' : '') + (G.affords(me, code) ? '' : ' no'));
         b.append(pics(gardenIcon(code, look()))); b.append(el('small', '', costHTML(code))); b.setAttribute('aria-label', name(k));
-        b.onclick = () => { W.sound.pop(); if (tab === 'my' && sel === k && tool === 'put') return editor(+k[1]); sel = k; tool = 'put'; W.notice(name(k) + (tab === 'my' ? '　もういちど おすと かけるよ' : '')); render(true); };
+        b.onclick = () => { W.sound.pop(); if (tab === 'my' && sel === k && tool === 'put') return editor(+k[1]); sel = k; tool = 'put'; if (G.PAVE[k]?.note) Sg.note(W.sound, G.PAVE[k].note, +(W.S().song?.[16] || 0)); W.notice(name(k) + (tab === 'my' ? '　もういちど おすと かけるよ' : '')); render(true); };
         items.append(b);
       }
       const D = G.DECOR[sel];
@@ -78,7 +82,7 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
         for (let j = 0; j < 8; j++) items.append(designSwatch(j, cur === 'm' + j, () => set(tab, 'm' + j)));
       }
     } else nav.append(el('span', '', '🎨'));
-    nav.append(button('👕', false, wardrobe, 'tool'), button('🖍️', false, () => editor(0), 'tool'), button('📷', false, photo, 'tool'), button('×', false, close, 'tool x'));
+    nav.append(button('👕', false, wardrobe, 'tool'), button('🖍️', false, () => editor(0), 'tool'), button('🎵', false, () => songs(), 'tool'), button('📷', false, photo, 'tool'), button('×', false, close, 'tool x'));
     bar.append(nav); if (opts.childNodes.length) bar.append(opts); if (items.childNodes.length) bar.append(items);
     items.scrollLeft = at; nav.scrollLeft = oldNav; document.body.style.setProperty('--ch', bar.offsetHeight + 'px');
   }
@@ -88,7 +92,7 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
   for (const q of [bar, sheet, document.querySelector('#bag')]) q.addEventListener('wheel', (e) => { // PC の ホイールで よこに おくる
     const r = e.target.closest('nav,.items,.opts,.row,#bag'); if (!r || r.scrollWidth <= r.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; r.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
   // common.js が ページの touchmove を とめるので、なかだけ とおす
-  for (const q of [bar, sheet]) q.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && !e.target.closest('.pixels')) e.stopPropagation(); }, { passive: true });
+  for (const q of [bar, sheet]) q.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && !e.target.closest('.pixels,.notes')) e.stopPropagation(); }, { passive: true });
 
   // ---- しまに おく ----
   const paints = () => mode === 'garden' && tool !== 'walk';
@@ -123,6 +127,36 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
   function page(title, cls = '') { leave?.(); leave = null; salon.hidden = false; document.querySelector('#tip').hidden = true; sheet.className = cls; sheet.innerHTML = '<header><span></span><button aria-label="とじる">×</button></header>'; sheet.querySelector('span').textContent = title; sheet.querySelector('header button').onclick = closeSalon; sheet.scrollTop = 0; }
   function closeSalon() { leave?.(); leave = null; salon.hidden = true; sheet.textContent = ''; render(true); }
   salon.onpointerdown = (e) => { if (e.target === salon && !sheet.classList.contains('edit')) closeSalon(); };
+
+  // ---- 🎵 うた（しまの うた = みんなで 1つ、げんかんの うた = じぶんの いえ） ----
+  let repaint = null;
+  function songs(mine = false) {
+    page('🎵 ' + (mine ? 'げんかんの うた' : 'しまの うた'), 'song');
+    const cur = () => (mine ? look().song || Sg.EMPTY : W.S().song), top = el('div', 'row'), grid = el('div', 'notes'), foot = el('div', 'row'), cells = [];
+    top.append(button('🏝️ しま', !mine, () => songs(false), 'txt'), button('🏠 げんかん', mine, () => songs(true), 'txt'));
+    const put = (i, v) => { const s = Sg.setNote(cur(), i, v); if (!s || s === cur()) return; if (mine) W.setLook('song', s); else if (W.online()) { W.S().song = s; W.send({ t: 'song', i, v }); } else W.bump(); paint(); };
+    for (let c = 0; c < Sg.SONG_LEN; c++) { const col = el('div', 'col'); for (let v = Sg.PITCH; v; v--) { const b = el('i'); b.dataset.c = c; b.dataset.v = v; b.style.setProperty('--c', `hsl(${(v - 1) * 42} 80% 62%)`); col.append(b); cells.push(b); } grid.append(col); }
+    const voice = Sg.VOICES.map(([e, t], k) => { const b = button(e, false, () => { put(Sg.SONG_LEN, k); Sg.note(W.sound, 5, k); }, 'txt'); b.setAttribute('aria-label', t); return b; });
+    const play = button('▶ きく', false, () => { if (play.classList.contains('sel')) { Sg.stopSong(); beat(-1); return play.classList.remove('sel'); } play.classList.add('sel'); Sg.playSong(W.sound, cur, { step: beat, end: () => play.classList.remove('sel') }); }, 'txt');
+    const last = mine ? button('けす', false, () => { W.setLook('song', null); paint(); }, 'txt') : button('🎵 みんなに', false, () => W.send({ t: 'song', play: 1 }), 'txt');
+    foot.append(play, last, ...voice); sheet.append(el('p', '', mine ? 'だれかが いえに はいると なるよ' : 'みんなで つくる うた。あさに なるよ'), top, grid, foot);
+    function beat(k) { [...grid.children].forEach((q, j) => q.classList.toggle('now', j === k)); }
+    let held = null; // なぞっている れつ。はなすか となりへ うつると おくる
+    function paint() { const s = cur(); for (const b of cells) b.classList.toggle('on', (held?.c === +b.dataset.c ? held.v : +s[b.dataset.c]) === +b.dataset.v); voice.forEach((b, k) => b.classList.toggle('sel', +s[Sg.SONG_LEN] === k)); }
+    const at = (e) => { const b = document.elementFromPoint(e.clientX, e.clientY); return b?.dataset?.v && grid.contains(b) ? [+b.dataset.c, +b.dataset.v] : null; };
+    const done = () => { if (held) { const q = held; held = null; put(q.c, q.v); paint(); } }, hold = (c, v) => { if (held && held.c !== c) done(); if (held?.v === v) return; held = { c, v }; if (v) Sg.note(W.sound, v, +cur()[Sg.SONG_LEN]); paint(); };
+    let down = false; grid.onpointerdown = (e) => { const q = at(e); if (!q) return; e.preventDefault(); down = true; hold(q[0], +cur()[q[0]] === q[1] ? 0 : q[1]); };
+    const move = (e) => { if (!down) return; const q = at(e); if (q && !(held && held.v === 0 && held.c === q[0])) hold(...q); }, up = () => { down = false; done(); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    repaint = paint; leave = () => { up(); Sg.stopSong(); repaint = null; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; paint();
+  }
+  function song(m) { // サーバーから
+    if (m.why) return W.notice('🎵 すこし まってね'); const S = W.S();
+    if (m.play) { if (m.by !== W.id) W.notice('🎵 ' + (W.avatar(m.by) || '') + ' が しまの うたを ながしたよ'); return Sg.playSong(W.sound, () => S.song); }
+    S.song = Sg.setNote(S.song, m.i, m.v) || S.song; repaint?.();
+  }
+  const chime = (id, wait = 300) => { const s = W.looks.get(id)?.song; if (!Sg.silent(s) && salon.hidden) Sg.playSong(W.sound, () => s, { vol: 0.8, wait }); };
+  const morning = () => { const S = W.S(); if (!Sg.silent(S.song) && salon.hidden) Sg.playSong(W.sound, () => S.song, { vol: 0.8, wait: 900 }); };
 
   function wardrobe() {
     page('👕 きせかえ', 'dress');
@@ -215,7 +249,7 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
     sheet.append(button('ありがとう', false, closeSalon, 'ok')); W.sound.chime();
   }
   return {
-    get mode() { return mode; }, get paints() { return paints(); }, get tab() { return tab; }, get target() { return target; }, open, close, render, down, drag, up, letter, mail, name,
+    get mode() { return mode; }, get paints() { return paints(); }, get tab() { return tab; }, get target() { return target; }, open, close, render, songs, song, chime, morning, down, drag, up, letter, mail, name,
     tick(t) { if (queue && t - qT > 220) flush(); },
     pick(x, y) { target = [x, y]; tab = 'fur'; W.sound.pop(); render(true); },
     reset() { queue = null; stroke = null; }, // つなぎなおした とき
