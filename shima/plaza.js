@@ -1,9 +1,11 @@
+import { still } from './draw.js?v=1';
 // ひろばの道と植栽。位置は噴水からのマス数で指定する。
-export function plaza(c, s, T, layers, emoji) {
+export function plaza(main, s, T, layers, emoji) {
   const cx = s.W / 2,
     cy = s.H / 2;
-  c.save();
-  c.translate(cx * T, cy * T);
+  let c = main;
+  // 動かない絵は still() に まかせる（中では c = その絵の ctx）
+  const keep = (key, x, y, w, h, paint) => still(main, key, x, y, w, h, (g) => { c = g; try { paint(); } finally { c = main; } });
   const box = (x, y, w, h, r, color) => {
     c.fillStyle = color;
     c.beginPath();
@@ -18,6 +20,12 @@ export function plaza(c, s, T, layers, emoji) {
   };
   const gold = '#f5bd50',
     dark = '#81492d';
+  // 土の道は2マスちょうどの はばで まっすぐ（ならべた道や花と そろうように）。角を丸めるのは両はしだけ
+  const road = (y) => y >= 2 && y < 12 && !(s.o[(cy + y) * s.W + cx] || s.o[(cy + y) * s.W + cx - 1] || s.g[(cy + y) * s.W + cx] === 3);
+  let bits = ''; for (let y = 2; y < 12; y++) bits += road(y) ? 1 : 0;
+  main.save();
+  main.translate(cx * T, cy * T);
+  keep('plaza' + bits, -110, -7 * T - 4, 220, 19 * T + 8, () => {
   // 噴水のまわりのモザイクと、店に続く敷石
   for (const [r, w, col] of [
     [97, 14, '#cd9563'],
@@ -38,8 +46,6 @@ export function plaza(c, s, T, layers, emoji) {
     for (let i = -2; i < 2; i++) {
       box(i * 32 + 1, y * T + 1, 30, 46, 6, (i + y) % 2 ? '#f1c689' : '#f7d7a5');
     }
-  // 土の道は2マスちょうどの はばで まっすぐ（ならべた道や花と そろうように）。角を丸めるのは両はしだけ
-  const road = (y) => y >= 2 && y < 12 && !(s.o[(cy + y) * s.W + cx] || s.o[(cy + y) * s.W + cx - 1] || s.g[(cy + y) * s.W + cx] === 3);
   for (let y = 2; y < 12; y++) {
     if (!road(y)) continue;
     const up = road(y - 1) ? 0 : 8, dn = road(y + 1) ? 0 : 8;
@@ -47,11 +53,11 @@ export function plaza(c, s, T, layers, emoji) {
     for (let k = 0; k < 6; k++)
       oval(38 * Math.sin(y * 5 + k * 7), y * T + 5 + k * 7, 4, 2, k % 2 ? '#f5cd8e' : '#d6a568');
   }
-  c.restore();
+  });
+  main.restore();
   // 道だけを地面に描き、立体物は接地点の高さで住人と一緒に並べる。
-  function bed(x, y, seed) {
-    c.save();
-    c.translate((cx + x) * T, (cy + y) * T);
+  const bed = (x, y, seed) => { main.save(); main.translate((cx + x) * T, (cy + y) * T); keep('bed' + seed, -72, -44, 144, 68, () => paintBed(seed)); main.restore(); };
+  function paintBed(seed) {
     oval(0, 6, 68, 15, '#6c4c292f');
     box(-62, -24, 124, 32, 10, '#a4603e');
     box(-62, -29, 124, 30, 10, '#d78e58');
@@ -64,7 +70,6 @@ export function plaza(c, s, T, layers, emoji) {
       for (let j = 0; j < 5; j++) oval(x + 4 * Math.cos(j * 1.257), y - 5 + 4 * Math.sin(j * 1.257), 3.4, 3.4, col);
       oval(x, y - 5, 2.4, 2.4, '#eb973e');
     }
-    c.restore();
   }
   function sign(side) {
     c.save();

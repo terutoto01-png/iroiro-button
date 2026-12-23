@@ -1,11 +1,11 @@
 // 🤿 うみに もぐる がめん と 🐠 すいぞくかん の がめん（どちらも #sea を いっぱいに つかう）
-import * as R from './rules.js?v=44';
-import * as L from './life.js?v=20';
-import { TINTS } from './garden.js?v=22';
-import { drawForage, isArt } from './forage-art.js?v=22';
-import { REEF_ART, drawDiver } from './sea-art.js?v=20';
-import { coinHTML } from './coin.js?v=20';
-import { shell } from './garden-art.js?v=22';
+import * as R from './rules.js?v=45';
+import * as L from './life.js?v=21';
+import { TINTS } from './garden.js?v=23';
+import { drawForage, isArt } from './forage-art.js?v=23';
+import { REEF_ART, drawDiver } from './sea-art.js?v=21';
+import { coinHTML } from './coin.js?v=21';
+import { shell } from './garden-art.js?v=23';
 
 const TAU = Math.PI * 2, rnd = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
 const mix = (a, b, f) => { const p = (c, s) => parseInt(c.slice(s, s + 2), 16); return '#' + [1, 3, 5].map((s) => Math.round(p(a, s) + (p(b, s) - p(a, s)) * f).toString(16).padStart(2, '0')).join(''); };

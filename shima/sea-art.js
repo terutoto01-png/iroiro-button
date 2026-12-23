@@ -1,10 +1,5 @@
 // うみの いきものと すいそうの かざりの え。いきものは みぎむき、100×100 の まんなかが (0,0)
-const TAU = Math.PI * 2;
-const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
-const dot = (c, x, y, r, col) => oval(c, x, y, r, r, col);
-const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-const poly = (c, col, ...p) => { c.fillStyle = col; c.beginPath(); for (let k = 0; k < p.length; k += 2) c.lineTo(p[k], p[k + 1]); c.closePath(); c.fill(); };
-const line = (c, col, w, ...p) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); for (let k = 0; k < p.length; k += 2) c.lineTo(p[k], p[k + 1]); c.stroke(); };
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=1';
 const curve = (c, col, w, x, y, a, b, X, Y) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(a, b, X, Y); c.stroke(); };
 const eye = (c, x, y, r = 5) => { dot(c, x, y, r, '#fff'); dot(c, x + r * 0.25, y, r * 0.62, '#26293a'); dot(c, x + r * 0.45, y - r * 0.3, r * 0.22, '#fff'); };
 const smile = (c, x, y, r) => { c.strokeStyle = 'rgba(50,30,40,.7)'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.arc(x, y, r, 0.3, 1.7); c.stroke(); };

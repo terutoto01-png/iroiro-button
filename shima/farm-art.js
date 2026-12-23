@@ -1,13 +1,9 @@
 // どうぶつの島（ちけい・こや・ふね・どうぶつ）の え。T=48 の せかいの ざひょう
-import { BARN_DOOR, BEASTS, FACILITIES, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=44';
+import { TAU, box, oval, poly, seen, seg as line } from './draw.js?v=1';
+import { BARN_DOOR, BEASTS, FACILITIES, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=45';
 
-import { cap, isleSnow } from './season-art.js?v=20';
+import { cap, isleSnow } from './season-art.js?v=21';
 
-const TAU = Math.PI * 2;
-const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
-const poly = (c, col, ...p) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
-const line = (c, x, y, X, Y, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(X, Y); c.stroke(); };
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 const hay = (s, i) => s.picked?.[i] !== s.day;
 
@@ -124,6 +120,7 @@ export function drawFarm(c, s, t, layers, emoji, now, pid, hearts) {
   drawPort(c, s, 'port', t, layers, emoji);
   // ---- しま（のりばが できる まえも とおくに みえる） ----
   const X = (FARM.x + 0.5) * 48, Y = (FARM.y + 0.5) * 48, RX = FARM.rx * 48, RY = FARM.ry * 48;
+  if (!seen(X - RX - 90, Y - RY - 220, X + RX + 290, Y + RY + 90)) return;
   for (const [rx, ry, col] of [[52, 50, '#50c8cf88'], [37 + Math.sin(t / 600) * 4, 33, '#a6ebe6'], [25, 23, '#effff3'], [20, 18, '#f4cf85'], [17, 12, '#ffe4a9'], [-22, -30, '#82be58'], [-24, -37, '#9fd968']]) oval(c, X, Y, RX + rx, RY + ry, col);
   for (let k = 0; k < 34; k++) { const a = k * 2.4, r = 0.25 + (k % 7) / 9; line(c, X + Math.cos(a) * RX * r * 0.86, Y + Math.sin(a) * RY * r * 0.8, X + Math.cos(a) * RX * r * 0.86 + 3, Y + Math.sin(a) * RY * r * 0.8 - 7, 2.5, '#6fb44a88'); }
   for (let k = 0; k < 9; k++) { const a = k * 2.1 + 0.6, x = X + Math.cos(a) * RX * 0.8, y = Y + Math.sin(a) * RY * 0.74; for (let j = 0; j < 5; j++) oval(c, x + Math.cos(j * 1.257) * 4, y + Math.sin(j * 1.257) * 4, 3.3, 3.3, ['#fff', '#ffd1e6', '#ffe27a'][k % 3]); oval(c, x, y, 2.3, 2.3, '#ffb300'); }

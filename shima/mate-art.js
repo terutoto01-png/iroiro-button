@@ -1,13 +1,10 @@
 // クリスマスツリー・かざり・ペット・おくりものの かぐ の え
-import { TINTS } from './garden.js?v=22';
-import { COATS } from './mates.js?v=19';
-import { VILL } from './rules.js?v=44';
-import { cold } from './season-art.js?v=20';
-const TAU = Math.PI * 2, dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
-const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
-const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
-const poly = (c, col, ...p) => { c.fillStyle = col; c.beginPath(); for (let k = 0; k < p.length; k += 2) c.lineTo(p[k], p[k + 1]); c.closePath(); c.fill(); };
-const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+import { TAU, box, dot, line as ln, oval, poly } from './draw.js?v=1';
+import { TINTS } from './garden.js?v=23';
+import { COATS } from './mates.js?v=20';
+import { VILL } from './rules.js?v=45';
+import { cold } from './season-art.js?v=21';
+const dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 export function starShape(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.48 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.fill(); }
 
 // ---- ツリー。(0,0) = ねもと。たかさ 200、したの はば ±78 ----
@@ -128,7 +125,6 @@ for (let v = 0; v < 7; v++) MATE_ART['ph' + v] = photo(v);
 export const MATE_H = { kado: 1.5, mochi: 1.08, mtree: 1.5, globe: 1.04, fr0: 0.84, fr1: 1.22, fr2: 0.74, fr3: 1.2, fr4: 1.4, fr5: 1.18, fr6: 1 }; for (let v = 0; v < 7; v++) MATE_H['ph' + v] = 0.96;
 
 // ---- 🎅 そらとぶ サンタ（ひだりむき）。(0,0) = せんとうの トナカイの おなか、そりは +168 ----
-const ln = (c, col, w, ...p) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); for (let k = 0; k < p.length; k += 2) c.lineTo(p[k], p[k + 1]); c.stroke(); };
 function deer(c, x, y, t, red) {
   c.save(); c.translate(x, y); c.rotate(Math.sin(t / 150) * 0.05); const g = Math.sin(t / 95), F = '#b9804e', D = '#8f5d36', L = '#e9cba4';
   for (const [a, s, col] of [[-9, g, D], [11, -g, D], [-12, -g, F], [8, g, F]]) { ln(c, col, 5, a, 5, a + s * 6, 14, a + s * 11 - 1, 21); ln(c, '#4f3524', 5, a + s * 11 - 1, 21, a + s * 11 - 2, 22.5); }

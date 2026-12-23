@@ -1,14 +1,12 @@
 // じぶんの おみせ と すいぞくかん の たてもの の え。T=48 の せかいの ざひょう
-import { FACILITIES, finished } from './rules.js?v=44';
-import { ROOFS, WALLS } from './garden.js?v=22';
-import { STALL_SIGNS } from './life.js?v=20';
-import { designOf, mainColor, paintDesign } from './garden-art.js?v=22';
-import { lantern } from './fest-art.js?v=22';
-import { SEA_ART } from './sea-art.js?v=20';
-import { cap } from './season-art.js?v=20';
-const TAU = Math.PI * 2;
-const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-const oval = (c, x, y, w, h, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, 0, 0, TAU); c.fill(); };
+import { TAU, box, oval } from './draw.js?v=1';
+import { FACILITIES, finished } from './rules.js?v=45';
+import { ROOFS, WALLS } from './garden.js?v=23';
+import { STALL_SIGNS } from './life.js?v=21';
+import { designOf, mainColor, paintDesign } from './garden-art.js?v=23';
+import { lantern } from './fest-art.js?v=23';
+import { SEA_ART } from './sea-art.js?v=21';
+import { cap } from './season-art.js?v=21';
 const tone = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 
 // (x, y) = まんなかの ますの したの へり。o: { emoji, icon(c,k,x,y,s), look, av, open }

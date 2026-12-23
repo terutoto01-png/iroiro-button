@@ -1,16 +1,5 @@
+import { box, oval, seen } from './draw.js?v=1';
 // 海の上だけに置く地形と建物。T=48 のローカル座標。
-function box(c, x, y, w, h, r, col) {
-  c.fillStyle = col;
-  c.beginPath();
-  c.roundRect(x, y, w, h, r);
-  c.fill();
-}
-function oval(c, x, y, w, h, col) {
-  c.fillStyle = col;
-  c.beginPath();
-  c.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
-  c.fill();
-}
 function line(c, x, y, X, Y, w, col) {
   c.strokeStyle = col;
   c.lineWidth = w;
@@ -108,6 +97,7 @@ export function drawTide(c, s, t, layers, emoji, cast, player, now, open) {
       c.restore();
     },
   ]);
+  if (!seen(Math.min(sx, 84 * 48) - 300, -400, 100 * 48, Math.max(sy, 14 * 48) + 400)) return;
   c.save();
   // 白波、浜、芝生
   const x = 89 * 48,

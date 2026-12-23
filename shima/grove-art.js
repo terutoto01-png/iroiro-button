@@ -1,14 +1,11 @@
 // きのこの森の島の え。T=48 の せかいの ざひょう
-import { BUG_N, FACILITIES, GROVE, GROVE_BIG, GROVE_DOCK, GROVE_TREES, HIVES, ITEMS, KOBO_DOOR, MUSH_SPOTS, beesAwake, bugPos, finished, groveOf, mushAt } from './rules.js?v=44';
-import { boat, drawPort, pier } from './farm-art.js?v=26';
-import { drawForage, isArt, shroom } from './forage-art.js?v=22';
+import { TAU, box, oval, seen, seg as line } from './draw.js?v=1';
+import { BUG_N, FACILITIES, GROVE, GROVE_BIG, GROVE_DOCK, GROVE_TREES, HIVES, ITEMS, KOBO_DOOR, MUSH_SPOTS, beesAwake, bugPos, finished, groveOf, mushAt } from './rules.js?v=45';
+import { boat, drawPort, pier } from './farm-art.js?v=27';
+import { drawForage, isArt, shroom } from './forage-art.js?v=23';
 
-import { cold, isleSnow } from './season-art.js?v=20';
+import { cold, isleSnow } from './season-art.js?v=21';
 
-const TAU = Math.PI * 2;
-const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
-const line = (c, x, y, X, Y, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(X, Y); c.stroke(); };
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 export const drawThing = (c, emoji, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s) : emoji(c, e, x, y, s * 0.8));
 
@@ -60,6 +57,7 @@ export function drawGrove(c, s, t, layers, emoji, now, me, flew) {
   if (!s.sites?.pier) return;
   const open = !!s.grove, X = (GROVE.x + 0.5) * 48, Y = (GROVE.y + 0.5) * 48, RX = GROVE.rx * 48, RY = GROVE.ry * 48;
   drawPort(c, s, 'pier', t, layers, emoji);
+  if (!seen(X - RX - 90, Y - RY - 220, X + RX + 290, Y + RY + 90)) return;
   for (const [rx, ry, col] of [[52, 50, '#50c8cf88'], [37 + Math.sin(t / 600) * 4, 33, '#a6ebe6'], [25, 23, '#effff3'], [20, 18, '#d6b578'], [17, 12, '#ecd09a'], [-14, -20, '#3f8f63'], [-17, -28, '#55a873']]) oval(c, X, Y, RX + rx, RY + ry, col);
   for (let k = 0; k < 26; k++) { const a = k * 2.4, r = 0.2 + (k % 7) / 9.5, x = X + Math.cos(a) * RX * r * 0.9, y = Y + Math.sin(a) * RY * r * 0.84; if (k % 3) line(c, x, y, x + 3, y - 7, 2.5, '#3f8f63'); else oval(c, x, y, 17, 9, '#4a9b6a'); }
   isleSnow(c, [[X, Y, RX, RY]]);

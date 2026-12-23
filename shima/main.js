@@ -1,31 +1,32 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=19';
-import {meals} from './meals.js?v=32';
-import * as R from './rules.js?v=44';
-import { voyage } from './voyage.js?v=51';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=20';
-import * as A from './art.js?v=28';
-import { drawForage, isArt, watchText } from './forage-art.js?v=22';
-import { drawDino } from './mate-art.js?v=19';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=20';
+import {meals} from './meals.js?v=33';
+import * as R from './rules.js?v=45';
+import { voyage } from './voyage.js?v=52';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=21';
+import * as A from './art.js?v=29';
+import { drawForage, isArt, watchText } from './forage-art.js?v=23';
+import { seen, setView, still } from './draw.js?v=1';
+import { drawDino } from './mate-art.js?v=20';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=22';
-import { BEAT_MS, playBeat } from './song.js?v=15';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=22';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=14';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=15';
-import { atelier } from './atelier.js?v=22';
-import {plaza,drawBench} from './plaza.js?v=22';
-import { lifeView } from './life-ui.js?v=20';
-import * as Lf from './life.js?v=20';
-import { mateView } from './mate-ui.js?v=19';
-import { guide as makeGuide } from './guide.js?v=18';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=17';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=20';
+import * as Gd from './garden.js?v=23';
+import { BEAT_MS, playBeat } from './song.js?v=16';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=23';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=15';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=16';
+import { atelier } from './atelier.js?v=23';
+import {plaza,drawBench} from './plaza.js?v=23';
+import { lifeView } from './life-ui.js?v=21';
+import * as Lf from './life.js?v=21';
+import { mateView } from './mate-ui.js?v=20';
+import { guide as makeGuide } from './guide.js?v=19';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=18';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=21';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -444,21 +445,56 @@ function hue(i, x, y, sand, lawn) {
   if (sand) return hues[k] = cold.on ? mix('#f1ead6', '#e6dcc0', vnoise(x, y, 4, 3)) : mix('#f4e2ad', '#ecd393', vnoise(x, y, 4, 3));
   const nz = vnoise(x, y, 5, 1) * 0.7 + vnoise(x, y, 2, 2) * 0.3; return hues[k] = cold.on ? mix('#fafcff', '#e6eef7', nz) : mix(...lawn, nz);
 }
+// じめんは 4×4 ますを 1まいの えに して つかいまわす。うごく もの（なみ・はたけ・ゆきの きらきら）だけ まいフレーム かく
+const LOT = 4, plots = new Map();
+function lotAt(a, b, fallen) { // なかみが かわったら（はたけ・みち・木）つくりなおす
+  const x0 = a * LOT, y0 = b * LOT, W = V.W; let h = 7;
+  for (let y = y0 - 4; y < y0 + LOT + 4; y++) for (let x = x0 - 4; x < x0 + LOT + 4; x++) { const i = y * W + x, out = x < 0 || y < 0 || x >= W || y >= V.H; h = (Math.imul(h, 31) + (out ? 99 : V.g[i] + (fallen && V.o[i] ? 50 : 0))) | 0; }
+  const k = a + ',' + b, was = plots.get(k); if (was && was.h === h && was.key === hueKey) return was;
+  const q = { h, key: hueKey, wave: [], foam: [], soil: [], shine: [] }; plots.set(k, q);
+  for (let y = Math.max(0, y0); y < Math.min(V.H, y0 + LOT); y++) for (let x = Math.max(0, x0); x < Math.min(W, x0 + LOT); x++) {
+    const i = y * W + x, g = V.g[i]; if (g === R.G.WATER) { if (hr(i) < 0.12) q.wave.push([i, x, y]); continue; }
+    if (g === R.G.SOIL) q.soil.push([i, x, y]); if (g === R.G.GRASS && cold.on && hr(i, 2) < 0.05) q.shine.push([i, x, y]);
+    const n = y > 0 && isW(i - W), s = y < V.H - 1 && isW(i + W), w = x > 0 && isW(i - 1), e = x < W - 1 && isW(i + 1); if (n || s || w || e) q.foam.push([x, y, n, s, w, e]);
+  }
+  return q;
+}
 function drawGround(x0, y0, x1, y1, t) {
   { const k = S.seed + turn.s + cold.on; if (k !== hueKey) { hueKey = k; hues = []; } }
-  const lawn = grassCols(), fallen = tinted(), W = V.W, E = T + 0.7; // すこし かさねて つぎめを けす
+  const fallen = tinted(), see = [], main = ctx, B = LOT * T;
+  for (let b = Math.floor(y0 / LOT); b * LOT < y1; b++) for (let a = Math.floor(x0 / LOT); a * LOT < x1; a++) {
+    const q = lotAt(a, b, fallen); see.push(q);
+    still(main, 'g' + a + ',' + b + (q.id ||= ':' + q.h + q.key), a * B - 2, b * B - 2, B + 4, B + 4, (g) => { ctx = g; try { paintGround(Math.max(0, a * LOT - 1), Math.max(0, b * LOT - 1), Math.min(V.W, a * LOT + LOT + 1), Math.min(V.H, b * LOT + LOT + 1), fallen); } finally { ctx = main; } });
+  }
+  const inn = (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1;
+  for (const q of see) {
+    for (const [i, x, y] of q.wave) if (inn(x, y)) { const X = x * T, Y = y * T, s = Math.sin(t / 700 + hr(i, 1) * 9); ctx.strokeStyle = `rgba(255,255,255,${0.25 + s * 0.15})`; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(X + 10 + s * 4, Y + 24); ctx.quadraticCurveTo(X + 24 + s * 4, Y + 18, X + 38 + s * 4, Y + 24); ctx.stroke(); }
+    for (const [i, x, y] of q.shine) if (inn(x, y) && Math.sin(t / 500 + i) > 0.4) { ctx.fillStyle = '#fff'; ctx.fillRect(x * T + hr(i, 6) * 40, y * T + hr(i, 7) * 40, 3, 3); }
+    for (const [i, x, y] of q.soil) if (inn(x, y)) drawSoil(i, x * T, y * T);
+    for (const [x, y, n, s, w, e] of q.foam) if (inn(x, y)) { // なみうちぎわ
+      const X = x * T, Y = y * T, f = Math.sin(t / 600 + x * 0.7 + y * 0.4), o = 1 - f * 2; ctx.strokeStyle = `rgba(255,255,255,${0.6 + f * 0.2})`; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath();
+      if (n) { ctx.moveTo(X + 2, Y + o); ctx.lineTo(X + T - 2, Y + o); } if (s) { ctx.moveTo(X + 2, Y + T - o); ctx.lineTo(X + T - 2, Y + T - o); } if (w) { ctx.moveTo(X + o, Y + 2); ctx.lineTo(X + o, Y + T - 2); } if (e) { ctx.moveTo(X + T - o, Y + 2); ctx.lineTo(X + T - o, Y + T - 2); } ctx.stroke();
+    }
+  }
+}
+function drawSoil(i, X, Y) {
+  const c = V.crop.get(i), wet = c && R.cropWet(c, now());
+  ctx.fillStyle = wet ? '#6b4528' : '#a5744a'; ctx.beginPath(); ctx.roundRect(X + 2, Y + 2, T - 4, T - 4, 6); ctx.fill();
+  ctx.strokeStyle = wet ? 'rgba(30,15,5,.3)' : 'rgba(95,58,28,.35)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); for (let k = 0; k < 3; k++) { ctx.moveTo(X + 9, Y + 12 + k * 12); ctx.lineTo(X + T - 9, Y + 12 + k * 12); } ctx.stroke();
+}
+function paintGround(x0, y0, x1, y1, fallen) {
+  const lawn = grassCols(), W = V.W, E = T + 0.7; // すこし かさねて つぎめを けす
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const i = y * W + x, g = V.g[i], X = x * T, Y = y * T;
     if (g === R.G.WATER) {
       let d = 9; for (let k = 1; k < 4 && d === 9; k++) for (const [a, b] of [[k, 0], [-k, 0], [0, k], [0, -k]]) { const j = (y + b) * W + x + a; if (x + a >= 0 && x + a < W && y + b >= 0 && y + b < V.H && !isW(j)) { d = k; break; } }
       ctx.fillStyle = d === 1 ? '#6cc6e6' : d === 2 ? '#4fb3df' : d === 3 ? '#43a5d6' : '#3896cc'; ctx.fillRect(X, Y, E, E);
-      if (hr(i) < 0.12) { const s = Math.sin(t / 700 + hr(i, 1) * 9); ctx.strokeStyle = `rgba(255,255,255,${0.25 + s * 0.15})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(X + 10 + s * 4, Y + 24); ctx.quadraticCurveTo(X + 24 + s * 4, Y + 18, X + 38 + s * 4, Y + 24); ctx.stroke(); }
       continue;
     }
     if (g === R.G.SAND) { ctx.fillStyle = hue(i, x, y, 1); ctx.fillRect(X, Y, E, E); ctx.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + hr(i, k + 3) * (T - 4), Y + hr(i, k + 6) * (T - 4), 3, 3); }
     else if (g === R.G.GRASS || g === R.G.PLAZA || g === R.G.SOIL) {
       ctx.fillStyle = hue(i, x, y, 0, lawn); ctx.fillRect(X, Y, E, E);
-      if (g === R.G.GRASS && cold.on) { const v = hr(i, 2); if (v > 0.9) { ctx.strokeStyle = '#a9c79a'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; const a = X + 8 + hr(i, 4) * 32, b = Y + 14 + hr(i, 5) * 26; ctx.beginPath(); ctx.moveTo(a - 4, b - 6); ctx.lineTo(a - 1, b); ctx.moveTo(a + 1, b - 8); ctx.lineTo(a, b); ctx.moveTo(a + 5, b - 5); ctx.lineTo(a + 1, b); ctx.stroke(); } else if (v < 0.14) { ctx.fillStyle = 'rgba(165,190,220,.3)'; ctx.beginPath(); ctx.ellipse(X + 24, Y + 14 + hr(i, 5) * 22, 15, 4, 0, 0, TAU); ctx.fill(); if (v < 0.05 && Math.sin(t / 500 + i) > 0.4) { ctx.fillStyle = '#fff'; ctx.fillRect(X + hr(i, 6) * 40, Y + hr(i, 7) * 40, 3, 3); } } }
+      if (g === R.G.GRASS && cold.on) { const v = hr(i, 2); if (v > 0.9) { ctx.strokeStyle = '#a9c79a'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; const a = X + 8 + hr(i, 4) * 32, b = Y + 14 + hr(i, 5) * 26; ctx.beginPath(); ctx.moveTo(a - 4, b - 6); ctx.lineTo(a - 1, b); ctx.moveTo(a + 1, b - 8); ctx.lineTo(a, b); ctx.moveTo(a + 5, b - 5); ctx.lineTo(a + 1, b); ctx.stroke(); } else if (v < 0.14) { ctx.fillStyle = 'rgba(165,190,220,.3)'; ctx.beginPath(); ctx.ellipse(X + 24, Y + 14 + hr(i, 5) * 22, 15, 4, 0, 0, TAU); ctx.fill(); } }
       else if (g === R.G.GRASS) {
         const v = hr(i, 2);
         if (v > 0.8) { ctx.strokeStyle = 'rgba(50,120,35,.45)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; const a = X + 8 + hr(i, 4) * (T - 16), b = Y + 14 + hr(i, 5) * (T - 22); ctx.beginPath(); ctx.moveTo(a - 5, b - 7); ctx.lineTo(a - 1, b); ctx.moveTo(a, b - 10); ctx.lineTo(a, b); ctx.moveTo(a + 5, b - 7); ctx.lineTo(a + 1, b); ctx.stroke(); }
@@ -470,14 +506,6 @@ function drawGround(x0, y0, x1, y1, t) {
       const v = hr(i, 2); ctx.fillStyle='#dcc6a4';ctx.fillRect(X,Y,E,E);ctx.fillStyle = v < 0.5 ? '#eadcc0' : '#e8d8ba'; ctx.beginPath(); ctx.roundRect(X + .55, Y + .55, T - 1, T - 1, 5); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.roundRect(X + 5, Y + 4, T - 14, 6, 3); ctx.fill();
     }
-    if (g === R.G.SOIL) {
-      const c = V.crop.get(i), wet = c && R.cropWet(c, now());
-      ctx.fillStyle = wet ? '#6b4528' : '#a5744a'; ctx.beginPath(); ctx.roundRect(X + 2, Y + 2, T - 4, T - 4, 6); ctx.fill();
-      ctx.strokeStyle = wet ? 'rgba(30,15,5,.3)' : 'rgba(95,58,28,.35)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); for (let k = 0; k < 3; k++) { ctx.moveTo(X + 9, Y + 12 + k * 12); ctx.lineTo(X + T - 9, Y + 12 + k * 12); } ctx.stroke();
-    }
-    // なみうちぎわ
-    const wN = y > 0 && isW(i - W), wS = y < V.H - 1 && isW(i + W), wW = x > 0 && isW(i - 1), wE = x < W - 1 && isW(i + 1);
-    if (wN || wS || wW || wE) { const f = Math.sin(t / 600 + x * 0.7 + y * 0.4); ctx.strokeStyle = `rgba(255,255,255,${0.6 + f * 0.2})`; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); const o = 1 - f * 2; if (wN) { ctx.moveTo(X + 2, Y + o); ctx.lineTo(X + T - 2, Y + o); } if (wS) { ctx.moveTo(X + 2, Y + T - o); ctx.lineTo(X + T - 2, Y + T - o); } if (wW) { ctx.moveTo(X + o, Y + 2); ctx.lineTo(X + o, Y + T - 2); } if (wE) { ctx.moveTo(X + T - o, Y + 2); ctx.lineTo(X + T - o, Y + T - 2); } ctx.stroke(); }
   }
 }
 const shadow = (x, y, rx, ry) => { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); };
@@ -681,7 +709,7 @@ function draw(t) {
   ctx.setTransform(dpr * Z, 0, 0, dpr * Z, dpr * (SW / 2 - cx * Z), dpr * (SH / 2 - cy * Z));
   const x0 = Math.max(0, Math.floor((cx - vw / 2) / T) - 1), x1 = Math.min(V.W, Math.ceil((cx + vw / 2) / T) + 1), y0 = Math.max(0, Math.floor((cy - vh / 2) / T) - 1), y1 = Math.min(V.H, Math.ceil((cy + vh / 2) / T) + 2);
   const air = skySet || R.skyAt(S, now()); turn.s = seasonSet || R.season(now()); cold.on = coldSet ?? turn.s === 'winter';
-  drawGround(x0, y0, x1, y1, t);
+  setView(cx - vw / 2, cy - vh / 2, cx + vw / 2, cy + vh / 2, dpr * Z, t); drawGround(x0, y0, x1, y1, t);
   const L = [], G_ = S.garden.d, nf = nightF(), busy = new Set();
   const seat = (x, y) => { const q = seatAt(x, y); if (q && !busy.has(q.i)) { busy.add(q.i); return q; } return null; };
   for (const q of shells()) { const X = (q.i % V.W + 0.5) * T, Y = (Math.floor(q.i / V.W) + 0.6) * T; if (q.v < Gd.SHELL_N) shell(ctx, X, Y, 10, ['#ffc4b0', '#fff3e6', '#f5a9b8', '#ffd98f'][q.v % 4], hr(q.i) * 2 - 1); else drawEmoji(ctx, '🍾', X, Y + Math.sin(t / 500) * 3, 26); if (Math.sin(t / 420 + q.v * 2) > 0.93) drawEmoji(ctx, '✨', X + 10, Y - 12, 14); }
@@ -734,7 +762,7 @@ function draw(t) {
   }
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !formOf(devId) && !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
-  L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f(); for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); { const n = drawBubbles(ctx, t, [[devId, P.x * T, P.y * T], ...[...others].filter(([, o]) => !(o.in >= 0)).map(([id, o]) => [id, o.x * T, o.y * T])]); if (n && !snapping) popSnd(0.4); } drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
+  L.sort((a, b) => a[0] - b[0]); for (const [y, f] of L) if (y > V.H || (y > y0 - 4 && y < y1 + 8)) f(); // がめんの うえ・したに はずれた ものは かかない for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); { const n = drawBubbles(ctx, t, [[devId, P.x * T, P.y * T], ...[...others].filter(([, o]) => !(o.in >= 0)).map(([id, o]) => [id, o.x * T, o.y * T])]); if (n && !snapping) popSnd(0.4); } drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);

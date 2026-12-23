@@ -1,14 +1,12 @@
 // 広場の おまつり（やぐら・やたい・ちょうちん）と 花火の え
-import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=44';
+import { TAU, box, oval, poly, still } from './draw.js?v=1';
+import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=45';
 
-const TAU = Math.PI * 2;
-const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
-const poly = (c, col, ...p) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 const LAN = ['#ff6b57', '#ffd05a', '#ff9bb0', '#8fd9c8'];
 
-export function lantern(c, x, y, r, col) {
+export const lantern = (c, x, y, r, col) => still(c, 'lan' + r + col, x - r * 1.3, y - r * 1.6, r * 2.6, r * 3.2, (g) => paintLantern(g, x, y, r, col));
+function paintLantern(c, x, y, r, col) {
   box(c, x - r * 0.5, y - r * 1.3, r, r * 0.35, 1, '#4a3029'); oval(c, x, y, r, r * 1.08, col);
   c.strokeStyle = 'rgba(90,30,20,.22)'; c.lineWidth = 1.2; for (const k of [-0.45, 0, 0.45]) { c.beginPath(); c.ellipse(x, y + k * r, r * Math.sqrt(1 - k * k), r * 0.16, 0, 0, Math.PI); c.stroke(); }
   oval(c, x - r * 0.35, y - r * 0.35, r * 0.2, r * 0.36, 'rgba(255,255,255,.5)'); box(c, x - r * 0.4, y + r * 0.95, r * 0.8, r * 0.3, 1, '#4a3029');
