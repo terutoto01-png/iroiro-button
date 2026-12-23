@@ -1,5 +1,5 @@
 // 🪁 てに もつもの。みための いろ（look.hold）と おなじに くばるので、もっている あいだの つうしんは ない
-import { TAU, line, oval } from './draw.js?v=2';
+import { TAU, line, oval } from './draw.js?v=3';
 const hand = (g, x, y, c) => oval(g, x, y, 4.2, 4.2, c);
 // (0,0) = あしもと、s = むき、c = ふくの いろ、t = じかん
 export function drawHold(g, k, { s = 1, c = '#e8564a', t = 0 }) {

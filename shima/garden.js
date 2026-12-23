@@ -1,8 +1,8 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=46';
-import { isSong } from './song.js?v=17';
+import * as R from './rules.js?v=47';
+import { isSong } from './song.js?v=18';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {

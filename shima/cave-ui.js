@@ -1,6 +1,6 @@
-import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=35';
-import { FOE_H, HIT, burst, drawFoe, drawTool, reach, slash, styleOf, swing } from './cave-art.js?v=21';
-import { ITEMS, untilReset } from './rules.js?v=46';
+import { FLOORS, FLOOR_NAMES, GANBARI_CD, NODE_ICONS, NODE_LABELS, loadout } from './mine.js?v=36';
+import { FOE_H, HIT, burst, drawFoe, drawTool, reach, slash, styleOf, swing } from './cave-art.js?v=22';
+import { ITEMS, untilReset } from './rules.js?v=47';
 
 const oreColors = { iron: '#f49a63', silver: '#c0edff', gold: '#ffd34e', shard: '#45eaff' };
 const oreNames = { iron: '鉄', silver: '銀', gold: '金', shard: '水晶', gem: '宝石', star: 'ほしのかけら' };

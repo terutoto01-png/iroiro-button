@@ -1,4 +1,4 @@
-import { box, oval, seen } from './draw.js?v=2';
+import { box, oval, seen, still } from './draw.js?v=3';
 // 海の上だけに置く地形と建物。T=48 のローカル座標。
 function line(c, x, y, X, Y, w, col) {
   c.strokeStyle = col;
@@ -81,19 +81,21 @@ export function drawTide(c, s, t, layers, emoji, cast, player, now, open) {
     () => {
       c.save();
       c.translate(45 * 48, 41.5 * 48);
-      oval(c, 0, 1, 41, 7, '#7a573538');
-      for (const dx of [-28, 28]) box(c, dx - 4, -39, 8, 42, 3, '#824322');
-      box(c, -41, -62, 82, 53, 6, '#8e4e2d');
-      box(c, -36, -57, 72, 43, 4, '#ffe5a7');
-      box(c, -33, -54, 66, 37, 4, '#67c9de');
-      oval(c, -6, -35, 22, 14, '#fbe49f');
-      oval(c, -6, -35, 19, 12, '#91c957');
-      oval(c, 23, -47, 6, 4, '#a6da58');
-      for (let i = 0; i < 4; i++) oval(c, 4 + 4 * i, -35 - 3 * i, 1.7, 1.7, '#fffbdb');
-      triangle(c, -9, -37, 1, -37, -4, -29, '#d64c3d');
-      oval(c, -4, -39, 6, 6, '#ef5642');
-      oval(c, -4, -39, 2, 2, 'white');
-      box(c, -45, -67, 90, 9, 4, '#b96338');
+      still(c, 'tideSign', -48, -70, 96, 80, (c) => {
+        oval(c, 0, 1, 41, 7, '#7a573538');
+        for (const dx of [-28, 28]) box(c, dx - 4, -39, 8, 42, 3, '#824322');
+        box(c, -41, -62, 82, 53, 6, '#8e4e2d');
+        box(c, -36, -57, 72, 43, 4, '#ffe5a7');
+        box(c, -33, -54, 66, 37, 4, '#67c9de');
+        oval(c, -6, -35, 22, 14, '#fbe49f');
+        oval(c, -6, -35, 19, 12, '#91c957');
+        oval(c, 23, -47, 6, 4, '#a6da58');
+        for (let i = 0; i < 4; i++) oval(c, 4 + 4 * i, -35 - 3 * i, 1.7, 1.7, '#fffbdb');
+        triangle(c, -9, -37, 1, -37, -4, -29, '#d64c3d');
+        oval(c, -4, -39, 6, 6, '#ef5642');
+        oval(c, -4, -39, 2, 2, 'white');
+        box(c, -45, -67, 90, 9, 4, '#b96338');
+      });
       c.restore();
     },
   ]);

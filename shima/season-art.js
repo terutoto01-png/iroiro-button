@@ -1,8 +1,8 @@
 // きせつと てんきの え（ゆきの じめん・あしあと・ふる ゆき・あめ・にじ・ゆきだま・ゆきだるま）。T=48 の せかいの ざひょう
-import { dot, oval } from './draw.js?v=2';
-import { drawHat } from './garden-art.js?v=24';
-import { TINTS } from './garden.js?v=24';
-import { ballR } from './life.js?v=22';
+import { dot, oval, still } from './draw.js?v=3';
+import { drawHat } from './garden-art.js?v=25';
+import { TINTS } from './garden.js?v=25';
+import { ballR } from './life.js?v=23';
 const T = 48, TAU = Math.PI * 2;
 export const cold = { on: false }; // いま ゆきげしき か（まいフレーム main.js が きめる）
 
@@ -71,7 +71,8 @@ export function drawSky(c, t, sky, W, H, cx, cy, night) {
 // ---- ゆきだま・ゆきだるま ----
 const lump = (c, x, y, r) => { dot(c, x, y, r + 1.5, '#8fa9c6'); dot(c, x, y, r, '#c9d9ea'); dot(c, x - r * 0.05, y - r * 0.07, r * 0.94, '#f3f8fd'); oval(c, x - r * 0.3, y - r * 0.36, r * 0.5, r * 0.4, '#ffffff', -0.5); };
 export function drawBall(c, x, y, d, t, roll = 0) {
-  const r = ballR(d) * T; oval(c, x, y + 3, r * 1.05, r * 0.38, 'rgba(70,95,130,.25)'); lump(c, x, y - r * 0.8, r);
+  const r = ballR(d) * T, body = (g) => { oval(g, 0, 3, r * 1.05, r * 0.38, 'rgba(70,95,130,.25)'); lump(g, 0, -r * 0.8, r); };
+  c.save(); c.translate(x, y); if (roll) body(c); else still(c, 'snow' + r.toFixed(1), -r * 1.2, -r * 2, r * 2.4, r * 2.6, body); c.restore(); // とまって いる たまは つかいまわす
   if (roll) { c.save(); c.beginPath(); c.arc(x, y - r * 0.8, r * 0.92, 0, TAU); c.clip(); for (let k = 0; k < 3; k++) { const a = roll * 2.2 + k * 2.1; oval(c, x + Math.sin(a) * r * 0.8, y - r * 0.8 + Math.cos(k * 3) * r * 0.4, r * 0.18, r * 0.12, 'rgba(160,185,215,.6)'); } c.restore(); }
 }
 export function drawMan(c, m, x, y, t, k = 1) { // (x, y) = あしもと

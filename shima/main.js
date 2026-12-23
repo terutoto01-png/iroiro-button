@@ -1,32 +1,32 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=21';
-import {meals} from './meals.js?v=34';
-import * as R from './rules.js?v=46';
-import { voyage } from './voyage.js?v=53';
-import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=22';
-import * as A from './art.js?v=30';
-import { drawForage, isArt, watchText } from './forage-art.js?v=24';
-import * as Dw from './draw.js?v=2';
-import { drawDino } from './mate-art.js?v=21';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=22';
+import {meals} from './meals.js?v=35';
+import * as R from './rules.js?v=47';
+import { voyage } from './voyage.js?v=54';
+import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=23';
+import * as A from './art.js?v=31';
+import { drawForage, isArt, watchText } from './forage-art.js?v=25';
+import * as Dw from './draw.js?v=3';
+import { drawDino } from './mate-art.js?v=22';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=24';
-import { BEAT_MS, playBeat } from './song.js?v=17';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=24';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=16';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=17';
-import { atelier } from './atelier.js?v=24';
-import {plaza,drawBench} from './plaza.js?v=24';
-import { lifeView } from './life-ui.js?v=22';
-import * as Lf from './life.js?v=22';
-import { mateView } from './mate-ui.js?v=21';
-import { guide as makeGuide } from './guide.js?v=20';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=19';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=22';
+import * as Gd from './garden.js?v=25';
+import { BEAT_MS, playBeat } from './song.js?v=18';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=25';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=17';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=18';
+import { atelier } from './atelier.js?v=25';
+import {plaza,drawBench} from './plaza.js?v=25';
+import { lifeView } from './life-ui.js?v=23';
+import * as Lf from './life.js?v=23';
+import { mateView } from './mate-ui.js?v=22';
+import { guide as makeGuide } from './guide.js?v=21';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=20';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=23';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -446,13 +446,22 @@ function hue(i, x, y, sand, lawn) {
   const nz = vnoise(x, y, 5, 1) * 0.7 + vnoise(x, y, 2, 2) * 0.3; return hues[k] = cold.on ? mix('#fafcff', '#e6eef7', nz) : mix(...lawn, nz);
 }
 // じめんの いろは 1ます = 1がその ちいさな え（base）を ひきのばす。いしだたみ・くさ・はな は はんこを ならべる（おおきな えを ためないので メモリを つかわない）
-const LOT = 8, plots = new Map(), base = document.createElement('canvas'); let bg = null;
+const LOT = 8, plots = new Map(), base = document.createElement('canvas'); let bg = null, ahead = 0;
 function spread(l, x, y) { const p = l.at(-1); if (p && p[1] === y && p[0] + p[2] === x) p[2]++; else l.push([x, y, 1, 1]); } // よこに つづく ますを まとめる
+const stack = (l) => { const o = []; for (const q of l) { const p = o.find((p) => p[0] === q[0] && p[2] === q[2] && p[1] + p[3] === q[1]); if (p) p[3] += q[3]; else o.push(q); } return o; }; // たてに つづく ものも まとめる
+// くさ・はな は 12×12 ます ごとに おなじ ならび。ちいさく みて いる ときは それを 1まいの もように して ぬる
+const LEA = 12;
+function sprout(x, y, put) { // (x, y) の くさちに はえる もの
+  const i = (y % LEA) * LEA + x % LEA, v = hr(i, 2);
+  if (cold.on) { if (v > 0.9) put('sprig', 8 + hr(i, 4) * 32, 14 + hr(i, 5) * 26); else if (v < 0.14) put('drift', 24, 14 + hr(i, 5) * 22); return; }
+  if (v > 0.8) put('tuft', 8 + hr(i, 4) * (T - 16), 14 + hr(i, 5) * (T - 22)); if (v < 0.035) put('bloom' + Math.floor(hr(i, 8) * 4), 10 + hr(i, 6) * 28, 10 + hr(i, 7) * 28);
+}
+const paintLea = (g) => { for (let k = 0; k < LEA * LEA; k++) { const x = k % LEA, y = Math.floor(k / LEA); sprout(x, y, (n, dx, dy) => { g.save(); g.translate(x * T + dx, y * T + dy); SEALS[n][4](g); g.restore(); }); } };
 function lotAt(a, b, fallen, lawn) { // なかみが かわったら（はたけ・みち・木）つくりなおす
   const x0 = a * LOT, y0 = b * LOT, W = V.W; let h = 7;
   for (let y = y0 - 3; y < y0 + LOT + 3; y++) for (let x = x0 - 3; x < x0 + LOT + 3; x++) h = (Math.imul(h, 31) + (x < 0 || y < 0 || x >= W || y >= V.H ? 99 : V.g[y * W + x])) | 0;
   const k = a + ',' + b, was = plots.get(k); if (was && was.h === h) return was;
-  const q = { h, wave: [], foam: [], soil: [], shine: [], bits: [], fall: [], slab: [], sand: [] }; plots.set(k, q);
+  const q = { h, wave: [], foam: [], soil: [], shine: [], bits: [], fall: [], slab: [], sand: [], lea: [] }; plots.set(k, q);
   for (let y = Math.max(0, y0); y < Math.min(V.H, y0 + LOT); y++) for (let x = Math.max(0, x0); x < Math.min(W, x0 + LOT); x++) {
     const i = y * W + x, g = V.g[i], X = x * T, Y = y * T, v = hr(i, 2), put = (n, dx, dy) => q.bits.push([n, X + dx, Y + dy, x, y]);
     if (g === R.G.WATER) {
@@ -462,10 +471,10 @@ function lotAt(a, b, fallen, lawn) { // なかみが かわったら（はたけ
     bg.fillStyle = g === R.G.PLAZA ? '#dcc6a4' : hue(i, x, y, g === R.G.SAND, lawn); bg.fillRect(x, y, 1, 1);
     if (g === R.G.SAND) spread(q.sand, x, y); else if (g === R.G.PLAZA) spread(q.slab, x, y);
     else if (g === R.G.SOIL) q.soil.push([i, x, y]);
-    else if (g === R.G.GRASS && cold.on) { if (v > 0.9) put('sprig', 8 + hr(i, 4) * 32, 14 + hr(i, 5) * 26); else if (v < 0.14) { put('drift', 24, 14 + hr(i, 5) * 22); if (v < 0.05) q.shine.push([i, x, y]); } }
-    else if (g === R.G.GRASS) { if (v > 0.8) put('tuft', 8 + hr(i, 4) * (T - 16), 14 + hr(i, 5) * (T - 22)); if (fallen) q.fall.push([i, x, y]); if (v < 0.035) put('bloom' + Math.floor(hr(i, 8) * 4), 10 + hr(i, 6) * 28, 10 + hr(i, 7) * 28); }
+    else if (g === R.G.GRASS) { spread(q.lea, x, y); sprout(x, y, put); if (cold.on) { if (v < 0.05) q.shine.push([i, x, y]); } else if (fallen) q.fall.push([i, x, y]); }
     const n = y > 0 && isW(i - W), s = y < V.H - 1 && isW(i + W), w = x > 0 && isW(i - 1), e = x < W - 1 && isW(i + 1); if (n || s || w || e) q.foam.push([x, y, n, s, w, e]);
   }
+  for (const k of ['sand', 'slab', 'lea']) q[k] = stack(q[k]);
   return q;
 }
 // はんこ: [x, y, はば, たかさ, かきかた]。(0,0) = おく ところ
@@ -478,14 +487,16 @@ const slabs = every((g, X, Y, k) => { Dw.box(g, X + 0.55, Y + 0.55, T - 1, T - 1
 const grains = every((g, X, Y, n) => { g.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) g.fillRect(X + R.hash(n, k, 3, 5) * (T - 4), Y + R.hash(n, k, 6, 5) * (T - 4), 3, 3); });
 function drawGround(x0, y0, x1, y1, t) {
   const lawn = grassCols(), fallen = tinted(), see = [];
-  { const k = S.seed + turn.s + cold.on + V.W; if (k !== hueKey) { hueKey = k; hues = []; plots.clear(); base.width = V.W; base.height = V.H; bg = base.getContext('2d'); } }
+  { const k = S.seed + turn.s + cold.on + V.W; if (k !== hueKey) { hueKey = k; hues = []; plots.clear(); ahead = 0; base.width = V.W; base.height = V.H; bg = base.getContext('2d'); } }
   for (let b = Math.floor(y0 / LOT); b * LOT < y1; b++) for (let a = Math.floor(x0 / LOT); a * LOT < x1; a++) see.push(lotAt(a, b, fallen, lawn));
+  { const w = Math.ceil(V.W / LOT), n = w * Math.ceil(V.H / LOT); if (ahead < n) { lotAt(ahead % w, Math.floor(ahead / w), fallen, lawn); ahead++; } } // まだ みえない ところも 1コマに 1つずつ つくって おく（あるいた ときに まとめて つくらない）
   ctx.imageSmoothingEnabled = false; ctx.drawImage(base, x0, y0, x1 - x0, y1 - y0, x0 * T, y0 * T, (x1 - x0) * T, (y1 - y0) * T); ctx.imageSmoothingEnabled = true;
-  const lay = (k, key, paint) => { ctx.fillStyle = Dw.pattern(ctx, key, 4 * T, 4 * T, paint); for (const q of see) for (const [x, y, w, h] of q[k]) ctx.fillRect(x * T, y * T, w * T, h * T); };
+  const lay = (k, key, paint, n = 4) => { ctx.fillStyle = Dw.pattern(ctx, key, n * T, n * T, paint); for (const q of see) for (const [x, y, w, h] of q[k]) ctx.fillRect(x * T, y * T, w * T, h * T); };
   if (see.some((q) => q.sand.length)) lay('sand', 'sand', grains); if (see.some((q) => q.slab.length)) lay('slab', 'slab', slabs);
+  const far = dpr * Z < 1.7; if (far && see.some((q) => q.lea.length)) lay('lea', 'lea' + cold.on + S.seed, paintLea, LEA);
   const inn = (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1, got = {};
   for (const q of see) {
-    for (const [n, X, Y, x, y] of q.bits) if (inn(x, y)) { const s = SEALS[n]; ctx.drawImage(got[n] ||= Dw.picture(null, n, ...s), X + s[0], Y + s[1], s[2], s[3]); }
+    if (!far) for (const [n, X, Y, x, y] of q.bits) if (inn(x, y)) { const s = SEALS[n]; ctx.drawImage(got[n] ||= Dw.picture(null, n, ...s), X + s[0], Y + s[1], s[2], s[3]); }
     for (const [i, x, y] of q.fall) if (inn(x, y)) litter(ctx, V, i, x * T, y * T);
     for (const [i, x, y] of q.wave) if (inn(x, y)) { const X = x * T, Y = y * T, s = Math.sin(t / 700 + hr(i, 1) * 9); ctx.strokeStyle = `rgba(255,255,255,${0.25 + s * 0.15})`; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(X + 10 + s * 4, Y + 24); ctx.quadraticCurveTo(X + 24 + s * 4, Y + 18, X + 38 + s * 4, Y + 24); ctx.stroke(); }
     for (const [i, x, y] of q.shine) if (inn(x, y) && Math.sin(t / 500 + i) > 0.4) { ctx.fillStyle = '#fff'; ctx.fillRect(x * T + hr(i, 6) * 40, y * T + hr(i, 7) * 40, 3, 3); }
@@ -505,7 +516,11 @@ function paintSoil(ctx, wet) {
 const shadow = (x, y, rx, ry) => { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); };
 const dot = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
 // 木は おなじ すがたが たくさん ならぶので、はんこに して はる（ゆれて いる ときだけ じかに かく）
-function stampTree(x, y, cs, apple) { Dw.stamp(ctx, 'tree' + cs[0] + apple, x, y, -40, -86, 80, 116, (g) => { const keep = ctx; ctx = g; try { paintTree(0, 0, 0, cs, apple); } finally { ctx = keep; } }, cold.on); }
+const woods = [new Map(), new Map()]; // この 1コマで つかう 木の え（おなじ 木を なんども さがさない）
+function stampTree(x, y, cs, apple) {
+  const m = woods[+apple]; let pic = m.get(cs); if (!pic?.width) m.set(cs, pic = Dw.picture(null, 'tree' + cs[0] + apple, -40, -86, 80, 116, (g) => { const keep = ctx; ctx = g; try { paintTree(0, 0, 0, cs, apple); } finally { ctx = keep; } }, cold.on));
+  ctx.drawImage(pic, x - 40, y - 86, 80, 116);
+}
 function paintTree(x, y, sh, cs, apple) {
   shadow(x + 6, y + 16, 26, 9); ctx.fillStyle = '#8a5a34'; ctx.fillRect(x - 6 + sh * 0.3, y - 22, 12, 36);
   for (const [dx, dy, r, c] of [[-14, -34, 20, 0], [14, -34, 20, 0], [0, -48, 24, 1], [-6, -54, 12, 2]]) dot(x + dx + sh, y + dy, r, cs[c]);
@@ -699,7 +714,7 @@ function draw(t) {
   ctx.setTransform(dpr * Z, 0, 0, dpr * Z, dpr * (SW / 2 - cx * Z), dpr * (SH / 2 - cy * Z));
   const x0 = Math.max(0, Math.floor((cx - vw / 2) / T) - 1), x1 = Math.min(V.W, Math.ceil((cx + vw / 2) / T) + 1), y0 = Math.max(0, Math.floor((cy - vh / 2) / T) - 1), y1 = Math.min(V.H, Math.ceil((cy + vh / 2) / T) + 2);
   const air = skySet || R.skyAt(S, now()); turn.s = seasonSet || R.season(now()); cold.on = coldSet ?? turn.s === 'winter';
-  Dw.setView(cv, cx - vw / 2, cy - vh / 2, cx + vw / 2, cy + vh / 2, dpr * Z, t); drawGround(x0, y0, x1, y1, t);
+  Dw.setView(cv, cx - vw / 2, cy - vh / 2, cx + vw / 2, cy + vh / 2, dpr * Z, t); woods[0].clear(); woods[1].clear(); drawGround(x0, y0, x1, y1, t);
   const L = [], G_ = S.garden.d, nf = nightF(), busy = new Set();
   const seat = (x, y) => { const q = seatAt(x, y); if (q && !busy.has(q.i)) { busy.add(q.i); return q; } return null; };
   for (const q of shells()) { const X = (q.i % V.W + 0.5) * T, Y = (Math.floor(q.i / V.W) + 0.6) * T; if (q.v < Gd.SHELL_N) { ctx.save(); ctx.translate(X, Y); ctx.rotate(hr(q.i) * 2 - 1); Dw.still(ctx, 'shell' + q.v % 4, -12, -12, 24, 24, (g) => shell(g, 0, 0, 10, ['#ffc4b0', '#fff3e6', '#f5a9b8', '#ffd98f'][q.v % 4])); ctx.restore(); } else drawEmoji(ctx, '🍾', X, Y + Math.sin(t / 500) * 3, 26); if (Math.sin(t / 420 + q.v * 2) > 0.93) drawEmoji(ctx, '✨', X + 10, Y - 12, 14); }
@@ -719,10 +734,10 @@ function draw(t) {
   for (let y = y0 - R.SHOP_H; y < y1; y++) for (let x = x0 - R.SHOP_W; x < x1; x++) { // おおきい ものは ひだりうえの ますで かく（がめんの そとでも）
     if (x < 0 || y < 0) continue; const i = y * V.W + x, o = V.o[i];
     if (x >= x0 - 1 && G_.has(i)) { const k = Gd.kindOf(G_.get(i)[0]); L.push([y + (k === 'pond' ? 0.05 : SIT.includes(k) ? 0.4 : 0.83), () => drawDecor(ctx, S, i, t, nf, lookOf, busy.has(i) ? swingOf(i, t) : 0)]); }
-    if (V.house.has(i)) L.push([y + R.HOUSE_H - 0.3, () => drawHouse(i, t)]);
-    else if (o === R.O.SHOP) { if (V.o[i - 1] !== R.O.SHOP && V.o[i - V.W] !== R.O.SHOP) L.push([y + R.SHOP_H - 0.4, () => drawShop(i, t)]); }
+    if (!o) continue; if (V.house.has(i)) L.push([y + R.HOUSE_H - 0.3, () => drawHouse(i, t)]);
+    else if (o === R.O.SHOP) { if (V.o[i - 1] !== R.O.SHOP && V.o[i - V.W] !== R.O.SHOP) L.push([y + R.SHOP_H - 0.4, () => drawShop(i)]); }
     else if (o === R.O.FOUNT) { if (V.o[i - 1] !== R.O.FOUNT && V.o[i - V.W] !== R.O.FOUNT) L.push([y + 1.6, () => drawFount(i, t)]); }
-    else if (o && o !== R.O.HOUSE && x >= x0 && y >= y0) L.push([y + (o === R.O.CROP ? 0.3 : 0.6), () => drawObj(i, t, tn)]);
+    else if (o !== R.O.HOUSE && x >= x0 && y >= y0) L.push([y + (o === R.O.CROP ? 0.3 : 0.6), i]);
   }
   const site=R.benchSite(V);
   L.push([site.y,()=>drawBench(ctx,site,T,bench,t,drawEmoji)]);
@@ -752,7 +767,7 @@ function draw(t) {
   }
   if(seated!==null)sitter(seated,devId,myAv);
   else { const q = !formOf(devId) && !P.path.length && !(P.swing && t - P.swing < 260) && seat(P.x, P.y); if (q) L.push([P.y, () => drawSitting(q, devId, myAv, t)]); else L.push([P.y, () => drawPlayer(P.x * T, P.y * T, myAv, colOf(devId), P.wk, P.face, true, t, P.swing)]); }
-  L.sort((a, b) => a[0] - b[0]); for (const [y, f] of L) if (y > V.H || (y > y0 - 4 && y < y1 + 8)) f(); // がめんの うえ・したに はずれた ものは かかない for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); { const n = drawBubbles(ctx, t, [[devId, P.x * T, P.y * T], ...[...others].filter(([, o]) => !(o.in >= 0)).map(([id, o]) => [id, o.x * T, o.y * T])]); if (n && !snapping) popSnd(0.4); } drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
+  L.sort((a, b) => a[0] - b[0]); for (const [y, f] of L) if (y > V.H || (y > y0 - 4 && y < y1 + 8)) typeof f === 'number' ? drawObj(f, t, tn) : f(); /* がめんの うえ・したに はずれた ものは かかない */ for (const [id, x, y, s] of kites.splice(0)) drawKite(ctx, id, x, y, s, t, kitePic(id)); drawNotes(ctx, S, t); { const n = drawBubbles(ctx, t, [[devId, P.x * T, P.y * T], ...[...others].filter(([, o]) => !(o.in >= 0)).map(([id, o]) => [id, o.x * T, o.y * T])]); if (n && !snapping) popSnd(0.4); } drawRace(ctx, t); drawSteam(ctx, S, x0, y0, x1, y1, t);
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);
@@ -762,7 +777,7 @@ function draw(t) {
   { const g = R.festOpen(V.fest, tn) ? 0.85 : trip.skyBusy(t) ? 0.8 : 0; festDark += (g - festDark) * 0.05; if (Math.abs(g - festDark) < 0.01) festDark = g; }
   trip.sky(ctx, t, cx, cy, vw, vh);
   villagers.forEach((q, v) => q && drawVillBubble(v, q, t));
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) hpBar(y * V.W + x, tn);
+  for (const i of V.hp.keys()) { const x = i % V.W, y = Math.floor(i / V.W); if (x >= x0 && x < x1 && y >= y0 && y < y1) hpBar(i, tn); }
   for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life * 2.5); dot(f.x, f.y, 4, f.c); } ctx.globalAlpha = 1;
   for (const p of hearts) if (!p.room) { ctx.globalAlpha = Math.min(1, p.life * 2); drawEmoji(ctx, '💕', p.x, p.y - (1.2 - p.life) * 50, 22); } ctx.globalAlpha = 1;
   for (const p of pop) { ctx.globalAlpha = Math.min(1, p.life * 2); const py=p.y-(1.4-p.life)*40; if(p.e==='🪙')drawCoin(ctx,p.x-10,py,26);else drawEmoji(ctx,p.e,p.x-10,py,26); ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); ctx.fillStyle = '#fff'; ctx.fillText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); } ctx.globalAlpha = 1;
@@ -952,8 +967,12 @@ function drawHouse(a, t,h=V.house.get(a)) {
   inn.forEach((e, k) => { const bx = X + HW + 10 + k * 24, by = Y + 12 + Math.sin(t / 300 + k) * 2; dot(bx, by, 13, 'rgba(255,255,255,.9)'); drawEmoji(ctx, e, bx, by, 18); });
 }
 // おみせ（SHOP_W×SHOP_H）
-function drawShop(i, t) {
-  const X = i % V.W * T, Y = Math.floor(i / V.W) * T, SW_ = R.SHOP_W * T, SH_ = R.SHOP_H * T, n = nightF(), cx = X + SW_ / 2;
+function drawShop(i) {
+  const n = nightF() > 0.3 ? 1 : 0, w = R.SHOP_W * T + 48, h = R.SHOP_H * T + 84; ctx.save(); ctx.translate(i % V.W * T, Math.floor(i / V.W) * T);
+  Dw.still(ctx, 'shop', -24, -62, w, h, (g) => { const keep = ctx; ctx = g; try { paintShop(n); } finally { ctx = keep; } }, [n, cold.on, coinReady()].join()); ctx.restore();
+}
+function paintShop(n) {
+  const X = 0, Y = 0, SW_ = R.SHOP_W * T, SH_ = R.SHOP_H * T, cx = X + SW_ / 2;
   shadow(cx, Y + SH_ - 2, SW_ * 0.54, 16);
   const wl = X + 12, wr = X + SW_ - 12, wt = Y + 22, wb = Y + SH_ - 4;
   ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.roundRect(wl, wt, wr - wl, wb - wt, 8); ctx.fill();
