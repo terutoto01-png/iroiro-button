@@ -72,3 +72,14 @@ test('みちモードの「もどす」: はたけと じぶんの みちが く
   assert.deepEqual([S().garden.p.has(free[0]), S().garden.p.has(free[1])], [false, true]); assert.equal(has(), before, 'ざいりょうが もどる'); assert.equal(a.last('gr').done, 3); assert(b.last('d') || b.last('gd'));
   a.p.x = 5; a.p.y = 5; await gd(a, { a: 'grass', l: [far] }); assert.equal(S().g[far], R.G.SOIL); await gd(a, { a: 'grass' }); f.restart(); assert.deepEqual([S().g[soil[0]], S().g[soil[1]], S().garden.p.size], [2, 3, 1]);
 });
+test('ひろばから はたけへの みちには いえを たてられない（たてる ところは どの しまにも ある）', () => {
+  for (let seed = 1; seed <= 25; seed++) { const S = R.newState(R.makeWorld(seed, 96, 80)), all = [...S.g.keys()].filter((i) => R.canBuild(S, i)); assert(all.length > 3); assert(!all.some((i) => R.houseTiles(S, i).some((j) => R.onRoad(S, j)))); }
+});
+test('おしょうがつ: おとしだまは 1ど、おみくじは 1にち 1かい・3かいめで かがみもち、7にちまで', async (t) => {
+  at('2026-12-31T14:59:30Z'); const f = fixture(t), a = await f.join('a'); Object.assign(a.p, { x: M.TREE.x, y: M.TREE.y + 1 }); const go = (k) => { a.send({ t: 'tr', a: k }); return a.last('tr'); };
+  assert.equal(M.countdown(Date.parse('2026-12-31T14:59:30Z')), 30); assert.equal(go('toshi').why, 'off');
+  at('2026-12-31T15:00:05Z'); assert(M.nyFire(Date.parse('2026-12-31T15:00:05Z'))); const m0 = a.p.money; assert.equal(go('toshi').got, 'kado'); assert.equal(a.p.money, m0 + M.TOSHI); assert.equal(go('toshi').why, 'again');
+  assert(go('kuji').money >= 100); assert.equal(go('kuji').why, 'again');
+  for (const d of ['02', '03']) { at('2027-01-' + d + 'T03:00:00Z'); assert(go('kuji').ok); } assert.equal(a.p.bag.mochi, 1); assert.equal(a.p.bag.kado, 1);
+  f.restart(); assert.equal((await f.join('a')).p.ny.n, 3); at('2027-01-07T03:00:00Z'); assert(M.nyOn(Date.parse('2027-01-07T03:00:00Z')) && !M.nyOn(Date.parse('2027-01-07T15:00:00Z')));
+});

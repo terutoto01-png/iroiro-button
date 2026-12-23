@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=27';
-import { TINTS } from './garden.js?v=5';
+import * as R from './rules.js?v=28';
+import { TINTS } from './garden.js?v=6';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -34,6 +34,28 @@ export function runTree(S, P, m, now) {
   }
   return no('item');
 }
+
+// ---- 🎍 おしょうがつ（ほんとうの 1がつ 1〜7にち。ツリーと おなじ ところ） ----
+export const nyOn = (now) => jst(now).getUTCMonth() === 0 && jst(now).getUTCDate() <= 7;
+export const KUJI = [['だいきち', 300, 'さいこうの 1ねんに なりそう！'], ['ちゅうきち', 200, 'いいこと いっぱい！'], ['しょうきち', 150, 'ちいさな しあわせ みつかるよ'], ['きち', 120, 'のんびり いこう'], ['すえきち', 100, 'これから どんどん よくなるよ']];
+export const TOSHI = 500, KUJI_MOCHI = 3; // おとしだま・おみくじ 3かいめで かがみもち
+const nyOf = (P, now) => (P.ny?.y === treeYear(now) ? P.ny : { y: treeYear(now), t: 0, d: 0, n: 0 });
+export const gotToshi = (P, now) => !!nyOf(P, now).t;
+export const drewKuji = (P, now) => nyOf(P, now).d === jst(now).getUTCDate();
+export const kujiLeft = (P, now) => Math.max(0, KUJI_MOCHI - nyOf(P, now).n);
+export function runNew(S, P, m, now) {
+  if (!nyOn(now)) return { why: 'off' }; const q = nyOf(P, now), d = jst(now).getUTCDate();
+  if (m.a === 'toshi') { if (q.t) return { why: 'again' }; P.ny = { ...q, t: 1 }; P.money += TOSHI; add(P, 'kado', 1); return { ok: 1, got: 'kado', money: TOSHI }; }
+  if (q.d === d) return { why: 'again' };
+  let id = 0; for (const c of String(P.id)) id = (id * 31 + c.charCodeAt(0)) % 99991;
+  const k = Math.min(KUJI.length - 1, Math.floor(hash(S.seed, id, q.y * 400 + d, 93) * KUJI.length)), n = q.n + 1;
+  P.ny = { ...q, d, n }; P.money += KUJI[k][1]; if (n === KUJI_MOCHI) add(P, 'mochi', 1);
+  return { ok: 1, kuji: k, money: KUJI[k][1], got: n === KUJI_MOCHI ? 'mochi' : undefined };
+}
+// としこし: 12/31 の さいごの 1ぷんは かずを かぞえ、1/1 は 0じに 1ぷんかん、そのあと 1じかんごとに 20びょう 花火。とけいで きまるので つうしんは いらない
+const DAY_REAL = 86400000;
+export const countdown = (now) => { const l = DAY_REAL - ((now + R.JST) % DAY_REAL), j = jst(now); return j.getUTCMonth() === 11 && j.getUTCDate() === 31 && l <= 60000 ? Math.ceil(l / 1000) : 0; };
+export const nyFire = (now) => { const j = jst(now); return j.getUTCMonth() === 0 && j.getUTCDate() === 1 && (now + R.JST) % 3600000 < (j.getUTCHours() ? 20000 : 60000); };
 
 // ---- 🐾 ペット ----
 // ひとり 6しゅるいまで。1ぴきが いっしょに あるき、ほかの こは いえで まっている

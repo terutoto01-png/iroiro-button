@@ -1,8 +1,8 @@
 // クリスマスツリー・かざり・ペット・おくりものの かぐ の え
-import { TINTS } from './garden.js?v=5';
-import { COATS } from './mates.js?v=2';
-import { VILL } from './rules.js?v=27';
-import { cold } from './season-art.js?v=3';
+import { TINTS } from './garden.js?v=6';
+import { COATS } from './mates.js?v=3';
+import { VILL } from './rules.js?v=28';
+import { cold } from './season-art.js?v=4';
 const TAU = Math.PI * 2, dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
 const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
@@ -77,7 +77,34 @@ export function drawPet(c, q, x, y, o = {}) {
 
 // ---- おくりものの かぐ（u = 1ますの おおきさ、(0,0) = ひだりした） ----
 const photo = (v) => (g, u) => { box(g, 0.06 * u, -0.92 * u, 0.88 * u, 0.86 * u, 0.06 * u, '#b9803f'); box(g, 0.13 * u, -0.85 * u, 0.74 * u, 0.72 * u, 0.03 * u, ['#ffe3b8', '#ffd3dc', '#cfeedd', '#c9d3f7', '#fff0a8', '#d9efc4', '#c4e8f7'][v]); oval(g, 0.5 * u, -0.15 * u, 0.33 * u, 0.1 * u, 'rgba(90,140,80,.45)'); globalThis.drawEmoji?.(g, VILL[v].e, 0.5 * u, -0.44 * u, 0.5 * u); g.save(); g.translate(0.8 * u, -0.8 * u); g.scale(u / 100, u / 100); ornament(g, 'heart', 0, 0, '#ff6f8f', 1.3); g.restore(); };
+// ---- おしょうがつ（(0,0) = あしもと） ----
+export function drawKado(c, x, y, s = 1) { // かどまつ。たかさ 74
+  c.save(); c.translate(x, y); c.scale(s, s); oval(c, 0, 1, 25, 7, 'rgba(40,40,30,.22)');
+  for (const [X, h, w] of [[-9, 56, 11], [10, 50, 11], [0, 72, 13]]) { box(c, X - w / 2, -h + 5, w, h - 8, 2, '#5aa84f'); box(c, X - w / 2 + 2, -h + 7, 3, h - 12, 1.5, '#8fd07a'); for (const j of [0.4, 0.68]) box(c, X - w / 2 - 0.5, -h * j - 6, w + 1, 2.4, 1, '#3d8240'); oval(c, X, -h + 5, w / 2, 5.4, '#f3f7d0', -0.35); oval(c, X, -h + 5, w / 4, 2.8, '#cfe0a0', -0.35); }
+  for (let k = 0; k < 9; k++) { const a = -Math.PI * (0.06 + 0.11 * k); c.strokeStyle = k % 2 ? '#2c7a4b' : '#23653e'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(Math.cos(a) * 9, -20 + Math.sin(a) * 4); c.lineTo(Math.cos(a) * 24, -20 + Math.sin(a) * 17); c.stroke(); }
+  box(c, -17, -24, 34, 25, 5, '#d9b26a'); for (let k = 0; k < 6; k++) box(c, -14 + k * 5.4, -23, 1.6, 23, 0.8, '#bd9148'); box(c, -18, -17, 36, 4, 2, '#fff7e0'); box(c, -18, -8, 36, 4, 2, '#fff7e0');
+  for (const [X, Y] of [[-13, -27], [13, -28], [-4, -31]]) { for (let k = 0; k < 5; k++) { const a = k * TAU / 5; dot(c, X + Math.cos(a) * 3.4, Y + Math.sin(a) * 3.4, 2.7, '#ee4f63'); } dot(c, X, Y, 2, '#ffe07a'); }
+  c.restore();
+}
+export function drawMochi(c, x, y, s = 1) { // かがみもち。たかさ 58
+  c.save(); c.translate(x, y); c.scale(s, s); oval(c, 0, 1, 28, 6, 'rgba(40,40,30,.2)'); poly(c, '#c98f52', -17, -14, 17, -14, 20, 0, -20, 0); dot(c, 0, -7, 4, '#8a5a32'); box(c, -27, -19, 54, 7, 2, '#e2ad6c');
+  poly(c, '#fff', -20, -19, 20, -19, 13, -7, 0, -13, -13, -7); c.strokeStyle = '#e5484d'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-17, -18); c.lineTo(-12, -9.5); c.moveTo(17, -18); c.lineTo(12, -9.5); c.stroke();
+  oval(c, 0, -27, 23, 9.5, '#e9e2d4'); oval(c, 0, -28.5, 23, 9, '#fffdf6'); oval(c, 0, -39, 16.5, 7.6, '#e9e2d4'); oval(c, 0, -40.5, 16.5, 7.2, '#fffdf6');
+  dot(c, 0, -51, 7.6, '#f5912e'); oval(c, -2.6, -54, 2.4, 1.7, 'rgba(255,255,255,.6)', -0.6); oval(c, 6, -58.5, 5.4, 2.5, '#4c9a4c', -0.35); box(c, -0.8, -60.5, 1.8, 4, 0.8, '#7b4f30'); c.restore();
+}
+export function drawNew(c, t, ask = [0, 0]) { // ひろばの おしょうがつ かざり。ask = [おとしだま, おみくじ] が まだ なら 1
+  oval(c, 0, 4, 84, 17, 'rgba(40,40,30,.2)'); box(c, -50, -30, 100, 34, 5, '#a83a35'); box(c, -54, -36, 108, 13, 5, '#d9504a'); box(c, -54, -36, 108, 4, 2, '#f07b70');
+  for (const X of [-46, 46]) { box(c, X - 3, -130, 6, 98, 2, '#b8483f'); } box(c, -62, -140, 124, 11, 5, '#d9504a'); box(c, -56, -122, 112, 6, 2, '#b8483f');
+  c.strokeStyle = '#e4c885'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-42, -114); c.quadraticCurveTo(0, -96, 42, -114); c.stroke(); for (const X of [-24, 0, 24]) { const Y = -105 + (X ? -3 : 0), w = Math.sin(t / 700 + X) * 2; poly(c, '#fff', X - 4, Y, X + 4, Y, X + 1 + w, Y + 8, X + 6 + w, Y + 8, X + w, Y + 19, X - 5 + w, Y + 10, X - 1, Y + 9); }
+  drawMochi(c, -20, -34, 0.95);
+  const hop = ask[1] ? Math.sin(t / 130) * Math.max(0, Math.sin(t / 900)) * 0.09 : 0; c.save(); c.translate(26, -34); c.rotate(hop); box(c, -13, -38, 26, 38, 4, '#8a5a32'); box(c, -13, -38, 26, 7, 3, '#b0774a'); box(c, -3, -46, 2.6, 11, 1, '#f3deb0'); box(c, 1.4, -49, 2.6, 13, 1, '#f3deb0'); box(c, -8, -27, 16, 21, 2, '#fff7e0'); starShape(c, 0, -16.5, 6, '#e5484d'); c.restore();
+  drawKado(c, -72, 8, 1.12); drawKado(c, 72, 8, 1.12);
+  if (ask[0]) { const h = Math.abs(Math.sin(t / 260)) * 6; box(c, -13, -4 - h, 26, 18, 2.5, '#fffaf0'); box(c, -13, -4 - h, 26, 5, 2, '#e5484d'); dot(c, 0, 6 - h, 3.4, '#e5484d'); }
+}
+
 export const MATE_ART = {
+  kado(g, u) { drawKado(g, 0.5 * u, -0.06 * u, u * 1.4 / 76); },
+  mochi(g, u) { drawMochi(g, 0.5 * u, -0.1 * u, u * 0.9 / 58); },
   mtree(g, u, o) { g.save(); g.translate(0.5 * u, -0.04 * u); const s = u * 1.42 / 215; g.scale(s, s); const was = cold.on; cold.on = false; drawTree(g, { o: [['ball', -0.6, 0.8, 0], ['ball', 0.5, 0.55, 5], ['heart', -0.2, 0.45, 7], ['star', 0.4, 0.9, 2], ['ball', 0.1, 0.72, 2]].map(([k, x, y, c], id) => ({ id: id + 1, k, x, y, c })), top: 2, li: o.on === false ? 3 : 0 }, o.t || 0, [2, 2]); cold.on = was; g.restore(); },
   globe(g, u, o) { box(g, 0.16 * u, -0.26 * u, 0.68 * u, 0.24 * u, 0.06 * u, '#a5443c'); box(g, 0.22 * u, -0.32 * u, 0.56 * u, 0.1 * u, 0.04 * u, '#d9a82e'); dot(g, 0.5 * u, -0.64 * u, 0.36 * u, '#8fc6ea'); g.save(); g.beginPath(); g.arc(0.5 * u, -0.64 * u, 0.35 * u, 0, TAU); g.clip(); oval(g, 0.5 * u, -0.32 * u, 0.4 * u, 0.16 * u, '#fff'); dot(g, 0.44 * u, -0.5 * u, 0.1 * u, '#fff'); dot(g, 0.44 * u, -0.65 * u, 0.07 * u, '#fff'); poly(g, '#e8564a', 0.38 * u, -0.7 * u, 0.5 * u, -0.7 * u, 0.45 * u, -0.83 * u); poly(g, '#27835a', 0.58 * u, -0.42 * u, 0.78 * u, -0.42 * u, 0.68 * u, -0.72 * u); for (let k = 0; k < 9; k++) dot(g, (0.2 + ((k * 0.37) % 0.6)) * u, (-0.96 + (((o.t || 0) / 5000 + k * 0.13) % 0.62)) * u, 0.014 * u, '#fff'); g.restore(); oval(g, 0.37 * u, -0.8 * u, 0.1 * u, 0.06 * u, 'rgba(255,255,255,.6)', -0.7); },
   fr0(g, u) { box(g, 0.2 * u, -0.16 * u, 0.12 * u, 0.16 * u, 0.03 * u, '#7b4f30'); box(g, 0.68 * u, -0.16 * u, 0.12 * u, 0.16 * u, 0.03 * u, '#7b4f30'); oval(g, 0.5 * u, -0.34 * u, 0.38 * u, 0.26 * u, '#c98545'); oval(g, 0.42 * u, -0.38 * u, 0.12 * u, 0.09 * u, 'rgba(255,255,255,.25)'); oval(g, 0.5 * u, -0.54 * u, 0.42 * u, 0.15 * u, '#7b5232'); oval(g, 0.5 * u, -0.57 * u, 0.34 * u, 0.1 * u, '#95683f'); box(g, 0.47 * u, -0.8 * u, 0.06 * u, 0.2 * u, 0.02 * u, '#7b5232'); },
@@ -89,4 +116,4 @@ export const MATE_ART = {
   fr6(g, u) { oval(g, 0.5 * u, -0.12 * u, 0.4 * u, 0.12 * u, '#c9789a'); for (let k = 0; k < 7; k++) { const a = -Math.PI * (0.08 + k * 0.14); g.save(); g.translate(0.5 * u, -0.22 * u); g.rotate(a + Math.PI / 2); oval(g, 0, -0.36 * u, 0.11 * u, 0.38 * u, k % 2 ? '#ffb3cf' : '#ffc9dd'); g.restore(); } oval(g, 0.5 * u, -0.24 * u, 0.42 * u, 0.15 * u, '#fff0f5'); oval(g, 0.5 * u, -0.28 * u, 0.34 * u, 0.1 * u, '#ffe0ec'); dot(g, 0.86 * u, -0.2 * u, 0.05 * u, '#fff'); },
 };
 for (let v = 0; v < 7; v++) MATE_ART['ph' + v] = photo(v);
-export const MATE_H = { mtree: 1.5, globe: 1.04, fr0: 0.84, fr1: 1.22, fr2: 0.74, fr3: 1.2, fr4: 1.4, fr5: 1.18, fr6: 1 }; for (let v = 0; v < 7; v++) MATE_H['ph' + v] = 0.96;
+export const MATE_H = { kado: 1.5, mochi: 1.08, mtree: 1.5, globe: 1.04, fr0: 0.84, fr1: 1.22, fr2: 0.74, fr3: 1.2, fr4: 1.4, fr5: 1.18, fr6: 1 }; for (let v = 0; v < 7; v++) MATE_H['ph' + v] = 0.96;

@@ -1,7 +1,7 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=5';
-import { coinHTML } from './coin.js?v=3';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=5';
+import * as G from './garden.js?v=6';
+import { coinHTML } from './coin.js?v=4';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=6';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
 const TABS = {

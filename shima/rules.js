@@ -100,7 +100,7 @@ export const ITEMS = {
   taiko: { e: '🥁', p: 360, fur: 1, w: 1, h: 1, use: 'drum', fest: 1200 },
   myagura: { e: '🏮', p: 750, fur: 1, w: 2, h: 1, fest: 2500 },
   // クリスマスと なかよしの おくりもの（うっていない。え = mate-art.js）
-  mtree: { e: '🎄', p: 200, fur: 1, w: 1, h: 1, use: 'lamp' }, globe: { e: '⛄', p: 260, fur: 1, w: 1, h: 1 },
+  mtree: { e: '🎄', p: 200, fur: 1, w: 1, h: 1, use: 'lamp' }, globe: { e: '⛄', p: 260, fur: 1, w: 1, h: 1 }, kado: { e: '🎍', p: 220, fur: 1, w: 1, h: 1 }, mochi: { e: '🍊', p: 220, fur: 1, w: 1, h: 1 },
   fr0: { e: '🌰', p: 150, fur: 1, w: 1, h: 1, use: 'sit' }, fr1: { e: '🌵', p: 150, fur: 1, w: 1, h: 1 }, fr2: { e: '🪷', p: 150, fur: 1, w: 1, h: 1 }, fr3: { e: '🌙', p: 150, fur: 1, w: 1, h: 1, use: 'lamp' }, fr4: { e: '🌻', p: 150, fur: 1, w: 1, h: 1 }, fr5: { e: '🌿', p: 150, fur: 1, w: 2, h: 1, use: 'sit' }, fr6: { e: '🐚', p: 150, fur: 1, w: 1, h: 1, use: 'sit' },
   ph0: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph1: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph2: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph3: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph4: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph5: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph6: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 },
   // かべがみ・ゆか（deco。はると まえの ものは かばんに もどる）
@@ -156,7 +156,7 @@ export const DEX = [
   { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
   { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['gold_blade','金のつるぎ'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
 ];
-DEX.push({ title: '💛 おくりもの', hint: 'じゅうにんと なかよく なる・クリスマス', items: [['fr0','どんぐりの いす'],['fr1','さぼてん'],['fr2','すいれんばち'],['fr3','つきの ランプ'],['fr4','ひまわり'],['fr5','ハンモック'],['fr6','かいがらの いす'],['ph0','リスさんの しゃしん'],['ph1','ハリネズミさんの しゃしん'],['ph2','カメさんの しゃしん'],['ph3','フクロウさんの しゃしん'],['ph4','ハムスターさんの しゃしん'],['ph5','ナマケモノさんの しゃしん'],['ph6','カワウソさんの しゃしん'],['mtree','ミニツリー'],['globe','スノードーム']] });
+DEX.push({ title: '💛 おくりもの', hint: 'じゅうにんと なかよく なる・クリスマス・おしょうがつ', items: [['fr0','どんぐりの いす'],['fr1','さぼてん'],['fr2','すいれんばち'],['fr3','つきの ランプ'],['fr4','ひまわり'],['fr5','ハンモック'],['fr6','かいがらの いす'],['ph0','リスさんの しゃしん'],['ph1','ハリネズミさんの しゃしん'],['ph2','カメさんの しゃしん'],['ph3','フクロウさんの しゃしん'],['ph4','ハムスターさんの しゃしん'],['ph5','ナマケモノさんの しゃしん'],['ph6','カワウソさんの しゃしん'],['mtree','ミニツリー'],['globe','スノードーム'],['kado','かどまつ'],['mochi','かがみもち']] });
 export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;
@@ -705,9 +705,11 @@ export const houseOf = (S, id) => { for (const [i, h] of S.house) if (h.own === 
 export const houseTiles = (S, i) => { const out = []; for (let y = 0; y < HOUSE_H; y++) for (let x = 0; x < HOUSE_W; x++) out.push(i + y * S.W + x); return out; };
 export const houseDoor = (S, i) => [i + HOUSE_H * S.W + 1, i + HOUSE_H * S.W + 2]; // げんかんの まえの ます
 export const houseAt = (S, i) => { if (S.o[i] !== O.HOUSE) return -1; for (let y = 0; y < HOUSE_H; y++) for (let x = 0; x < HOUSE_W; x++) { const a = i - y * S.W - x; if (tx(S, i) - x >= 0 && S.house.has(a)) return a; } return -1; };
+// ひろばから はたけへの まっすぐな みち（plaza.js の えと おなじ ます）。みんなの みちなので いえは たてない
+export const onRoad = (S, j) => { const x = tx(S, j) - S.W / 2, y = ty(S, j) - S.H / 2; return (x === 0 || x === -1) && y >= 2 && y < 12; };
 export function canBuild(S, i) {
   const x = tx(S, i), y = ty(S, i); if (x < 1 || y < 2 || x + HOUSE_W + 1 > S.W || y + HOUSE_H + 2 > S.H) return false;
-  for (const j of houseTiles(S, i)) if (S.g[j] !== G.GRASS || S.o[j] !== O.NONE) return false;
+  for (const j of houseTiles(S, i)) if (S.g[j] !== G.GRASS || S.o[j] !== O.NONE || onRoad(S, j)) return false;
   for (let yy = Math.max(0, y - YARD); yy < Math.min(S.H, y + HOUSE_H + YARD); yy++) for (let xx = Math.max(0, x - YARD); xx < Math.min(S.W, x + HOUSE_W + YARD); xx++) {
     const o = S.o[yy * S.W + xx]; if (o === O.HOUSE || o === O.SHOP) return false; // となりの いえとは はなす
   }

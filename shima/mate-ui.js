@@ -1,14 +1,14 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=27';
-import * as M from './mates.js?v=2';
-import { TINTS } from './garden.js?v=5';
-import { itemIcon } from './art.js?v=11';
-import { coinHTML } from './coin.js?v=3';
-import { drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=2';
+import * as R from './rules.js?v=28';
+import * as M from './mates.js?v=3';
+import { TINTS } from './garden.js?v=6';
+import { itemIcon } from './art.js?v=12';
+import { coinHTML } from './coin.js?v=4';
+import { drawNew, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=3';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
-export function mateView({ state, bag, send, act, notice, sound, now, id, player, room, others, at, emoji, ui, task, stop, cheer, free, night, who }) {
+export function mateView({ state, bag, send, act, notice, sound, now, id, player, room, others, at, emoji, ui, task, stop, cheer, free, night, who, fire }) {
   const sheet = document.querySelector('#voyage article'), pets = new Map(), sims = new Map();
   const el = (tag, cls, html, to) => { const q = document.createElement(tag); if (cls) q.className = cls; if (html !== undefined) q.innerHTML = html; (to || sheet).append(q); return q; };
   const btn = (to, text, on, cls) => ui.button(to, text, on, cls), dist = (x, y) => Math.hypot(player.x - x, player.y - y);
@@ -40,7 +40,19 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     else { const row = el('div', 'choices'); M.LIGHTS.forEach((c, k) => btn(row, c, () => { send({ t: 'tr', a: 'set', li: k }); sound.pop(); }, S().tree.li === k ? 'sel' : '')); }
     ui.label(tab === 'orn' ? 'ツリーを おすと つくよ。じぶんの かざりは おすと とれる　' + n + '/' + M.TREE_EACH : 'みんなの ツリーに つくよ');
   }
-  function goTree() { stop(); if (!task({ i: Math.floor(M.TREE.y) * S().W + Math.floor(M.TREE.x), r: 2.4, go: tree })) notice('とおれないよ'); }
+  // ---- 🎍 おしょうがつ ----
+  const nyOn = () => M.nyOn(now()), asks = () => [M.gotToshi(bag(), now()) ? 0 : 1, M.drewKuji(bag(), now()) ? 0 : 1];
+  function newYear() {
+    ui.frame('ny', '🎍 あけまして おめでとう'); canvas(VW, 330, 'treePic nyPic'); const [a, b] = asks(), left = M.kujiLeft(bag(), now());
+    const row = el('div', 'choices'); btn(row, a ? '💌 おとしだまを もらう' : '💌 おとしだまは もらったよ', () => { send({ t: 'tr', a: 'toshi' }); }, a ? 'ok' : '').disabled = !a; btn(row, b ? '🥢 おみくじを ひく' : '🥢 おみくじは また あした', () => { send({ t: 'tr', a: 'kuji' }); }, b ? 'ok' : '').disabled = !b;
+    ui.label('1がつ 7にちまで。おみくじは 1にち 1かい' + (left ? '　あと ' + left + 'かい ひくと かがみもち' : ''));
+  }
+  let lastFire = -1, lastTick = 0;
+  function yearSky(c, w, h) { // としこしの かずと 花火
+    const n = M.countdown(now()); if (n) { if (n <= 10 && n !== lastTick) { lastTick = n; sound.pop(); } const big = n <= 10, s = big ? Math.min(w, h) * 0.3 : 26, y = big ? h * 0.36 : Math.max(118, h * 0.2), text = big ? n : 'あたらしい としまで ' + n; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.font = '900 ' + s + 'px system-ui'; c.lineWidth = s * 0.16; c.strokeStyle = 'rgba(60,40,80,.7)'; c.strokeText(text, w / 2, y); c.fillStyle = '#ffe27a'; c.fillText(text, w / 2, y); c.restore(); return; }
+    if (!M.nyFire(now())) return; const k = Math.floor(now() / 900); if (k === lastFire) return; lastFire = k; fire({ k: ['s', 'big', 'heart', 's', 'big'][k % 5], seed: k % 1e6 });
+  }
+  function goTree() { stop(); if (!task({ i: Math.floor(M.TREE.y) * S().W + Math.floor(M.TREE.x), r: 2.4, go: () => (nyOn() ? newYear() : tree()) })) notice('とおれないよ'); }
 
   // ---- 🐾 ペット ----
   let digging = null, wagT = -9999, lastDay = -1;
@@ -75,7 +87,7 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     const ex = gx - q.x, ey = gy - q.y, e = Math.hypot(ex, ey), sp = Math.min(e, dt * Math.max(2, e * 5) * fast); if (e > 0.06) { q.x += ex / e * sp; q.y += ey / e * sp; if (Math.abs(ex) > 0.05) q.face = ex > 0 ? 1 : -1; q.wk += sp; q.go = sp > 0.004; } else q.go = false; return q;
   }
   function draw(c, t, Ls) {
-    const s = S(), n = night(); if (treeOn()) Ls.push([M.TREE.y + 0.2, () => { c.save(); c.translate(M.TREE.x * T, M.TREE.y * T + 6); drawTree(c, s.tree, t, gifts()); c.restore(); }]);
+    const s = S(), n = night(); if (treeOn()) Ls.push([M.TREE.y + 0.2, () => { c.save(); c.translate(M.TREE.x * T, M.TREE.y * T + 6); drawTree(c, s.tree, t, gifts()); c.restore(); }]); else if (nyOn()) Ls.push([M.TREE.y + 0.2, () => { c.save(); c.translate(M.TREE.x * T, M.TREE.y * T + 6); drawNew(c, t, asks()); c.restore(); }]);
     const day = R.dayOf(now()); if (mine() && day !== lastDay && s.day === day) { lastDay = day; if (bag().dig?.day !== day) send({ t: 'pet', a: 'sniff' }); }
     for (const q of spots()) if (dist(q.x, q.y) < 6) Ls.push([q.y - 0.3, () => { const X = q.x * T, Y = q.y * T; c.fillStyle = 'rgba(120,80,45,.55)'; c.beginPath(); c.ellipse(X, Y + 5, 17, 8, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,250,220,.9)'; c.lineWidth = 3.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(X - 6, Y); c.lineTo(X + 6, Y + 9); c.moveTo(X + 6, Y); c.lineTo(X - 6, Y + 9); c.stroke(); if (Math.sin(t / 260 + q.v) > 0) emoji(c, '✨', X + 14, Y - 12, 17); }]);
     if (digging) { const f = t - digging.t; if (f > 1300 && !digging.sent) { digging.sent = 1; send({ t: 'pet', a: 'dig', v: digging.v }); } if (f > 4000) digging = null; }
@@ -85,9 +97,9 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
       Ls.push([q.y, () => { drawPet(c, p, q.x * T, q.y * T, { t, face: q.face, wk: q.go ? q.wk : 0, sit: !q.go, dig: dg, wag: q.find || (pid === id && t - wagT < 1600), k: 1.2 }); if (dg) for (let k = 0; k < 4; k++) { const u = (t / 300 + k / 4) % 1; c.fillStyle = '#94683f'; c.beginPath(); c.arc(q.x * T + 14 + q.face * u * 16 + k * 3, q.y * T - Math.sin(u * 3.1) * 24, 3, 0, 7); c.fill(); } else if (q.find && !q.go) emoji(c, '❗', q.x * T + 8, q.y * T - 46 + Math.sin(t / 130) * 3, 20); }]);
     }
   }
-  function lights(glow, n) { if (!treeOn()) return; const s = S().tree; glow(M.TREE.x * T, M.TREE.y * T - 185, 62, 0.22 * n); if (s.li < 3) glow(M.TREE.x * T, M.TREE.y * T - 80, 170, 0.32 * n); }
+  function lights(glow, n) { if (nyOn()) glow(M.TREE.x * T, M.TREE.y * T - 60, 150, 0.4 * n); if (!treeOn()) return; const s = S().tree; glow(M.TREE.x * T, M.TREE.y * T - 185, 62, 0.22 * n); if (s.li < 3) glow(M.TREE.x * T, M.TREE.y * T - 80, 170, 0.32 * n); }
   function sky(c, t, w, h) { // 24・25にちの サンタ（とけいで きまるので みんな おなじ ときに みえる）
-    if (!M.eve(now())) return; const u = (now() % 75000) / 14000; if (u > 1) return; const x = w + 180 - u * (w + 460), y = h * 0.24 - Math.sin(u * 3.1) * h * 0.08;
+    yearSky(c, w, h); if (!M.eve(now())) return; const u = (now() % 75000) / 14000; if (u > 1) return; const x = w + 180 - u * (w + 460), y = h * 0.24 - Math.sin(u * 3.1) * h * 0.08;
     for (let k = 0; k < 3; k++) emoji(c, '🦌', x + k * 44, y + Math.sin(t / 150 + k) * 5, 36); c.strokeStyle = '#a5443c'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 100, y + 6); c.lineTo(x + 160, y + 10); c.stroke(); emoji(c, '🛷', x + 176, y + 12, 46); emoji(c, '🎅', x + 176, y - 14, 36); for (let k = 0; k < 9; k++) emoji(c, '✨', x + 210 + k * 22, y + 12 + Math.sin(t / 200 + k) * 9, 15 - k);
   }
 
@@ -97,7 +109,7 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
   const gave = (v) => bag().gv?.[v] === R.dayOf(now());
   function words(v) {
     const s = S(), w = R.skyAt(s, now()), l = lvOf(v), love = R.VILL[v].love, own = [['きのみを どこに うめたか わすれちゃった', 'しっぽが あると あったかいよ'], ['まるまると ころがるのが とくい！', 'とげとげ だけど やさしいよ'], ['ゆっくり いくのが すきなんだ', 'こうらの なかは しずかだよ'], ['よるの ほうが よく みえるんだ', 'ほしが きれいな しまだね'], ['ほっぺに いっぱい はいるよ', 'ぐるぐる はしるの だいすき！'], ['……ねむいなあ', 'ゆっくり おいで……'], ['きょうは なに つれるかな', 'いしを てで ころがすのが すき']][v];
-    const out = [...own, ...own]; if (w.k === 'snow') out.push('ゆきだ！　ゆきだるま つくろうよ', 'てが つめたいね'); if (w.k === 'rain' && w.f) out.push('あめの あとは にじが でるかも', 'はたけが よろこんでるね'); if (treeOn()) out.push('ツリー、きれいだね！', 'サンタさん くるかな？');
+    const out = [...own, ...own]; if (w.k === 'snow') out.push('ゆきだ！　ゆきだるま つくろうよ', 'てが つめたいね'); if (w.k === 'rain' && w.f) out.push('あめの あとは にじが でるかも', 'はたけが よろこんでるね'); if (treeOn()) out.push('ツリー、きれいだね！', 'サンタさん くるかな？'); if (nyOn()) out.push('あけまして おめでとう！', 'おもち たべた？', 'おみくじ、なにが でた？');
     if (R.festOpen(s.fest, now())) out.push('おまつり たのしいね！'); if (mine()) out.push('その子、かわいいね！', 'ペットは たからものの においが わかるんだって'); if (s.stalls?.size) out.push('おみせ、のぞいて みたよ'); if (!mine()) out.push('🎒の 🐾から ペットを おむかえ できるよ', '🎒の 🐾から ペットを おむかえ できるよ'); if (l >= 1) out.push('じつはね、' + nameOf(love[0]) + 'が だいすき'); if (l >= 2) out.push(nameOf(love[1]) + 'も すきなんだ', 'こんど おうちに あそびに いくね'); if (l >= 4) out.push('きみと あえて よかった！', 'ずっと ともだちだよ'); return pick(out);
   }
   function meet(v, fresh = true) { // v と むきあった
@@ -137,7 +149,7 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
   function roomTap(x, y) { const q = roomNow.find((e) => Math.hypot(e.x - x, e.y - y - 0.1) < 0.6); if (!q) return false; if (q.pet) { pat(); cheer(q.x, q.y, 5, 0, true); } else meet(q.v); return true; }
 
   function tap(x, y) {
-    if (treeOn() && Math.abs(x - M.TREE.x) < 1.35 && y < M.TREE.y + 0.4 && y > M.TREE.y - 4) { goTree(); return true; }
+    if ((treeOn() || nyOn()) && Math.abs(x - M.TREE.x) < 1.35 && y < M.TREE.y + 0.4 && y > M.TREE.y - 4) { goTree(); return true; }
     for (const q of spots()) if (Math.hypot(x - q.x, y - q.y) < 0.75 && dist(q.x, q.y) < 6.5) { goDig(q); return true; }
     const p = sims.get(id); if (p && mine() && Math.hypot(x - p.x, y - p.y + 0.35) < 0.55) { const n = nearest(); if (n && n[1] < 8) goDig(n[0]); else pat(); return true; }
     for (const [pid, q] of sims) if (pid !== id && pets.has(pid) && Math.hypot(x - q.x, y - q.y + 0.35) < 0.5) { cheer(q.x, q.y, 3); sound.pop(); return true; }
@@ -148,8 +160,9 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     if (m.t === 'folk') { s.folk = m.folk; if (m.come !== undefined) { const v = R.VILL[m.come]; sound.yay(); notice('🎉 ' + v.e + ' ' + v.name + 'が ひっこして きたよ！'); } if (ui.page === 'folk') folk(); return 'rebuild'; }
     if (m.t === 'tr') {
       if (m.tree) s.tree = m.tree; if (m.put) { s.tree.o.push(m.put); if (m.put.own === id) hold = null; } if (m.del) s.tree.o = s.tree.o.filter((e) => e.id !== m.del); if (m.set) Object.assign(s.tree, m.set);
+      if (m.why && (m.a === 'toshi' || m.a === 'kuji')) { notice({ far: 'もうすこし ちかくへ', again: 'もう もらったよ' }[m.why] || 'おしょうがつは おわったよ'); return; }
       if (m.why) { hold = null; notice({ far: 'もうすこし ちかくへ', full: '🎄 かざりで いっぱい！', each: 'ひとり ' + M.TREE_EACH + 'こ まで。じぶんの かざりを とって みよう', wait: '🎁 まだ あけられないよ', again: '🎁 もう あけたよ' }[m.why] || 'もういちど'); return; }
-      if (m.got) { sound.yay(); ui.frame('let', '🎁 メリークリスマス！'); const g = el('div', 'gotRow big'), a = el('div', '', undefined, g); a.append(face(m.got)); el('small', '', nameOf(m.got), a); el('div', '', '<span>' + coinHTML + '</span><small>＋' + m.money + '</small>', g); btn(ui.footer(), 'やったー！', tree, 'ok'); return; }
+      if (m.got || m.kuji !== undefined) { sound.yay(); if (m.kuji !== undefined) { const q = M.KUJI[m.kuji]; ui.frame('let', '🥢 おみくじ'); const p = el('div', 'letter kuji'); el('b', '', q[0], p); el('p', '', q[2], p); } else ui.frame('let', nyOn() ? '💌 おとしだま' : '🎁 メリークリスマス！'); const g = el('div', 'gotRow big'), a = m.got && el('div', '', undefined, g); if (a) { a.append(face(m.got)); el('small', '', nameOf(m.got), a); } el('div', '', '<span>' + coinHTML + '</span><small>＋' + m.money + '</small>', g); btn(ui.footer(), 'やったー！', nyOn() ? newYear : tree, 'ok'); return; }
       if (ui.page === 'tree') { const y = sheet.scrollTop; tree(); sheet.scrollTop = y; } return;
     }
     if (m.id) { m.q ? pets.set(m.id, m.q) : pets.delete(m.id); return; }
@@ -160,7 +173,8 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
   }
   function tick(t) {
     const cv = sheet.querySelector('.treePic, .petPic'); if (!cv || document.querySelector('#voyage').hidden) return; const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
-    if (cv.classList.contains('treePic')) { if (!treeOn()) return ui.close(); const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#26356f'); g.addColorStop(0.8, '#5b6fb5'); g.addColorStop(0.81, '#eef5fd'); c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, VW, VH, 26); c.fill(); for (let k = 0; k < 26; k++) { c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc((k * 97) % VW + Math.sin(t / 900 + k) * 8, ((k * 61 + t / 34) % (VH - 60)), 1.6 + (k % 3), 0, 7); c.fill(); } c.translate(VX, VY); c.scale(VK, VK); drawTree(c, hold ? { ...S().tree, o: [...S().tree.o, hold] } : S().tree, t, gifts()); }
+    if (cv.classList.contains('nyPic')) { if (!nyOn()) return ui.close(); const g = c.createLinearGradient(0, 0, 0, 330); g.addColorStop(0, '#ffcf8a'); g.addColorStop(0.76, '#ffeccb'); g.addColorStop(0.77, '#e9cfae'); c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, VW, 330, 26); c.fill(); c.fillStyle = 'rgba(240,90,70,.75)'; c.beginPath(); c.arc(VX, 128, 92, 0, 7); c.fill(); c.translate(VX, 292); c.scale(1.85, 1.85); drawNew(c, t, asks()); }
+    else if (cv.classList.contains('treePic')) { if (!treeOn()) return ui.close(); const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#26356f'); g.addColorStop(0.8, '#5b6fb5'); g.addColorStop(0.81, '#eef5fd'); c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, VW, VH, 26); c.fill(); for (let k = 0; k < 26; k++) { c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc((k * 97) % VW + Math.sin(t / 900 + k) * 8, ((k * 61 + t / 34) % (VH - 60)), 1.6 + (k % 3), 0, 7); c.fill(); } c.translate(VX, VY); c.scale(VK, VK); drawTree(c, hold ? { ...S().tree, o: [...S().tree.o, hold] } : S().tree, t, gifts()); }
     else if (mine()) { c.fillStyle = '#d8efc0'; c.beginPath(); c.roundRect(0, 0, 400, 230, 24); c.fill(); c.fillStyle = '#c3e2a4'; c.beginPath(); c.ellipse(200, 200, 150, 24, 0, 0, 7); c.fill(); const w = t - wagT < 1600; drawPet(c, mine(), 190, 200 - (w ? Math.abs(Math.sin(t / 130)) * 16 : 0), { t, k: 4.3, sit: 1, wag: w }); if (w) for (let k = 0; k < 4; k++) emoji(c, '💛', 110 + k * 62, 90 - ((t - wagT) / 1600) * 60 + (k % 2) * 22, 32); }
   }
   return { draw, drawRoom, roomTap, tap, tick, lights, sky, message, meet, folk, pet: () => petUi(), tree, goTree, sims, pets, spots, goDig, get vill() { return vill; }, load(m) { pets.clear(); for (const [k, q] of m.pets || []) if (k !== id) pets.set(k, q); const s = S(); s.tree = m.tree; s.folk = m.vfolk; lastDay = -1; digging = null; } };

@@ -22,8 +22,8 @@ export class Mates {
     if (F.n < R.MOVE_IN.length && F.pts >= R.MOVE_IN[F.n]) { F.n++; this.w.all({ t: 'folk', folk: F, come: 2 + F.n }); }
   }
   tree(ws, P, m, now) {
-    const w = this.w, S = w.S, r = P.in >= 0 || Math.hypot(P.x - M.TREE.x, P.y - M.TREE.y) > 3.4 ? { why: 'far' } : M.runTree(S, P, m, now);
-    if (!r.ok || r.got) { if (r.got) { w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); } return w.send(ws, { t: 'tr', a: m.a, ...r, me: w.mine(P) }); }
+    const w = this.w, S = w.S, r = P.in >= 0 || Math.hypot(P.x - M.TREE.x, P.y - M.TREE.y) > 3.4 ? { why: 'far' } : m.a === 'toshi' || m.a === 'kuji' ? M.runNew(S, P, m, now) : M.runTree(S, P, m, now);
+    if (!r.ok || r.money) { if (r.money) { w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); } return w.send(ws, { t: 'tr', a: m.a, ...r, me: w.mine(P) }); }
     this.save('tree'); w.all({ t: 'tr', put: r.put, del: r.del, set: r.set });
   }
   pet(ws, P, m, now) {

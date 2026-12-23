@@ -1,24 +1,25 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=15';
-import * as R from './rules.js?v=27';
-import { voyage } from './voyage.js?v=34';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=3';
-import * as A from './art.js?v=11';
-import { drawForage, isArt, watchText } from './forage-art.js?v=5';
+import {meals} from './meals.js?v=16';
+import * as R from './rules.js?v=28';
+import { voyage } from './voyage.js?v=35';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=4';
+import * as A from './art.js?v=12';
+import { drawForage, isArt, watchText } from './forage-art.js?v=6';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=5';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=5';
-import { atelier } from './atelier.js?v=5';
-import {plaza,drawBench} from './plaza.js?v=5';
-import { lifeView } from './life-ui.js?v=3';
-import * as Lf from './life.js?v=3';
-import { mateView } from './mate-ui.js?v=2';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=3';
+import * as Gd from './garden.js?v=6';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=6';
+import { atelier } from './atelier.js?v=6';
+import {plaza,drawBench} from './plaza.js?v=6';
+import { lifeView } from './life-ui.js?v=4';
+import * as Lf from './life.js?v=4';
+import { mateView } from './mate-ui.js?v=3';
+import { guide as makeGuide } from './guide.js?v=2';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=4';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -142,7 +143,7 @@ function onMsg(m) {
     bench=m.bench; seated=null; IP.pose=null;
     sendMv(); if(P.inside>=0)sendPose();
     announceBench();trip.welcome(m.coast);
-    pending = []; rebuild(); bagUi(); return;
+    pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); return;
   }
   if (!S) return;
   if (['tr', 'pet', 'folk'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
@@ -235,7 +236,7 @@ function act(a) {
   const Q = { ...Vme, bag: { ...Vme.bag }, gv: { ...Vme.gv }, x: P.x, y: P.y, in: P.inside }, res = R.apply(R.cloneState(V), Q, a, t);
   if (!res.ok) return res;
   pending.push({ n, a, t, x: P.x, y: P.y, in: P.inside }); send({ t: 'do', n, ...a });
-  rebuild(); fxFor(a, res); return res;
+  rebuild(); fxFor(a, res); if (res.ok && (a.a !== 'hit' || res.broke)) guide?.did(a.a); return res;
 }
 
 let pendingBuild=-1, seated=null, bench, nextPose=0;
@@ -617,7 +618,7 @@ function hud(t) {
 // ---- いえ（しまの うえ） ----
 let ghost = null;
 const tip=document.querySelector('#tip'),project=document.querySelector('#project'),confirmBar=document.querySelector('#confirm');
-let tipTimer, plan=null, lots=[], lot=0, focus=null, pendingFurniture=null;
+let guide=null, tipTimer, plan=null, lots=[], lot=0, focus=null, pendingFurniture=null;
 function notice(text){
   moneyText(tip,text);tip.hidden=false;clearTimeout(tipTimer);tipTimer=setTimeout(()=>tip.hidden=true,2600);
 }
@@ -1290,12 +1291,12 @@ const up = e => { if (painting === e.pointerId) { painting = null; craft.up(); }
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])addEventListener(ev,up,true);
 
 // ---- まわす ----
-let last = performance.now(), nextDayCheck=0;
+let last = performance.now(), nextDayCheck=0, guideT=0;
 function loop(t) {
   // 操作がなくても、区切りを迎えた時だけサーバーへ更新を依頼する。
   if(online&&S&&S.day<R.dayOf(now())&&t>=nextDayCheck){send({t:'day'});nextDayCheck=t+2000;}
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
-  move(dt); updZoom(dt);trip.tick(t);if(S){life.tick(t);mate.tick(t);}craft.tick(t);
+  move(dt); updZoom(dt);trip.tick(t);if(S){life.tick(t);mate.tick(t);if(t-guideT>300){guideT=t;guide.tick();}}craft.tick(t);
   for (const f of fx) { f.life -= dt; f.vy += 500 * dt; f.x += f.vx * dt; f.y += f.vy * dt; } for (let k = fx.length - 1; k >= 0; k--) if (fx[k].life <= 0) fx.splice(k, 1);
   for (const p of pop) p.life -= dt; for (let k = pop.length - 1; k >= 0; k--) if (pop[k].life <= 0) pop.splice(k, 1);
   for (const L of [hearts, notes, rpuff]) { for (const p of L) { p.life -= dt; if (p.vx) p.x += p.vx * dt; if (p.vy !== undefined) { p.vy += 500 * dt; p.y += p.vy * dt; } } for (let k = L.length - 1; k >= 0; k--) if (L[k].life <= 0) L.splice(k, 1); }
@@ -1374,7 +1375,7 @@ const life = lifeView({
   stop() { if (seated !== null) { seated = null; sendPose(); } P.task = null; P.path = []; P.mode = 'hand'; hold = null; project.hidden = true; resetPlan(); bagUi(); },
 });
 const mate = mateView({
-  state: () => S, bag: () => Vme, send, act, notice, sound: Sfx, now, id: devId, player: P, room: IP, others, at, emoji: drawEmoji, ui: trip.ui, night: nightF,
+  state: () => S, bag: () => Vme, send, act, notice, sound: Sfx, now, id: devId, player: P, room: IP, others, at, emoji: drawEmoji, ui: trip.ui, night: nightF, fire: (m) => trip.firework(m),
   who: (id) => ({ av: id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '' }),
   task({ i, r, go }) { if (!online) return false; setTask({ a: 'life', i, r, go }); return !!P.task; },
   stop() { if (seated !== null) { seated = null; sendPose(); } P.task = null; P.path = []; P.mode = 'hand'; hold = null; project.hidden = true; resetPlan(); bagUi(); },
@@ -1385,5 +1386,10 @@ const mate = mateView({
     if (money || e) pop.push({ x: X, y: Y - 60, e: e || '🪙', n: money || c, life: 1.6 });
   },
 });
+guide = makeGuide({
+  key: 'shima-guide-' + room, view: () => V, me: () => Vme, id: devId, player: P, now, build: suggestLot, map: () => trip.map(), sound: Sfx, notice,
+  go(k) { trip.cancel(); resetPlan(); P.mode = 'hand'; hold = null; bagUi(); setTask(k.a === 'shop' ? { a: 'shop', i: R.shopDoor(V), r: R.SHOP_REACH } : k); if (!P.task) notice('とおれないよ'); },
+  busy: () => !online || P.inside >= 0 || P.mode === 'build' || !!plan || craft.mode || life.sea.on || !project.hidden || !shopEl.hidden || !document.querySelector('#voyage').hidden || !document.querySelector('#sack').hidden,
+});
 connect(); requestAnimationFrame(loop);
-window.__shima = { craft, life, mate, trip, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };
+window.__shima = { craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };
