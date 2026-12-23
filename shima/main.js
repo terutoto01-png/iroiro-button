@@ -1,25 +1,26 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import {meals} from './meals.js?v=16';
-import * as R from './rules.js?v=28';
-import { voyage } from './voyage.js?v=35';
-import { coinHTML, moneyText, drawCoin } from './coin.js?v=4';
-import * as A from './art.js?v=12';
-import { drawForage, isArt, watchText } from './forage-art.js?v=6';
+import {meals} from './meals.js?v=17';
+import * as R from './rules.js?v=29';
+import { voyage } from './voyage.js?v=36';
+import { coinHTML, moneyText, drawCoin } from './coin.js?v=5';
+import * as A from './art.js?v=13';
+import { drawForage, isArt, watchText } from './forage-art.js?v=7';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=6';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=6';
-import { atelier } from './atelier.js?v=6';
-import {plaza,drawBench} from './plaza.js?v=6';
-import { lifeView } from './life-ui.js?v=4';
-import * as Lf from './life.js?v=4';
-import { mateView } from './mate-ui.js?v=3';
-import { guide as makeGuide } from './guide.js?v=2';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=4';
+import * as Gd from './garden.js?v=7';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, mainColor, paintDesign, shell, stalePaves } from './garden-art.js?v=7';
+import { atelier } from './atelier.js?v=7';
+import {plaza,drawBench} from './plaza.js?v=7';
+import { lifeView } from './life-ui.js?v=5';
+import * as Lf from './life.js?v=5';
+import { mateView } from './mate-ui.js?v=4';
+import { guide as makeGuide } from './guide.js?v=3';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=2';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=5';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -146,7 +147,7 @@ function onMsg(m) {
     pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); return;
   }
   if (!S) return;
-  if (['tr', 'pet', 'folk'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
+  if (['tr', 'pet', 'folk', 'leaf', 'melon'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
   if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
   if (m.t === 'gd') { setGarden(m.d); gver = m.v; if (m.seen) S.garden.seen.push(...m.seen); if (m.born) notice(m.bloom ? '🌈 はじめての いろが さいた！　' + craft.name(m.bloom[0]) : '🌷 あたらしい はなが さいたよ'); rebuild(); return; }
   if (m.t === 'gr') { me = { ...me, ...m.me, ...(m.ms && { ms: m.ms }), ...(m.shore && { shore: m.shore }) }; if (m.d) setGarden(m.d); rebuild(); craft.render();
@@ -391,8 +392,16 @@ function vnoise(x, y, sc, k) {
 }
 const mix = (a, b, f) => { const p = (c, s) => parseInt(c.slice(s, s + 2), 16); return '#' + [1, 3, 5].map(s => Math.round(p(a, s) + (p(b, s) - p(a, s)) * f).toString(16).padStart(2, '0')).join(''); };
 const isW = (i) => V.g[i] === R.G.WATER;
+// じめんの いろは たねと きせつだけで きまる。まいフレーム けいさんしないで おぼえておく
+let hueKey = '', hues = [];
+function hue(i, x, y, sand, lawn) {
+  const k = i * 2 + (sand ? 1 : 0); if (hues[k]) return hues[k];
+  if (sand) return hues[k] = cold.on ? mix('#f1ead6', '#e6dcc0', vnoise(x, y, 4, 3)) : mix('#f4e2ad', '#ecd393', vnoise(x, y, 4, 3));
+  const nz = vnoise(x, y, 5, 1) * 0.7 + vnoise(x, y, 2, 2) * 0.3; return hues[k] = cold.on ? mix('#fafcff', '#e6eef7', nz) : mix(...lawn, nz);
+}
 function drawGround(x0, y0, x1, y1, t) {
-  const W = V.W, E = T + 0.7; // すこし かさねて つぎめを けす
+  { const k = S.seed + turn.s + cold.on; if (k !== hueKey) { hueKey = k; hues = []; } }
+  const lawn = grassCols(), fallen = tinted(), W = V.W, E = T + 0.7; // すこし かさねて つぎめを けす
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const i = y * W + x, g = V.g[i], X = x * T, Y = y * T;
     if (g === R.G.WATER) {
@@ -401,13 +410,14 @@ function drawGround(x0, y0, x1, y1, t) {
       if (hr(i) < 0.12) { const s = Math.sin(t / 700 + hr(i, 1) * 9); ctx.strokeStyle = `rgba(255,255,255,${0.25 + s * 0.15})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(X + 10 + s * 4, Y + 24); ctx.quadraticCurveTo(X + 24 + s * 4, Y + 18, X + 38 + s * 4, Y + 24); ctx.stroke(); }
       continue;
     }
-    if (g === R.G.SAND) { ctx.fillStyle = cold.on ? mix('#f1ead6', '#e6dcc0', vnoise(x, y, 4, 3)) : mix('#f4e2ad', '#ecd393', vnoise(x, y, 4, 3)); ctx.fillRect(X, Y, E, E); ctx.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + hr(i, k + 3) * (T - 4), Y + hr(i, k + 6) * (T - 4), 3, 3); }
+    if (g === R.G.SAND) { ctx.fillStyle = hue(i, x, y, 1); ctx.fillRect(X, Y, E, E); ctx.fillStyle = 'rgba(190,150,90,.28)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + hr(i, k + 3) * (T - 4), Y + hr(i, k + 6) * (T - 4), 3, 3); }
     else if (g === R.G.GRASS || g === R.G.PLAZA || g === R.G.SOIL) {
-      const nz = vnoise(x, y, 5, 1) * 0.7 + vnoise(x, y, 2, 2) * 0.3; ctx.fillStyle = cold.on ? mix('#fafcff', '#e6eef7', nz) : mix('#8fd468', '#71bd52', nz); ctx.fillRect(X, Y, E, E);
+      ctx.fillStyle = hue(i, x, y, 0, lawn); ctx.fillRect(X, Y, E, E);
       if (g === R.G.GRASS && cold.on) { const v = hr(i, 2); if (v > 0.9) { ctx.strokeStyle = '#a9c79a'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; const a = X + 8 + hr(i, 4) * 32, b = Y + 14 + hr(i, 5) * 26; ctx.beginPath(); ctx.moveTo(a - 4, b - 6); ctx.lineTo(a - 1, b); ctx.moveTo(a + 1, b - 8); ctx.lineTo(a, b); ctx.moveTo(a + 5, b - 5); ctx.lineTo(a + 1, b); ctx.stroke(); } else if (v < 0.14) { ctx.fillStyle = 'rgba(165,190,220,.3)'; ctx.beginPath(); ctx.ellipse(X + 24, Y + 14 + hr(i, 5) * 22, 15, 4, 0, 0, TAU); ctx.fill(); if (v < 0.05 && Math.sin(t / 500 + i) > 0.4) { ctx.fillStyle = '#fff'; ctx.fillRect(X + hr(i, 6) * 40, Y + hr(i, 7) * 40, 3, 3); } } }
       else if (g === R.G.GRASS) {
         const v = hr(i, 2);
         if (v > 0.8) { ctx.strokeStyle = 'rgba(50,120,35,.45)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; const a = X + 8 + hr(i, 4) * (T - 16), b = Y + 14 + hr(i, 5) * (T - 22); ctx.beginPath(); ctx.moveTo(a - 5, b - 7); ctx.lineTo(a - 1, b); ctx.moveTo(a, b - 10); ctx.lineTo(a, b); ctx.moveTo(a + 5, b - 7); ctx.lineTo(a + 1, b); ctx.stroke(); }
+        if (fallen) litter(ctx, V, i, X, Y);
         if (v < 0.035) { const a = X + 10 + hr(i, 6) * 28, b = Y + 10 + hr(i, 7) * 28, c = ['#ffffff', '#ffd1e6', '#ffe27a', '#d8c8ff'][Math.floor(hr(i, 8) * 4)]; for (let k = 0; k < 5; k++) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a + Math.cos(k * 1.257) * 4, b + Math.sin(k * 1.257) * 4, 3.4, 0, TAU); ctx.fill(); } ctx.fillStyle = '#ffb300'; ctx.beginPath(); ctx.arc(a, b, 2.4, 0, TAU); ctx.fill(); }
       }
     }
@@ -427,16 +437,26 @@ function drawGround(x0, y0, x1, y1, t) {
 }
 const shadow = (x, y, rx, ry) => { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); };
 const dot = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+// 木は おなじ すがたが たくさん ならぶので、1まいの えに して はる（ゆれて いる ときだけ じかに かく）
+const treeArt = new Map();
+function treeStamp(cs, apple) {
+  const k = cs[0] + apple + cold.on; let q = treeArt.get(k); if (q) return q;
+  q = document.createElement('canvas'); q.width = 240; q.height = 348; const keep = ctx; ctx = q.getContext('2d'); ctx.scale(3, 3); try { paintTree(40, 86, 0, cs, apple); } finally { ctx = keep; } treeArt.set(k, q); return q;
+}
+function paintTree(x, y, sh, cs, apple) {
+  shadow(x + 6, y + 16, 26, 9); ctx.fillStyle = '#8a5a34'; ctx.fillRect(x - 6 + sh * 0.3, y - 22, 12, 36);
+  for (const [dx, dy, r, c] of [[-14, -34, 20, 0], [14, -34, 20, 0], [0, -48, 24, 1], [-6, -54, 12, 2]]) dot(x + dx + sh, y + dy, r, cs[c]);
+  if (cold.on) { ctx.fillStyle = '#fbfdff'; for (const [a, b, r] of [[-17, -46, 11], [15, -45, 11], [-2, -64, 16], [-9, -58, 11], [9, -60, 11]]) { ctx.beginPath(); ctx.ellipse(x + a + sh, y + b, r, r * 0.62, 0, 0, TAU); ctx.fill(); } }
+  if (apple) for (let k = 0; k < 3; k++) dot(x - 12 + k * 12 + sh, y - 36 - (k % 2) * 12, 4.5, '#e84a3a');
+}
 function drawObj(i, t, serverTime) {
   const o = V.o[i], x = (i % V.W + 0.5) * T, y = (Math.floor(i / V.W) + 0.5) * T, e = V.hp.get(i);
   // e.t はサーバー時刻。描画フレームの時刻とは原点が異なる。
   const age = e ? serverTime - e.t : Infinity;
   const sh = age >= 0 && age < 220 ? Math.sin(age / 18) * 4 * (1 - age / 220) : 0; // たたいた ときの ゆれ
   if (o === R.O.TREE) {
-    shadow(x + 6, y + 16, 26, 9); ctx.fillStyle = '#8a5a34'; ctx.fillRect(x - 6 + sh * 0.3, y - 22, 12, 36);
-    const cs = ['#3d9a45', '#51b556', '#76cc6c']; for (const [dx, dy, r, c] of [[-14, -34, 20, 0], [14, -34, 20, 0], [0, -48, 24, 1], [-6, -54, 12, 2]]) dot(x + dx + sh, y + dy, r, cs[c]);
-    if (cold.on) { ctx.fillStyle = '#fbfdff'; for (const [a, b, r] of [[-17, -46, 11], [15, -45, 11], [-2, -64, 16], [-9, -58, 11], [9, -60, 11]]) { ctx.beginPath(); ctx.ellipse(x + a + sh, y + b, r, r * 0.62, 0, 0, TAU); ctx.fill(); } }
-    if (R.hasApple(V,i)) for (let k = 0; k < 3; k++) dot(x - 12 + k * 12 + sh, y - 36 - (k % 2) * 12, 4.5, '#e84a3a');
+    const apple = R.hasApple(V, i), cs = treeCols(V.seed, i, apple);
+    if (sh) paintTree(x, y, sh, cs, apple); else ctx.drawImage(treeStamp(cs, apple), x - 40, y - 86, 80, 116);
   } else if (o === R.O.STUMP) {
     shadow(x + 3, y + 12, 20, 7); ctx.fillStyle = '#7a4c2a'; ctx.beginPath(); ctx.ellipse(x + sh, y + 4, 17, 11, 0, 0, Math.PI); ctx.fill(); ctx.fillRect(x - 17 + sh, y - 6, 34, 10);
     ctx.fillStyle = '#d9a86a'; ctx.beginPath(); ctx.ellipse(x + sh, y - 6, 17, 9, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = 'rgba(120,70,30,.5)'; ctx.lineWidth = 2; for (const r of [11, 6]) { ctx.beginPath(); ctx.ellipse(x + sh, y - 6, r, r * 0.52, 0, 0, TAU); ctx.stroke(); }
@@ -520,7 +540,7 @@ function draw(t) {
   const {vw,vh,cx,cy} = camera();
   ctx.setTransform(dpr * Z, 0, 0, dpr * Z, dpr * (SW / 2 - cx * Z), dpr * (SH / 2 - cy * Z));
   const x0 = Math.max(0, Math.floor((cx - vw / 2) / T) - 1), x1 = Math.min(V.W, Math.ceil((cx + vw / 2) / T) + 1), y0 = Math.max(0, Math.floor((cy - vh / 2) / T) - 1), y1 = Math.min(V.H, Math.ceil((cy + vh / 2) / T) + 2);
-  const air = skySet || R.skyAt(S, now()); cold.on = coldSet ?? R.winter(now());
+  const air = skySet || R.skyAt(S, now()); turn.s = seasonSet || R.season(now()); cold.on = coldSet ?? turn.s === 'winter';
   drawGround(x0, y0, x1, y1, t);
   const L = [], G_ = S.garden.d, nf = nightF(), busy = new Set();
   const seat = (x, y) => { const q = seatAt(x, y); if (q && !busy.has(q.i)) { busy.add(q.i); return q; } return null; };
@@ -528,6 +548,11 @@ function draw(t) {
   plaza(ctx, V, T, L, drawEmoji);
   trip.draw(ctx,t,L);
   drawPaves(ctx, S, x0, y0, x1, y1, lookOf);
+  if (tinted()) {
+    const day = R.dayOf(now()); drawPiles(ctx, V, x0, y0, x1, y1, day);
+    if (kick(V, P.x, P.y, day)) { Sfx.noise(0.22, 0.09, 3800, 0, 'highpass'); mate.leaf(); }
+    for (const [k, o] of others) if (!(o.in >= 0)) kick(V, o.x, o.y, day, k);
+  }
   if (cold.on) drawSteps(ctx, t, air.k === 'snow' ? air.f : 0, [x0 * T, y0 * T, x1 * T, y1 * T]);
   life.draw(ctx, t, L, snowy); mate.draw(ctx, t, L);
   if (mark && t - mark.t < 600) { const i = mark.i, a = 1 - (t - mark.t) / 600; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(i % V.W * T + 3, Math.floor(i / V.W) * T + 3, T - 6, T - 6, 10); ctx.stroke(); }
@@ -570,6 +595,7 @@ function draw(t) {
   if (!cold.on && !air.f) drawBugs(t, false);
   night(t, x0, y0, x1, y1, cx, cy, vw, vh);
   if (!cold.on && !air.f) drawBugs(t, true);
+  if (tinted()) { drawAir(ctx, t); if (!air.f) { ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawFall(ctx, t, SW, SH, cx * Z, cy * Z); ctx.restore(); } }
   if (air.f || air.bow) { ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawSky(ctx, t, air, SW, SH, cx * Z, cy * Z, nightF()); ctx.restore(); }
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); mate.sky(ctx, t, SW, SH); ctx.restore();
   { const g = R.festOpen(V.fest, tn) ? 0.85 : trip.skyBusy(t) ? 0.8 : 0; festDark += (g - festDark) * 0.05; if (Math.abs(g - festDark) < 0.01) festDark = g; }
@@ -581,7 +607,7 @@ function draw(t) {
   for (const p of pop) { ctx.globalAlpha = Math.min(1, p.life * 2); const py=p.y-(1.4-p.life)*40; if(p.e==='🪙')drawCoin(ctx,p.x-10,py,26);else drawEmoji(ctx,p.e,p.x-10,py,26); ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); ctx.fillStyle = '#fff'; ctx.fillText('+' + p.n, p.x + 6, p.y + 6 - (1.4 - p.life) * 40); } ctx.globalAlpha = 1;
   if (!snapping) hud(t);
 }
-let snapping = false, skySet = null, coldSet = null;
+let snapping = false, skySet = null, coldSet = null, seasonSet = null;
 // ゆきの つもって いる ところ（あしあとが つく）
 const snowy = (x, y) => { const i = Math.floor(y) * V.W + Math.floor(x); return V.g[i] === R.G.GRASS && !S.garden.p.has(i) || !!V.farmland?.has(i) || !!V.grove?.has(i); };
 function lerpBuf(o, t) { // ほかの ひとは 0.15びょう まえの いちを なめらかに
@@ -1347,7 +1373,7 @@ const craft = atelier({
   snap() { const c = document.createElement('canvas'), s = Math.min(cv.width, cv.height); c.width = c.height = 900; snapping = true; draw(performance.now()); c.getContext('2d').drawImage(cv, (cv.width - s) / 2, (cv.height - s) / 2, s, s, 0, 0, 900, 900); return c; },
   model(g, t) { const was = ctx; ctx = g; g.save(); g.translate(110, 250); g.scale(3, 3); drawPlayer(0, 0, myAv, colOf(devId), 0, 1, false, t, undefined, devId); g.restore(); g.save(); g.translate(290, 78); g.scale(1.12, 1.12); drawHouse(0, t, { own: devId, lv: V.house.get(R.houseOf(V, devId))?.lv || 0 }); g.restore(); ctx = was; },
 });
-const trip=voyage({
+const trip=voyage({ melon: () => mate.melonAt(), goMelon: () => mate.goMelon(),
   // どうくつの じぶん（しまと おなじ ふく・ぼうし。(0,0)=あしもと）。もどりち = からだの うきあがり
   hero(c, wk, br = 0) { const keep = ctx, run = Math.sin(wk), up = Math.abs(run) * 3 + br; ctx = c; try { for (const k of [-1, 1]) dot(k * 6 + run * k * 3, -2, 5, shade(colOf(devId))); bodyFill(devId, colOf(devId), 0, -15 - up, 12, 13); drawEmoji(ctx, myAv, 0, -36 - up, 30); hatOn(devId, 0, -36 - up, 1); } finally { ctx = keep; } return up; },
   share:(peers,d)=>foodMenu.open(peers,{floor:d.z,day:d.day},null,true),
@@ -1378,6 +1404,7 @@ const mate = mateView({
   state: () => S, bag: () => Vme, send, act, notice, sound: Sfx, now, id: devId, player: P, room: IP, others, at, emoji: drawEmoji, ui: trip.ui, night: nightF, fire: (m) => trip.firework(m),
   who: (id) => ({ av: id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '' }),
   task({ i, r, go }) { if (!online) return false; setTask({ a: 'life', i, r, go }); return !!P.task; },
+  swing() { P.swing = performance.now(); P.face = 1; },
   stop() { if (seated !== null) { seated = null; sendPose(); } P.task = null; P.path = []; P.mode = 'hand'; hold = null; project.hidden = true; resetPlan(); bagUi(); },
   free: (h, x, y) => roomFree(h, x, y),
   cheer(x, y, n, money, inRoom, e, c) {
@@ -1392,4 +1419,4 @@ guide = makeGuide({
   busy: () => !online || P.inside >= 0 || P.mode === 'build' || !!plan || craft.mode || life.sea.on || !project.hidden || !shopEl.hidden || !document.querySelector('#voyage').hidden || !document.querySelector('#sack').hidden,
 });
 connect(); requestAnimationFrame(loop);
-window.__shima = { craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };
+window.__shima = { craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, set season(v) { seasonSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };

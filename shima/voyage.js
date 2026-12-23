@@ -1,17 +1,17 @@
-import * as R from './rules.js?v=28';
-import { moneyText, coinHTML } from './coin.js?v=4';
-import { gearIcon } from './gear-art.js?v=7';
-import { caveView } from './cave-ui.js?v=25';
-import { workshops } from './workshops.js?v=19';
-import { itemIcon } from './art.js?v=12';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=10';
-import { drawGrove, groveLights } from './grove-art.js?v=10';
-import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=6';
-import { FLOWERS, PETAL_NAMES } from './garden.js?v=6';
-import { gardenIcon } from './garden-art.js?v=6';
-import { drawTide, availableSupply } from './tide-art.js?v=6';
+import * as R from './rules.js?v=29';
+import { moneyText, coinHTML } from './coin.js?v=5';
+import { gearIcon } from './gear-art.js?v=8';
+import { caveView } from './cave-ui.js?v=26';
+import { workshops } from './workshops.js?v=20';
+import { itemIcon } from './art.js?v=13';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=11';
+import { drawGrove, groveLights } from './grove-art.js?v=11';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=7';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=7';
+import { gardenIcon } from './garden-art.js?v=7';
+import { drawTide, availableSupply } from './tide-art.js?v=7';
 
-export function voyage({
+export function voyage({ melon, goMelon,
   share,
   state,
   visible,
@@ -202,9 +202,10 @@ export function voyage({
       ctx.fillStyle = color;
       ctx.fillRect((i % 96) * 6, Math.floor(i / 96) * 6, 6, 6);
     };
+    const [lawn, wood] = { winter: ['#eef4fa', '#9cc0ae'], spring: ['#a6de7f', ''], autumn: ['#cdd07a', ''] }[R.season(now())] || ['#9ad668', '#449a5e'], woods = R.season(now()) === 'spring' ? ['#f4a9c3', '#55a866'] : ['#d9622f', '#e9a634', '#c9b53c'];
     for (let i = 0; i < s.g.length; i++) {
-      if (s.g[i]) tile(i, ['', '#f6da93', '#9ad668', '#bd804d', '#f2d6a4'][s.g[i]]);
-      if (s.o[i] === R.O.TREE) tile(i, '#449a5e');
+      if (s.g[i]) tile(i, ['', '#f6da93', lawn, '#bd804d', '#f2d6a4'][s.g[i]]);
+      if (s.o[i] === R.O.TREE) tile(i, wood || woods[Math.floor(R.hash(s.seed, i, 0, 86) * woods.length)]);
       if ([R.O.ROCK, R.O.BIG].includes(s.o[i])) tile(i, '#809790');
     }
     for (const i of c?.island || []) tile(i, '#ffe094');
@@ -260,6 +261,7 @@ export function voyage({
       if (!siteOpen(s, id)) continue;
       pin(site.door - s.W, spec.icon, spec.name, () => go(id, site.door, 1.15));
     }
+    const ml = melon?.(); if (ml) pin(ml.i, '🍉', 'スイカわり', () => { close(); goMelon(); });
     const supply = c?.supplies.find((i) => availableSupply(state(), i));
     if (supply !== undefined) pin(supply, '🐚', 'ながれ木と 石', shore);
     // 採取先は広場からの直線距離より、今いる場所から歩ける道を優先する。

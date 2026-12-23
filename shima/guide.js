@@ -1,5 +1,5 @@
 // 🐿️ はじめての てびき。いえを たてる ところから 1つずつ「つぎは」を だす（この たんまつだけ。つうしん なし・おわったら でない）
-import * as R from './rules.js?v=28';
+import * as R from './rules.js?v=29';
 const STEPS = [
   ['build', '🏠 いえを たてよう'],
   ['plant', '🌱 はたけに たねを まこう'],
@@ -9,7 +9,7 @@ const STEPS = [
   ['map', '🗺️ ちずを ひらいて みよう'],
 ];
 export function guide({ key, view, me, id, player, now, go, build, map, busy, sound, notice }) {
-  const el = document.querySelector('#guide'); let n = null, shown = '';
+  const el = document.querySelector('#guide'); let n = null, shown = ''; const early = new Set(); // さきに やった こと（その ばんに なったら とばす）
   const save = () => { try { localStorage.setItem(key, n); } catch {} };
   const near = (ok) => { const V = view(); let best = -1, d = 1e9; for (let i = 0; i < V.o.length; i++) if (ok(i, V)) { const q = Math.hypot((i % V.W) + 0.5 - player.x, Math.floor(i / V.W) + 0.5 - player.y); if (q < d) { d = q; best = i; } } return best; };
   const seed = () => Object.keys(me().bag).find((k) => R.SEED_TO_CROP[k]);
@@ -20,9 +20,9 @@ export function guide({ key, view, me, id, player, now, go, build, map, busy, so
   function start() { // さいしょから はじめた ひと だけ
     const had = localStorage.getItem(key); n = had !== null ? +had : can.build() && me().money <= 50 ? 0 : STEPS.length; save();
   }
-  function did(a) { if (n === null || n >= STEPS.length) return; const at = STEPS.findIndex(([k]) => k === a); if (at < n) return; n = at + 1; save(); if (n >= STEPS.length) { sound.yay(); setTimeout(() => notice('🐿️ これで だいじょうぶ！ すきに くらしてね'), 500); } }
+  function did(a) { if (n === null || n >= STEPS.length) return; const at = STEPS.findIndex(([k]) => k === a); if (at !== n) { early.add(a); return; } n = at + 1; save(); if (n >= STEPS.length) { sound.yay(); setTimeout(() => notice('🐿️ これで だいじょうぶ！ すきに くらしてね'), 500); } }
   function tick() {
-    if (n === null) return; while (n < STEPS.length && !can[STEPS[n][0]]()) { n++; save(); }
+    if (n === null) return; while (n < STEPS.length && (early.has(STEPS[n][0]) || !can[STEPS[n][0]]())) { n++; save(); }
     const text = n < STEPS.length && !busy() ? '🐿️ ' + STEPS[n][1] : ''; if (text === shown) return; shown = text; el.hidden = !text; el.textContent = text;
   }
   el.onclick = () => {

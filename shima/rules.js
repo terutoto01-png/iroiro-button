@@ -90,6 +90,8 @@ export const ITEMS = {
   rug: { e: '🧶', p: 50, buy: 100, fur: 1, w: 2, h: 2, flat: 1, my: 1 },
   mat: { e: '🧶', p: 25, buy: 50, fur: 1, w: 1, h: 1, flat: 1, my: 1 },
   shell: { e: '🐚', p: 12 },
+  // はなびらの やま・はっぱの やまで みつかる（mates.js の leafAt）
+  kuri: { e: '🌰', p: 40, food: 22 }, momiji: { e: '🍁', p: 28 }, sakura: { e: '🌸', p: 28 }, yamana: { e: '🥬', p: 40, food: 22 }, suika: { e: '🍉', p: 40, food: 30 },
   bugbox: { e: '🖼️', p: 380, fur: 1, w: 1, h: 1, wall: 1 },
   goldshroom: { e: '🏆', p: 680, fur: 1, w: 1, h: 1 },
   // おまつりの やたい（ふつうの みせには ない）
@@ -156,6 +158,7 @@ export const DEX = [
   { title: '🍲 りょうり', hint: 'あおぞら食堂で つくる', items: [['soup','にんじんスープ'],['juice','りんごジュース'],['grill','やきざかな'],['stew','海のシチュー'],['cake','いちごショート'],['popcorn','焼きとうもろこし'],['salad','トマトサラダ'],['pie','かぼちゃパイ'],['curry','しまカレー']] },
   { title: '⚔️ どうぐ・そうび', hint: '木こうじょ・かじや', items: [['pick','強いツルハシ'],['sword','鉄のつるぎ'],['gold_blade','金のつるぎ'],['crystal_blade','水晶のつるぎ'],['star_blade','ほしのつるぎ'],['plate','鉄のよろい'],['mirror','銀のよろい'],['gold_armor','金のよろい']] },
 ];
+DEX.push({ title: '🍂 きせつの みつけもの', hint: 'はる・あきは 木の そばの やま、なつは すなはま', items: [['suika', 'すいか'], ['sakura', 'さくらの はな'], ['yamana', 'やまな'], ['kuri', 'くり'], ['momiji', 'まっかな はっぱ']] });
 DEX.push({ title: '💛 おくりもの', hint: 'じゅうにんと なかよく なる・クリスマス・おしょうがつ', items: [['fr0','どんぐりの いす'],['fr1','さぼてん'],['fr2','すいれんばち'],['fr3','つきの ランプ'],['fr4','ひまわり'],['fr5','ハンモック'],['fr6','かいがらの いす'],['ph0','リスさんの しゃしん'],['ph1','ハリネズミさんの しゃしん'],['ph2','カメさんの しゃしん'],['ph3','フクロウさんの しゃしん'],['ph4','ハムスターさんの しゃしん'],['ph5','ナマケモノさんの しゃしん'],['ph6','カワウソさんの しゃしん'],['mtree','ミニツリー'],['globe','スノードーム'],['kado','かどまつ'],['mochi','かがみもち']] });
 export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
@@ -258,8 +261,9 @@ export function untilMorning(now){
 }
 
 // ---- きせつと てんき ----
-// きせつは ほんとうの こよみ（12〜2月 = ふゆ。しまが ゆきに なる）、てんきは しまの 1日ごと。どちらも とけいと たねから きまるので くばらない
+// きせつは ほんとうの こよみ（12〜2月 = ふゆ・3〜4月 = はる・10〜11月 = あき）、てんきは しまの 1日ごと。どちらも とけいと たねから きまるので くばらない
 export const winter = now => { const m = new Date(now + JST).getUTCMonth(); return m === 11 || m < 2; };
+export const season = now => (winter(now) ? 'winter' : { 2: 'spring', 3: 'spring', 9: 'autumn', 10: 'autumn' }[new Date(now + JST).getUTCMonth()] || 'summer');
 export function dayWeather(S, day) {
   const now = day * DAY_MS, d = new Date(now + JST), r = hash(S.seed, day, 0, 81);
   if (!winter(now)) return r < 0.3 ? 'rain' : 'clear';

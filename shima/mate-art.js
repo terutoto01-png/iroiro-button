@@ -1,8 +1,8 @@
 // クリスマスツリー・かざり・ペット・おくりものの かぐ の え
-import { TINTS } from './garden.js?v=6';
-import { COATS } from './mates.js?v=3';
-import { VILL } from './rules.js?v=28';
-import { cold } from './season-art.js?v=4';
+import { TINTS } from './garden.js?v=7';
+import { COATS } from './mates.js?v=4';
+import { VILL } from './rules.js?v=29';
+import { cold } from './season-art.js?v=5';
 const TAU = Math.PI * 2, dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
 const oval = (c, x, y, w, h, col, a = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.fill(); };
@@ -100,6 +100,15 @@ export function drawNew(c, t, ask = [0, 0]) { // ひろばの おしょうがつ
   const hop = ask[1] ? Math.sin(t / 130) * Math.max(0, Math.sin(t / 900)) * 0.09 : 0; c.save(); c.translate(26, -34); c.rotate(hop); box(c, -13, -38, 26, 38, 4, '#8a5a32'); box(c, -13, -38, 26, 7, 3, '#b0774a'); box(c, -3, -46, 2.6, 11, 1, '#f3deb0'); box(c, 1.4, -49, 2.6, 13, 1, '#f3deb0'); box(c, -8, -27, 16, 21, 2, '#fff7e0'); starShape(c, 0, -16.5, 6, '#e5484d'); c.restore();
   drawKado(c, -72, 8, 1.12); drawKado(c, 72, 8, 1.12);
   if (ask[0]) { const h = Math.abs(Math.sin(t / 260)) * 6; box(c, -13, -4 - h, 26, 18, 2.5, '#fffaf0'); box(c, -13, -4 - h, 26, 5, 2, '#e5484d'); dot(c, 0, 6 - h, 3.4, '#e5484d'); }
+}
+
+export function drawMelon(c, x, y, hp, max, shake = 0) { // スイカ。hp 0 = われた
+  const slice = (X, Y, a, s = 1) => { c.save(); c.translate(X, Y); c.rotate(a); c.scale(s, s); for (const [r, q] of [[17, '#2f8a43'], [15, '#e9f5cf'], [13, '#ef5350']]) { c.fillStyle = q; c.beginPath(); c.arc(0, -4, r, 0, Math.PI); c.closePath(); c.fill(); } for (const [u, v] of [[-7, 0], [0, 4], [7, 0], [-2, -1]]) oval(c, u, v, 1.2, 1.9, '#3a2a26'); c.restore(); };
+  c.save(); c.translate(x + shake, y); c.scale(1.4, 1.4); box(c, -34, -8, 68, 26, 4, '#5aa7d6'); for (let k = 0; k < 4; k++) box(c, -34 + k * 18, -8, 8, 26, 0, '#eaf6fd');
+  if (hp <= 0) { slice(-17, 0, -0.35); slice(16, 1, 0.3); slice(0, 8, 0.02, 0.9); c.restore(); return; }
+  oval(c, 0, 6, 25, 7, 'rgba(30,50,60,.25)'); dot(c, 0, -13, 23, '#3fa254'); c.save(); c.beginPath(); c.arc(0, -13, 23, 0, TAU); c.clip(); c.strokeStyle = '#1f6536'; c.lineWidth = 4.5; for (const s of [-18, -9, 0, 9, 18]) { c.beginPath(); c.moveTo(s * 0.35, -38); for (let k = 0; k < 6; k++) c.lineTo(s * Math.sin(0.4 + (k + 0.5) * 0.42) * 1.15 + (k % 2 ? 2.4 : -2.4), -32 + k * 8); c.stroke(); } oval(c, -8, -24, 7, 4, 'rgba(255,255,255,.32)', -0.5);
+  const n = Math.floor((1 - hp / max) * 5); c.strokeStyle = '#ffd9d2'; c.lineWidth = 2.6; c.lineJoin = 'round'; for (let k = 0; k < n; k++) { const a = -1.9 + k * 0.62; c.beginPath(); c.moveTo(0, -30); c.lineTo(Math.cos(a + 1.6) * 9 - 2, -22 + k); c.lineTo(Math.cos(a + 1.6) * 15 + 3, -12 + k * 2); c.stroke(); }
+  c.restore(); c.strokeStyle = '#4f7a35'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -35); c.quadraticCurveTo(1, -42, 7, -42); c.stroke(); c.restore();
 }
 
 export const MATE_ART = {

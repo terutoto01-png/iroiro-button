@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=28';
-import { TINTS } from './garden.js?v=6';
+import * as R from './rules.js?v=29';
+import { TINTS } from './garden.js?v=7';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -80,6 +80,45 @@ export function runPet(S, P, m, now) {
   if (m.a === 'pat') { if (cur.d === day) return no('again'); cur.d = day; cur.n += 1; return { ok: 1, n: 1 }; }
   if (m.a === 'feed') { if (!own(ITEMS, m.k) || !ITEMS[m.k].food || !(P.bag[m.k] > 0)) return no('item'); if (cur.f === day) return no('again'); add(P, m.k, -1); cur.f = day; cur.n += 2; return { ok: 1, n: 2 }; }
   return no('item');
+}
+// ---- 🍂 はる・あきの やま（木の そばに たまる はなびら・はっぱ）。どこに なにが あるかは たねから きまるので、みつけた ときだけ おくる ----
+export const LEAF_MAX = 6; // 1にち（しまの 1日）に みつかる かず
+export function pileAt(S, i, day) {
+  if (S.g[i] !== G.GRASS || S.o[i] || hash(S.seed, i, day, 91) >= 0.34 || S.garden?.p.has(i) || S.garden?.d.has(i)) return false;
+  let tr = 0, no = 0; for (const d of [-S.W - 1, -S.W, -S.W + 1, -1, 1, S.W - 1, S.W, S.W + 1]) { const o = S.o[i + d]; if (o === R.O.TREE) tr++; if (o) no++; } return tr > 0 && no < 4; // あるいて いける ひらけた ところ
+}
+export const leafOf = (P, day) => (P.leaf?.day === day ? P.leaf : { day, got: [] });
+export function leafAt(S, P, i, now) { // この ひとが この やまで みつける もの
+  const day = dayOf(now), q = R.season(now); if (q !== 'spring' && q !== 'autumn' || !pileAt(S, i, day)) return null;
+  const L = leafOf(P, day); if (L.got.length >= LEAF_MAX || L.got.includes(i)) return null;
+  let id = 0; for (const c of String(P.id)) id = (id * 31 + c.charCodeAt(0)) % 99991; const h = hash(S.seed, i, day * 7 + id, 94);
+  return h < 0.22 ? (q === 'spring' ? 'yamana' : 'kuri') : h < 0.45 ? (q === 'spring' ? 'sakura' : 'momiji') : null;
+}
+export function runLeaf(S, P, i, now) {
+  if (!whole(i, 0, S.W * S.H - 1) || P.in >= 0 || Math.hypot((i % S.W) + 0.5 - P.x, Math.floor(i / S.W) + 0.5 - P.y) > 2) return { why: 'far' };
+  const k = leafAt(S, P, i, now); if (!k) return { why: 'gone' }; const L = leafOf(P, dayOf(now)); P.leaf = { day: L.day, got: [...L.got, i] }; add(P, k, 1); return { ok: 1, got: k };
+}
+// ---- 🍉 スイカわり（7・8月）。しまの 1日に 1つ すなはまに でて、みんなで たたいて わる ----
+export const MELON_HP = 20, MELON_GAP = 380; // 1かいごとに すこし まつ（ひとりで 8びょう くらい）
+export const melonOn = (now) => [6, 7].includes(jst(now).getUTCMonth());
+export const melonOf = (S, now) => (S.melon?.day === dayOf(now) ? S.melon : { day: dayOf(now), hp: MELON_HP, by: [], ate: [] });
+let sands = null;
+export function melonSpot(S, day) { // みなみの すなはまの、ひろばから あるいて いける ひらけた ところ
+  const sup = S.coast?.supplies; if (sands?.S !== S || sands.sup !== sup) {
+    const st = Math.floor(S.H / 2 + 6) * S.W + S.W / 2, seen = new Set([st]), l = [];
+    for (const i of seen) for (const j of [i - 1, i + 1, i - S.W, i + S.W]) if (!seen.has(j) && S.g[j] && S.g[j] !== G.WATER) seen.add(j);
+    for (const i of seen) if (S.g[i] === G.SAND && i / S.W > S.H * 0.66 && [0, -1, 1, -S.W, S.W, S.W - 1, S.W + 1, -S.W - 1, 1 - S.W].every((d) => S.g[i + d] !== G.WATER && !S.o[i + d] && !S.reserved?.has(i + d) && !sup?.includes(i + d))) l.push(i);
+    sands = { S, sup, l: l.sort((a, b) => a - b) };
+  }
+  const l = sands.l, a = Math.floor(hash(S.seed, day, 0, 95) * l.length); // かざりや みちが あれば となりの ところへ
+  for (let k = 0; k < l.length; k++) { const i = l[(a + k) % l.length]; if (!S.garden?.d.has(i) && !S.garden?.p.has(i)) return i; }
+  return -1;
+}
+export function runMelon(S, P, now) { // たたく。われた あとは、まだ たべて いない ひとが 1きれ もらえる
+  if (!melonOn(now)) return { why: 'off' }; const Q = melonOf(S, now), i = melonSpot(S, Q.day);
+  if (i < 0 || P.in >= 0 || Math.hypot((i % S.W) + 0.5 - P.x, Math.floor(i / S.W) + 0.5 - P.y) > 2.2) return { why: 'far' };
+  if (Q.hp > 0) { S.melon = { ...Q, hp: Q.hp - 1, by: Q.by.includes(P.id) ? Q.by : [...Q.by, P.id] }; if (S.melon.hp) return { ok: 1 }; S.melon.ate = S.melon.by; return { ok: 1, open: S.melon.by }; }
+  if (Q.ate.includes(P.id)) return { why: 'again' }; S.melon = { ...Q, ate: [...Q.ate, P.id] }; add(P, 'suika', 1); return { ok: 1, got: 1 };
 }
 // ここほれ: あさ ごとに ひとりずつ べつの ところ。あるいて いける ところ だけ（サーバーが きめて ほぞん）
 export function sniff(S, P, now) {

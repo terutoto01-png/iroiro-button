@@ -6,12 +6,12 @@ import * as M from '../../shima/mates.js';
 // ペットの いちは それぞれの がめんで かいぬしの うしろを あるかせるので、くばらない
 export class Mates {
   constructor(island) {
-    this.w = island; this.dirty = new Set(); const S = island.S, read = (k) => { const r = island.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r && JSON.parse(r.v); };
-    S.tree = read('tree') || M.newTree(0); S.folk = read('folk') || { n: 0, pts: 0, day: -1, vis: {} };
+    this.w = island; this.dirty = new Set(); this.hits = new Map(); const S = island.S, read = (k) => { const r = island.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r && JSON.parse(r.v); };
+    S.tree = read('tree') || M.newTree(0); S.melon = read('melon') || null; S.folk = read('folk') || { n: 0, pts: 0, day: -1, vis: {} };
   }
   flush() { for (const k of this.dirty) this.w.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, JSON.stringify(this.w.S[k])); const n = this.dirty.size; this.dirty.clear(); return n; }
   save(k) { this.dirty.add(k); this.w.later(); }
-  all() { const S = this.w.S; return { tree: S.tree, vfolk: S.folk, pets: [...this.w.players.values()].map((p) => [p.id, M.petPub(p)]).filter(([, q]) => q) }; }
+  all() { const S = this.w.S; return { tree: S.tree, melon: S.melon, vfolk: S.folk, pets: [...this.w.players.values()].map((p) => [p.id, M.petPub(p)]).filter(([, q]) => q) }; }
   morning(day, now, quiet) {
     const S = this.w.S, F = S.folk, y = M.treeYear(now);
     if (M.treeOn(now) && S.tree.y !== y) { S.tree = M.newTree(y); this.save('tree'); if (!quiet) this.w.all({ t: 'tr', tree: S.tree }); }
@@ -26,6 +26,17 @@ export class Mates {
     if (!r.ok || r.money) { if (r.money) { w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); } return w.send(ws, { t: 'tr', a: m.a, ...r, me: w.mine(P) }); }
     this.save('tree'); w.all({ t: 'tr', put: r.put, del: r.del, set: r.set });
   }
+  melon(ws, P, now) {
+    const w = this.w; if (now - (this.hits.get(P.id) || 0) < M.MELON_GAP - 60) return; this.hits.set(P.id, now);
+    const r = M.runMelon(w.S, P, now); if (!r.ok) return w.send(ws, { t: 'melon', ...r });
+    this.save('melon'); for (const id of r.open || []) { const q = w.players.get(id); if (q) { q.bag.suika = (q.bag.suika || 0) + 2; w.dirty.p.add(id); } } if (r.got) w.dirty.p.add(P.id);
+    if (r.open || r.got) w.ctx.storage.transactionSync(() => w.flush());
+    w.all({ t: 'melon', melon: w.S.melon, by: P.id, open: r.open ? 1 : undefined, got: r.got });
+    if (r.open) for (const id of r.open) w.giveTo(id, w.players.get(id)); else if (r.got) w.giveTo(P.id, P);
+  }
+  leaf(ws, P, m, now) {
+    const w = this.w, r = M.runLeaf(w.S, P, m.i, now); if (r.ok) { w.dirty.p.add(P.id); w.later(); } w.send(ws, { t: 'leaf', ...r, me: w.mine(P) });
+  }
   pet(ws, P, m, now) {
     const w = this.w, reply = (r) => w.send(ws, { t: 'pet', a: m.a, ...r, pub: undefined, me: w.mine(P) });
     if (m.a === 'sniff') { if (!M.petOf(P) || P.dig?.day === R.dayOf(now)) return; M.sniff(w.S, P, now); w.dirty.p.add(P.id); w.later(); return reply({ ok: 1 }); }
@@ -33,5 +44,5 @@ export class Mates {
     w.dirty.p.add(P.id); if (m.a === 'get') w.ctx.storage.transactionSync(() => w.flush()); else w.later();
     if (r.pub) w.all({ t: 'pet', id: P.id, q: M.petPub(P) }, ws); reply(r);
   }
-  message(ws, P, m, now) { return m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
+  message(ws, P, m, now) { return m.t === 'melon' ? this.melon(ws, P, now) : m.t === 'leaf' ? this.leaf(ws, P, m, now) : m.t === 'tr' ? this.tree(ws, P, m, now) : this.pet(ws, P, m, now); }
 }

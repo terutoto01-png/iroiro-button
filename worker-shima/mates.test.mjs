@@ -83,3 +83,20 @@ test('おしょうがつ: おとしだまは 1ど、おみくじは 1にち 1か
   for (const d of ['02', '03']) { at('2027-01-' + d + 'T03:00:00Z'); assert(go('kuji').ok); } assert.equal(a.p.bag.mochi, 1); assert.equal(a.p.bag.kado, 1);
   f.restart(); assert.equal((await f.join('a')).p.ny.n, 3); at('2027-01-07T03:00:00Z'); assert(M.nyOn(Date.parse('2027-01-07T03:00:00Z')) && !M.nyOn(Date.parse('2027-01-07T15:00:00Z')));
 });
+test('はっぱの やま: あきと はるだけ、みつけものは 1つの やまで 1ど・1日 6こまで', async (t) => {
+  at('2026-11-05T03:20:00Z'); const f = fixture(t), a = await f.join('a'), S = f.w.S, now = Date.parse('2026-11-05T03:20:00Z'), day = R.dayOf(now), piles = [...S.g.keys()].filter((i) => M.pileAt(S, i, day)), has = piles.filter((i) => M.leafAt(S, a.p, i, now));
+  assert(piles.length > 20 && has.length > M.LEAF_MAX); const go = (i) => { Object.assign(a.p, { x: i % 96 + 0.5, y: Math.floor(i / 96) + 0.5 }); a.send({ t: 'leaf', i }); return a.last('leaf'); };
+  a.send({ t: 'leaf', i: has[0] }); if (Math.hypot(has[0] % 96 - a.p.x, Math.floor(has[0] / 96) - a.p.y) > 3) assert.equal(a.last('leaf').why, 'far');
+  assert(['kuri', 'momiji'].includes(go(has[0]).got)); assert.equal(go(has[0]).why, 'gone'); for (const i of has.slice(1, 6)) assert(go(i).ok); assert.equal(go(has[6]).why, 'gone'); assert.equal((a.p.bag.kuri || 0) + (a.p.bag.momiji || 0), 6);
+  for (const bad of [-1, 1e9, 'x', null]) { a.send({ t: 'leaf', i: bad }); assert(a.last('leaf').why); }
+  assert.equal(M.leafAt(S, { id: 'z' }, has[0], Date.parse('2027-07-05T03:20:00Z')), null); assert.equal(R.season(Date.parse('2027-04-05T03:00:00Z')), 'spring');
+});
+test('スイカわり: 7・8月だけ。みんなで たたいて、たたいた ひとは 2こ・あとから きた ひとは 1こ', async (t) => {
+  at('2027-07-20T03:00:10Z'); const T0 = Date.parse('2027-07-20T03:00:10Z'), f = fixture(t), a = await f.join('a'), b = await f.join('b'), c = await f.join('c'), S = f.w.S, i = M.melonSpot(S, R.dayOf(T0)); assert(i > 0 && S.g[i] === R.G.SAND && !S.coast.supplies.includes(i) && !S.coast.supplies.includes(i + 1));
+  a.send({ t: 'melon' }); assert.equal(a.last('melon').why, 'far'); for (const q of [a, b, c]) Object.assign(q.p, { x: i % 96 + 1.4, y: Math.floor(i / 96) + 0.5 });
+  S.garden.d.set(i, ['x', 'a']); assert.notEqual(M.melonSpot(S, R.dayOf(T0)), i); S.garden.d.delete(i);
+  let n = T0 + 1000; const hit = (q) => { n += 400; at(new Date(n).toISOString()); q.send({ t: 'melon' }); }; hit(a); const h = S.melon.hp; a.send({ t: 'melon' }); assert.equal(S.melon.hp, h, 'はやすぎる れんだは むし');
+  while (S.melon.hp > 0) { hit(b); if (S.melon.hp > 0) hit(a); } assert.equal(a.p.bag.suika, 2); assert.equal(b.p.bag.suika, 2); hit(a); assert.equal(a.last('melon').why, 'again'); hit(c); assert.equal(c.p.bag.suika, 1); hit(c); assert.equal(c.p.bag.suika, 1);
+  const w = f.restart(); assert.equal(w.S.melon.hp, 0); assert.equal(M.melonOf(w.S, n + R.DAY_MS).hp, M.MELON_HP); assert(!M.melonOn(Date.parse('2027-10-01T03:00:00Z')));
+  for (let seed = 1; seed <= 25; seed++) assert(M.melonSpot(R.newState(R.makeWorld(seed, 96, 80)), 5) > 0, 'たね ' + seed);
+});

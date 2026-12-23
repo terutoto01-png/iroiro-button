@@ -147,7 +147,7 @@ export class Island extends DurableObject {
     const next = Math.min(list[idx].need, (ms.p[idx] || 0) + delta);
     if (next !== ms.p[idx]) { ms.p[idx] = next; this.dirty.p.add(p.id); }
   }
-  mine(p) { this.syncDex(p); return { grove:p.grove||null, yard:p.yard||{}, sea:p.sea||null, tank:p.tank||0, fr:p.fr||{}, tk:p.tk||null, xm:p.xm||null, ny:p.ny||null, pet:p.pet||null, dig:p.dig||null, shore:p.shore||null, met:p.met||[], pals:p.pals||[], dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  mine(p) { this.syncDex(p); return { grove:p.grove||null, yard:p.yard||{}, sea:p.sea||null, tank:p.tank||0, fr:p.fr||{}, tk:p.tk||null, xm:p.xm||null, ny:p.ny||null, leaf:p.leaf||null, pet:p.pet||null, dig:p.dig||null, shore:p.shore||null, met:p.met||[], pals:p.pals||[], dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || [], h.lv || 0]; }
 
   async webSocketMessage(ws, raw) {
@@ -172,7 +172,7 @@ export class Island extends DurableObject {
     }
     if (m.t === 'gd') return this.garden.message(ws, P, m, now);
     if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq') return this.life.message(ws, P, m, now);
-    if (m.t === 'tr' || m.t === 'pet') return this.mates.message(ws, P, m, now);
+    if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon') return this.mates.message(ws, P, m, now);
     if (m.t === 'post') return this.garden.post(ws, P, m, now);
     if (m.t === 'look') return this.garden.look(ws, P, m);
     if (m.t === 'shore') return coastAction(this,ws,P,m,now);

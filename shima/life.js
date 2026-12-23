@@ -1,7 +1,7 @@
 // しまぐらし の くらしの きまり（ゆきだるま・じぶんの おみせ・うみ・すいぞくかん）。サーバーと がめんで おなじ ものを つかう。
 // てんきは rules.js（さくもつや ミッションに かかわるので）
-import * as R from './rules.js?v=28';
-import { HATS, ROOFS, TINTS, WALLS, canPut } from './garden.js?v=6';
+import * as R from './rules.js?v=29';
+import { HATS, ROOFS, TINTS, WALLS, canPut } from './garden.js?v=7';
 const { hash, ITEMS, DAY_MS, dayOf, G, O } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
