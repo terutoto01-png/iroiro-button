@@ -1,9 +1,9 @@
 // クリスマスツリー・かざり・ペット・おくりものの かぐ の え
-import { box, dot, line as ln, lively, oval, poly, TAU } from './draw.js?v=5';
-import { TINTS } from './garden.js?v=27';
-import { COATS } from './mates.js?v=24';
-import { VILL } from './rules.js?v=49';
-import { cold } from './season-art.js?v=25';
+import { box, dot, line as ln, lively, oval, poly, TAU } from './draw.js?v=6';
+import { TINTS } from './garden.js?v=28';
+import { COATS } from './mates.js?v=25';
+import { VILL } from './rules.js?v=50';
+import { cold } from './season-art.js?v=26';
 const dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 export function starShape(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.48 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.fill(); }
 

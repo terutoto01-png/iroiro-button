@@ -5,7 +5,7 @@ import * as T from '../../shima/town.js';
 // しらせるのは、おまちに いる ひとに だけ
 export class Town {
   constructor(life) { this.life = life; this.w = life.w; this.here = new Map(); } // pid → { x, y, t, r: のりもの, s: [たべもの, あじ, とき] }
-  pub(q, now) { return { x: q.x, y: q.y, r: q.r && now < q.r.end ? q.r : undefined, s: q.s && now - q.s[2] < T.SNACK_MS ? q.s : undefined }; }
+  pub(q, now) { return { x: q.x, y: q.y, r: q.r && now < q.r.end ? q.r : undefined, s: q.s && now - q.s[2] < T.SNACK_MS ? q.s : undefined, f: q.f, c: q.c && now - q.c[1] < T.SHOW_MS ? q.c : undefined }; }
   tell(o, but) { const s = JSON.stringify(o); for (const ws of this.w.ctx.getWebSockets()) { const id = ws.deserializeAttachment()?.pid; if (id && id !== but && this.here.has(id)) this.w.send(ws, s); } }
   show(P, q, now) { this.tell({ t: 'tw', id: P.id, ...this.pub(q, now) }); }
   left(id) { if (this.here.delete(id)) this.tell({ t: 'tw', id, out: 1 }); }
@@ -23,14 +23,24 @@ export class Town {
     if (m.a === 'mv') {
       const x = +m.x, y = +m.y, dt = Math.min(2000, now - q.t); if (q.r && now < q.r.end) return; q.t = now;
       if (!Number.isFinite(x) || !Number.isFinite(y) || !T.walkable(x, y) || Math.hypot(x - q.x, y - q.y) > R.SPEED * dt / 1000 * 1.5 + 1.2) return w.send(ws, { t: 'town', a: 'pos', x: q.x, y: q.y });
-      q.x = x; q.y = y; return this.tell({ t: 'tw', id: P.id, x: +x.toFixed(2), y: +y.toFixed(2), m: 1 }, P.id);
+      const step = Math.hypot(x - q.x, y - q.y); q.x = x; q.y = y; if (q.f && (step > 0.1 || m.f === 0)) { delete q.f; this.show(P, q, now); } return this.tell({ t: 'tw', id: P.id, x: +x.toFixed(2), y: +y.toFixed(2), m: 1 }, P.id);
     }
     if (m.a === 'ride') {
-      if (!T.nearDoor(q, 'wheel')) return reply({ why: 'far' }); if (!q.r || now >= q.r.end) q.r = T.board([...this.here.values()].filter((o) => o !== q && o.r && now < o.r.end).map((o) => o.r), now);
+      if (!T.nearDoor(q, 'wheel')) return reply({ why: 'far' }); if (!q.r || now >= q.r.end) q.r = T.board([...this.here.values()].filter((o) => o !== q && o.r && !(o.r.n >= 0) && now < o.r.end).map((o) => o.r), now);
       this.show(P, q, now); return reply({ ok: 1 });
     }
-    if (m.a === 'off') { if (!q.r) return; delete q.r; [q.x, q.y] = T.doorOf('wheel'); q.t = now; return this.show(P, q, now); }
+    if (m.a === 'train') {
+      if (q.r && now < q.r.end) return; const n = m.n === 1 ? 1 : 0; if (![1, 2].some((c) => { const p = T.carOf(n, c, now); return Math.hypot(p.x - q.x, p.y - q.y) < 5; })) return reply({ why: 'far' });
+      const r = T.boardTrain([...this.here.values()].filter((o) => o !== q && o.r).map((o) => o.r), n, now); if (!r) return reply({ why: 'full' }); q.r = r; delete q.f; this.show(P, q, now); return reply({ ok: 1 });
+    }
+    if (m.a === 'toot') { if (!(q.r?.n >= 0) || now - (q.h || 0) < 900) return; q.h = now; return this.tell({ t: 'tw', id: P.id, toot: q.r.n }, P.id); }
+    if (m.a === 'off') { if (!q.r) return; const at = q.r.n >= 0 ? T.landing(q.r, now) : T.doorOf('wheel'); delete q.r; [q.x, q.y] = at; q.t = now; w.send(ws, { t: 'town', a: 'pos', x: q.x, y: q.y }); return this.show(P, q, now); }
     if (q.r && now < q.r.end) return;
+    if (m.a === 'cast') { if (!T.byPond(q)) return reply({ why: 'far' }); if (q.f && now < q.f[2]) return; q.f = [...T.floatOf(q), now + Math.round(1900 + Math.random() * 2300)]; delete q.c; this.show(P, q, now); return w.send(ws, { t: 'town', a: 'cast', ok: 1, f: q.f }); }
+    if (m.a === 'reel') {
+      const f = q.f; if (!f || m.b !== f[2] || now < f[2] - 80) return; delete q.f; if (now > f[2] + T.BITE_MS + 1200) { this.show(P, q, now); return reply({ why: 'gone' }); }
+      const [k, cm] = T.hook(Math.random(), Math.random()); q.c = [k, now, cm]; P.bag[k] = (P.bag[k] || 0) + 1; w.progMission(P, 'fish', now); w.dirty.p.add(P.id); w.later(); this.show(P, q, now); return reply({ ok: 1, k, cm });
+    }
     if (m.a === 'fur' || m.a === 'food') {
       const r = m.a === 'fur' ? T.buyFur(w.S, P, q, m.k, w.S.day) : T.buyFood(P, q, m.k, m.v, now); if (!r.ok) return reply(r);
       w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); if (m.a === 'food') this.show(P, q, now); return reply(r);

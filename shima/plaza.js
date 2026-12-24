@@ -1,4 +1,4 @@
-import { seen, still } from './draw.js?v=5';
+import { seen, still } from './draw.js?v=6';
 // ひろばの道と植栽。位置は噴水からのマス数で指定する。
 export function plaza(main, s, T, layers, emoji) {
   const cx = s.W / 2,

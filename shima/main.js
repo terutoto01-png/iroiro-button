@@ -1,33 +1,33 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=24';
-import {meals} from './meals.js?v=37';
-import * as R from './rules.js?v=49';
-import { voyage } from './voyage.js?v=56';
-import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=25';
-import * as A from './art.js?v=33';
-import { drawForage, isArt, watchText } from './forage-art.js?v=27';
-import * as Dw from './draw.js?v=5';
-import { drawDino } from './mate-art.js?v=24';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=25';
+import {meals} from './meals.js?v=38';
+import * as R from './rules.js?v=50';
+import { voyage } from './voyage.js?v=57';
+import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=26';
+import * as A from './art.js?v=34';
+import { drawForage, isArt, watchText } from './forage-art.js?v=28';
+import * as Dw from './draw.js?v=6';
+import { drawDino } from './mate-art.js?v=25';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=27';
-import { BEAT_MS, playBeat } from './song.js?v=20';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=27';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=19';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=20';
-import { atelier } from './atelier.js?v=27';
-import {plaza,drawBench} from './plaza.js?v=27';
-import { lifeView } from './life-ui.js?v=25';
-import * as Lf from './life.js?v=25';
-import { mateView } from './mate-ui.js?v=24';
-import { townView } from './town-ui.js?v=2';
-import { guide as makeGuide } from './guide.js?v=23';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=22';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=25';
+import * as Gd from './garden.js?v=28';
+import { BEAT_MS, playBeat } from './song.js?v=21';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=28';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=20';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=21';
+import { atelier } from './atelier.js?v=28';
+import {plaza,drawBench} from './plaza.js?v=28';
+import { lifeView } from './life-ui.js?v=26';
+import * as Lf from './life.js?v=26';
+import { mateView } from './mate-ui.js?v=25';
+import { townView } from './town-ui.js?v=3';
+import { guide as makeGuide } from './guide.js?v=24';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=23';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=26';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -908,7 +908,7 @@ function tradeItem(k,p,buy,run){
     if(!online||before!==Vme.money||(!buy&&(R.price(V,k)!==p||!(Vme.bag[k]>=count)))){notice('ねだんを たしかめてね');return}
     if(buy){
       const copy=it.fur||it.deco||it.seed?A.itemIcon(k,it):document.createElement('span');
-      if(!it.fur&&!it.deco&&!it.seed)copy.textContent=it.e;
+      if(!it.fur&&!it.deco&&!it.seed&&!it.art)copy.textContent=it.e;
       copy.style.cssText='position:fixed;left:calc(50% - 25px);top:45%;width:50px;height:50px;font-size:32px;z-index:48;pointer-events:none';
       document.body.append(copy);copy.animate([{transform:'scale(1.5)'},{transform:'translateY(42vh) scale(.5)'}],450).onfinish=()=>copy.remove();
     }
@@ -1335,7 +1335,7 @@ function bagUi() {
   sackUi();
 }
 const named = (b, t) => { b.title = t; b.setAttribute('aria-label', t); return b; };
-const iconOf = (k) => { const it = R.ITEMS[k]; return it.fur || it.deco || it.seed ? A.itemIcon(k, it) : it.e; };
+const iconOf = (k) => { const it = R.ITEMS[k]; return it.fur || it.deco || it.seed || it.art ? A.itemIcon(k, it) : it.e; };
 // 🎒 を ひらいた ところ（うえ = どうぐ、した = しゅるいごとの もちもの）
 function openSack() { sackEl.hidden = false; sackUi(); sackEl.firstElementChild.scrollTop = 0; }
 function closeSack() { sackEl.hidden = true; }

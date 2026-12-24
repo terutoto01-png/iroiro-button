@@ -66,3 +66,21 @@ test('かんらんしゃ：つづけて のると おなじ かご。4ひきま�
 test('サーバーが やすんで もどっても、いた ばしょから つづけられる', async (t) => {
   at('2026-12-24T03:00:00Z'); const f = fixture(t), [a, b] = await trip(f, 'a', 'b'), [x, y] = T.doorOf('wheel'); f.restart(); await a.send({ t: 'town', a: 'ride', x, y }); assert(a.last('town').ok); assert(f.w.life.town.here.get(a.p.id).r); await b.send({ t: 'town', a: 'mv', x: 32, y: 45 }); assert.equal(f.w.life.town.here.get(b.p.id).y, 45);
 });
+test('きしゃ：とまる じかんは うごかず、2ほんは はんたいがわ。すわる せきは 1ぽん 4つ', async (t) => {
+  for (let n = 0; n < 4; n++) { const base = n * T.LEG, a = T.carOf(0, 1, base + 100), b = T.carOf(0, 1, base + T.STOP - 100); assert(Math.hypot(a.x - b.x, a.y - b.y) < 0.01); assert.equal(T.trainWait(base + 100), 0); for (const k of ['south', 'north']) { const [x, y] = T.doorOf(k); assert(T.nearTrain({ x, y }, base + 100).d < 2.5, k); } }
+  let far = 0; for (let k = 0; k < 600; k++) { const p = T.trainRun(0, k * 100), q = T.trainRun(0, k * 100 + 100), d = ((q - p) % T.LONG + T.LONG) % T.LONG; assert(d < 0.6); far += d; assert(Math.abs(Math.abs(T.trainRun(1, k * 100) - p) - T.LONG / 2) < 1e-6); } assert(Math.abs(far - T.LONG) < 0.01);
+  for (let k = 0; k < 60; k++) for (let c = 0; c < 4; c++) { const [x, y] = T.landing({ n: 0, c }, k * 1000); assert(T.walkable(x, y)); }
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), L = await trip(f, 'a', 'b', 'c', 'd', 'e'), H = f.w.life.town.here; await L[0].send({ t: 'town', a: 'train', n: 0 }); const far0 = L[0].last('town'); for (const o of L) await walk(o, f, 'south');
+  clock.off += T.LEG - (FD.now() % T.LEG) + 500; const n = T.nearTrain(H.get(L[0].p.id), FD.now()).n; for (const o of L) await o.send({ t: 'town', a: 'train', n }); assert(far0.a === 'train');
+  assert.deepEqual(L.slice(0, 4).map((o) => H.get(o.p.id).r.c), [0, 1, 2, 3]); assert.equal(L[4].last('town').why, 'full'); await L[4].send({ t: 'town', a: 'train', n: 1 - n }); assert.equal(L[4].last('town').why, 'far');
+  const before = L[1].s.out.length; await L[0].send({ t: 'town', a: 'toot' }); await L[0].send({ t: 'town', a: 'toot' }); assert.equal(L[1].s.out.length - before, 1); assert.equal(L[1].last('tw').toot, n);
+  clock.off += 15e3; await L[0].send({ t: 'town', a: 'off' }); const q = H.get(L[0].p.id); assert(!q.r && T.walkable(q.x, q.y)); await L[4].send({ t: 'town', a: 'toot' });
+  clock.off += T.LEG; await walk(L[4], f, 'wheel'); await L[4].send({ t: 'town', a: 'ride' }); assert(H.get(L[4].p.id).r.k >= 0); // きしゃの ひとと まざらない
+});
+test('つりぼり：かかってから ひくと つれる。はやすぎ・おそすぎ・とおく・にせの ごうず は もらえない', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), [a, b] = await trip(f, 'a', 'b'), H = f.w.life.town.here; await a.send({ t: 'town', a: 'cast' }); assert.equal(a.last('town').why, 'far'); await walk(a, f, 'pond'); const q = H.get(a.p.id), n = () => Object.keys(a.p.bag).filter((k) => T.CATCH.some((c) => c[0] === k)).reduce((s, k) => s + a.p.bag[k], 0);
+  await a.send({ t: 'town', a: 'cast' }); const F = a.last('town').f; assert.deepEqual(b.last('tw').f, F); await a.send({ t: 'town', a: 'mv', x: q.x, y: q.y }); assert(q.f); await a.send({ t: 'town', a: 'reel', b: F[2] }); assert.equal(n(), 0); await a.send({ t: 'town', a: 'reel', b: 5 }); assert.equal(n(), 0);
+  clock.off += 4500; await a.send({ t: 'town', a: 'reel', b: F[2] }); assert.equal(n(), 1); await a.send({ t: 'town', a: 'reel', b: F[2] }); assert.equal(n(), 1); assert(b.last('tw').c && !b.last('tw').f);
+  await a.send({ t: 'town', a: 'cast' }); const G = a.last('town').f; clock.off += 20e3; await a.send({ t: 'town', a: 'reel', b: G[2] }); assert.equal(a.last('town').why, 'gone'); assert.equal(n(), 1); await a.send({ t: 'town', a: 'cast' }); await a.send({ t: 'town', a: 'mv', x: q.x, y: q.y, f: 0 }); assert(!q.f);
+  const got = {}; for (let k = 0; k < 2000; k++) { const [i, cm] = T.hook((k + 0.5) / 2000, 0.5); got[i] = (got[i] || 0) + 1; assert(R.ITEMS[i] && R.STOCK[i] && cm > 0); } assert.equal(Object.keys(got).length, T.CATCH.length); assert(T.SPOTS.every(([x, y]) => T.walkable(x, y) && T.byPond({ x: x + 0.5, y: y + 0.5 })));
+});

@@ -1,6 +1,6 @@
 // 広場の おまつり（やぐら・やたい・ちょうちん）と 花火の え
-import { box, lively, oval, poly, still, TAU } from './draw.js?v=5';
-import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=49';
+import { box, lively, oval, poly, still, TAU } from './draw.js?v=6';
+import { FACILITIES, FEST_DOOR, FEST_FOOD, FEST_GOAL, FOOD_DOOR, GOODS_DOOR, GUESTS, ITEMS, fameLv, festBig, festLv, festOpen, finished, guestPos, guests, hash, shipAt } from './rules.js?v=50';
 
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 const LAN = ['#ff6b57', '#ffd05a', '#ff9bb0', '#8fd9c8'];

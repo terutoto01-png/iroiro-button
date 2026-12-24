@@ -1,7 +1,7 @@
 // しまぐらし の おまちの しま（かいものと あそびの まち）。サーバーと がめんで おなじ ものを つかう。
 // ・ほんとうの しまとは べつの ちず。どの あいことばでも おなじ まちなみで、ほぞんする ものは ない（かった かぐは かばんへ）
 // ・かんらんしゃ・あるく どうぶつ・しなぞろえは とけいと たねから きまるので、くばらない
-import * as R from './rules.js?v=49';
+import * as R from './rules.js?v=50';
 const TAU = Math.PI * 2;
 export const W = 64, H = 48, CX = 32, CY = 24;
 export const START = { x: 32, y: 45.4 };
@@ -13,7 +13,7 @@ export const onLawn = (x, y, k = 1) => blob(x, y, LAWN[0] * k, LAWN[1] * k) < 1;
 export const PIER = { x: 30, y: 42, w: 4, h: 6 };
 export const PLAZA = { x: 32, y: 24, r: 7.6 };
 // いしの みち [x, y, w, h]
-export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 24, 3], [27, 13, 10, 3]];
+export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 28, 3], [27, 13, 10, 3], [22, 37, 3, 4], [22, 40, 5, 2], [36, 13, 8, 2], [42, 6, 2, 8], [38, 6, 6, 2]];
 export const onRoad = (x, y) => Math.hypot(x - PLAZA.x, y - PLAZA.y) < PLAZA.r || ROADS.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h);
 
 // たてもの。x, y, w, h = ふさぐ ます、door = たつ ところ
@@ -30,25 +30,36 @@ export const PLACES = {
   donut: { x: 26, y: 32, w: 3, h: 2, door: [27, 35], name: 'ドーナツやさん', food: 1 },
   crepe: { x: 35, y: 32, w: 3, h: 2, door: [36, 35], name: 'クレープやさん', food: 1 },
   soda: { x: 40, y: 32, w: 3, h: 2, door: [41, 35], name: 'ジュースやさん', food: 1 },
+  pond: { x: 46, y: 30, w: 9, h: 5, door: [46, 35], name: 'つりぼり', open: 1 },
+  south: { x: 19, y: 39, w: 3, h: 1, door: [24, 41], name: 'みなみえき', st: 0 },
+  north: { x: 39, y: 10, w: 3, h: 1, door: [40, 6], name: 'きたえき', st: 1 },
   boat: { x: 34, y: 44, w: 4, h: 3, door: [33, 45], name: 'ふね' },
 };
 export const doorOf = (k) => [PLACES[k].door[0] + 0.5, PLACES[k].door[1] + 0.5];
 export const CLOCK = { x: 31, y: 23, w: 2, h: 2 };
-export const LAMPS = [[7, 21], [18, 21], [24, 26], [39, 26], [46, 21], [57, 21], [29, 31], [34, 31], [29, 39], [34, 39], [19, 38], [44, 38], [26, 16], [37, 16], [7, 26], [57, 26]];
+export const LAMPS = [[7, 21], [18, 21], [24, 26], [39, 26], [46, 21], [57, 21], [29, 31], [34, 31], [29, 39], [34, 39], [26, 38], [48, 38], [44, 8], [26, 16], [37, 16], [7, 26], [57, 26]];
 // はなの かだん [x, y, いろ] と ベンチ
 export const BEDS = [[27, 20, 0], [35, 20, 1], [27, 28, 2], [35, 28, 3], [18, 27, 1], [44, 27, 2], [11, 27, 3], [51, 27, 0]];
 export const BENCHES = [[22, 21], [40, 21], [14, 27], [48, 27], [28, 41], [35, 41]];
+// 🎣 つりぼりの いけ（だえん）
+export const POND = { x: 50.5, y: 32.6, rx: 4.4, ry: 2.8 };
+const pondAt = (x, y) => ((x - POND.x) / POND.rx) ** 2 + ((y - POND.y) / POND.ry) ** 2;
+export const SPOTS = [[46, 35], [48, 35], [45, 33], [45, 31], [51, 36], [53, 35]];
+// 🚂 せんろ。しまを ひとまわり
+export const RAIL = [27.8, 18.8];
+const railGap = (x, y) => Math.abs(((Math.abs(x - CX) / RAIL[0]) ** 2.6 + (Math.abs(y - CY) / RAIL[1]) ** 2.6) ** (1 / 2.6) - 1) * 20;
 const hit = (q, x, y, m = 0) => x >= q.x - m && x < q.x + q.w + m && y >= q.y - m && y < q.y + q.h + m;
 export const TREES = [];
 for (let y = 6; y < 42; y++) for (let x = 4; x < 60; x++) {
   const X = x + 0.5, Y = y + 0.5, q = R.hash(77, x, y, 3); if (!onLawn(X, Y, 0.96) || q > 0.3) continue;
   let road = false; for (let v = -1; v <= 2; v++) for (let u = -1; u <= 1; u++) if (onRoad(X + u, Y + v)) road = true;
-  if (road || Object.values(PLACES).some((p) => hit(p, x, y, 1) || (x >= p.x - 1 && x <= p.x + p.w && y >= p.y && y < p.y + p.h + 3)) || BEDS.some(([a, b]) => Math.hypot(a - x, b - y) < 2.4) || BENCHES.some(([a, b]) => Math.hypot(a - x, b - y) < 2.4) || LAMPS.some(([a, b]) => Math.hypot(a - x, b - y) < 1.6) || TREES.some(([a, b]) => Math.hypot(a - x, b - y) < 2.2)) continue;
+  if (road || railGap(X, Y) < 2 || pondAt(X, Y) < 2.4 || Object.values(PLACES).some((p) => hit(p, x, y, 1) || (x >= p.x - 1 && x <= p.x + p.w && y >= p.y && y < p.y + p.h + 3)) || BEDS.some(([a, b]) => Math.hypot(a - x, b - y) < 2.4) || BENCHES.some(([a, b]) => Math.hypot(a - x, b - y) < 2.4) || LAMPS.some(([a, b]) => Math.hypot(a - x, b - y) < 1.6) || TREES.some(([a, b]) => Math.hypot(a - x, b - y) < 2.2)) continue;
   TREES.push([x, y, Math.floor(R.hash(77, x, y, 4) * 3)]);
 }
 const SOLID = new Uint8Array(W * H);
 const fill = ({ x, y, w = 1, h = 1 }) => { for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) SOLID[(y + v) * W + x + u] = 1; };
-for (const p of Object.values(PLACES)) fill(p); fill(CLOCK);
+for (const p of Object.values(PLACES)) if (!p.open) fill(p); fill(CLOCK);
+for (let y = 28; y < 37; y++) for (let x = 44; x < 57; x++) if (pondAt(x + 0.5, y + 0.5) < 1.1) fill({ x, y });
 for (const [x, y] of LAMPS) fill({ x, y }); for (const [x, y] of TREES) fill({ x, y }); for (const [x, y] of BEDS) fill({ x, y, w: 2 }); for (const [x, y] of BENCHES) fill({ x, y, w: 2 });
 export const walkable = (x, y) => {
   x = Math.floor(x); y = Math.floor(y); if (!(x >= 0 && y >= 0 && x < W && y < H) || SOLID[y * W + x]) return false;
@@ -90,6 +101,32 @@ export function board(riders, now) { // さきに のった ひとが いれば 
   let k = 0; for (let j = 1; j < CARS; j++) if (d(j) < d(k)) k = j;
   const p = phase(k, now); return { k, t: now, end: Math.round(now + ((p < 0.5 ? 1 : 2) - p) * REV) };
 }
+
+// ---- 🚂 きしゃ（とけいで うごく。2ほんが いつも はんたいがわを はしる） ----
+export const TRAINS = 2, LEG = 30e3, STOP = 6e3, WAGON = 4, TOUR = 180e3; // えきから えきまで（とまる じかんも いれて）、せきの かず、いちどに のれる ながさ
+const LINE = [], RUN = []; let long = 0;
+{ const raw = []; for (let k = 0; k < 1440; k++) { const a = Math.PI / 2 + k * TAU / 1440, s = (v) => Math.sign(v) * Math.abs(v) ** (2 / 2.6); raw.push([CX + s(Math.cos(a)) * RAIL[0], CY + s(Math.sin(a)) * RAIL[1]]); }
+  const from = raw.findIndex(([x]) => x <= 24.5); for (let k = 0; k <= 1440; k++) { const p = raw[(from + k) % 1440], q = LINE.at(-1); if (q) long += Math.hypot(p[0] - q[0], p[1] - q[1]); LINE.push(p); RUN.push(long); } }
+export const LONG = long;
+export function railAt(d) { // d = えきからの みちのり（ます）
+  d = ((d % long) + long) % long; let a = 0, b = 1440; while (b - a > 1) { const m = (a + b) >> 1; if (RUN[m] <= d) a = m; else b = m; }
+  const p = LINE[a], q = LINE[b], f = (d - RUN[a]) / (RUN[b] - RUN[a]); return { x: p[0] + (q[0] - p[0]) * f, y: p[1] + (q[1] - p[1]) * f, dir: Math.atan2(q[1] - p[1], q[0] - p[0]) };
+}
+const glide = (x, a = 0.15) => (x < a ? x * x / (2 * a * (1 - a)) : x > 1 - a ? 1 - (1 - x) ** 2 / (2 * a * (1 - a)) : (x - a / 2) / (1 - a));
+export const trainRun = (n, now) => { const u = now / LEG + n, leg = Math.floor(u), v = (u - leg) * LEG; return ((leg % 2) + (v < STOP ? 0 : glide((v - STOP) / (LEG - STOP)))) * long / 2; };
+export const CARGAP = 2.05, carOf = (n, c, now) => railAt(trainRun(n, now) + (1.5 - c) * CARGAP); // c: 0 = きかんしゃ、1・2 = ひとが のる、3 = どうぶつ
+export const seatAt = (r, now) => { const q = carOf(r.n, 1 + (r.c >> 1), now), s = r.c % 2 ? -0.42 : 0.42; return { x: q.x + Math.cos(q.dir) * s, y: q.y + Math.sin(q.dir) * s, dir: q.dir }; };
+export const trainWait = (now) => { const v = ((now % LEG) + LEG) % LEG; return v < STOP ? 0 : LEG - v; };
+export function nearTrain(q, now) { let best = null; for (let n = 0; n < TRAINS; n++) for (let c = 1; c < 3; c++) { const p = carOf(n, c, now), d = Math.hypot(p.x - q.x, p.y - q.y); if (!best || d < best.d) best = { n, d }; } return best; }
+export function boardTrain(riders, n, now) { for (let c = 0; c < WAGON; c++) if (!riders.some((r) => r.n === n && r.c === c && now < r.end)) return { n, c, t: now, end: now + TOUR }; return null; }
+export function landing(r, now) { const p = seatAt(r, now); for (let k = 0.95; k > 0.6; k -= 0.02) { const x = CX + (p.x - CX) * k, y = CY + (p.y - CY) * k; if (walkable(x, y) && route(x, y, [PLACES.boat.door])) return [+x.toFixed(2), +y.toFixed(2)]; } return doorOf('south'); }
+
+// ---- 🎣 つりぼり ----
+export const CATCH = [['pkin', 28, 4, 9], ['pdeme', 20, 5, 11], ['pkoi', 20, 30, 62], ['pnama', 13, 35, 80], ['pnishi', 9, 40, 75], ['pboot', 6, 24, 24], ['pgold', 4, 60, 99]]; // [しな, でやすさ, いちばん ちいさい, おおきい]
+export const BITE_MS = 3600, SHOW_MS = 2800;
+export const byPond = (q) => pondAt(q.x, q.y) < 2.3;
+export const floatOf = (q) => { const dx = POND.x - q.x, dy = POND.y - q.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, 2.5 / d); return [+(q.x + dx * k).toFixed(2), +(q.y + dy * k).toFixed(2)]; };
+export function hook(u, v) { let s = CATCH.reduce((a, q) => a + q[1], 0) * u; for (const [k, w, a, b] of CATCH) { if (s < w) return [k, Math.round(a + (b - a) * v)]; s -= w; } return ['pkin', 6]; }
 
 // ---- 🍦 やたい ----
 export const SNACK_MS = 45e3;

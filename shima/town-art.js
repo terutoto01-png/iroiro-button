@@ -1,8 +1,8 @@
 // おまちの しまの え。ます × 48 の ざひょう。うごかない ものは still / stamp に まかせる
-import * as T from './town.js?v=2';
-import { ITEMS } from './rules.js?v=49';
-import { furArt } from './art.js?v=33';
-import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=5';
+import * as T from './town.js?v=3';
+import { ITEMS } from './rules.js?v=50';
+import { furArt } from './art.js?v=34';
+import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=6';
 const S = 48, RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0', '#ff8fb8', '#3fc1b0'];
 const shade = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f))); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const text = (c, s, x, y, size, col, edge) => { c.font = `900 ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; if (edge) { c.lineJoin = 'round'; c.lineWidth = size * 0.28; c.strokeStyle = edge; c.strokeText(s, x, y); } c.fillStyle = col; c.fillText(s, x, y); c.textBaseline = 'alphabetic'; };

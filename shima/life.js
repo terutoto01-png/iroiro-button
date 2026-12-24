@@ -1,7 +1,7 @@
 // しまぐらし の くらしの きまり（ゆきだるま・じぶんの おみせ・うみ・すいぞくかん）。サーバーと がめんで おなじ ものを つかう。
 // てんきは rules.js（さくもつや ミッションに かかわるので）
-import * as R from './rules.js?v=49';
-import { HATS, ROOFS, TINTS, WALLS, canPut } from './garden.js?v=27';
+import * as R from './rules.js?v=50';
+import { HATS, ROOFS, TINTS, WALLS, canPut } from './garden.js?v=28';
 const { hash, ITEMS, DAY_MS, dayOf, G, O } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -44,7 +44,7 @@ export const GENRES = {
   sweet: { e: '🍰', name: 'あまいもの', items: ['cake', 'pie', 'pancake', 'candy', 'juice', 'honey', 'floss', 'kakigori', 'dango'] },
   meal: { e: '🍲', name: 'ごちそう', items: recipes('cafe').filter((k) => !['cake', 'pie', 'pancake', 'candy', 'juice'].includes(k)) },
   farm: { e: '🥕', name: 'とれたて', items: ['apple', 'carrot', 'strawberry', 'tomato', 'corn', 'pumpkin', 'egg', 'milk', 'wool', 'mush', 'redcap', 'glow', 'goldm'] },
-  sea: { e: '🐟', name: 'うみのもの', items: ['shell', 'mackerel', 'butterfly', 'puffer', ...R.SEA_ITEMS] },
+  sea: { e: '🐟', name: 'うみのもの', items: ['shell', 'mackerel', 'butterfly', 'puffer', 'pkin', 'pdeme', 'pkoi', 'pnama', 'pnishi', 'pgold', ...R.SEA_ITEMS] },
   flower: { e: '💐', name: 'はなと みどり', items: ['bouquet', 'vase', 'plant'] },
   craft: { e: '🪑', name: 'てづくりの かぐ', items: [...recipes('mill'), ...recipes('kobo')].filter((k) => ITEMS[k].fur) },
 };
