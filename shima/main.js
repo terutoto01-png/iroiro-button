@@ -76,7 +76,7 @@ function disconnect(socket, code) {
   ws = null;
   stopProbe();
   if (socket.readyState < 2) socket.close();
-  online=false;pending=[];project.hidden=true;trip.cancel();life.sea.close();town.close(true);dino?.close(true);resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
+  stars?.offline();online=false;pending=[];project.hidden=true;trip.cancel();life.sea.close();town.close(true);dino?.close(true);resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
   resetInput();foodMenu.close();craft.hideAll();
   if(S)rebuild();
   if (code === 4000) {
@@ -128,6 +128,7 @@ addEventListener('pageshow',e=>{if(e.persisted)resumeConnection()});
 addEventListener('online',resumeConnection);
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function onMsg(m) {
+  if (m.t === 'astra') return stars?.message(m);
   if (m.t === 'w') {
     tOff = m.now - Date.now(); epoch = m.epoch; ver = m.v; online = true;
     const kept = S?.garden;
@@ -151,7 +152,7 @@ function onMsg(m) {
     bench=m.bench; seated=null; IP.pose=null;
     sendMv(); if(P.inside>=0)sendPose();
     announceBench();trip.welcome(m.coast);
-    pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); town.resume(); dino?.resume(); newTown(); return;
+    pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); stars?.resume(); town.resume(); dino?.resume(); newTown(); return;
   }
   if (!S) return;
   if (m.t === 'ball') { const b = S.ball, n = m.ball; if (b && n && n.by === devId && b.by === devId && b.x === n.x && b.y === n.y && b.a === n.a) return; S.ball = n; // じぶんの けりは もう うごいて いる
@@ -1524,6 +1525,7 @@ for(const ev of ['pointerup','pointercancel','lostpointercapture'])addEventListe
 // ---- まわす ----
 let last = performance.now(), nextDayCheck=0, guideT=0;
 function loop(t) {
+  if (stars) { requestAnimationFrame(loop); stars.paint(t); return; }
   // 操作がなくても、区切りを迎えた時だけサーバーへ更新を依頼する。
   if(online&&S&&S.day<R.dayOf(now())&&t>=nextDayCheck){send({t:'day'});nextDayCheck=t+2000;}
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
@@ -1588,7 +1590,7 @@ const trip=voyage({ melon: () => mate.melonAt(), goMelon: () => mate.goMelon(),
     P.task=null;P.path=[];P.mode='hand';hold=null;project.hidden=true;resetPlan();bagUi();
   },
   focus:q=>{focus=q},
-  people:()=>[...others].filter(([id,o])=>!formOf(id)||o.in>=0).map(([id,o])=>{const b=o.buf.at(-1)||[0,o.x,o.y],h=o.in>=0?o.in:-1;return {id,av:o.av,color:colOf(id),x:h<0?b[1]:h%S.W+2,y:h<0?b[2]:Math.floor(h/S.W)+2,note:h>=0?'🏠':at.get(id)==='dive'?'🤿':at.get(id)==='aqua'?'🐠':at.get(id)==='town'?'🎡':at.get(id)==='dino'?'🦖':''}}),
+  people:()=>[...others].filter(([id,o])=>!formOf(id)||o.in>=0).map(([id,o])=>{const b=o.buf.at(-1)||[0,o.x,o.y],h=o.in>=0?o.in:-1;return {id,av:o.av,color:colOf(id),x:h<0?b[1]:h%S.W+2,y:h<0?b[2]:Math.floor(h/S.W)+2,note:h>=0?'🏠':at.get(id)==='dive'?'🤿':at.get(id)==='aqua'?'🐠':at.get(id)==='town'?'🎡':at.get(id)==='astra'?'🌠':at.get(id)==='dino'?'🦖':''}}),
   dive:()=>{townRow();life.diveRow()},town:()=>town.goTown(),dino:goDino,aqua:()=>life.aqua(),
   beast(v, bug){ P.path = []; P.task = { a: 'beast', v, bug, t0: performance.now(), pt: 0 }; mark = null; },
   warp(x,y){ P.x = x; P.y = y; P.path = []; P.task = null; },
@@ -1631,7 +1633,32 @@ let dino = null; const away = () => town.on || !!dino?.on, spotNow = () => (dino
   },
 }, town = townView(OUT);
 async function goDino() { try { dino ||= (await import('./dino-ui.js?v=2')).dinoView(OUT); } catch { return notice('つながりを たしかめて もういちど'); } if (!away()) dino.goDino(); }
-function townRow() { const f = document.querySelector('#voyage article'), row = document.createElement('div'); row.className = 'offer'; row.innerHTML = '<span>🎡 おまちの しま<small>かいもの・おやつ・かんらんしゃ</small></span>'; f.append(row); trip.ui.button(row, 'いく', () => town.goTown(), 'ok'); const r2 = document.createElement('div'); r2.className = 'offer'; r2.innerHTML = '<span>🦖 きょうりゅうの しま<small>たまご・そだてる・のる</small></span>'; f.append(r2); trip.ui.button(r2, 'いく', goDino, 'ok'); }
+let stars = null;
+async function goAstra() {
+  try {
+    const { starIsland } = await import('./astra.js?v=4');
+    const pier = S?.sites?.wharf;
+    if (stars || away() || trip.ui.page !== 'fame' || !pier || !R.finished('wharf', pier)) return;
+    trip.cancel();
+    resetInput();
+    P.path = []; P.task = null;
+    stars = starIsland(room, OUT, () => { stars = null; last = performance.now(); });
+  } catch (e) { console.error(e); notice('もういちど おしてね'); }
+}
+function townRow() {
+  const f = document.querySelector('#voyage article');
+  for (const [title, detail, go] of [
+    ['🎡 おまちの しま', 'かいもの・おやつ・かんらんしゃ', () => town.goTown()],
+    ['🦖 きょうりゅうの しま', 'たまご・そだてる・のる', goDino],
+    ['🌠 アストラの ほしぞらじま', 'ほしを あつめて くじらを たすけよう', goAstra],
+  ]) {
+    const row = document.createElement('div');
+    row.className = 'offer';
+    row.innerHTML = '<span>' + title + '<small>' + detail + '</small></span>';
+    f.append(row);
+    trip.ui.button(row, 'いく', go, 'ok');
+  }
+}
 function newTown() { const w = S.sites?.wharf, k = ['shima-town-', 'shima-dino-'].find((v) => !localStorage.getItem(v + room)); if (away() || !k || !w || !R.finished('wharf', w)) return; localStorage.setItem(k + room, '1'); setTimeout(() => away() || notice(k === 'shima-town-' ? '🎡 おまちの しまへ ふねが でるよ！ 🚢 ふなつきばへ' : '🦖 きょうりゅうの しまへ ふねが でるよ！ 🚢 ふなつきばへ'), 1500); }
 guide = makeGuide({
   key: 'shima-guide-' + room, view: () => V, me: () => Vme, id: devId, player: P, now, build: suggestLot, map: () => trip.map(), sound: Sfx, notice,
@@ -1641,6 +1668,7 @@ guide = makeGuide({
 // ---- 🏠: ひらいて いる ものを とじる → ✋ に もどる → なにも なければ ホームへ。うえに ある ものから じゅんばん ----
 const $ = (q) => document.querySelector(q), shown = (q) => { const e = $(q); return !!e && !e.hidden; }, press = (q) => () => $(q)?.click();
 const BACK = [
+  [() => !!stars, () => stars.back()],
   [() => !!moodBar, closeMood],
   [() => shown('#meals'), press('#meals .dismiss')],
   [() => shown('#shutter'), press('#shutter .no')],

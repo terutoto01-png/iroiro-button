@@ -164,6 +164,7 @@ export class Island extends DurableObject {
     this.advanceDay(now);
     if(att.pose?.seat?.k==='sleep')this.social.rest(ws,P,now);
     if(m.t==='rest'||m.t==='day')return;
+    if(m.t==='astra')return this.life.astra.message(ws,P,m,now);
     if(m.t==='stock')return this.transferStock(ws,P,m,att);
     if(m.t==='food')return this.social.food(ws,P,m);
     if (m.t === 'wave') {
