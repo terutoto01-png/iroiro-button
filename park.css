@@ -505,3 +505,54 @@ html.park.park-christmas[data-sky="day"] #world {
   background: radial-gradient(ellipse, #fff8dd 0 46%, #0b8062 48% 66%, #ffd365 68%);
   box-shadow: 0 calc(var(--u) * .2) 0 #ab1734, 0 calc(var(--u) * .32) calc(var(--u) * .3) #0003;
 }
+
+/* おしょうがつのゆうえんち */
+html.park-newyear .grid button.park-go {
+  background: linear-gradient(120deg, #cf2435, #ffb958 50%, #df2936);
+  box-shadow: inset 0 0 0 5px #fff1bd, 0 7px 0 #9f2537;
+}
+.park-newyear #world {
+  --kohaku: repeating-linear-gradient(90deg, #d93138 0 calc(var(--u) * .36), #fff9eb 0 calc(var(--u) * .72));
+  --gold-edge: 0 0 0 calc(var(--u) * .07) #ffd36c, 0 calc(var(--u) * .16) 0 #992a35;
+}
+html.park.park-newyear[data-sky="day"] body::before { background: #ffd9ad; }
+html.park.park-newyear[data-sky="day"] #world {
+  background: #fff0d5 radial-gradient(ellipse at 50% 100%, transparent 38%, #f8dbb4 39% 43%, transparent 44% 57%, #f8dbb4 58% 62%, transparent 63%) 0 0 / calc(var(--u) * .86) calc(var(--u) * .43);
+  box-shadow: 0 0 0 calc(var(--u) * .4) #ffd89e;
+}
+.park-newyear .arch.main b, .park-newyear .photospot .ph-arch {
+  background: linear-gradient(#e94839, #ac142a); box-shadow: var(--gold-edge);
+}
+.park-newyear .arch.main b span { font-size: calc(var(--u) * .65); white-space: nowrap; }
+.park-newyear .arch .post { background: linear-gradient(#ce3130 78%, #ffcc52 78% 85%, #26374b 85%); }
+.park-newyear .lamp { background: #334049; }
+.park-newyear .lamp::before, .park-newyear .bunting i {
+  background: repeating-linear-gradient(#df282a 0 12%, #fa5640 12% 20%) !important;
+  border-block: calc(var(--u) * .04) solid #322c30; border-radius: 44%; clip-path: none;
+}
+.park-newyear .bunting i:nth-child(even) { background: #fff6da !important; }
+.park-newyear .tramp {
+  background: radial-gradient(ellipse, #fffdf2 0 56%, #cb2638 57%); box-shadow: var(--gold-edge);
+}
+.park-newyear .tramp::after, .park-newyear .gw-hub::after, .park-newyear .ccanopy::before, .park-newyear .sbub::after {
+  content: 'おみくじ'; display: grid; place-items: center; position: absolute; inset: 0;
+  font-size: calc(var(--u) * .24); font-weight: 900; font-style: normal; color: #b51a2c;
+}
+.pnote.fortune {
+  color: #b51a2c; padding: .3em .6em; white-space: nowrap; background: #fffaf0; border: .1em solid #ce2036;
+  border-radius: .35em; font-size: calc(var(--u) * .36); animation-duration: 2.35s;
+}
+.park-newyear .kuru i::before { background: repeating-conic-gradient(#dd283b 0 20deg, #fff8e3 20deg 35deg, #ffc44d 35deg 45deg); }
+.park-newyear .carousel .ccanopy, .park-newyear .fstall .fs-roof, .park-newyear .booth .roof,
+.park-newyear .seesaw .sbeam { background: var(--kohaku); }
+.park-newyear .ccanopy::before { content: '🎍  🗻  🎍'; font-size: calc(var(--u) * .72); bottom: 15%; }
+.park-newyear .carousel .cfloor { background: radial-gradient(ellipse, #fff9e9 46%, #267863 47% 64%, #ffce5e 65%); box-shadow: var(--gold-edge); }
+.park-newyear .gwheel .gw-rim { border-color: #c82d33; background: repeating-conic-gradient(#ffcf6277 0 22.5deg, #fff6 22.5deg 45deg); }
+.park-newyear .gw-hub::after { content: '🌅'; font-size: calc(var(--u) * .78); }
+.park-newyear .gw-cab .gw-box { background: linear-gradient(#fffc 45%, #d82a38 45% 85%, #ffd56a 85%); }
+.park-newyear .ccar { background: #d83037; }
+.park-newyear .ccar.head { background: #ffc737; }
+.park-newyear .coaster .c-rail, .park-newyear .bigc-sky .bc-rail { stroke: #eead31; }
+.park-newyear .sbub::after { content: '🌸'; font-size: calc(var(--u) * var(--bs) * .6); }
+.park-newyear .pcar.c2 b::before { content: '🎍'; position: absolute; top: -.7em; left: .25em; font-size: .65em; }
+.park-newyear .booth .roof::after { --c1: #d93138; }

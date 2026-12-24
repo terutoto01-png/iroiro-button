@@ -21,26 +21,34 @@ window.Park = (() => {
   const plazas = [];
   const roadEls = [], plazaEls = [];
   const props = [];
-  const christmasEnd = Date.parse('2026-12-26T00:00:00+09:00');
-  const ornaments = new Map([['🌳', '🎄'], ['🌲', '⛄'], ['🌷', '🎁'], ['🌸', '🦌']]);
-  const isChristmas = () => document.documentElement.classList.contains('park-christmas');
-  function seasonalIcon(el, icon) {
-    el.dataset.originalIcon = el.textContent;
-    el.dataset.christmasIcon = icon;
+  // 2026年末〜2027年始。境界はすべて日本時間。
+  const seasons = [
+    { until: Date.parse('2026-12-26T00:00:00+09:00'), name: 'christmas' },
+    { until: Date.parse('2027-01-01T00:00:00+09:00'), name: 'normal' },
+    { until: Date.parse('2027-01-08T00:00:00+09:00'), name: 'newyear' },
+  ];
+  const ornaments = new Map([['🌳', ['🎄', '🎍']], ['🌲', ['⛄', '🗻']], ['🌷', ['🎁', '🏮']], ['🌸', ['🦌', '🌸']]]);
+  let season = 'normal', seasonTimer;
+  function seasonal(normal, christmas, newyear) {
+    return season === 'christmas' ? christmas : season === 'newyear' ? newyear : normal;
   }
-  let christmasTimer;
-  function updateChristmas() {
-    const remaining = christmasEnd - Date.now();
-    const enabled = remaining > 0;
-    clearTimeout(christmasTimer);
-    if (enabled) christmasTimer = setTimeout(updateChristmas, Math.min(remaining, 2147483647));
-    else if (!document.documentElement.classList.contains('park-christmas')) return;
-    document.documentElement.classList.toggle('park-christmas', enabled);
-    document.querySelector('button.park-go .park-icons i').textContent = enabled ? '🎄' : '🚂';
-    if (world) {
-      for (const el of document.querySelectorAll('#world [data-christmas-icon], #park-warps [data-christmas-icon]')) {
-        el.textContent = enabled ? el.dataset.christmasIcon : el.dataset.originalIcon;
-      }
+  function seasonalIcon(el, christmas, newyear) {
+    el.dataset.originalIcon = el.textContent;
+    el.dataset.christmasIcon = christmas;
+    el.dataset.newyearIcon = newyear;
+  }
+  function updateSeason() {
+    const now = Date.now();
+    const current = seasons.find(s => now < s.until);
+    season = current?.name || 'normal';
+    clearTimeout(seasonTimer);
+    if (current) seasonTimer = setTimeout(updateSeason, Math.min(current.until - now, 2147483647));
+    document.documentElement.classList.toggle('park-christmas', season === 'christmas');
+    document.documentElement.classList.toggle('park-newyear', season === 'newyear');
+    document.querySelector('button.park-go .park-icons i').textContent = seasonal('🚂', '🎄', '🎍');
+    for (const el of document.querySelectorAll('#world [data-original-icon], #park-warps [data-original-icon]')) {
+      const { originalIcon, christmasIcon, newyearIcon } = el.dataset;
+      el.textContent = seasonal(originalIcon, christmasIcon, newyearIcon);
     }
   }
   const spots = [];
@@ -121,7 +129,7 @@ window.Park = (() => {
   function emojiProp(e, x, y, size, cls = '') {
     const d = document.createElement('i');
     d.className = 'deco' + (SWAY.has(e) ? ' sway' : '') + (cls ? ' ' + cls : ''); d.textContent = e;
-    if (ornaments.has(e)) seasonalIcon(d, ornaments.get(e));
+    if (ornaments.has(e)) seasonalIcon(d, ...ornaments.get(e));
     d.style.setProperty('--s', size); d.style.animationDelay = (-((x * 7 + y * 3) % 3)).toFixed(2) + 's';
     return addProp(d, x, y);
   }
@@ -130,7 +138,7 @@ window.Park = (() => {
     a.className = 'arch' + (main ? ' main' : '');
     a.style.setProperty('--bg', bg); a.style.setProperty('--bd', bd);
     a.innerHTML = `<i class="post l"></i><i class="post r"></i><b><span>${e}</span></b>`;
-    if (main) seasonalIcon(a.querySelector('span'), '🎄🎅🎄');
+    if (main) seasonalIcon(a.querySelector('span'), '🎄🎅🎄', '🎍🌅🎍');
     return addProp(a, x, y);
   }
   function lamp(x, y) {
@@ -442,12 +450,24 @@ window.Park = (() => {
       for (const ch of all) if (Math.hypot(sp.x - ch.x, sp.y - ch.y) < sp.r + 0.65) hopChr(ch, ch === me);
       return;
     }
+    if (sp.type === 'tramp' && season === 'newyear' && c === me) {
+      if (now - (sp.lastDraw ?? -Infinity) < 2400) return;
+      sp.lastDraw = now;
+      const slip = document.createElement('b');
+      slip.className = 'pnote fortune';
+      const fortunes = ['🌸 はなまる', '🐑 もふもふきち', '🍊 にこにこきち', '🗻 だいきち'];
+      slip.textContent = fortunes[Math.floor(Math.random() * fortunes.length)];
+      place(slip, sp.x, sp.y - 1.1);
+      world.appendChild(slip);
+      setTimeout(() => slip.remove(), 2400);
+      return;
+    }
     if (now - (sp.t || 0) < 1200 && sp.type !== 'balloon') return;
     sp.t = now;
     if (sp.type === 'fountain') {
       for (let i = 0; i < 10; i++) {
         const d = document.createElement('i');
-        d.className = 'drop'; d.textContent = isChristmas() ? '❄️' : '💧';
+        d.className = 'drop'; d.textContent = seasonal('💧', '❄️', i % 2 ? '🌸' : '🪙');
         d.style.setProperty('--dx', ((Math.random() - 0.5) * 2.4).toFixed(2));
         d.style.setProperty('--dy', (-1.2 - Math.random() * 1.2).toFixed(2));
         d.style.animationDelay = (i * 0.04).toFixed(2) + 's';
@@ -464,7 +484,7 @@ window.Park = (() => {
       [784, 988, 1175].forEach((f, i) => setTimeout(() => tone(c, f, 0.25, 'sine', 0.13), i * 160));
     } else if (sp.type === 'castle') {
       for (let i = 0; i < 4; i++) setTimeout(() => {
-        burst(sp.x + (Math.random() - 0.5) * 3, sp.y - 3.2 - Math.random() * 1.2, (isChristmas() ? ['#ff2849', '#ffda54', '#15ce8c', '#ffffff'] : ['#ff5a8a', '#ffd23f', '#4fc3f7', '#b388ff'])[i], false);
+        burst(sp.x + (Math.random() - 0.5) * 3, sp.y - 3.2 - Math.random() * 1.2, seasonal(['#ff5a8a', '#ffd23f', '#4fc3f7', '#b388ff'], ['#ff2849', '#ffda54', '#15ce8c', '#ffffff'], ['#e83130', '#ffe073', '#fff', '#ff91ac'])[i], false);
         tone(c, 200 + Math.random() * 120, 0.3, 'sawtooth', 0.08, 80);
         tone(c, 1200 + Math.random() * 400, 0.25, 'sine', 0.1, 1800);
       }, i * 260);
@@ -530,7 +550,7 @@ window.Park = (() => {
         tone(c, hit.f, 0.3, 'triangle', 0.22);
         tone(c, hit.f * 2, 0.16, 'sine', 0.06);
         const n = document.createElement('i');
-        n.className = 'pnote'; n.textContent = isChristmas() ? '🔔' : hit.i % 2 ? '🎶' : '🎵';
+        n.className = 'pnote'; n.textContent = seasonal(hit.i % 2 ? '🎶' : '🎵', '🔔', '🥁');
         place(n, hit.x, hit.y - 0.55); world.appendChild(n);
         setTimeout(() => n.remove(), 950);
       }
@@ -816,7 +836,7 @@ window.Park = (() => {
     if (window.ParkToys) {
       toyHub = ParkToys.build({
         world, zones, place, addProp, arch, lamp, tone, equip, hopChr,
-        board, dismount, canBoard, setRidePos, seasonalIcon, isChristmas,
+        board, dismount, canBoard, setRidePos, seasonalIcon, seasonal,
         me: () => me, U: () => U, isNight: () => SKIES[skyIdx][0] === 'night',
         dims: () => ({ W, H, BX, XL, XR, GATE, AV, plazas, zones }),
         walk: (x, y) => go(x, y, null),
@@ -845,11 +865,11 @@ window.Park = (() => {
       b.type = 'button'; b.dataset.zone = key; b.textContent = em; b.setAttribute('aria-label', label);
       b.style.setProperty('--bg', bg); b.style.setProperty('--bd', bd);
       deps.onTap(b, () => { deps.Sfx.pop(); warpZone(key); });
-      if (key === 'left') seasonalIcon(b, '🦌');
+      if (key === 'left') seasonalIcon(b, '🦌', '🐑');
       warpBar.appendChild(b);
     });
     document.body.appendChild(warpBar);
-    updateChristmas();
+    updateSeason();
 
     for (const a of attrs.values()) {
       const p = deps.byFile[a.file];
@@ -927,10 +947,10 @@ window.Park = (() => {
   return {
     init(d) {
       deps = d;
-      updateChristmas();
-      if (Date.now() < christmasEnd) {
-        document.addEventListener('visibilitychange', updateChristmas);
-        window.addEventListener('pageshow', updateChristmas);
+      updateSeason();
+      if (Date.now() < seasons[seasons.length - 1].until) {
+        document.addEventListener('visibilitychange', updateSeason);
+        window.addEventListener('pageshow', updateSeason);
       }
     },
     activate() {
