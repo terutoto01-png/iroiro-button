@@ -8,8 +8,8 @@ export const line = (c, col, w, ...p) => { c.strokeStyle = col; c.lineWidth = w;
 export const seg = (c, x, y, X, Y, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(X, Y); c.stroke(); };
 
 // ---- いま うつって いる はんい（しまの ざひょう）。うつらない ものは かかない ----
-let view = null, home = null, scale = 0, since = 0, calm = true, clock = 0, prev = 0;
-export function setView(cv, x0, y0, x1, y1, s, t) { home = cv; view = [x0, y0, x1, y1]; if (s !== scale) { scale = s; since = t; } calm = t - since > 220; prev = clock; clock = t; }
+let view = null, home = null, scale = 0, since = 0, calm = true, clock = 0, prev = 0, tidy = 0;
+export function setView(cv, x0, y0, x1, y1, s, t) { home = cv; view = [x0, y0, x1, y1]; if (s !== scale) { scale = s; since = t; } calm = t - since > 220; prev = clock; clock = t; if (t - tidy > 4000) { tidy = t; for (const [k, q] of [...kept]) if (t - q.used > 12000) drop(k, q); } } // しばらく うつって いない えは かたづける
 export const seen = (x0, y0, x1, y1) => !view || (x1 > view[0] && x0 < view[2] && y1 > view[1] && y0 < view[3]);
 
 // ---- うごかない えは 1かい かいて つかいまわす ----

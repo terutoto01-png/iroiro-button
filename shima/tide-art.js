@@ -1,4 +1,4 @@
-import { box, oval, seen, still } from './draw.js?v=7';
+import { box, oval, seen, still } from './draw.js?v=8';
 // 海の上だけに置く地形と建物。T=48 のローカル座標。
 function line(c, x, y, X, Y, w, col) {
   c.strokeStyle = col;

@@ -1,9 +1,9 @@
 // しまぐらし の おまちの しま（かいものと あそびの まち）。サーバーと がめんで おなじ ものを つかう。
 // ・ほんとうの しまとは べつの ちず。どの あいことばでも おなじ まちなみで、ほぞんする ものは ない（かった かぐは かばんへ）
 // ・かんらんしゃ・あるく どうぶつ・しなぞろえは とけいと たねから きまるので、くばらない
-import * as R from './rules.js?v=51';
-import { FITS, NEW_HATS, wearSlot } from './garden.js?v=29';
-import { PET_WEAR } from './mates.js?v=26';
+import * as R from './rules.js?v=52';
+import { FITS, NEW_HATS, wearSlot } from './garden.js?v=30';
+import { PET_WEAR } from './mates.js?v=27';
 const TAU = Math.PI * 2;
 export const W = 64, H = 48, CX = 32, CY = 24;
 export const START = { x: 32, y: 45.4 };
@@ -15,7 +15,7 @@ export const onLawn = (x, y, k = 1) => blob(x, y, LAWN[0] * k, LAWN[1] * k) < 1;
 export const PIER = { x: 30, y: 42, w: 4, h: 6 };
 export const PLAZA = { x: 32, y: 24, r: 7.6 };
 // いしの みち [x, y, w, h]
-export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 28, 3], [27, 13, 10, 3], [22, 37, 3, 4], [22, 40, 5, 2], [36, 13, 8, 2], [42, 6, 2, 8], [38, 6, 6, 2], [16, 26, 2, 8], [9, 32, 9, 2]];
+export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 28, 3], [27, 13, 10, 3], [22, 37, 3, 4], [22, 40, 5, 2], [36, 13, 8, 2], [42, 6, 2, 8], [38, 6, 6, 2], [16, 26, 2, 8], [9, 32, 9, 2], [17, 14, 2, 8], [47, 14, 2, 8], [23, 19, 2, 3]];
 export const onRoad = (x, y) => Math.hypot(x - PLAZA.x, y - PLAZA.y) < PLAZA.r || ROADS.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h);
 
 // たてもの。x, y, w, h = ふさぐ ます、door = たつ ところ
@@ -35,6 +35,9 @@ export const PLACES = {
   cloth: { x: 40, y: 17, w: 7, h: 4, door: [43, 21], name: 'ふくやさん' },
   petshop: { x: 49, y: 17, w: 7, h: 4, door: [52, 21], name: 'ペットやさん' },
   shoot: { x: 9, y: 29, w: 6, h: 3, door: [12, 32], name: 'まとあて' },
+  merry: { x: 15, y: 10, w: 6, h: 3, door: [17, 14], name: 'メリーゴーランド' },
+  bowl: { x: 45, y: 11, w: 6, h: 3, door: [47, 14], name: 'ボウリング' },
+  pizza: { x: 21, y: 16, w: 5, h: 3, door: [23, 19], name: 'ピザやさん' },
   pond: { x: 46, y: 30, w: 9, h: 5, door: [46, 35], name: 'つりぼり', open: 1 },
   south: { x: 19, y: 39, w: 3, h: 1, door: [24, 41], name: 'みなみえき', st: 0 },
   north: { x: 39, y: 10, w: 3, h: 1, door: [40, 6], name: 'きたえき', st: 1 },
@@ -42,10 +45,10 @@ export const PLACES = {
 };
 export const doorOf = (k) => [PLACES[k].door[0] + 0.5, PLACES[k].door[1] + 0.5];
 export const CLOCK = { x: 31, y: 23, w: 2, h: 2 };
-export const LAMPS = [[7, 21], [18, 21], [24, 26], [39, 26], [47, 21], [57, 21], [29, 31], [34, 31], [29, 39], [34, 39], [26, 38], [48, 38], [44, 8], [26, 16], [37, 16], [7, 26], [57, 26]];
+export const LAMPS = [[7, 21], [16, 21], [24, 26], [39, 26], [39, 20], [57, 21], [29, 31], [34, 31], [29, 39], [34, 39], [26, 38], [48, 38], [44, 8], [27, 16], [36, 16], [7, 26], [57, 26]];
 // はなの かだん [x, y, いろ] と ベンチ
 export const BEDS = [[27, 20, 0], [35, 20, 1], [27, 28, 2], [35, 28, 3], [18, 27, 1], [44, 27, 2], [11, 27, 3], [51, 27, 0]];
-export const BENCHES = [[22, 21], [37, 28], [14, 27], [48, 27], [28, 41], [35, 41]];
+export const BENCHES = [[20, 20], [37, 28], [14, 27], [48, 27], [28, 41], [35, 41]];
 // 🎣 つりぼりの いけ（だえん）
 export const POND = { x: 50.5, y: 32.6, rx: 4.4, ry: 2.8 };
 const pondAt = (x, y) => ((x - POND.x) / POND.rx) ** 2 + ((y - POND.y) / POND.ry) ** 2;
@@ -106,6 +109,11 @@ export function board(riders, now) { // さきに のった ひとが いれば 
   const p = phase(k, now); return { k, t: now, end: Math.round(now + ((p < 0.5 ? 1 : 2) - p) * REV) };
 }
 
+// ---- 🐴 メリーゴーランド（とけいで まわる。1と 4の うまには どうぶつが のって いる） ----
+export const MERRY = { x: 18, y: 11.6, rx: 2.35, ry: 0.92 }, HORSES = 6, SPIN = 15e3, MERRY_MS = 45e3, SADDLES = [0, 3, 2, 5];
+export const horseAt = (k, now) => { const a = (now % SPIN) / SPIN * TAU + k * TAU / HORSES; return { x: MERRY.x + Math.cos(a) * MERRY.rx, y: MERRY.y + Math.sin(a) * MERRY.ry, up: Math.sin(now % 2000 / 2000 * TAU + k * 2.1) * 0.5 + 0.5, face: Math.sin(a) > 0 ? -1 : 1 }; };
+export function boardMerry(riders, now) { const free = SADDLES.filter((k) => !riders.some((r) => r.m === k && now < r.end)); if (!free.length) return null; return { m: free.sort((a, b) => horseAt(b, now).y - horseAt(a, now).y)[0], t: now, end: now + MERRY_MS }; }
+
 // ---- 🚂 きしゃ（とけいで うごく。2ほんが いつも はんたいがわを はしる） ----
 export const TRAINS = 2, LEG = 30e3, STOP = 6e3, WAGON = 4, TOUR = 180e3; // えきから えきまで（とまる じかんも いれて）、せきの かず、いちどに のれる ながさ
 const LINE = [], RUN = []; let long = 0;
@@ -162,13 +170,17 @@ export function buyPetWear(P, q, k) {
 }
 // 🎯 まとあて。あたった かずだけ けいひん（0こでも 1こ）。ぜんぶ あたると 1にち 1かい おおきな くま
 export const BALLS = 10, SHOOT = 50, TOYS = [['ybead', 26], ['yball', 22], ['ycrane', 20], ['ycar', 14], ['yyoyo', 14], ['yrobo', 4]];
-export function startShoot(P, q, now) { if (!nearDoor(q, 'shoot')) return { why: 'far' }; if (P.money < SHOOT) return { why: 'short' }; P.money -= SHOOT; P.tg = now; return { ok: 1 }; }
+export const GAMES = { shoot: { cost: SHOOT, max: BALLS, each: 250, top: 'ykuma', day: 'tb' }, bowl: { cost: 60, max: 30, each: 150, top: 'ypin', day: 'tn' } }; // 🎳 ボウリングは 6ぽんで 1こ ふえる
+export function startShoot(P, q, now, g = 'shoot') { if (typeof g !== 'string' || !Object.hasOwn(GAMES, g)) return { why: 'item' }; if (!nearDoor(q, g)) return { why: 'far' }; const { cost } = GAMES[g]; if (P.money < cost) return { why: 'short' }; P.money -= cost; P.tg = now; P.tk = g; return { ok: 1, g }; }
 export function prizes(P, n, now, day, rnd = Math.random) {
-  if (!P.tg) return { why: 'gone' }; n = Math.max(0, Math.min(BALLS, Number.isInteger(n) ? n : 0, Math.floor((now - P.tg) / 250))); delete P.tg;
-  const got = []; for (let j = 0; j < Math.max(1, n); j++) { let u = rnd() * 100; const k = TOYS.find(([, w]) => (u -= w) < 0)?.[0] || 'ybead'; got.push(k); }
-  if (n === BALLS && P.tb !== day) { P.tb = day; got.push('ykuma'); } for (const k of got) P.bag[k] = (P.bag[k] || 0) + 1; return { ok: 1, n, got };
+  if (!P.tg) return { why: 'gone' }; const G = GAMES[P.tk] || GAMES.shoot; n = Math.max(0, Math.min(G.max, Number.isInteger(n) ? n : 0, Math.floor((now - P.tg) / G.each))); delete P.tg; delete P.tk;
+  const got = []; for (let j = 0; j < (G === GAMES.bowl ? 1 + Math.floor(n / 6) : Math.max(1, n)); j++) { let u = rnd() * 100; const k = TOYS.find(([, w]) => (u -= w) < 0)?.[0] || 'ybead'; got.push(k); }
+  if (n === G.max && P[G.day] !== day) { P[G.day] = day; got.push(G.top); } for (const k of got) P.bag[k] = (P.bag[k] || 0) + 1; return { ok: 1, n, got };
 }
+// 🍕 v = のせた もの（1つ 3もじ: しゅるい・よこ・たて）
+export const PIZZA = { price: 80, food: 45, max: 20 }, pizzaOk = (v) => typeof v === 'string' && /^(?:[0-7][0-9a-z]{2}){1,20}$/.test(v);
 export function buyFood(P, q, k, v, now) {
+  if (k === 'pizza') { if (!pizzaOk(v)) return { why: 'item' }; if (!nearDoor(q, k)) return { why: 'far' }; if (P.money < PIZZA.price) return { why: 'short' }; P.money -= PIZZA.price; const up = Math.min(100, P.hun + PIZZA.food) - P.hun; P.hun += up; q.s = [k, v, now]; return { ok: 1, k, v, up }; }
   const f = Object.hasOwn(FOODS, k) && FOODS[k]; if (!f || !f.v[v]) return { why: 'item' }; if (!nearDoor(q, k)) return { why: 'far' };
   if (P.money < f.price) return { why: 'short' };
   P.money -= f.price; const up = Math.min(100, P.hun + f.food) - P.hun; P.hun += up; q.s = [k, v, now]; return { ok: 1, k, v, up };

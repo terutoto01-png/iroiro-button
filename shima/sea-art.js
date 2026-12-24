@@ -1,5 +1,5 @@
 // うみの いきものと すいそうの かざりの え。いきものは みぎむき、100×100 の まんなかが (0,0)
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=7';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=8';
 const curve = (c, col, w, x, y, a, b, X, Y) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(a, b, X, Y); c.stroke(); };
 const eye = (c, x, y, r = 5) => { dot(c, x, y, r, '#fff'); dot(c, x + r * 0.25, y, r * 0.62, '#26293a'); dot(c, x + r * 0.45, y - r * 0.3, r * 0.22, '#fff'); };
 const smile = (c, x, y, r) => { c.strokeStyle = 'rgba(50,30,40,.7)'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.arc(x, y, r, 0.3, 1.7); c.stroke(); };

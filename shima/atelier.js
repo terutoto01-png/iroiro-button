@@ -1,11 +1,11 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=29';
-import { AVS } from './rules.js?v=51';
-import { drawHold, kiteAt } from './hold-art.js?v=21';
-import { FIT, FIT_BACK } from './town-wear.js?v=2';
-import * as Sg from './song.js?v=22';
-import { coinHTML } from './coin.js?v=27';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=29';
+import * as G from './garden.js?v=30';
+import { AVS } from './rules.js?v=52';
+import { drawHold, kiteAt } from './hold-art.js?v=22';
+import { FIT, FIT_BACK } from './town-wear.js?v=3';
+import * as Sg from './song.js?v=23';
+import { coinHTML } from './coin.js?v=28';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=30';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
 const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice || G.PAVE[k].race;

@@ -97,3 +97,13 @@ test('まとあて：あたった かずだけ。0こでも 1こ。はやすぎ�
   const play = async (n, ms = 9000) => { assert((await ask({ a: 'shoot' })).ok); clock.off += ms; const r = await ask({ a: 'prize', n }); assert(r.ok); return r.got; }; assert.equal((await play(0)).length, 1); assert.equal((await play(10, 600)).length, 2); const g = await play(10); assert.equal(g.length, 11); assert.equal(g.at(-1), 'ykuma'); assert.equal((await play(999)).length, 10); assert.equal((await play('x')).length, 1);
   assert.equal(a.p.money, 10); assert.equal((await ask({ a: 'shoot' })).why, 'short'); assert.equal((await ask({ a: 'prize', n: 10 })).why, 'gone'); assert(g.every((k) => R.ITEMS[k]));
 });
+test('メリーゴーランド：4にん まで、べつべつの うま。かんらんしゃとは まざらない', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), L = await trip(f, 'a', 'b', 'c', 'd', 'e'); for (const a of L) await walk(a, f, 'merry'); for (const a of L) await a.send({ t: 'town', a: 'merry' });
+  const h = f.w.life.town.here, r = L.map((a) => h.get(a.p.id).r); assert.equal(new Set(r.slice(0, 4).map((q) => q.m)).size, 4); assert(!r[4]); assert.equal(L[4].last('town').why, 'full'); assert(seen(L[1], (o) => o.t === 'tw' && o.id === L[3].p.id && o.r?.m === r[3].m).length);
+  await walk(L[4], f, 'wheel'); await L[4].send({ t: 'town', a: 'ride' }); assert(h.get(L[4].p.id).r.k >= 0); await L[0].send({ t: 'town', a: 'off' }); assert(!h.get(L[0].p.id).r); assert(T.nearDoor(h.get(L[0].p.id), 'merry')); for (let n = 0; n < 200; n++) for (let k = 0; k < 6; k++) { const q = T.horseAt(k, n * 333); assert(q.up >= 0 && q.up <= 1 && Math.abs(q.x - 18) < 2.4); }
+});
+test('ボウリングと ピザ：けいひんの かず、にせの ピザは だめ、みんなに みえる', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), [a, b] = await trip(f, 'a', 'b'), ask = async (o) => { await a.send({ t: 'town', ...o }); return a.last('town'); }; a.p.money = 1000; await walk(a, f, 'bowl'); for (const g of ['__proto__', 'shoot', 5]) assert(!(await ask({ a: 'shoot', g })).ok); assert.equal(a.p.money, 1000);
+  const play = async (n, ms) => { assert((await ask({ a: 'shoot', g: 'bowl' })).ok); clock.off += ms; return (await ask({ a: 'prize', n })).got; }; assert.equal((await play(0, 9e3)).length, 1); assert.equal((await play(29, 2e4)).length, 5); assert.equal((await play(30, 2e4)).at(-1), 'ypin'); assert.equal((await play(30, 2e4)).length, 6); assert.equal((await play(30, 900)).length, 2); assert.equal(a.p.money, 700);
+  await walk(a, f, 'pizza'); a.p.hun = 10; for (const v of ['', '8aa', '0a', '0AA', 'x'.repeat(61), '0aa'.repeat(21), null, 3, {}]) assert(!(await ask({ a: 'food', k: 'pizza', v })).ok); assert((await ask({ a: 'food', k: 'pizza', v: '0aa7zz' })).ok); assert.equal(a.p.money, 620); assert.equal(a.p.hun, 55); assert.equal(b.last('tw').s[1], '0aa7zz');
+});

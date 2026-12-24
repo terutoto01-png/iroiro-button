@@ -1,5 +1,5 @@
 // 🎯 まとあて の がめん（がめん いっぱい）。まとは とけいで うごく。おした ところへ ボールが とぶ
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=7';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=8';
 const FACE = ['🐸', '⭐', '🐷', '🍎', '🐥', '🎈', '🐻', '🍩'], RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0'], FLY = 340, BACK = 1500;
 export function shootGame({ balls, sound, emoji, done }) {
   const born = performance.now(), down = new Map(), fly = [], pops = []; let left = balls, hits = 0, ended = 0, box_ = null;
@@ -23,12 +23,12 @@ export function shootGame({ balls, sound, emoji, done }) {
     const bw = Math.min(5.6 * u, W / (balls + 3)); for (let k = 0; k < balls; k++) { const x = (W > H * 1.6 ? W * 0.2 : W / 2) + (k - (balls - 1) / 2) * bw, y = cy + 1.2 * u; if (k < left) { dot(c, x, y, bw * 0.4, '#fff'); dot(c, x + bw * 0.03, y + bw * 0.03, bw * 0.36, '#ffb03a'); dot(c, x - bw * 0.1, y - bw * 0.12, bw * 0.1, '#fff3d0'); } else dot(c, x, y + bw * 0.1, bw * 0.13, 'rgba(110,65,30,.35)'); }
     for (const b of fly) { const f = (t - b.t) / FLY, x = W / 2 + (b.x - W / 2) * f, y = H * 0.86 + (b.y - H * 0.86) * f - Math.sin(f * Math.PI) * H * 0.1, s = (4.8 - f * 2.4) * u; dot(c, x, y, s, '#fff'); dot(c, x, y, s * 0.88, '#ffb03a'); }
     for (let k = pops.length - 1; k >= 0; k--) { const p = pops[k], f = (t - p.t) / 620; if (f > 1) { if (k < pops.length - 1) pops.splice(k, 1); continue; } c.globalAlpha = 1 - f; if (p.ok) { for (let j = 0; j < 12; j++) { const a = j * TAU / 12, d = r * (0.5 + f * 1.7); dot(c, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d + f * f * r, r * 0.13, RAIN[j % 6]); } c.fillStyle = '#fff'; c.strokeStyle = '#e8473f'; c.lineWidth = u; c.lineJoin = 'round'; c.font = `900 ${r * 0.9}px system-ui, sans-serif`; c.textAlign = 'center'; c.strokeText('あたり！', p.x, p.y - f * r); c.fillText('あたり！', p.x, p.y - f * r); } else { c.strokeStyle = '#fff'; c.lineWidth = u * 0.6; c.beginPath(); c.arc(p.x, p.y, r * (0.2 + f * 0.7), 0, TAU); c.stroke(); } c.globalAlpha = 1; }
-    if (box_) gifts(c, W, H, t, g, icon);
+    if (box_) gifts(c, W, H, t, g, icon, box_, sound, box_.n + 'こ あたり！');
   }
-  function gifts(c, W, H, t, g, icon) { // けいひんが 1こずつ とびだす
-    const a = (t - box_.t) / 1000, { u } = g; c.fillStyle = `rgba(50,25,75,${Math.min(0.72, a * 2)})`; c.fillRect(0, 0, W, H); const N = box_.got.length, cols = Math.min(N, W > H ? 6 : 4), s = Math.min(W * 0.9 / cols, H * 0.6 / Math.ceil(N / cols), 24 * u), rows = Math.ceil(N / cols), y0 = H * 0.5 - rows * s / 2;
-    c.font = `900 ${Math.min(9 * u, W / 13)}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffe27a'; c.fillText(box_.n ? box_.n + 'こ あたり！' : 'ざんねんしょう！', W / 2, y0 - 5 * u);
-    box_.got.forEach((k, j) => { const f = Math.min(1, Math.max(0, (a - 0.25 - j * 0.16) * 4)); if (f <= 0) return; if (box_.seen <= j) { box_.seen = j + 1; sound.tone(520 + j * 60, 0.1, 'triangle', 0.14); if (k === 'ykuma') sound.yay(); } const row = Math.floor(j / cols), inRow = Math.min(cols, N - row * cols), x = W / 2 + (j % cols - (inRow - 1) / 2) * s, y = y0 + (row + 0.5) * s, z = s * 0.9 * f * (1.6 - 0.6 * f); if (k === 'ykuma') dot(c, x, y, z * (0.62 + Math.sin(t / 200) * 0.03), '#ffd23f'); box(c, x - z / 2, y - z / 2, z, z, z * 0.2, '#fffaf0'); icon(c, k, x - z * 0.36, y + z * 0.36, z * 0.72); });
-  }
-  return { tap, paint, stop, prize(r) { box_ = { ...r, t: performance.now(), seen: 0 }; }, get left() { return left; }, get hits() { return hits; }, get over() { return !!ended; }, get won() { return box_; }, spots };
+  return { kind: 'shoot', tap, paint, stop, prize(r) { box_ = { ...r, t: performance.now(), seen: 0 }; }, get left() { return left; }, get hits() { return hits; }, get over() { return !!ended; }, get won() { return box_; }, spots };
+}
+export function gifts(c, W, H, t, g, icon, box_, sound, title) { // けいひんが 1こずつ とびだす
+  const a = (t - box_.t) / 1000, { u } = g; c.fillStyle = `rgba(50,25,75,${Math.min(0.72, a * 2)})`; c.fillRect(0, 0, W, H); const N = box_.got.length, cols = Math.min(N, W > H ? 6 : 4), s = Math.min(W * 0.9 / cols, H * 0.6 / Math.ceil(N / cols), 24 * u), rows = Math.ceil(N / cols), y0 = H * 0.5 - rows * s / 2;
+  c.font = `900 ${Math.min(9 * u, W / 13)}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffe27a'; c.fillText(box_.n ? title : 'ざんねんしょう！', W / 2, y0 - 5 * u);
+  box_.got.forEach((k, j) => { const f = Math.min(1, Math.max(0, (a - 0.25 - j * 0.16) * 4)); if (f <= 0) return; if (box_.seen <= j) { box_.seen = j + 1; sound.tone(520 + j * 60, 0.1, 'triangle', 0.14); if ((k === 'ykuma' || k === 'ypin')) sound.yay(); } const row = Math.floor(j / cols), inRow = Math.min(cols, N - row * cols), x = W / 2 + (j % cols - (inRow - 1) / 2) * s, y = y0 + (row + 0.5) * s, z = s * 0.9 * f * (1.6 - 0.6 * f); if ((k === 'ykuma' || k === 'ypin')) dot(c, x, y, z * (0.62 + Math.sin(t / 200) * 0.03), '#ffd23f'); box(c, x - z / 2, y - z / 2, z, z, z * 0.2, '#fffaf0'); icon(c, k, x - z * 0.36, y + z * 0.36, z * 0.72); });
 }
