@@ -1,6 +1,6 @@
 // どうくつの たたかいの え。てきは (0,0)=あしもと、ひだりむき。a = こうげきの うごき 0..1（0 は まっている）
-import { TAU } from './draw.js?v=4';
-import { drawGear } from './gear-art.js?v=27';
+import { TAU } from './draw.js?v=5';
+import { drawGear } from './gear-art.js?v=28';
 // けはいを ためて（〜0.25）→ とびこみ → 0.52 で あたる → もどる
 const ease = (u) => u * u * (3 - 2 * u), cl = (u) => Math.max(0, Math.min(1, u));
 export const HIT = 0.5;

@@ -1,8 +1,8 @@
 // きせつと てんきの え（ゆきの じめん・あしあと・ふる ゆき・あめ・にじ・ゆきだま・ゆきだるま）。T=48 の せかいの ざひょう
-import { dot, oval, still } from './draw.js?v=4';
-import { drawHat } from './garden-art.js?v=26';
-import { TINTS } from './garden.js?v=26';
-import { ballR } from './life.js?v=24';
+import { dot, oval, still } from './draw.js?v=5';
+import { drawHat } from './garden-art.js?v=27';
+import { TINTS } from './garden.js?v=27';
+import { ballR } from './life.js?v=25';
 const T = 48, TAU = Math.PI * 2;
 export const cold = { on: false }; // いま ゆきげしき か（まいフレーム main.js が きめる）
 

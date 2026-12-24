@@ -1,0 +1,68 @@
+// node --test worker-shima/town.test.mjs
+// おまちの しま
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import * as R from '../shima/rules.js';
+import * as T from '../shima/town.js';
+import { initCoast, coastAction } from './src/coast.js';
+import { Social } from './src/social.js';
+import { Garden } from './src/garden.js';
+import { Life } from './src/life.js';
+import { Mates } from './src/mates.js';
+const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export default', 'const worker =').replace('export class Island', 'class Island');
+const clock = { off: 0 }, RD = Date;
+class FD extends RD { constructor(...a) { a.length ? super(...a) : super(RD.now() + clock.off); } static now() { return RD.now() + clock.off; } }
+const Island = Function('DurableObject', 'Social', 'initCoast', 'coastAction', 'R', 'Garden', 'Life', 'Mates', 'Date', src + '\nreturn Island')(class { constructor(c) { this.ctx = c; } }, Social, initCoast, coastAction, R, Garden, Life, Mates, FD);
+Life.prototype.now = () => FD.now();
+const at = (iso) => { clock.off = RD.parse(iso) - RD.now(); };
+function fixture(t) {
+  const db = new DatabaseSync(':memory:'), socks = new Set(); let shut = 0; t.after(() => { shut = 1; db.close(); clock.off = 0; });
+  const ctx = { storage: { sql: { exec(q, ...a) { if (shut) return Object.assign([], { toArray: () => [] }); const r = db.prepare(q).all(...a); r.toArray = () => r; return r; } }, transactionSync: (f) => f() }, getWebSockets: () => [...socks], blockConcurrencyWhile: (f) => f() };
+  const make = () => new Island(ctx, {}); let w = make();
+  const join = async (id) => { let a = { pid: null }; const s = { out: [], serializeAttachment(x) { a = structuredClone(x); }, deserializeAttachment: () => structuredClone(a), send(x) { s.out.push(JSON.parse(x)); }, close() {} }; socks.add(s); const send = (o) => w.webSocketMessage(s, JSON.stringify(o)); await send({ t: 'hi', id: id.repeat(16), av: '🐶' }); return { s, send, get p() { return w.players.get(id.repeat(16)); }, last: (k) => s.out.filter((m) => m.t === k).at(-1), quit() { socks.delete(s); w.webSocketClose(s); } }; };
+  return { get w() { return w; }, restart() { w.flush(); w = make(); return w; }, join, finish(id) { for (const k in R.FACILITIES[id].cost) w.S.sites[id][k] = R.FACILITIES[id].cost[k]; const d = w.S.sites[id].door; return [d % 96 + 0.5, Math.floor(d / 96) + 0.5]; } };
+}
+const day0 = (iso) => R.dayOf(RD.parse(iso));
+
+const seen = (a, f) => a.s.out.filter((o) => f(o));
+async function trip(f, ...names) { const door = f.finish('wharf'), L = []; for (const n of names) { const a = await f.join(n); [a.p.x, a.p.y] = door; await a.send({ t: 'town', a: 'in' }); L.push(a); } return L; }
+async function walk(a, f, k) { // ほんとうの はやさで あるく
+  const q = f.w.life.town.here.get(a.p.id); for (const [x, y] of T.route(q.x, q.y, [T.PLACES[k].door])) { let n = 0; while (Math.hypot(x - q.x, y - q.y) > 0.01 && n++ < 99) { const d = Math.hypot(x - q.x, y - q.y), u = Math.min(1, 0.9 / d); clock.off += 200; await a.send({ t: 'town', a: 'mv', x: q.x + (x - q.x) * u, y: q.y + (y - q.y) * u }); } }
+  assert(T.nearDoor(q, k), k); return q;
+}
+test('まちの ちず：ぜんぶの いりぐちへ みちが ある。あるく どうぶつは かべに はいらない', () => {
+  for (const k in T.PLACES) { const r = T.route(T.START.x, T.START.y, [T.PLACES[k].door]); assert(r?.length, k); for (const [x, y] of r) assert(T.walkable(x, y)); }
+  for (let v = 0; v < T.FOLK.length; v++) for (let n = 0; n < 900; n++) { const q = T.folkAt(v, n * 777); assert(T.walkable(q.x, q.y), v + ' ' + n); }
+  assert(!T.walkable(NaN, 3) && !T.walkable(-1, 3) && !T.walkable(1e9, 3));
+});
+test('かぐやさんの しなものは まいあさ かわって、だいたい みんな まわってくる', () => {
+  const S = { seed: 9 }, all = new Set(); let same = 0; for (let d = 100; d < 130; d++) { const q = T.stockOf(S, d); assert.equal(new Set(q).size, T.SHELF); assert.deepEqual(q, T.stockOf(S, d)); q.forEach((k) => { all.add(k); assert(R.ITEMS[k].town > R.ITEMS[k].p); }); if (q.join() === T.stockOf(S, d + 1).join()) same++; }
+  assert.equal(all.size, T.FUR.length); assert(same < 2);
+});
+test('ふなつきばが できるまで いけない。とおくからも いけない', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), a = await f.join('a'); await a.send({ t: 'town', a: 'in' }); assert.equal(a.last('town').a, 'far');
+  const [x, y] = f.finish('wharf'); a.p.x = x + 9; a.p.y = y; await a.send({ t: 'town', a: 'in' }); assert.equal(a.last('town').a, 'far'); a.p.x = x; await a.send({ t: 'town', a: 'in' }); assert.equal(a.last('town').a, 'in'); assert.deepEqual(a.last('town').all, []);
+});
+test('かう・たべる。おかねが たりない・ない しな・とおい ときは へらない', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), [a] = await trip(f, 'a'), k = T.stockOf(f.w.S, f.w.S.day)[0], other = T.FUR.find((q) => !T.stockOf(f.w.S, f.w.S.day).includes(q)); a.p.money = 9000; const ask = async (o) => { await a.send({ t: 'town', ...o }); return a.last('town'); };
+  assert.equal((await ask({ a: 'fur', k })).why, 'far'); await walk(a, f, 'fur'); assert(!(await ask({ a: 'fur', k: other })).ok); for (const bad of ['__proto__', 'wood', 5, null, undefined]) assert(!(await ask({ a: 'fur', k: bad })).ok); assert.equal(a.p.money, 9000);
+  assert((await ask({ a: 'fur', k })).ok); assert.equal(a.p.bag[k], 1); assert.equal(a.p.money, 9000 - R.ITEMS[k].town); a.p.money = 1; assert.equal((await ask({ a: 'fur', k })).why, 'short'); assert.equal(a.p.bag[k], 1);
+  a.p.money = 500; a.p.hun = 10; await walk(a, f, 'soft'); for (const v of [-1, 4, 0.5, 'x', null]) assert(!(await ask({ a: 'food', k: 'soft', v })).ok, String(v)); assert.equal(a.p.money, 500); assert((await ask({ a: 'food', k: 'soft', v: 1 })).ok); assert(a.p.hun > 10); assert.equal(a.p.money, 500 - T.FOODS.soft.price); assert(!(await ask({ a: 'food', k: 'donut', v: 1 })).ok);
+  const bag = { ...a.p.bag }, money = a.p.money; f.restart(); assert.deepEqual({ ...f.w.players.get(a.p.id).bag }, bag); assert.equal(f.w.players.get(a.p.id).money, money);
+});
+test('まちの うごきは まちに いる ひとに だけ。はやすぎる うごきは もどす', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), [a, b] = await trip(f, 'a', 'b'), c = await f.join('c'), A = a.p.id; c.s.out.length = b.s.out.length = 0; await walk(a, f, 'wheel');
+  const got = seen(b, (o) => o.t === 'tw' && o.id === A); assert(got.length > 10 && got.every((o) => o.m === 1 && JSON.stringify(o).length < 90)); assert.equal(seen(c, (o) => o.t === 'tw').length, 0);
+  const q = { ...f.w.life.town.here.get(A) }; for (const [x, y] of [[5, 5], [NaN, 1], ['a', 'b'], [q.x + 9, q.y]]) { await a.send({ t: 'town', a: 'mv', x, y }); assert.equal(a.last('town').a, 'pos'); assert.equal(f.w.life.town.here.get(A).x, q.x); }
+  await a.send({ t: 'town', a: 'out' }); assert(b.last('tw').out); assert(!f.w.life.town.here.has(A)); f.w.webSocketClose(b.s); assert.equal(f.w.life.town.here.size, 0);
+});
+test('かんらんしゃ：つづけて のると おなじ かご。4ひきまで。1しゅうで おわる', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), L = await trip(f, 'a', 'b', 'c', 'd', 'e'); for (const o of L) await walk(o, f, 'wheel'); const H = f.w.life.town.here, r = []; for (const o of L) { await o.send({ t: 'town', a: 'ride' }); r.push(H.get(o.p.id).r); }
+  assert(r.slice(1, 4).every((q) => q.k === r[0].k && q.end === r[0].end)); assert(H.size === 5 && !(r[4].k === r[0].k && r[4].end === r[0].end)); const now = FD.now(); assert(r[0].end - now > 40e3 && r[0].end - now < 95e3 && r[4].k !== r[0].k); const ph = T.phase(r[0].k, r[0].end); assert(ph < 0.01 || ph > 0.99);
+  const e = r[0].end; await L[0].send({ t: 'town', a: 'ride' }); assert.equal(H.get(L[0].p.id).r.end, e); await L[0].send({ t: 'town', a: 'off' }); assert(!H.get(L[0].p.id).r); assert.equal(L[1].last('tw').r, undefined);
+});
+test('サーバーが やすんで もどっても、いた ばしょから つづけられる', async (t) => {
+  at('2026-12-24T03:00:00Z'); const f = fixture(t), [a, b] = await trip(f, 'a', 'b'), [x, y] = T.doorOf('wheel'); f.restart(); await a.send({ t: 'town', a: 'ride', x, y }); assert(a.last('town').ok); assert(f.w.life.town.here.get(a.p.id).r); await b.send({ t: 'town', a: 'mv', x: 32, y: 45 }); assert.equal(f.w.life.town.here.get(b.p.id).y, 45);
+});

@@ -1,5 +1,6 @@
 import * as R from '../../shima/rules.js';
 import * as L from '../../shima/life.js';
+import { Town } from './town.js';
 
 // ゆきだるま・じぶんの おみせ・うみ・すいぞくかん。
 // ほぞんは それぞれ 1ぎょう（snow / aqua）。みせ（P.stall）と うみの きろくは その ひとの ぎょうに いれる。
@@ -8,7 +9,8 @@ export class Life {
   constructor(island) {
     this.w = island; this.dirty = new Set();
     this.dive = new Map(); // もぐって いる ひと pid → { x, y, t, air }
-    this.at = new Map(); // どこに いるか pid → 'dive' | 'aqua'
+    this.at = new Map(); // どこに いるか pid → 'dive' | 'aqua' | 'town'
+    this.town = new Town(this);
     const S = island.S, q = island.sql, read = (k) => { const r = q.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r && JSON.parse(r.v); };
     S.snow = read('snow') || { day: -1, balls: [], men: [], n: 0 };
     const here = new Set(island.ctx.getWebSockets().map((o) => o.deserializeAttachment()?.pid)); // 休止から もどっても、つないだままの ひとは もった まま
@@ -140,7 +142,8 @@ export class Life {
     if (m.t === 'snow') return this.snow(ws, P, m);
     if (m.t === 'mk') return this.shop(ws, P, m, now);
     if (m.t === 'aq') return this.aqua(ws, P, m, now);
+    if (m.t === 'town') return this.town.message(ws, P, m, now);
     return this.sea(ws, P, m, now);
   }
-  left(id) { this.dive.delete(id); const P = this.w.players.get(id); if (P) { this.drop(P); this.place(P); } }
+  left(id) { this.dive.delete(id); this.town.left(id); const P = this.w.players.get(id); if (P) { this.drop(P); this.place(P); } }
 }

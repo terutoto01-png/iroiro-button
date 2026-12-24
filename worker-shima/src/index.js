@@ -171,7 +171,7 @@ export class Island extends DurableObject {
       return;
     }
     if (m.t === 'gd') return this.garden.message(ws, P, m, now);
-    if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq') return this.life.message(ws, P, m, now);
+    if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq' || m.t === 'town') return this.life.message(ws, P, m, now);
     if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon' || m.t === 'song' || m.t === 'hid' || m.t === 'seek' || m.t === 'ball' || m.t === 'diary') return this.mates.message(ws, P, m, now);
     if (m.t === 'post') return this.garden.post(ws, P, m, now);
     if (m.t === 'av') { if (!AVS.has(m.av) || P.av === m.av) return; P.av = m.av; this.dirty.p.add(P.id); this.later(); return this.all({ t: 'av', id: P.id, av: P.av }, ws); }

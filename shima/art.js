@@ -2,9 +2,10 @@
 // furArt(g, k, u, o): ひだりした（ゆかの てまえの へり）が (0, 0)。よこは w ます × u、うえ（マイナス）へ のびる
 //   かべの もの（frame・clock）は かべの ます（0..u, -u..0）の なかに かく
 //   o = { on, col, t, hour }（on = つけた、col = もちぬしの いろ、t = ミリびょう、hour = とけい）
-import { TAU, box, dot, oval, poly } from './draw.js?v=4';
-import { drawForage } from './forage-art.js?v=26';
-import { MATE_ART, MATE_H } from './mate-art.js?v=23';
+import { TAU, box, dot, oval, poly } from './draw.js?v=5';
+import { drawForage } from './forage-art.js?v=27';
+import { MATE_ART, MATE_H } from './mate-art.js?v=24';
+import { TOWN_FUR, TOWN_H } from './town-fur.js?v=2';
 const line = (g, c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); g.stroke(); };
 const lighten = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(v + (255 - v) * f); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const darken = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(v * (1 - f)); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
@@ -281,7 +282,7 @@ const ART = {
   },
 };
 export const ART_H = { bed: 1.1, sofa: 1.05, chair: 1.15, tv: 1.35, plant: 0.95, bear: 1.02, frame: 0.9, clock: 0.9, poster: 0.94, rug: 2, mat: 1, bath: 0.75, lamp: 1.45, piano: 1.4, radio: 1.05, vase: 1.15, aquarium: 1.28, trophy: 1.12, mstool: 0.86, mlamp: 1.36, bugbox: 0.94, goldshroom: 1.14, flantern: 1.3, gbowl: 0.94, mask: 0.96, taiko: 1.08, myagura: 1.5, sheep: 1.04, dragon_statue: 1.36 };
-Object.assign(ART, MATE_ART); Object.assign(ART_H, MATE_H);
+Object.assign(ART, MATE_ART, TOWN_FUR); Object.assign(ART_H, MATE_H, TOWN_H);
 export function furArt(g, k, u, o = {}) { ART[k](g, u, o); }
 
 // ---- かべがみ と ゆか ----

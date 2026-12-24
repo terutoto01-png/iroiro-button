@@ -105,6 +105,14 @@ export const ITEMS = {
   mtree: { e: '🎄', p: 200, fur: 1, w: 1, h: 1, use: 'lamp' }, globe: { e: '⛄', p: 260, fur: 1, w: 1, h: 1 }, kado: { e: '🎍', p: 220, fur: 1, w: 1, h: 1 }, mochi: { e: '🍊', p: 220, fur: 1, w: 1, h: 1 },
   fr0: { e: '🌰', p: 150, fur: 1, w: 1, h: 1, use: 'sit' }, fr1: { e: '🌵', p: 150, fur: 1, w: 1, h: 1 }, fr2: { e: '🪷', p: 150, fur: 1, w: 1, h: 1 }, fr3: { e: '🌙', p: 150, fur: 1, w: 1, h: 1, use: 'lamp' }, fr4: { e: '🌻', p: 150, fur: 1, w: 1, h: 1 }, fr5: { e: '🌿', p: 150, fur: 1, w: 2, h: 1, use: 'sit' }, fr6: { e: '🐚', p: 150, fur: 1, w: 1, h: 1, use: 'sit' },
   ph0: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph1: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph2: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph3: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph4: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph5: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 }, ph6: { e: '🖼️', p: 50, fur: 1, w: 1, h: 1, wall: 1 },
+  // おまちの かぐやさん だけで かえる（town = ねだん。え = town-fur.js）
+  thorse: { e: '🐴', p: 300, fur: 1, w: 1, h: 1, use: 'sit', town: 600 }, tjuke: { e: '🎵', p: 900, fur: 1, w: 1, h: 1, use: 'music', town: 1800 },
+  tgacha: { e: '🔴', p: 400, fur: 1, w: 1, h: 1, town: 800 }, tneon: { e: '⭐', p: 350, fur: 1, w: 1, h: 1, wall: 1, use: 'lamp', town: 700 },
+  tfrog: { e: '🐸', p: 600, fur: 1, w: 2, h: 1, use: 'sit', town: 1200 }, trocket: { e: '🚀', p: 450, fur: 1, w: 1, h: 1, use: 'lamp', town: 900 },
+  tpeng: { e: '🐧', p: 250, fur: 1, w: 1, h: 1, use: 'hug', town: 500 }, ttrain: { e: '🚂', p: 500, fur: 1, w: 2, h: 1, town: 1000 },
+  tcloud: { e: '☁️', p: 800, fur: 1, w: 2, h: 1, use: 'sleep', town: 1600 }, train: { e: '🌈', p: 300, fur: 1, w: 1, h: 1, wall: 1, town: 600 },
+  tcake: { e: '🍰', p: 350, fur: 1, w: 1, h: 1, town: 700 }, tice: { e: '🍦', p: 280, fur: 1, w: 1, h: 1, use: 'sit', town: 560 },
+  twheel: { e: '🎡', p: 1200, fur: 1, w: 1, h: 1, town: 2400 }, tsky: { e: '🌙', p: 400, fur: 1, w: 1, h: 1, wall: 1, town: 800 },
   // かべがみ・ゆか（deco。はると まえの ものは かばんに もどる）
   wp1: { e: '🌸', p: 30, buy: 60, deco: 'wp' },
   wp2: { e: '⭐', p: 30, buy: 60, deco: 'wp' },
@@ -160,6 +168,7 @@ export const DEX = [
 ];
 DEX.push({ title: '🍂 きせつの みつけもの', hint: 'はる・あきは きの そばの やま、なつは すなはま', items: [['suika', 'すいか'], ['sakura', 'さくらの はな'], ['yamana', 'やまな'], ['kuri', 'くり'], ['momiji', 'まっかな はっぱ']] });
 DEX.push({ title: '💛 おくりもの', hint: 'じゅうにんと なかよく なる・クリスマス・おしょうがつ', items: [['fr0','どんぐりの いす'],['fr1','さぼてん'],['fr2','すいれんばち'],['fr3','つきの ランプ'],['fr4','ひまわり'],['fr5','ハンモック'],['fr6','かいがらの いす'],['ph0','リスさんの しゃしん'],['ph1','ハリネズミさんの しゃしん'],['ph2','カメさんの しゃしん'],['ph3','フクロウさんの しゃしん'],['ph4','ハムスターさんの しゃしん'],['ph5','ナマケモノさんの しゃしん'],['ph6','カワウソさんの しゃしん'],['mtree','ミニツリー'],['globe','スノードーム'],['kado','かどまつ'],['mochi','かがみもち']] });
+DEX.push({ title: '🎡 おまちの かぐ', hint: 'おまちの しまの かぐやさん', items: [['thorse','ゆらゆら うま'],['tjuke','ジュークボックス'],['tgacha','ガチャガチャ'],['tneon','ひかる ほし'],['tfrog','カエルの ソファ'],['trocket','ロケット ランプ'],['tpeng','おおきな ペンギン'],['ttrain','きしゃの おもちゃ'],['tcloud','くもの ベッド'],['train','にじの かざり'],['tcake','ケーキの テーブル'],['tice','アイスの いす'],['twheel','ミニ かんらんしゃ'],['tsky','よるの まど']] });
 export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];
 export const HOUSE_W = 4, HOUSE_H = 3, YARD = 4; // しまの うえの いえ。となりとは YARD ます あける
 export const SHOP_W = 5, SHOP_H = 3;

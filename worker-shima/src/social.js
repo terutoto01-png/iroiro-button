@@ -108,7 +108,7 @@ export class Social {
           this.world.later();
           this.world.all({ t: 'h', h: this.world.hs(h) });
         } else if (['sit', 'sleep', 'bath'].includes(it.use)) {
-          slots = k === 'sofa' ? 2 : 1;
+          slots = k === 'sofa' || k === 'tfrog' ? 2 : 1;
           pose.seat = { k: it.use, a: x, b: y, w: it.w };
         }
       }

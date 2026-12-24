@@ -1,15 +1,15 @@
-import * as R from './rules.js?v=48';
-import { moneyText, coinHTML } from './coin.js?v=24';
-import { gearIcon } from './gear-art.js?v=27';
-import { caveView } from './cave-ui.js?v=45';
-import { workshops } from './workshops.js?v=39';
-import { itemIcon } from './art.js?v=32';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=30';
-import { drawGrove, groveLights } from './grove-art.js?v=30';
-import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=26';
-import { FLOWERS, PETAL_NAMES } from './garden.js?v=26';
-import { gardenIcon } from './garden-art.js?v=26';
-import { drawTide, availableSupply } from './tide-art.js?v=26';
+import * as R from './rules.js?v=49';
+import { moneyText, coinHTML } from './coin.js?v=25';
+import { gearIcon } from './gear-art.js?v=28';
+import { caveView } from './cave-ui.js?v=46';
+import { workshops } from './workshops.js?v=40';
+import { itemIcon } from './art.js?v=33';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=31';
+import { drawGrove, groveLights } from './grove-art.js?v=31';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=27';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=27';
+import { gardenIcon } from './garden-art.js?v=27';
+import { drawTide, availableSupply } from './tide-art.js?v=27';
 
 export function voyage({ melon, goMelon,
   share,
@@ -30,6 +30,7 @@ export function voyage({ melon, goMelon,
   beast,
   warp,
   dive,
+  town,
   aqua,
   people,
 }) {
@@ -297,6 +298,7 @@ export function voyage({ melon, goMelon,
       if (!siteOpen(s, id)) continue;
       button(f, spec.icon + ' ' + spec.name, () => go(id, p.door, 1.15), R.finished(id, p) ? 'ok' : '');
     }
+    if (R.finished('wharf', s.sites.wharf)) button(f, '🎡 おまち', town, 'ok');
     if (s.fest) button(f, '🏮 おまつり', () => go('fest', R.FEST_DOOR, 1.3), R.festOpen(s.fest, now()) ? 'ok' : '');
     button(f, '🏪 うりに いく', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
   }
