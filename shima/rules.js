@@ -108,6 +108,7 @@ export const ITEMS = {
   // おまちの かぐやさん だけで かえる（town = ねだん。え = town-fur.js）
   pkin: { e: '🐠', p: 12, art: 1, w: 1, h: 1 }, pdeme: { e: '🐟', p: 16, art: 1, w: 1, h: 1 }, pkoi: { e: '🐟', p: 26, art: 1, w: 1, h: 1 }, pnama: { e: '🐟', p: 34, art: 1, w: 1, h: 1 }, pnishi: { e: '🐠', p: 55, art: 1, w: 1, h: 1 }, pgold: { e: '🐟', p: 160, art: 1, w: 1, h: 1 }, pboot: { e: '👢', p: 3, art: 1, w: 1, h: 1 }, // つりぼり
   ybead: { e: '🔮', p: 3, art: 1, w: 1, h: 1 }, yball: { e: '⚽', p: 4, art: 1, w: 1, h: 1 }, ycar: { e: '🚗', p: 6, art: 1, w: 1, h: 1 }, yyoyo: { e: '🎯', p: 6, art: 1, w: 1, h: 1 }, ycrane: { e: '🐦', p: 5, art: 1, w: 1, h: 1 }, yrobo: { e: '🤖', p: 14, art: 1, w: 1, h: 1 }, ypin: { e: '🎳', p: 100, fur: 1, w: 1, h: 1 }, ykuma: { e: '🧸', p: 100, fur: 1, w: 1, h: 1 }, // まとあての けいひん
+  dfig: { e: '🍒', p: 20, art: 1, w: 1, h: 1 }, dgem: { e: '💎', p: 40, art: 1, w: 1, h: 1 }, dcoco: { e: '🥥', p: 30, art: 1, w: 1, h: 1 }, dpearl: { e: '🐚', p: 60, art: 1, w: 1, h: 1 }, dbone: { e: '🦴', p: 45, art: 1, w: 1, h: 1 }, dfos: { e: '🦖', p: 300, fur: 1, w: 2, h: 1 }, // きょうりゅうの しま
   yfusen: { e: '🎈', p: 12, fur: 1, w: 1, h: 1 }, // ふうせんやさん
   thorse: { e: '🐴', p: 300, fur: 1, w: 1, h: 1, use: 'sit', town: 600 }, tjuke: { e: '🎵', p: 900, fur: 1, w: 1, h: 1, use: 'music', town: 1800 },
   tgacha: { e: '🔴', p: 400, fur: 1, w: 1, h: 1, town: 800 }, tneon: { e: '⭐', p: 350, fur: 1, w: 1, h: 1, wall: 1, use: 'lamp', town: 700 },
@@ -155,6 +156,7 @@ export const STOCK = {
   mrice:'きのこごはん', mstew:'きのこシチュー', candy:'はちみつあめ', pizza:'きのこピザ',
   shell:'かいがら', mackerel:'サバ', butterfly:'チョウチョウウオ', puffer:'フグ',
   pkin:'きんぎょ', pdeme:'でめきん', pkoi:'こい', pnama:'なまず', pnishi:'にしきごい', pgold:'きんの こい', pboot:'ながぐつ',
+  dfig:'おおきな みの たば', dgem:'きらきらいし', dcoco:'ヤシの み', dpearl:'おおきな しんじゅ', dbone:'むかしの ほね',
   ybead:'ビーだま', yball:'スーパーボール', ycar:'ミニカー', yyoyo:'ヨーヨー', ycrane:'おりづる', yrobo:'ロボット',
   kumanomi:'クマノミ', hagi:'ナンヨウハギ', tatsu:'タツノオトシゴ', ebi:'エビ', kurage:'クラゲ', tako:'タコ', ei:'エイ', kame:'ウミガメ', mambo:'マンボウ',
   ika:'ホタルイカ', mendako:'メンダコ', chouchin:'チョウチンアンコウ', ryugu:'リュウグウノツカイ', jinbei:'ジンベエザメ', hitode:'ヒトデ', sango:'さんご', pearl:'しんじゅ', bouquet:'はなたば'
@@ -174,6 +176,7 @@ export const DEX = [
 DEX.push({ title: '🍂 きせつの みつけもの', hint: 'はる・あきは きの そばの やま、なつは すなはま', items: [['suika', 'すいか'], ['sakura', 'さくらの はな'], ['yamana', 'やまな'], ['kuri', 'くり'], ['momiji', 'まっかな はっぱ']] });
 DEX.push({ title: '💛 おくりもの', hint: 'じゅうにんと なかよく なる・クリスマス・おしょうがつ', items: [['fr0','どんぐりの いす'],['fr1','さぼてん'],['fr2','すいれんばち'],['fr3','つきの ランプ'],['fr4','ひまわり'],['fr5','ハンモック'],['fr6','かいがらの いす'],['ph0','リスさんの しゃしん'],['ph1','ハリネズミさんの しゃしん'],['ph2','カメさんの しゃしん'],['ph3','フクロウさんの しゃしん'],['ph4','ハムスターさんの しゃしん'],['ph5','ナマケモノさんの しゃしん'],['ph6','カワウソさんの しゃしん'],['mtree','ミニツリー'],['globe','スノードーム'],['kado','かどまつ'],['mochi','かがみもち']] });
 DEX.push({ title: '🎣 つりぼり', hint: 'おまちの しまの いけで つる', items: ['pkin', 'pdeme', 'pkoi', 'pnama', 'pnishi', 'pgold', 'pboot'].map((k) => [k, STOCK[k]]) });
+DEX.push({ title: '🦖 きょうりゅうの しま', hint: 'きょうりゅうに のって さがす', items: [...['dfig', 'dgem', 'dcoco', 'dpearl', 'dbone'].map((k) => [k, STOCK[k]]), ['dfos', 'きょうりゅうの ほね']] });
 DEX.push({ title: '🎯 おまちの あそび', hint: 'おまちの しまの あそびで もらう', items: [...['ybead', 'yball', 'ycar', 'yyoyo', 'ycrane', 'yrobo'].map((k) => [k, STOCK[k]]), ['ykuma', 'おおきな くま'], ['ypin', 'おおきな ピン'], ['yfusen', 'ふうせん']] });
 DEX.push({ title: '🎡 おまちの かぐ', hint: 'おまちの しまの かぐやさん', items: [['thorse','ゆらゆら うま'],['tjuke','ジュークボックス'],['tgacha','ガチャガチャ'],['tneon','ひかる ほし'],['tfrog','カエルの ソファ'],['trocket','ロケット ランプ'],['tpeng','おおきな ペンギン'],['ttrain','きしゃの おもちゃ'],['tcloud','くもの ベッド'],['train','にじの かざり'],['tcake','ケーキの テーブル'],['tice','アイスの いす'],['twheel','ミニ かんらんしゃ'],['tsky','よるの まど']] });
 export const SHOP_SELLS = ['cseed','sseed','tseed','mseed','pseed','rice', 'chair', 'plant', 'vase', 'bear', 'lamp', 'clock', 'frame', 'radio', 'bed', 'sofa', 'bath', 'tv', 'piano', 'poster', 'mat', 'rug', 'wp1', 'wp2', 'wp3', 'fl1', 'fl2', 'fl3'];

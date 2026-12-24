@@ -1,5 +1,5 @@
 // おまちの ふく・ぼうし・ペットの こもの・けいひんの え
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=9';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=10';
 const star = (g, x, y, r, c, a = 0) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 10; k++) { const b = a - Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.48 : r; g.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); } g.closePath(); g.fill(); };
 // ---- ふく。(0, 0) = からだの まんなか（よこ 12・たて 13 の だえん）。うしろに でる ものは back で さきに かく ----
 const inside = (g, f) => { g.save(); g.beginPath(); g.ellipse(0, 0, 12, 13, 0, 0, TAU); g.clip(); f(); g.restore(); };

@@ -147,7 +147,7 @@ export class Island extends DurableObject {
     const next = Math.min(list[idx].need, (ms.p[idx] || 0) + delta);
     if (next !== ms.p[idx]) { ms.p[idx] = next; this.dirty.p.add(p.id); }
   }
-  mine(p) { this.syncDex(p); return { grove:p.grove||null, yard:p.yard||{}, sea:p.sea||null, tank:p.tank||0, fr:p.fr||{}, tk:p.tk||null, xm:p.xm||null, ny:p.ny||null, leaf:p.leaf||null,hf:p.hf||null, pet:p.pet||null, wd:p.wd||[], pw:p.pw||[], dig:p.dig||null, shore:p.shore||null, met:p.met||[], pals:p.pals||[], dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
+  mine(p) { this.syncDex(p); return { grove:p.grove||null, dino:p.dino||null, yard:p.yard||{}, sea:p.sea||null, tank:p.tank||0, fr:p.fr||{}, tk:p.tk||null, xm:p.xm||null, ny:p.ny||null, leaf:p.leaf||null,hf:p.hf||null, pet:p.pet||null, wd:p.wd||[], pw:p.pw||[], dig:p.dig||null, shore:p.shore||null, met:p.met||[], pals:p.pals||[], dex:p.dex||[], ms:p.ms||null, rank:p.rank||0, stockRev:p.stockRev||0, giftRev:p.giftRev||0,craftRev:p.craftRev||0, visited:!!p.visited,rod:!!p.rod,money: p.money, bag: p.bag, hun: p.hun, lh: p.lh || 0, gv: p.gv || {} }; }
   hs(i) { const h = this.S.house.get(i), p = this.players.get(h.own); return [i, h.own, h.f, p ? p.av : '', h.wp || '', h.fl || '', h.active || [], h.lv || 0]; }
 
   async webSocketMessage(ws, raw) {
@@ -171,7 +171,7 @@ export class Island extends DurableObject {
       return;
     }
     if (m.t === 'gd') return this.garden.message(ws, P, m, now);
-    if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq' || m.t === 'town') return this.life.message(ws, P, m, now);
+    if (m.t === 'snow' || m.t === 'mk' || m.t === 'sea' || m.t === 'aq' || m.t === 'town' || m.t === 'dino') return this.life.message(ws, P, m, now);
     if (m.t === 'tr' || m.t === 'pet' || m.t === 'leaf' || m.t === 'melon' || m.t === 'song' || m.t === 'hid' || m.t === 'seek' || m.t === 'ball' || m.t === 'diary') return this.mates.message(ws, P, m, now);
     if (m.t === 'post') return this.garden.post(ws, P, m, now);
     if (m.t === 'av') { if (!AVS.has(m.av) || P.av === m.av) return; P.av = m.av; this.dirty.p.add(P.id); this.later(); return this.all({ t: 'av', id: P.id, av: P.av }, ws); }

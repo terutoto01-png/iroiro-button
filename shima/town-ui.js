@@ -1,18 +1,18 @@
 // 🎡 おまちの しまの がめん。しまと おなじ canvas に かく（on の あいだ main.js は しまを かかない）
-import * as R from './rules.js?v=53';
-import * as T from './town.js?v=6';
-import * as Art from './town-art.js?v=6';
-import * as More from './town-more.js?v=3';
-import { FIT, FIT_BACK, NEW_HAT, drawBalloon } from './town-wear.js?v=4';
-import { drawPet } from './mate-art.js?v=28';
-import { PETS, PET_WEAR } from './mates.js?v=28';
-import { wearSlot } from './garden.js?v=31';
-import * as Play from './town-play.js?v=5';
-import { furArt, itemIcon } from './art.js?v=37';
-import * as Ride from './town-ride.js?v=1';
-import { coinHTML } from './coin.js?v=29';
-import { forget, setView, stamp } from './draw.js?v=9';
-import { grass, treeCols } from './turn-art.js?v=26';
+import * as R from './rules.js?v=54';
+import * as T from './town.js?v=7';
+import * as Art from './town-art.js?v=7';
+import * as More from './town-more.js?v=4';
+import { FIT, FIT_BACK, NEW_HAT, drawBalloon } from './town-wear.js?v=5';
+import { drawPet } from './mate-art.js?v=29';
+import { PETS, PET_WEAR } from './mates.js?v=29';
+import { wearSlot } from './garden.js?v=32';
+import * as Play from './town-play.js?v=6';
+import { furArt, itemIcon } from './art.js?v=38';
+import * as Ride from './town-ride.js?v=2';
+import { coinHTML } from './coin.js?v=30';
+import { forget, setView, stamp } from './draw.js?v=10';
+import { grass, treeCols } from './turn-art.js?v=27';
 const S = 48, SAYS = ['きょうは いい ひだね', 'アイス たべた？', 'かんらんしゃ たのしいよ', 'かぐやさんは まいあさ かわるよ', 'ドーナツ だいすき！', 'おまちへ ようこそ', 'うえから しまが みえるよ', 'また あそびに きてね'];
 const NAME = Object.fromEntries(R.DEX.flatMap((g) => g.items));
 
@@ -21,7 +21,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
   const nav = document.querySelector('#town'), sheet = document.querySelector('#voyage article'), peers = new Map();
   let on = false, me = null, again = null, busy = 0, ride = null, sent = 0, press = null, mark = null, said = null, pick = '', top = false, food = null, rail = null, wait = null, pond = false, cast = null, spin = null, game = null, chug = 0, toots = [], flies = [], notes = [], lit = [], hops = [], tapped = [-1, 0], swipe = null;
   // ひろい がめんの あそびは、あそぶ ときに はじめて よみこむ（メモリの せつやく）
-  const LOAD = { shoot: () => import('./town-shoot.js?v=4'), bowl: () => import('./town-bowl.js?v=3'), pizza: () => import('./town-pizza.js?v=3') }, mods = {};
+  const LOAD = { shoot: () => import('./town-shoot.js?v=5'), bowl: () => import('./town-bowl.js?v=4'), pizza: () => import('./town-pizza.js?v=4') }, mods = {};
   const load = async (k) => { try { return (mods[k] ||= await LOAD[k]()); } catch { notice('つながりを たしかめて もういちど'); return null; } };
   const frame = (title) => { wipe(); ui.frame('town', title); sheet.querySelector('header button').onclick = shut; }, shut = () => { wipe(); ui.close(); }, wipe = () => { for (const c of sheet.querySelectorAll('canvas')) c.width = c.height = 0; }; // まえの えを すぐ かえす
   const say = (a, o = {}) => send({ t: 'town', a, ...(me && { x: +me.x.toFixed(2), y: +me.y.toFixed(2) }), ...ware(me), ...o }), ware = (q) => ({ ...(q?.k >= 0 && { k: q.k, g: q.g }), ...(q?.b >= 0 && { b: q.b }) }); // カートと ふうせんも おぼえて おく

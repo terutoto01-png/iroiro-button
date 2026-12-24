@@ -12,11 +12,11 @@ import { Garden } from './src/garden.js';
 import { Life } from './src/life.js';
 import { Mates } from './src/mates.js';
 const src = readFileSync(new URL('./src/index.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export default', 'const worker =').replace('export class Island', 'class Island');
-const clock = { off: 0 }, RD = Date;
-class FD extends RD { constructor(...a) { a.length ? super(...a) : super(RD.now() + clock.off); } static now() { return RD.now() + clock.off; } }
+const T0 = Date.now(), clock = { off: 0 }, RD = Date; // とけいは とめておく（おもい パソコンでも おなじ けっか）
+class FD extends RD { constructor(...a) { a.length ? super(...a) : super(T0 + clock.off); } static now() { return T0 + clock.off; } }
 const Island = Function('DurableObject', 'Social', 'initCoast', 'coastAction', 'R', 'Garden', 'Life', 'Mates', 'Date', src + '\nreturn Island')(class { constructor(c) { this.ctx = c; } }, Social, initCoast, coastAction, R, Garden, Life, Mates, FD);
 Life.prototype.now = () => FD.now();
-const at = (iso) => { clock.off = RD.parse(iso) - RD.now(); };
+const at = (iso) => { clock.off = RD.parse(iso) - T0; };
 function fixture(t) {
   const db = new DatabaseSync(':memory:'), socks = new Set(); let shut = 0; t.after(() => { shut = 1; db.close(); clock.off = 0; });
   const ctx = { storage: { sql: { exec(q, ...a) { if (shut) return Object.assign([], { toArray: () => [] }); const r = db.prepare(q).all(...a); r.toArray = () => r; return r; } }, transactionSync: (f) => f() }, getWebSockets: () => [...socks], blockConcurrencyWhile: (f) => f() };

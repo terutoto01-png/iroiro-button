@@ -1,34 +1,34 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=28';
-import {meals} from './meals.js?v=41';
-import * as R from './rules.js?v=53';
-import { voyage } from './voyage.js?v=60';
-import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=29';
-import * as A from './art.js?v=37';
-import { drawForage, isArt, watchText } from './forage-art.js?v=31';
-import * as Dw from './draw.js?v=9';
-import { drawDino } from './mate-art.js?v=28';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=29';
+import {meals} from './meals.js?v=42';
+import * as R from './rules.js?v=54';
+import { voyage } from './voyage.js?v=61';
+import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=30';
+import * as A from './art.js?v=38';
+import { drawForage, isArt, watchText } from './forage-art.js?v=32';
+import * as Dw from './draw.js?v=10';
+import { drawDino } from './mate-art.js?v=29';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=31';
-import { BEAT_MS, playBeat } from './song.js?v=24';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=31';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=23';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=24';
-import { atelier } from './atelier.js?v=31';
-import {plaza,drawBench} from './plaza.js?v=31';
-import { lifeView } from './life-ui.js?v=29';
-import * as Lf from './life.js?v=29';
-import { mateView } from './mate-ui.js?v=28';
-import { FIT, FIT_BACK } from './town-wear.js?v=4';
-import { townView } from './town-ui.js?v=6';
-import { guide as makeGuide } from './guide.js?v=27';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=26';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=29';
+import * as Gd from './garden.js?v=32';
+import { BEAT_MS, playBeat } from './song.js?v=25';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=32';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=24';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=25';
+import { atelier } from './atelier.js?v=32';
+import {plaza,drawBench} from './plaza.js?v=32';
+import { lifeView } from './life-ui.js?v=30';
+import * as Lf from './life.js?v=30';
+import { mateView } from './mate-ui.js?v=29';
+import { FIT, FIT_BACK } from './town-wear.js?v=5';
+import { townView } from './town-ui.js?v=7';
+import { guide as makeGuide } from './guide.js?v=28';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=27';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=30';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -76,7 +76,7 @@ function disconnect(socket, code) {
   ws = null;
   stopProbe();
   if (socket.readyState < 2) socket.close();
-  online=false;pending=[];project.hidden=true;trip.cancel();life.sea.close();town.close(true);resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
+  online=false;pending=[];project.hidden=true;trip.cancel();life.sea.close();town.close(true);dino?.close(true);resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;
   resetInput();foodMenu.close();craft.hideAll();
   if(S)rebuild();
   if (code === 4000) {
@@ -151,14 +151,15 @@ function onMsg(m) {
     bench=m.bench; seated=null; IP.pose=null;
     sendMv(); if(P.inside>=0)sendPose();
     announceBench();trip.welcome(m.coast);
-    pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); town.resume(); newTown(); return;
+    pending = []; rebuild(); bagUi(); if (guide.step === null) guide.start(); town.resume(); dino?.resume(); newTown(); return;
   }
   if (!S) return;
   if (m.t === 'ball') { const b = S.ball, n = m.ball; if (b && n && n.by === devId && b.by === devId && b.x === n.x && b.y === n.y && b.a === n.a) return; S.ball = n; // じぶんの けりは もう うごいて いる
     if (m.ball && m.ball.by !== devId) kickSnd(m.ball); return; }
   if (['tr', 'pet', 'folk', 'leaf', 'melon', 'hid', 'seek', 'ball', 'diary'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } if (mate.message(m) === 'rebuild') rebuild(); return; }
   if (m.t === 'town' || m.t === 'tw') { if (m.me) { me = { ...me, ...m.me }; rebuild(); } return town.message(m); }
-  if (m.t === 'at') town.message(m);
+  if (m.t === 'dino' || m.t === 'dw') { if (m.me) { me = { ...me, ...m.me }; rebuild(); } return dino?.message(m); }
+  if (m.t === 'at') { town.message(m); dino?.message(m); }
   if (['snow', 'mk', 'at', 'sea', 'aq', 'dv'].includes(m.t)) { if (m.me) { me = { ...me, ...m.me }; rebuild(); } const r = life.message(m); if (r === 'rebuild') rebuild(); if (r === 'fame') trip.fame(); return; }
   if (m.t === 'song') return craft.song(m);
   if (m.t === 'gd') { setGarden(m.d); gver = m.v; if (m.seen) S.garden.seen.push(...m.seen); if (m.born) notice(m.bloom ? '🌈 はじめての いろが さいた！　' + craft.name(m.bloom[0]) : '🌷 あたらしい はなが さいたよ'); rebuild(); return; }
@@ -289,8 +290,8 @@ function closeMood() { moodBar?.remove(); moodBar = null; }
 function openMood() {
   if (moodBar) return closeMood(); moodBar = document.createElement('div'); moodBar.id = 'mood';
   R.MOODS.forEach(([e, name], k) => { const b = document.createElement('button'); b.textContent = e; b.setAttribute('aria-label', name); b.onclick = () => { send({ t: 'wave', k }); closeMood(); }; moodBar.append(b); });
-  if (P.inside < 0 && !town.on) { const b = document.createElement('button'); b.textContent = '🌳'; b.setAttribute('aria-label', 'へんしん'); b.style.background = '#d9f2d0'; b.onclick = openForms; moodBar.append(b); }
-  moodBar.style.bottom = innerHeight - (town.on ? town.nav : bagEl).getBoundingClientRect().top + 8 + 'px'; document.body.append(moodBar);
+  if (P.inside < 0 && !away()) { const b = document.createElement('button'); b.textContent = '🌳'; b.setAttribute('aria-label', 'へんしん'); b.style.background = '#d9f2d0'; b.onclick = openForms; moodBar.append(b); }
+  moodBar.style.bottom = innerHeight - (away() ? town.nav : bagEl).getBoundingClientRect().top + 8 + 'px'; document.body.append(moodBar);
 }
 function sendPose(a,b){
   nextPose=performance.now()+165;
@@ -714,7 +715,7 @@ function draw(t) {
   if (life.sea.on) return life.sea.paint(t);
   if (!V) { const a = t / 300; for (let k = 0; k < 3; k++) dot(SW / 2 + (k - 1) * 30, SH / 2 + Math.sin(a + k) * 8, 8, '#fff'); drawEmoji(ctx, '🏝️', SW / 2, SH / 2 - 70, 80); return; }
   if (P.inside >= 0) { drawRoom(t); if (!snapping) hud(t); return; }
-  if (town.on) { turn.s = seasonSet || R.season(now()); cold.on = coldSet ?? turn.s === 'winter'; woods[0].clear(); woods[1].clear(); town.paint(ctx, t); if (!town.ride && !snapping) hud(t); return; }
+  if (away()) { const town = spotNow(); turn.s = seasonSet || R.season(now()); cold.on = coldSet ?? turn.s === 'winter'; woods[0].clear(); woods[1].clear(); town.paint(ctx, t); if (!town.ride && !snapping) hud(t); return; }
   // カメラ
   const {vw,vh,cx,cy} = camera();
   ctx.setTransform(dpr * Z, 0, 0, dpr * Z, dpr * (SW / 2 - cx * Z), dpr * (SH / 2 - cy * Z));
@@ -1478,7 +1479,7 @@ cv.addEventListener('pointerdown', (e) => {
     if(e.clientX>=hx&&e.clientX<=hx+hw&&Math.abs(e.clientY-y)<=r)return openMeals();
   }
   if (P.inside >= 0) return roomTap(e.clientX, e.clientY);
-  if (town.on) return town.down(e.clientX, e.clientY, e.pointerId);
+  if (away()) return spotNow().down(e.clientX, e.clientY, e.pointerId);
   const [wx, wy] = toWorld(e.clientX, e.clientY), x = Math.floor(wx / T), y = Math.floor(wy / T);
   if (x < 0 || y < 0 || x >= V.W || y >= V.H) return;
   if (craft.mode === 'garden') { if (craft.paints) { craft.down(x, y); painting = e.pointerId; return; } walkTo(y * V.W + x); mark = { i: y * V.W + x, t: performance.now() }; hold = { id: e.pointerId, t: performance.now(), i: y * V.W + x, at: 0 }; return; }
@@ -1510,14 +1511,14 @@ cv.addEventListener('pointerdown', (e) => {
 let painting = null;
 cv.addEventListener('pointermove', (e) => {
   if (painting === e.pointerId && V) { const [a, b] = toWorld(e.clientX, e.clientY), x = Math.floor(a / T), y = Math.floor(b / T); if (x >= 0 && y >= 0 && x < V.W && y < V.H) craft.drag(x, y); return; }
-  if (town.on) return town.drag(e.clientX, e.clientY, e.pointerId);
+  if (away()) return spotNow().drag(e.clientX, e.clientY, e.pointerId);
   if (!hold || hold.id !== e.pointerId || P.inside >= 0) return;
   const tt = performance.now(); if (tt - hold.at < 120) return;
   const [wx, wy] = toWorld(e.clientX, e.clientY), x = Math.floor(wx / T), y = Math.floor(wy / T); if (x < 0 || y < 0 || x >= V.W || y >= V.H) return;
   const i = y * V.W + x; if (i === hold.i) return; hold.i = i; hold.at = tt;
   P.task = null; if (R.walkable(V, i)) { goTo([i]); mark = { i, t: tt }; }
 });
-const up = e => { town.up(e.pointerId); if (painting === e.pointerId) { painting = null; craft.up(); } if (hold?.id === e.pointerId) hold = null; };
+const up = e => { town.up(e.pointerId); dino?.up(e.pointerId); if (painting === e.pointerId) { painting = null; craft.up(); } if (hold?.id === e.pointerId) hold = null; };
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])addEventListener(ev,up,true);
 
 // ---- まわす ----
@@ -1556,7 +1557,7 @@ function openMeals(id,share=false){
   trip.cancel();resetPlan();P.task=null;P.path=[];IP.path=[];IP.job=null;hold=null;project.hidden=true;
   sendMv();
   const peers=[];
-  for(const [pid,o] of town.on?[]:others){
+  for(const [pid,o] of away()?[]:others){
     const dx=o.x-P.x,dy=o.y-P.y;
     if(P.inside<0?(o.in>=0||!!formOf(pid)||Math.hypot(dx,dy)>4):(o.h!==P.inside||!o.social))continue;
     const where=P.inside>=0?'':Math.abs(dx)>Math.abs(dy)?(dx>0?'→':'←'):(dy>0?'↓':'↑');
@@ -1587,8 +1588,8 @@ const trip=voyage({ melon: () => mate.melonAt(), goMelon: () => mate.goMelon(),
     P.task=null;P.path=[];P.mode='hand';hold=null;project.hidden=true;resetPlan();bagUi();
   },
   focus:q=>{focus=q},
-  people:()=>[...others].filter(([id,o])=>!formOf(id)||o.in>=0).map(([id,o])=>{const b=o.buf.at(-1)||[0,o.x,o.y],h=o.in>=0?o.in:-1;return {id,av:o.av,color:colOf(id),x:h<0?b[1]:h%S.W+2,y:h<0?b[2]:Math.floor(h/S.W)+2,note:h>=0?'🏠':at.get(id)==='dive'?'🤿':at.get(id)==='aqua'?'🐠':at.get(id)==='town'?'🎡':''}}),
-  dive:()=>{townRow();life.diveRow()},town:()=>town.goTown(),aqua:()=>life.aqua(),
+  people:()=>[...others].filter(([id,o])=>!formOf(id)||o.in>=0).map(([id,o])=>{const b=o.buf.at(-1)||[0,o.x,o.y],h=o.in>=0?o.in:-1;return {id,av:o.av,color:colOf(id),x:h<0?b[1]:h%S.W+2,y:h<0?b[2]:Math.floor(h/S.W)+2,note:h>=0?'🏠':at.get(id)==='dive'?'🤿':at.get(id)==='aqua'?'🐠':at.get(id)==='town'?'🎡':at.get(id)==='dino'?'🦖':''}}),
+  dive:()=>{townRow();life.diveRow()},town:()=>town.goTown(),dino:goDino,aqua:()=>life.aqua(),
   beast(v, bug){ P.path = []; P.task = { a: 'beast', v, bug, t0: performance.now(), pt: 0 }; mark = null; },
   warp(x,y){ P.x = x; P.y = y; P.path = []; P.task = null; },
   task(kind,i,r){
@@ -1617,24 +1618,25 @@ const mate = mateView({
     if (money || e) pop.push({ x: X, y: Y - 60, e: e || '🪙', n: money || c, life: 1.6 });
   },
 });
-const town = townView({
+let dino = null; const away = () => town.on || !!dino?.on, spotNow = () => (dino?.on ? dino : town), OUT = {
   state: () => S, bag: () => Vme, send, notice, sound: Sfx, now, id: devId, emoji: drawEmoji, ui: trip.ui, moods: openMood,
   who: (id) => ({ av: id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '', col: colOf(id) }),
   walkTo(i, go) { if (!online) return; if (P.inside >= 0 || R.isleAt(S, Math.floor(P.y) * S.W + Math.floor(P.x)) >= 0) return notice('🏝️ じぶんの しまに かえってからね'); trip.cancel(); P.path = []; P.mode = 'hand'; hold = null; resetPlan(); bagUi(); setTask({ a: 'life', i, r: 1.6, go }); if (!P.task) notice('とおれないよ。きや いわを どけよう'); },
-  changed() { if (town.on && craft.paints) craft.hideAll(); closeMood(); hold = null; resetInput(); requestAnimationFrame(paintZoom); },
+  changed() { if (away() && craft.paints) craft.hideAll(); closeMood(); hold = null; resetInput(); requestAnimationFrame(paintZoom); },
   kit: {
     screen: () => ({ SW, SH, Z, dpr }), lerp: lerpBuf, tint: tintCol, night: nightF, dusk: duskF, hour: hourNow, cold: () => cold.on, tree: (x, y, cs) => stampTree(x, y, cs, false), lamp: drawLamp,
     pet: (id) => mate.petFor(id), follow: (id, o, t) => mate.follow(id, o, t), adopt: () => mate.pet(), wear: (k, v) => setMyLook(k, v),
     person(c, x, y, id, wk, face, mine, t, trying) { const keep = ctx, was = LOOKS.get(id); if (trying) LOOKS.set(id, { ...was, [trying[0]]: trying[1] }); ctx = c; c.save(); c.translate(x, y); try { drawPlayer(0, 0, id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '', colOf(id), wk, face, mine, t, undefined, id); } finally { c.restore(); ctx = keep; if (trying) was ? LOOKS.set(id, was) : LOOKS.delete(id); } },
     sky(c, t, x, y) { const air = skySet || R.skyAt(S, now()); if (!air.f && !air.bow) return; c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); drawSky(c, t, air, SW, SH, x, y, nightF()); c.restore(); },
   },
-});
-function townRow() { const f = document.querySelector('#voyage article'), row = document.createElement('div'); row.className = 'offer'; row.innerHTML = '<span>🎡 おまちの しま<small>かいもの・おやつ・かんらんしゃ</small></span>'; f.append(row); trip.ui.button(row, 'いく', () => town.goTown(), 'ok'); }
-function newTown() { const w = S.sites?.wharf, k = 'shima-town-' + room; if (town.on || !w || !R.finished('wharf', w) || localStorage.getItem(k)) return; localStorage.setItem(k, '1'); setTimeout(() => town.on || notice('🎡 おまちの しまへ ふねが でるよ！ 🚢 ふなつきばへ'), 1500); }
+}, town = townView(OUT);
+async function goDino() { try { dino ||= (await import('./dino-ui.js?v=1')).dinoView(OUT); } catch { return notice('つながりを たしかめて もういちど'); } if (!away()) dino.goDino(); }
+function townRow() { const f = document.querySelector('#voyage article'), row = document.createElement('div'); row.className = 'offer'; row.innerHTML = '<span>🎡 おまちの しま<small>かいもの・おやつ・かんらんしゃ</small></span>'; f.append(row); trip.ui.button(row, 'いく', () => town.goTown(), 'ok'); const r2 = document.createElement('div'); r2.className = 'offer'; r2.innerHTML = '<span>🦖 きょうりゅうの しま<small>たまご・そだてる・のる</small></span>'; f.append(r2); trip.ui.button(r2, 'いく', goDino, 'ok'); }
+function newTown() { const w = S.sites?.wharf, k = ['shima-town-', 'shima-dino-'].find((v) => !localStorage.getItem(v + room)); if (away() || !k || !w || !R.finished('wharf', w)) return; localStorage.setItem(k + room, '1'); setTimeout(() => away() || notice(k === 'shima-town-' ? '🎡 おまちの しまへ ふねが でるよ！ 🚢 ふなつきばへ' : '🦖 きょうりゅうの しまへ ふねが でるよ！ 🚢 ふなつきばへ'), 1500); }
 guide = makeGuide({
   key: 'shima-guide-' + room, view: () => V, me: () => Vme, id: devId, player: P, now, build: suggestLot, map: () => trip.map(), sound: Sfx, notice,
   go(k) { trip.cancel(); resetPlan(); P.mode = 'hand'; hold = null; bagUi(); setTask(k.a === 'shop' ? { a: 'shop', i: R.shopDoor(V), r: R.SHOP_REACH } : k); if (!P.task) notice('とおれないよ'); },
-  busy: () => !online || P.inside >= 0 || P.mode === 'build' || !!plan || craft.mode || life.sea.on || town.on || !project.hidden || !shopEl.hidden || !document.querySelector('#voyage').hidden || !document.querySelector('#sack').hidden,
+  busy: () => !online || P.inside >= 0 || P.mode === 'build' || !!plan || craft.mode || life.sea.on || away() || !project.hidden || !shopEl.hidden || !document.querySelector('#voyage').hidden || !document.querySelector('#sack').hidden,
 });
 connect(); requestAnimationFrame(loop);
-window.__shima = { town, ball: bs, craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, set season(v) { seasonSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };
+window.__shima = { town, get dino() { return dino; }, goDino, ball: bs, craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, set season(v) { seasonSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };

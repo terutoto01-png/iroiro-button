@@ -1,7 +1,7 @@
 // おまちの カート・ふうせんやさん・ピアノの みち の え。ぜんぶ まちの けしきの なかに かく
-import { TAU, box, dot, line, oval, poly, seen, still } from './draw.js?v=9';
-import * as T from './town.js?v=6';
-import { drawBalloon } from './town-wear.js?v=4';
+import { TAU, box, dot, line, oval, poly, seen, still } from './draw.js?v=10';
+import * as T from './town.js?v=7';
+import { drawBalloon } from './town-wear.js?v=5';
 const S = 48, RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#3fc1b0', '#4d96ff', '#a77be0', '#ff8fb8'];
 const text = (c, s, x, y, size, col) => { c.font = `900 ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, x, y); c.textBaseline = 'alphabetic'; };
 export const star = (g, x, y, r, col, edge, a = 0) => { g.beginPath(); for (let k = 0; k < 10; k++) { const b = a - Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.52 : r; g.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); } g.closePath(); if (edge) { g.lineJoin = 'round'; g.lineWidth = r * 0.36; g.strokeStyle = edge; g.stroke(); } g.fillStyle = col; g.fill(); };

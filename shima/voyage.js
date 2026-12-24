@@ -1,15 +1,15 @@
-import * as R from './rules.js?v=53';
-import { moneyText, coinHTML } from './coin.js?v=29';
-import { gearIcon } from './gear-art.js?v=32';
-import { caveView } from './cave-ui.js?v=50';
-import { workshops } from './workshops.js?v=44';
-import { itemIcon } from './art.js?v=37';
-import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=35';
-import { drawGrove, groveLights } from './grove-art.js?v=35';
-import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=31';
-import { FLOWERS, PETAL_NAMES } from './garden.js?v=31';
-import { gardenIcon } from './garden-art.js?v=31';
-import { drawTide, availableSupply } from './tide-art.js?v=31';
+import * as R from './rules.js?v=54';
+import { moneyText, coinHTML } from './coin.js?v=30';
+import { gearIcon } from './gear-art.js?v=33';
+import { caveView } from './cave-ui.js?v=51';
+import { workshops } from './workshops.js?v=45';
+import { itemIcon } from './art.js?v=38';
+import { drawFarm, beastIcon, herdFull } from './farm-art.js?v=36';
+import { drawGrove, groveLights } from './grove-art.js?v=36';
+import { drawFest, drawGuests, festLights, sky as makeSky } from './fest-art.js?v=32';
+import { FLOWERS, PETAL_NAMES } from './garden.js?v=32';
+import { gardenIcon } from './garden-art.js?v=32';
+import { drawTide, availableSupply } from './tide-art.js?v=32';
 
 export function voyage({ melon, goMelon,
   share,
@@ -31,6 +31,7 @@ export function voyage({ melon, goMelon,
   warp,
   dive,
   town,
+  dino,
   aqua,
   people,
 }) {
@@ -298,7 +299,7 @@ export function voyage({ melon, goMelon,
       if (!siteOpen(s, id)) continue;
       button(f, spec.icon + ' ' + spec.name, () => go(id, p.door, 1.15), R.finished(id, p) ? 'ok' : '');
     }
-    if (R.finished('wharf', s.sites.wharf)) button(f, '🎡 おまち', town, 'ok');
+    if (R.finished('wharf', s.sites.wharf)) { button(f, '🎡 おまち', town, 'ok'); button(f, '🦖 きょうりゅう', dino, 'ok'); }
     if (s.fest) button(f, '🏮 おまつり', () => go('fest', R.FEST_DOOR, 1.3), R.festOpen(s.fest, now()) ? 'ok' : '');
     button(f, '🏪 うりに いく', () => go('shop', R.shopDoor(s), R.SHOP_REACH));
   }

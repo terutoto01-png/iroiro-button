@@ -1,8 +1,8 @@
 // どうぶつの島（ちけい・こや・ふね・どうぶつ）の え。T=48 の せかいの ざひょう
-import { box, oval, poly, seen, seg as line, still, TAU } from './draw.js?v=9';
-import { BARN_DOOR, BEASTS, FACILITIES, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=53';
+import { box, oval, poly, seen, seg as line, still, TAU } from './draw.js?v=10';
+import { BARN_DOOR, BEASTS, FACILITIES, FARM, FARM_DOCK, FARM_TUFTS, HERD_CAP, LOVE_MAX, beastPos, beastState, finished } from './rules.js?v=54';
 
-import { cap, isleSnow } from './season-art.js?v=29';
+import { cap, isleSnow } from './season-art.js?v=30';
 
 const at = (i) => [((i % 96) + 0.5) * 48, (Math.floor(i / 96) + 0.5) * 48];
 const hay = (s, i) => s.picked?.[i] !== s.day;

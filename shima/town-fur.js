@@ -1,5 +1,5 @@
 // おまちの かぐやさんの かぐの え。art.js の furArt と おなじ やくそく（ひだりした = (0, 0)、うえは マイナス、1ます = u）
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=9';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=10';
 const RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0'];
 const star = (g, x, y, r, c, a = 0) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 10; k++) { const b = a - Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.5 : r; g.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); } g.closePath(); g.fill(); };
 const eye = (g, x, y, r) => { dot(g, x, y, r, '#2b2430'); dot(g, x - r * 0.3, y - r * 0.35, r * 0.35, '#fff'); };

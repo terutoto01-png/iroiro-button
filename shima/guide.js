@@ -1,5 +1,5 @@
 // 🐿️ はじめての てびき。いえを たてる ところから 1つずつ「つぎは」を だす（この たんまつだけ。つうしん なし・おわったら でない）
-import * as R from './rules.js?v=53';
+import * as R from './rules.js?v=54';
 const STEPS = [
   ['build', '🏠 いえを たてよう'],
   ['plant', '🌱 はたけに たねを まこう'],

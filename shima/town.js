@@ -1,9 +1,9 @@
 // しまぐらし の おまちの しま（かいものと あそびの まち）。サーバーと がめんで おなじ ものを つかう。
 // ・ほんとうの しまとは べつの ちず。どの あいことばでも おなじ まちなみで、ほぞんする ものは ない（かった かぐは かばんへ）
 // ・かんらんしゃ・あるく どうぶつ・しなぞろえは とけいと たねから きまるので、くばらない
-import * as R from './rules.js?v=53';
-import { FITS, NEW_HATS, wearSlot } from './garden.js?v=31';
-import { PET_WEAR } from './mates.js?v=28';
+import * as R from './rules.js?v=54';
+import { FITS, NEW_HATS, wearSlot } from './garden.js?v=32';
+import { PET_WEAR } from './mates.js?v=29';
 const TAU = Math.PI * 2;
 export const W = 64, H = 48, CX = 32, CY = 24;
 export const START = { x: 32, y: 45.4 };
@@ -77,7 +77,8 @@ export const walkable = (x, y) => {
   return blob(x + 0.5, y + 0.5, SAND[0] * 0.97, SAND[1] * 0.97) < 1 || (x >= PIER.x && x < PIER.x + PIER.w && y >= PIER.y && y < PIER.y + PIER.h);
 };
 // いちばん ちかい みち（かどは すりぬけない）。goals = [[x, y], …]
-export function route(sx, sy, goals) {
+export const route = (sx, sy, goals) => pathOn(W, walkable, sx, sy, goals);
+export function pathOn(W, walkable, sx, sy, goals) {
   sx = Math.floor(sx); sy = Math.floor(sy); const want = new Set(goals.map(([x, y]) => Math.floor(y) * W + Math.floor(x))), from = new Map([[sy * W + sx, -1]]), cost = new Map([[sy * W + sx, 0]]), open = [sy * W + sx], done = new Set();
   const far = (i) => Math.min(...[...want].map((j) => Math.hypot(j % W - i % W, Math.floor(j / W) - Math.floor(i / W))));
   while (open.length) {

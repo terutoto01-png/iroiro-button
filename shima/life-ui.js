@@ -1,14 +1,14 @@
 // ゆきだま・ゆきだるま、じぶんの おみせ、うみと すいぞくかんの いりぐち（しまの うえの えと がめん）
-import * as R from './rules.js?v=53';
-import * as L from './life.js?v=29';
-import { HATS, ROOFS, TINTS, WALLS } from './garden.js?v=31';
-import { drawHat, designPic, designOf } from './garden-art.js?v=31';
-import { ITEMS } from './rules.js?v=53';
-import { itemIcon } from './art.js?v=37';
-import { coinHTML, drawCoin } from './coin.js?v=29';
-import { drawBall, drawMan, step, trail, cold } from './season-art.js?v=29';
-import { aquaHouse, drawStall } from './life-art.js?v=29';
-import { seaView } from './sea-ui.js?v=29';
+import * as R from './rules.js?v=54';
+import * as L from './life.js?v=30';
+import { HATS, ROOFS, TINTS, WALLS } from './garden.js?v=32';
+import { drawHat, designPic, designOf } from './garden-art.js?v=32';
+import { ITEMS } from './rules.js?v=54';
+import { itemIcon } from './art.js?v=38';
+import { coinHTML, drawCoin } from './coin.js?v=30';
+import { drawBall, drawMan, step, trail, cold } from './season-art.js?v=30';
+import { aquaHouse, drawStall } from './life-art.js?v=30';
+import { seaView } from './sea-ui.js?v=30';
 
 const T = 48, mmss = (ms) => Math.floor(ms / 6e4) + ':' + String(Math.ceil(ms / 1e3) % 60).padStart(2, '0');
 const nameOf = (k) => R.STOCK[k] || R.DEX.flatMap((g) => g.items).find(([q]) => q === k)?.[1] || R.FACILITIES.mill.recipes.concat(R.FACILITIES.kobo.recipes).find(([q]) => q === k)?.[1] || '';
@@ -160,8 +160,8 @@ export function lifeView({ state, bag, send, notice, sound, now, id, player, oth
       else if (gone < 6000) guest(c, Ls, S, st, q.last.t, x, y, gone < 1800 ? 1 : 1 + (gone - 1800) / 4200, t, q.last.k, side);
     }
     if (ghost && player.mode === 'stall') { const x = (ghost.i % S.W + 0.5) * T, y = (Math.floor(ghost.i / S.W) + 1) * T; Ls.push([190, () => { c.save(); c.globalAlpha = 0.72; c.fillStyle = ghost.ok ? 'rgba(120,255,140,.45)' : 'rgba(255,90,90,.45)'; c.fillRect(x - 1.5 * T, y - T, 3 * T, 2 * T); if (ghost.ok) drawStall(c, mine() || L.newStall(S, ghost.i, n), x, y - 4, t, { emoji, icon, look: look(id), av: who(id).av, open: true }); c.restore(); }]); } else if (player.mode !== 'stall') ghost = null;
-    const doors = { dive: S.sites?.wharf?.door, aqua: S.sites?.aqua?.door, town: S.sites?.wharf?.door }; let k = 0;
-    for (const [pid, w] of at) if (pid !== id && doors[w] !== undefined) { const X = (doors[w] % S.W + 0.5) * T + (w !== 'aqua' ? 200 + k * 34 : -20 + k * 34), Y = Math.floor(doors[w] / S.W) * T + (w !== 'aqua' ? 60 : -130); k++; Ls.push([180, () => { emoji(c, who(pid).av, X, Y + Math.sin(t / 400 + X) * 3, 25); emoji(c, { dive: '🫧', aqua: '🐠', town: '🎡' }[w], X + 12, Y - 16, 15); }]); }
+    const doors = { dive: S.sites?.wharf?.door, aqua: S.sites?.aqua?.door, town: S.sites?.wharf?.door, dino: S.sites?.wharf?.door }; let k = 0;
+    for (const [pid, w] of at) if (pid !== id && doors[w] !== undefined) { const X = (doors[w] % S.W + 0.5) * T + (w !== 'aqua' ? 200 + k * 34 : -20 + k * 34), Y = Math.floor(doors[w] / S.W) * T + (w !== 'aqua' ? 60 : -130); k++; Ls.push([180, () => { emoji(c, who(pid).av, X, Y + Math.sin(t / 400 + X) * 3, 25); emoji(c, { dive: '🫧', aqua: '🐠', town: '🎡', dino: '🦖' }[w], X + 12, Y - 16, 15); }]); }
   }
   function guest(c, Ls, S, st, at0, x, y, f, t, bought, side) {
     const g = R.GUESTS[L.guestAt(S, st, at0)], out = f > 1, u = out ? f - 1 : 1 - f, X = x + side * (out ? 1 : -1) * u * 190 + (f === 1 ? 0 : 0), Y = y + 24 + u * 14, dir = out ? side : side, hop = Math.abs(Math.sin(t / (u ? 110 : 300))) * 5; if (f < 0) return;
