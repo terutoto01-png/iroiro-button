@@ -1,33 +1,34 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=25';
-import {meals} from './meals.js?v=38';
-import * as R from './rules.js?v=50';
-import { voyage } from './voyage.js?v=57';
-import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=26';
-import * as A from './art.js?v=34';
-import { drawForage, isArt, watchText } from './forage-art.js?v=28';
-import * as Dw from './draw.js?v=6';
-import { drawDino } from './mate-art.js?v=25';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=26';
+import {meals} from './meals.js?v=39';
+import * as R from './rules.js?v=51';
+import { voyage } from './voyage.js?v=58';
+import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=27';
+import * as A from './art.js?v=35';
+import { drawForage, isArt, watchText } from './forage-art.js?v=29';
+import * as Dw from './draw.js?v=7';
+import { drawDino } from './mate-art.js?v=26';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=28';
-import { BEAT_MS, playBeat } from './song.js?v=21';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=28';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=20';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=21';
-import { atelier } from './atelier.js?v=28';
-import {plaza,drawBench} from './plaza.js?v=28';
-import { lifeView } from './life-ui.js?v=26';
-import * as Lf from './life.js?v=26';
-import { mateView } from './mate-ui.js?v=25';
-import { townView } from './town-ui.js?v=3';
-import { guide as makeGuide } from './guide.js?v=24';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=23';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=26';
+import * as Gd from './garden.js?v=29';
+import { BEAT_MS, playBeat } from './song.js?v=22';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=29';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=21';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=22';
+import { atelier } from './atelier.js?v=29';
+import {plaza,drawBench} from './plaza.js?v=29';
+import { lifeView } from './life-ui.js?v=27';
+import * as Lf from './life.js?v=27';
+import { mateView } from './mate-ui.js?v=26';
+import { FIT, FIT_BACK } from './town-wear.js?v=2';
+import { townView } from './town-ui.js?v=4';
+import { guide as makeGuide } from './guide.js?v=25';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=24';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=27';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -617,7 +618,7 @@ const kitePic = (id) => (g, n) => paintDesign(g, designOf(lookOf(id), 0), 0, 0, 
 const popSnd = (v) => Sfx.tone(900 + Math.random() * 500, 0.05, 'sine', 0.13 * v, 0, 1900);
 function faces() { try { if (parent !== window) parent.IroShell?.faces?.(window, [myAv, ...[...others.values()].map((o) => o.av)]); } catch (e) {} } // みぎうえの なかま
 function setAv(v) { if (!online) { bump(); return; } if (!R.AVS.includes(v) || v === myAv) return; myAv = v; avOf.set(devId, v); try { localStorage.setItem('shima-av', v); } catch (e) {} send({ t: 'av', av: v }); faces(); Sfx.pop(); }
-function setMyLook(k, v) { if (!online) { bump(); return false; } const q = { look: { ...LOOKS.get(devId) } }; if (!Gd.setLook(q, k, v)) return false; LOOKS.set(devId, q.look); if (/^d\d/.test(k)) stalePaves(S); send({ t: 'look', k, v }); if (k === 'hold' && Object.hasOwn(Gd.PLAYS, v)) notice('🎵 じぶんを おすと えんそうするよ'); return true; }
+function setMyLook(k, v) { if (!online) { bump(); return false; } const q = { look: { ...LOOKS.get(devId) }, wd: Vme.wd }; if (!Gd.setLook(q, k, v)) return false; LOOKS.set(devId, q.look); if (/^d\d/.test(k)) stalePaves(S); send({ t: 'look', k, v }); if (k === 'hold' && Object.hasOwn(Gd.PLAYS, v)) notice('🎵 じぶんを おすと えんそうするよ'); return true; }
 // ---- 🌳 へんしん（かくれんぼ） ----
 const formOf = (id) => { const f = lookOf(id)?.form; return f && f !== 'none' ? f : null; };
 const EYES = { tree: -46, apple: -46, rock: -4, grass: 0, box: -10, snowman: 0, lamp: -30, bear: -26 }, formAt = new Map();
@@ -692,6 +693,7 @@ function drawPlayer(x, y, av, col, wk, face, isMe, t, swing, pid) {
   drawMood(pid??(isMe?devId:''),x+21,y-35,21,t);
 }
 function bodyFill(id, col, x, y, rx, ry) {
+  const fit = lookOf(id)?.fit, wear = (f) => { if (!f) return; ctx.save(); ctx.translate(x, y); ctx.scale(rx / 12, ry / 13); f(ctx, performance.now()); ctx.restore(); }; if (FIT[fit]) { wear(FIT_BACK[fit]); return wear(FIT[fit]); }
   const pic = myPic(id, lookOf(id)?.cl); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill();
   if (pic) { ctx.save(); ctx.clip(); paintDesign(ctx, pic, x - ry, y - ry, ry * 2, ry * 2); ctx.restore(); }
 }
@@ -1619,10 +1621,11 @@ const town = townView({
   state: () => S, bag: () => Vme, send, notice, sound: Sfx, now, id: devId, emoji: drawEmoji, ui: trip.ui, moods: openMood,
   who: (id) => ({ av: id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '', col: colOf(id) }),
   walkTo(i, go) { if (!online) return; if (P.inside >= 0 || R.isleAt(S, Math.floor(P.y) * S.W + Math.floor(P.x)) >= 0) return notice('🏝️ じぶんの しまに かえってからね'); trip.cancel(); P.path = []; P.mode = 'hand'; hold = null; resetPlan(); bagUi(); setTask({ a: 'life', i, r: 1.6, go }); if (!P.task) notice('とおれないよ。きや いわを どけよう'); },
-  changed() { closeMood(); hold = null; resetInput(); requestAnimationFrame(paintZoom); },
+  changed() { if (town.on && craft.paints) craft.hideAll(); closeMood(); hold = null; resetInput(); requestAnimationFrame(paintZoom); },
   kit: {
     screen: () => ({ SW, SH, Z, dpr }), lerp: lerpBuf, tint: tintCol, night: nightF, dusk: duskF, hour: hourNow, cold: () => cold.on, tree: (x, y, cs) => stampTree(x, y, cs, false), lamp: drawLamp,
-    person(c, x, y, id, wk, face, mine, t) { const keep = ctx; ctx = c; c.save(); c.translate(x, y); try { drawPlayer(0, 0, id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '', colOf(id), wk, face, mine, t, undefined, id); } finally { c.restore(); ctx = keep; } },
+    pet: (id) => mate.petFor(id), follow: (id, o, t) => mate.follow(id, o, t), adopt: () => mate.pet(), wear: (k, v) => setMyLook(k, v),
+    person(c, x, y, id, wk, face, mine, t, trying) { const keep = ctx, was = LOOKS.get(id); if (trying) LOOKS.set(id, { ...was, [trying[0]]: trying[1] }); ctx = c; c.save(); c.translate(x, y); try { drawPlayer(0, 0, id === devId ? myAv : others.get(id)?.av || avOf.get(id) || '', colOf(id), wk, face, mine, t, undefined, id); } finally { c.restore(); ctx = keep; if (trying) was ? LOOKS.set(id, was) : LOOKS.delete(id); } },
     sky(c, t, x, y) { const air = skySet || R.skyAt(S, now()); if (!air.f && !air.bow) return; c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); drawSky(c, t, air, SW, SH, x, y, nightF()); c.restore(); },
   },
 });

@@ -1,5 +1,6 @@
 import * as R from '../../shima/rules.js';
 import * as T from '../../shima/town.js';
+import { wearSlot } from '../../shima/garden.js';
 
 // おまちの しま。いちや のりものは おぼえて いる だけで、ほぞんしない（かった ものは その ひとの ぎょうに のこる）
 // しらせるのは、おまちに いる ひとに だけ
@@ -40,6 +41,12 @@ export class Town {
     if (m.a === 'reel') {
       const f = q.f; if (!f || m.b !== f[2] || now < f[2] - 80) return; delete q.f; if (now > f[2] + T.BITE_MS + 1200) { this.show(P, q, now); return reply({ why: 'gone' }); }
       const [k, cm] = T.hook(Math.random(), Math.random()); q.c = [k, now, cm]; P.bag[k] = (P.bag[k] || 0) + 1; w.progMission(P, 'fish', now); w.dirty.p.add(P.id); w.later(); this.show(P, q, now); return reply({ ok: 1, k, cm });
+    }
+    if (m.a === 'shoot') { const r = T.startShoot(P, q, now); if (r.ok) { w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); } return reply(r); }
+    if (m.a === 'prize') { const r = T.prizes(P, m.n, now, w.S.day); if (!r.ok) return reply(r); q.c = [r.got.at(-1), now, 0]; w.dirty.p.add(P.id); w.later(); this.show(P, q, now); return reply(r); }
+    if (m.a === 'wear' || m.a === 'pw') {
+      const r = m.a === 'wear' ? T.buyWear(w.S, P, q, m.k, w.S.day) : T.buyPetWear(P, q, m.k); if (!r.ok) return reply(r);
+      w.dirty.p.add(P.id); w.ctx.storage.transactionSync(() => w.flush()); reply(r); if (m.a === 'wear') return w.garden.look(ws, P, { k: wearSlot(m.k), v: m.k }); if (P.pet?.a) w.mates.pet(ws, P, { a: 'look', h: m.k }, now); return;
     }
     if (m.a === 'fur' || m.a === 'food') {
       const r = m.a === 'fur' ? T.buyFur(w.S, P, q, m.k, w.S.day) : T.buyFood(P, q, m.k, m.v, now); if (!r.ok) return reply(r);

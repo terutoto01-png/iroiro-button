@@ -1,10 +1,10 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=50';
-import * as M from './mates.js?v=25';
-import { TINTS } from './garden.js?v=28';
-import { itemIcon } from './art.js?v=34';
-import { coinHTML } from './coin.js?v=26';
-import { drawGift, drawMelon, drawNew, drawSanta, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=25';
+import * as R from './rules.js?v=51';
+import * as M from './mates.js?v=26';
+import { TINTS } from './garden.js?v=29';
+import { itemIcon } from './art.js?v=35';
+import { coinHTML } from './coin.js?v=27';
+import { drawGift, drawMelon, drawNew, drawSanta, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=26';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 
@@ -78,7 +78,8 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     const set = (q) => { Object.assign(l, q); send({ t: 'pet', a: 'look', ...q }); sound.pop(); mark(); };
     const row = (label, list, key, paint) => { const r = el('div', 'choices'); el('small', 'rowName', label, r); list.forEach((c, k) => { const v = key === 's' ? k - 1 : k, b = btn(r, key === 's' && !k ? '−' : '', () => set({ [key]: v }), key === 'p' ? '' : 'dot'); b.dataset[key] = v; paint(b, c); }); };
     row('け', M.COATS, 'c', (b, c) => (b.style.background = c)); row('もよう', M.MARKS, 'p', (b, c) => (b.textContent = c)); row('マフラー', [null, ...TINTS], 's', (b, c) => c && (b.style.background = c));
-    const mark = () => { for (const b of sheet.querySelectorAll('.choices button')) b.classList.toggle('sel', b.dataset.c ? +b.dataset.c === l.c : b.dataset.p ? +b.dataset.p === l.p : b.dataset.s ? +b.dataset.s === l.s : b.classList.contains('sel')); }; mark();
+    if (bag().pw?.length) { const r = el('div', 'choices'); el('small', 'rowName', 'おしゃれ', r); for (const k of ['', ...bag().pw]) { const b = btn(r, k ? '' : '−', () => set({ h: k }), 'pick'); b.dataset.h = k; b.setAttribute('aria-label', k ? M.PET_WEAR[k][0] : 'なし'); if (k) { const c = el('canvas', '', undefined, b); c.width = c.height = 88; drawPet(c.getContext('2d'), { k: Q.k, ...l, h: k }, 38, 80, { k: 1.8 }); } } }
+    const mark = () => { for (const b of sheet.querySelectorAll('.choices button')) b.classList.toggle('sel', b.dataset.h !== undefined ? b.dataset.h === (l.h || '') : b.dataset.c ? +b.dataset.c === l.c : b.dataset.p ? +b.dataset.p === l.p : b.dataset.s ? +b.dataset.s === l.s : b.classList.contains('sel')); }; mark();
     const f = ui.footer(); f.classList.add('wrap'); btn(f, '✋ なでる', pat, 'ok'); btn(f, l.f === day ? '🍖 おなか いっぱい' : '🍖 ごはん', feedUi).disabled = l.f === day; if (names.length < Object.keys(M.PETS).length) btn(f, '➕ おむかえ', () => petUi(true));
   }
   function pat() { const Q = mine(); if (!Q) return; wagT = performance.now(); sound.chime(); if (ui.page !== 'pet') { const q = sims.get(id); if (q && player.inside < 0) cheer(q.x, q.y, 5); } if (Q.d !== R.dayOf(now())) send({ t: 'pet', a: 'pat' }); }
@@ -245,5 +246,5 @@ export function mateView({ state, bag, send, act, notice, sound, now, id, player
     else if (cv.classList.contains('treePic')) { if (!treeOn()) return ui.close(); const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#26356f'); g.addColorStop(0.8, '#5b6fb5'); g.addColorStop(0.81, '#eef5fd'); c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, VW, VH, 26); c.fill(); for (let k = 0; k < 26; k++) { c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc((k * 97) % VW + Math.sin(t / 900 + k) * 8, ((k * 61 + t / 34) % (VH - 60)), 1.6 + (k % 3), 0, 7); c.fill(); } c.translate(VX, VY); c.scale(VK, VK); drawTree(c, hold ? { ...S().tree, o: [...S().tree.o, hold] } : S().tree, t, gifts()); }
     else if (mine()) { c.fillStyle = '#d8efc0'; c.beginPath(); c.roundRect(0, 0, 400, 230, 24); c.fill(); c.fillStyle = '#c3e2a4'; c.beginPath(); c.ellipse(200, 200, 150, 24, 0, 0, 7); c.fill(); const w = t - wagT < 1600; drawPet(c, mine(), 190, 200 - (w ? Math.abs(Math.sin(t / 130)) * 16 : 0), { t, k: 4.3, sit: 1, wag: w }); if (w) for (let k = 0; k < 4; k++) emoji(c, '💛', 110 + k * 62, 90 - ((t - wagT) / 1600) * 60 + (k % 2) * 22, 32); }
   }
-  return { skyTap, diary: () => send({ t: 'diary' }), hide, found, seekTap, leaf, goMelon, melonAt, draw, drawRoom, roomTap, tap, tick, lights, sky, message, meet, folk, pet: () => petUi(), tree, goTree, sims, pets, spots, goDig, get vill() { return vill; }, load(m) { pets.clear(); for (const [k, q] of m.pets || []) if (k !== id) pets.set(k, q); const s = S(); s.tree = m.tree; s.melon = m.melon; s.hid = m.hid || []; s.seek = m.seek || null; s.ball = m.ball || null; s.dn = m.dn || 0; setTimeout(found, 1500); s.folk = m.vfolk; lastDay = -1; digging = null; } };
+  return { follow: (pid, o, t) => walk(pid, o, t, 't' + pid), petFor: (pid) => (pid === id ? M.petPub(bag()) : pets.get(pid)), skyTap, diary: () => send({ t: 'diary' }), hide, found, seekTap, leaf, goMelon, melonAt, draw, drawRoom, roomTap, tap, tick, lights, sky, message, meet, folk, pet: () => petUi(), tree, goTree, sims, pets, spots, goDig, get vill() { return vill; }, load(m) { pets.clear(); for (const [k, q] of m.pets || []) if (k !== id) pets.set(k, q); const s = S(); s.tree = m.tree; s.melon = m.melon; s.hid = m.hid || []; s.seek = m.seek || null; s.ball = m.ball || null; s.dn = m.dn || 0; setTimeout(found, 1500); s.folk = m.vfolk; lastDay = -1; digging = null; } };
 }

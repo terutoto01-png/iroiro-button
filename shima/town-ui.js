@@ -1,35 +1,41 @@
 // 🎡 おまちの しまの がめん。しまと おなじ canvas に かく（on の あいだ main.js は しまを かかない）
-import * as R from './rules.js?v=50';
-import * as T from './town.js?v=3';
-import * as Art from './town-art.js?v=3';
-import * as Play from './town-play.js?v=2';
-import { furArt, itemIcon } from './art.js?v=34';
-import { coinHTML } from './coin.js?v=26';
-import { setView, stamp } from './draw.js?v=6';
-import { grass, treeCols } from './turn-art.js?v=23';
+import * as R from './rules.js?v=51';
+import * as T from './town.js?v=4';
+import * as Art from './town-art.js?v=4';
+import { shootGame } from './town-shoot.js?v=2';
+import { FIT, FIT_BACK, NEW_HAT } from './town-wear.js?v=2';
+import { drawPet } from './mate-art.js?v=26';
+import { PETS, PET_WEAR } from './mates.js?v=26';
+import { wearSlot } from './garden.js?v=29';
+import * as Play from './town-play.js?v=3';
+import { furArt, itemIcon } from './art.js?v=35';
+import { coinHTML } from './coin.js?v=27';
+import { setView, stamp } from './draw.js?v=7';
+import { grass, treeCols } from './turn-art.js?v=24';
 const S = 48, SAYS = ['きょうは いい ひだね', 'アイス たべた？', 'かんらんしゃ たのしいよ', 'かぐやさんは まいあさ かわるよ', 'ドーナツ だいすき！', 'おまちへ ようこそ', 'うえから しまが みえるよ', 'また あそびに きてね'];
 const NAME = Object.fromEntries(R.DEX.flatMap((g) => g.items));
 
 // kit = main.js の どうぐ { person, tree, lamp, tint, lerp, screen, night, dusk, hour, cold, air, sky, mood }
 export function townView({ state, bag, send, notice, sound, now, id, emoji, who, ui, kit, walkTo, moods, changed }) {
   const nav = document.querySelector('#town'), sheet = document.querySelector('#voyage article'), peers = new Map();
-  let on = false, me = null, again = null, busy = 0, ride = null, sent = 0, press = null, mark = null, said = null, pick = '', top = false, food = null, rail = null, wait = null, pond = false, cast = null, chug = 0, toots = [];
+  let on = false, me = null, again = null, busy = 0, ride = null, sent = 0, press = null, mark = null, said = null, pick = '', top = false, food = null, rail = null, wait = null, pond = false, cast = null, game = null, chug = 0, toots = [];
   const say = (a, o = {}) => send({ t: 'town', a, ...(me && { x: +me.x.toFixed(2), y: +me.y.toFixed(2) }), ...o });
   const el = (tag, cls, html, to = sheet) => { const q = document.createElement(tag); if (cls) q.className = cls; if (html) q.innerHTML = html; to.append(q); return q; };
   const btn = (html, label, go, cls = '') => { const b = el('button', cls, html, nav); b.setAttribute('aria-label', label); b.onclick = () => { sound.pop(); go(); }; return b; };
   function bar() {
     nav.textContent = '';
+    if (game) { if (!game.over) btn('🚪 おわる', 'おわる', () => game.stop(), 'go'); else if (game.won) { btn('🎯 もういっかい ' + T.SHOOT, 'もういっかい', () => say('shoot'), 'go').disabled = bag().money < T.SHOOT; btn('👋 おしまい', 'おしまい', quitGame, 'go'); } return; }
     if (rail) { btn('✋', 'きもち', moods); btn('🚂 ぽっぽー', 'きてきを ならす', toot, 'go'); btn('⬇️ おりる', 'おりる', leave, 'go'); return; }
     if (pond) { btn('✋', 'きもち', moods); const hot = cast && cast.hit; btn(!cast ? '🎣 なげる' : hot ? '🎣 ひっぱる！' : '🎣 まってね', 'つりざお', hook, 'go' + (hot ? ' hot' : cast ? ' dim' : '')); btn('👣', 'つりを おしまいに する', () => { quitPond(); bar(); }); return; }
     if (ride) { btn('✋', 'きもち', moods); btn('⬇️ おりる', 'おりる', leave, 'go'); return; }
-    btn('✋', 'きもち', moods); btn('🎡', 'かんらんしゃ', () => visit('wheel')); btn('🛋️', 'かぐやさん', () => visit('fur')); btn('🚂', 'きしゃに のる', () => visit('train')); btn('🎣', 'つりぼり', () => visit('pond')); btn('🍦', 'アイスやさん', () => visit('soft')); btn('🏝️<b> かえる</b>', 'しまに かえる', () => visit('boat'), 'go');
+    btn('✋', 'きもち', moods); btn('🗺️ どこ いく？', 'おまちの ちず', places, 'map'); btn('🏝️<b> かえる</b>', 'しまに かえる', () => visit('boat'), 'go');
   }
-  function show(v) { on = v; nav.hidden = !v; document.body.classList.toggle('intown', v); document.body.classList.toggle('inride', !!(v && ride)); changed(); if (v) bar(); }
+  function show(v) { on = v; nav.hidden = !v; document.body.classList.toggle('intown', v); document.body.classList.toggle('inride', !!(v && (ride || game))); changed(); if (v) bar(); }
   function goTown() { // ふなつきばまで あるいて ふねに のる
     const site = state().sites?.wharf; if (!site || !R.finished('wharf', site)) return notice('🚢 おおきな ふなつきばを つくると いけるよ');
     ui.close(); walkTo(site.door, () => say('in'));
   }
-  function close(keep) { ui.close(); again = keep && on && me ? { x: me.x, y: me.y } : null; ride = rail = wait = cast = null; pond = false; me = null; peers.clear(); show(false); }
+  function close(keep) { ui.close(); again = keep && on && me ? { x: me.x, y: me.y } : null; ride = rail = wait = cast = null; if (!again) game = null; pond = false; me = null; peers.clear(); show(false); }
   function home() { say('out'); close(); sound.chime(); notice('🏝️ ただいま！'); }
 
   // ---- あるく ----
@@ -50,7 +56,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     const k = me.job; me.job = null; if (!k) return; const p = T.PLACES[k]; me.face = p.x + p.w / 2 >= me.x ? 1 : -1; mv();
     if (k === 'pond') { pond = true; bar(); return throwLine(); } if (p.st >= 0) { wait = k; if (T.trainWait(now()) > 0) notice('🚂 きしゃを まっているよ'); return; }
     if (k === 'boat') return home(); if (k === 'wheel') { if (performance.now() - busy > 2500) { busy = performance.now(); say('ride'); } return; }
-    if (k === 'fur') { pick = ''; return shop(); } stall(k);
+    if (k === 'fur') { pick = ''; return shop(); } if (k === 'cloth') { pick = ''; return closet(); } if (k === 'petshop') { pick = ''; return pets(); } if (k === 'shoot') return booth(); stall(k);
   }
   const mv = (drop) => { sent = performance.now(); say('mv', pond && !drop ? {} : { f: 0 }); }; // つって いる あいだの「とまった」で いとを きらない
   function step(dt, t) {
@@ -62,6 +68,32 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     if (me.go && t - sent > 170) mv(); if (me.was && !me.go) mv(); me.was = me.go; if (!me.path.length && me.job) arrive();
   }
   function leave() { if (rail) { const at = T.landing(rail, now()); say('off'); rail = null; [me.x, me.y] = at; stop(); bar(); return sound.chime(); } if (!ride) return; say('off'); ride = null; const q = who(id); if (q) [me.x, me.y] = T.doorOf('wheel'); show(true); sound.chime(); }
+
+  // ---- 🎯 まとあて ----
+  function quitGame() { game = null; show(true); if (me.c) notice('🎁 けいひんは かばんに いれたよ'); }
+  function booth() {
+    ui.frame('town', '🎯 まとあて'); el('p', 'mkNote', 'ボール 10こ。あてた かずだけ けいひんが もらえるよ<br>ぜんぶ あてると 1にち 1かい おおきな くま！'); const g = el('div', 'mkGrid snackGrid'); for (const k of ['ybead', 'ycar', 'yrobo', 'ykuma']) { const d = el('div', 'gift', '', g); d.append(itemIcon(k, R.ITEMS[k])); }
+    const f = ui.footer(), b = ui.button(f, '', () => { if (performance.now() - busy < 1500) return; busy = performance.now(); say('shoot'); }, 'ok'); b.innerHTML = '🎯 あそぶ　' + coinHTML + ' ' + T.SHOOT; b.disabled = bag().money < T.SHOOT;
+  }
+  // ---- 👕 ふくやさん・🐾 ペットやさん ----
+  function goods(title, note, stock, info, mine, paint, act, wear) {
+    const B = bag(); if (!stock.includes(pick)) pick = stock[0]; ui.frame('town', title); el('p', 'mkNote', note); const cv = el('canvas', 'furPic wearPic'); cv.width = 440; cv.height = 250; const [name, price] = info(pick), has = mine.includes(pick), row = el('div', 'offer'); el('span', '', name + '<small>' + (has ? 'もう もっているよ' : 'しちゃく してみたよ') + '</small>', row);
+    const b = ui.button(row, '', () => { if (has) { wear(pick); return; } if (performance.now() - busy < 2500) return; busy = performance.now(); b.disabled = true; say(act, { k: pick }); }, 'ok'); b.innerHTML = has ? '👕 つける' : coinHTML + ' ' + price + ' かう'; b.disabled = !has && B.money < price; if (b.disabled) el('p', 'mkNote', 'あと ' + coinHTML + (price - B.money) + ' で かえるよ');
+    const g = el('div', 'mkGrid furGrid' + (stock.length === 6 ? ' six' : '')); for (const k of stock) { const q = ui.button(g, '', () => { pick = k; sound.pop(); goods(title, note, stock, info, mine, paint, act, wear); }, k === pick ? 'sel' : ''), p = el('canvas', '', '', q); p.width = p.height = 120; paint(p.getContext('2d'), k); el('small', '', mine.includes(k) ? 'もってる' : coinHTML + info(k)[1], q); q.setAttribute('aria-label', info(k)[0]); }
+  }
+  const icon = (g, k) => { g.translate(60, 66); if (FIT[k]) { g.scale(3, 3); FIT_BACK[k]?.(g, 0); FIT[k](g, 0); } else { g.translate(0, 18); g.scale(2.5, 2.5); emoji(g, who(id).av, 0, 0, 30); NEW_HAT[k](g, 0); } };
+  function closet() { shown = 'wear'; goods('👕 ふくやさん', 'まいあさ しなものが かわるよ', T.wearOf(state(), state().day), T.wearInfo, bag().wd || [], icon, 'wear', (k) => { if (kit.wear(wearSlot(k), k)) { sound.chime(); notice('👕 きがえたよ！'); } }); }
+  function pets() {
+    const Q = kit.pet(id); if (!Q) { ui.frame('town', '🐾 ペットやさん'); el('p', 'mkNote', 'ペットと いっしょに くらそう。はじめの 1ぴきは ただ！'); const g = el('div', 'mkGrid snackGrid'); ['dog', 'cat', 'rabbit', 'penguin'].forEach((k, n) => { const c = el('canvas', '', '', el('div', 'gift', '', g)); c.width = c.height = 120; drawPet(c.getContext('2d'), { k, c: n === 3 ? 4 : 2 - n, p: 0, s: 0 }, 54, 100, { k: 2.3 }); }); return void ui.button(ui.footer(), '🐾 おむかえする', () => kit.adopt(), 'ok'); }
+    shown = 'pet'; goods('🐾 ペットやさん', PETS[Q.k] + 'に つけて みよう', Object.keys(PET_WEAR), (k) => PET_WEAR[k], bag().pw || [], (g, k) => drawPet(g, { ...Q, h: k }, 52, 104, { k: 2.4 }), 'pw', (k) => { send({ t: 'pet', a: 'look', h: k }); const l = bag().pet.l[Q.k]; l.h = k; sound.chime(); notice('🐾 にあうね！'); });
+  }
+  // ---- 🗺️ いきさき ----
+  const PINS = [['wheel', '🎡', 32, 8], ['north', '🚂', 45, 7], ['fur', '🛋️', 12, 18], ['cloth', '👕', 42, 18], ['petshop', '🐾', 53, 18], ['shoot', '🎯', 12, 31], ['soft', '🍦', 32, 33], ['pond', '🎣', 51, 32], ['boat', '🚢', 37, 45]];
+  function places() {
+    ui.frame('town', '🗺️ おまちの ちず'); const box = el('div', 'twMap'), cv = el('canvas', '', '', box); cv.width = 768; cv.height = 576; const g = cv.getContext('2d'); g.scale(0.25, 0.25); Art.drawGround(g, 0, kit.cold() ? ['#eef4fa', '#d3e0ea'] : grass(), kit.cold(), 0, 0, 64 * S, 48 * S); Play.drawRails(g); Play.drawPond(g, 0, kit.cold());
+    for (const [k, e, x, y] of PINS) { const b = ui.button(box, e, () => { sound.pop(); visit(k === 'north' ? 'train' : k); }); b.style.left = x / 64 * 100 + '%'; b.style.top = y / 48 * 100 + '%'; const t = { north: 'きしゃ', soft: 'おやつ', boat: 'ふね' }[k] || T.PLACES[k].name.replace('やさん', ''); b.setAttribute('aria-label', t); el('small', '', t, b); }
+    for (const [pid, o] of [...peers, [id, me]]) { const f = el('i', pid === id ? 'me' : '', who(pid).av, box); f.style.left = o.x / 64 * 100 + '%'; f.style.top = o.y / 48 * 100 + '%'; }
+  }
 
   // ---- かいもの ----
   let shown = '', painter = 0;
@@ -84,40 +116,43 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
       if (m.toot >= 0) { if (on) { const q = T.carOf(m.toot, 0, now()), d = Math.hypot(q.x - me.x, q.y - me.y); toots.push([m.toot, performance.now()]); whistle(d < 12 ? 0.8 : 0.3); } return; }
       if (m.id === id) { if (!on) return; if (m.r?.n >= 0) { if (!rail) { rail = m.r; wait = null; stop(); quitPond(); ui.close(); bar(); whistle(); notice('🚂 しゅっぱつ しんこう！'); } } else if (m.r) { if (!ride) { ride = m.r; top = false; stop(); press = null; ui.close(); show(true); sound.chime(); notice('🎡 しゅっぱつ！'); } } me.s = m.s; me.f = m.f; me.c = m.c; return; }
       if (m.out) return void peers.delete(m.id); const t = performance.now(); let o = peers.get(m.id); if (!o) peers.set(m.id, o = { x: m.x, y: m.y, buf: [], wk: 0, face: 1 });
-      if (!m.m) { if (m.r && on && !o.r) notice(who(m.id).av + (m.r.n >= 0 ? ' が きしゃに のったよ' : ' が かんらんしゃに のったよ')); o.r = m.r; o.s = m.s; o.f = m.f; o.c = m.c; if (m.c && on && now() - m.c[1] < 900) notice(who(m.id).av + ' が ' + NAME[m.c[0]] + 'を つったよ！'); } o.buf.push([t, m.x, m.y]); if (o.buf.length > 20) o.buf.shift(); return;
+      if (!m.m) { if (m.r && on && !o.r) notice(who(m.id).av + (m.r.n >= 0 ? ' が きしゃに のったよ' : ' が かんらんしゃに のったよ')); o.r = m.r; o.s = m.s; o.f = m.f; o.c = m.c; if (m.c && on && now() - m.c[1] < 900) notice(who(m.id).av + ' が ' + NAME[m.c[0]] + (m.c[2] ? 'を つったよ！' : 'を もらったよ！')); } o.buf.push([t, m.x, m.y]); if (o.buf.length > 20) o.buf.shift(); return;
     }
     if (m.a === 'in') {
       me = { x: m.x, y: m.y, path: [], job: null, wk: 0, face: 1 }; ride = null; peers.clear(); for (const [k, q] of m.all) peers.set(k, { x: q.x, y: q.y, buf: [[performance.now(), q.x, q.y]], wk: 0, face: 1, r: q.r, s: q.s, f: q.f, c: q.c });
-      ui.close(); const back = again; again = null; show(true); if (!back) { sound.yay(); notice('🎡 おまちの しまに ついたよ！'); } return;
+      ui.close(); const back = again; again = null; show(true); if (game?.over && !game.won) say('prize', { n: game.hits }); /* つながりが きれて いた */ if (!back) { sound.yay(); notice('🎡 おまちに ついたよ！'); } return;
     }
     if (m.a === 'far') { const was = on || again; close(); if (was) notice('🏝️ しまに もどったよ'); return; }
     if (!on) return;
     if (m.a === 'pos') { me.x = m.x; me.y = m.y; stop(); return; }
+    if (m.a === 'shoot') { busy = 0; if (!m.ok) return notice(m.why === 'short' ? 'おかねが たりないよ' : 'もうすこし ちかくへ'); ui.close(); stop(); press = null; game = shootGame({ balls: T.BALLS, sound, emoji, done: (n) => { bar(); say('prize', { n }); } }); show(true); return sound.chime(); }
+    if (m.a === 'prize') { if (!game) return; if (!m.ok) { quitGame(); return notice('🎁 けいひんは かばんを みてね'); } game.prize(m); if (m.n) sound.yay(); return bar(); }
     if (m.a === 'cast') { if (m.ok) { cast = { f: m.f, hit: false }; me.f = m.f; me.face = m.f[0] >= me.x ? 1 : -1; sound.tone(500, 0.18, 'sine', 0.1, 0, 180); bar(); } else { pond = false; bar(); } return; }
     if (m.a === 'reel') { cast = null; me.f = null; bar(); if (!m.ok) return notice('💨 にげちゃった。もういっかい！'); (m.k === 'pgold' ? sound.yay : sound.chime)(); return notice(m.k === 'pboot' ? '👢 ながぐつが つれちゃった！' : '🎉 ' + NAME[m.k] + 'が つれた！　' + m.cm + 'センチ'); }
     if (m.a === 'train') { if (!m.ok && m.why === 'full') notice('🚂 まんいんだよ。つぎの きしゃを まとう'); return; }
     busy = 0;
-    if (!m.ok) { notice({ short: 'おかねが たりないよ', day: 'あさに なって しなものが かわったよ', far: 'もうすこし ちかくへ' }[m.why] || 'もういちど'); if (ui.page === 'town' && m.a === 'fur') shop(); return; }
+    if (!m.ok) { notice({ short: 'おかねが たりないよ', day: 'あさに なって しなものが かわったよ', have: 'もう もっているよ', far: 'もうすこし ちかくへ' }[m.why] || 'もういちど'); if (ui.page === 'town' && m.a === 'fur') shop(); return; }
+    if (m.a === 'wear' || m.a === 'pw') { sound.yay(); notice('🎉 ' + (m.a === 'wear' ? T.wearInfo(m.k) : PET_WEAR[m.k])[0] + (m.a === 'wear' ? (wearSlot(m.k) === 'fit' ? 'を きたよ！' : 'を つけたよ！') : 'を つけたよ！')); if (ui.page === 'town') setTimeout(() => { if (on && ui.page === 'town') (m.a === 'wear' ? closet : pets)(); }, 250); return; }
     if (m.a === 'fur') { sound.yay(); notice('🎉 ' + NAME[m.k] + 'を かったよ！ おうちに かざろう'); if (ui.page === 'town') shop(); }
     if (m.a === 'food') { sound.chime(); notice('😋 ' + T.FOODS[m.k].v[m.v][0] + 'の ' + T.FOODS[m.k].name + '！' + (m.up ? '　🍙 ＋' + Math.round(m.up) : '')); }
   }
 
   // ---- さわる ----
-  const LOOK = { wheel: [3.8, 7], fur: [2.5, 4], soft: [1.7, 3], donut: [1.7, 3], crepe: [1.7, 3], soda: [1.7, 3] }; // たてものの まえでは すこし うえを みる
+  const LOOK = { wheel: [3.8, 7], fur: [2.5, 4], cloth: [2.5, 4], petshop: [2.5, 4], shoot: [2.3, 4], soft: [1.7, 3], donut: [1.7, 3], crepe: [1.7, 3], soda: [1.7, 3] }; // たてものの まえでは すこし うえを みる
   const lift = () => { let up = 0; for (const k in LOOK) { const [x, y] = T.doorOf(k), [n, r] = LOOK[k]; up = Math.max(up, n * Math.max(0, Math.min(1, 1.35 - Math.hypot(x - me.x, y - me.y) / r))); } return up * S; };
   function cam() { const { SW, SH, Z } = kit.screen(), vw = SW / Z, vh = SH / Z, m = 3 * S, fit = (v, half, size) => (half * 2 >= size + 2 * m ? size / 2 : Math.max(half - m, Math.min(size + m - half, v))); return { SW, SH, Z, vw, vh, cx: fit(me.x * S, vw / 2, T.W * S), cy: fit(me.y * S - 20 - Math.max(0, Math.min(lift(), vh / 2 - 125 / Z - 20)), vh / 2, T.H * S) }; }
   const spot = (px, py) => { const q = cam(); return [((px - q.SW / 2) / q.Z + q.cx) / S, ((py - q.SH / 2) / q.Z + q.cy) / S]; };
   function down(px, py, pid) {
-    if (!me || ride || rail) return; const [x, y] = spot(px, py), n = now(); if (pond && (cast || Math.hypot((x - T.POND.x) / T.POND.rx, (y - T.POND.y) / T.POND.ry) < 1)) return hook();
+    if (game) { const { SW, SH } = kit.screen(); game.tap(px, py, SW, SH); return; } if (!me || ride || rail) return; const [x, y] = spot(px, py), n = now(); if (pond && (cast || Math.hypot((x - T.POND.x) / T.POND.rx, (y - T.POND.y) / T.POND.ry) < 1)) return hook();
     for (let v = 0; v < T.TRAINS; v++) for (let k = 0; k < 4; k++) { const q = T.carOf(v, k, n); if (Math.hypot(q.x - x, q.y - 0.4 - y) < 1.1) { sound.pop(); if (T.nearTrain(me, n).d < 4 && T.nearTrain(me, n).n === v) { busy = performance.now(); quitPond(); say('train', { n: v }); } else visit('train'); return; } }
-    const tall = { pond: 0.4, south: 1.6, north: 1.6, fur: 2.2, soft: 2.6, donut: 2.6, crepe: 2.6, soda: 2.6, wheel: 7.6, boat: 1.6 };
+    const tall = { pond: 0.4, cloth: 2.2, petshop: 2.2, shoot: 2.2, south: 1.6, north: 1.6, fur: 2.2, soft: 2.6, donut: 2.6, crepe: 2.6, soda: 2.6, wheel: 7.6, boat: 1.6 };
     for (const [k] of peers) { const o = peers.get(k); if (!o.r && Math.hypot(o.x - x, o.y - 0.6 - y) < 0.55) { moods(); return; } }
     for (let v = 0; v < T.FOLK.length; v++) { const q = T.folkAt(v, n); if (Math.hypot(q.x - x, q.y - 0.5 - y) < 0.7) { said = { v, t: performance.now(), s: SAYS[(v + Math.floor(n / 9000)) % SAYS.length] }; for (let k = 0; k < 5; k++) sound.tone(420 + Math.random() * 340, 0.06, 'triangle', 0.07, k * 0.075, 320 + Math.random() * 480); return; } }
     for (const k in T.PLACES) { const p = T.PLACES[k]; if (x > p.x - 0.2 && x < p.x + p.w + 0.2 && y > p.y - tall[k] && y < p.y + p.h + 0.3) { sound.pop(); return visit(k); } }
     press = { pid, at: 0 }; aim(x, y);
   }
   function aim(x, y) { if (!T.walkable(x, y)) return; const p = T.route(me.x, me.y, [[x, y]]); if (!p) return; if (pond) { quitPond(); bar(); } wait = null; me.job = null; me.path = p; mark = { x: Math.floor(x), y: Math.floor(y), t: performance.now() }; }
-  function drag(px, py, pid) { if (!press || press.pid !== pid || !me || ride || rail) return; const t = performance.now(); if (t - press.at < 120) return; press.at = t; const [x, y] = spot(px, py); if (mark && mark.x === Math.floor(x) && mark.y === Math.floor(y)) return; aim(x, y); }
+  function drag(px, py, pid) { if (!press || press.pid !== pid || !me || ride || rail || game) return; const t = performance.now(); if (t - press.at < 120) return; press.at = t; const [x, y] = spot(px, py); if (mark && mark.x === Math.floor(x) && mark.y === Math.floor(y)) return; aim(x, y); }
 
   // ---- え ----
   const snackOf = (s) => { if (!s) return null; const u = (now() - s[2]) / T.SNACK_MS; return u < 1 ? [s[0], s[1], Math.max(0.15, 1 - Math.floor(u * 6) / 6)] : null; };
@@ -128,6 +163,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     const dt = Math.min(0.05, (t - last) / 1000); last = t; const { SW, SH, dpr } = kit.screen(), n = now(), night = kit.night(), dusk = kit.dusk(), cold = kit.cold();
     const riders = [...peers].filter(([, o]) => o.r && !(o.r.n >= 0) && n < o.r.end).map(([k, o]) => [o.r.k, k, o.r.end]);
     step(dt, t); if (!on) return;
+    if (game) { c.setTransform(dpr, 0, 0, dpr, 0, 0); return game.paint(c, SW, SH, t, (g, k, x, y, u) => { g.save(); g.translate(x, y); if (k === 'ykuma') { g.translate(u * 0.11, 0); u *= 0.78; } furArt(g, k, u, {}); g.restore(); }); }
     if (ride) {
       const list = [id, ...riders.filter((q) => q[0] === ride.k && Math.abs(q[2] - ride.end) < 2000).map((q) => q[1])].sort();
       c.setTransform(dpr, 0, 0, dpr, 0, 0); return Art.drawRide(c, SW, SH, t, n, ride.k, night, dusk, list.map((k) => ({ draw(g, x, y, s) { g.save(); g.translate(x, y); g.scale(s, s); kit.person(g, 0, 0, k, 0, 1, false, t); const q = k === id ? me : peers.get(k), f = snackOf(q?.s); if (f) Art.drawSnack(g, f[0], f[1], 17, -7, 0.72, f[2]); g.restore(); } })), emoji, cold);
@@ -138,7 +174,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     const L = [], see = (x, y, m = 2) => x > x0 / S - m && x < x1 / S + m && y > y0 / S - 1 && y < y1 / S + m + 1, put = (y, f) => L.push([y, f]);
     for (const [x, y, k] of T.TREES) if (see(x, y)) put(y + 0.8, () => kit.tree(x * S + 24, y * S + 24, treeCols(77 + k, x * 64 + y, false)));
     for (const [x, y] of T.LAMPS) if (see(x, y)) put(y + 0.75, () => kit.lamp(x + 0.5, y + 0.5)); for (const [x, y, k] of T.BEDS) if (see(x, y)) put(y + 0.8, () => Art.drawBed(c, x, y, k)); for (const [x, y] of T.BENCHES) if (see(x, y)) put(y + 0.8, () => Art.drawBench(c, x, y));
-    const f = T.PLACES.fur; if (x1 > (f.x - 1) * S && x0 < (f.x + f.w + 1) * S && y0 < (f.y + f.h + 1) * S && y1 > (f.y - 2) * S) put(f.y + f.h, () => Art.drawFurShop(c, T.stockOf(state(), state().day), night));
+    const f = T.PLACES.fur, shopOn = (k, stock) => { const f = T.PLACES[k]; if (x1 > (f.x - 1) * S && x0 < (f.x + f.w + 1) * S && y0 < (f.y + f.h + 1) * S && y1 > (f.y - 2) * S) put(f.y + f.h, () => Art.drawShop(c, k, stock, night)); }; { const s = state(); shopOn('fur', T.stockOf(s, s.day)); const w = T.wearOf(s, s.day); shopOn('cloth', [w[0], w[3], w[1], w[4]]); shopOn('petshop', Object.keys(PET_WEAR).slice(s.day % 7, s.day % 7 + 4)); } put(32, () => Art.drawBooth(c, t, night, emoji));
     for (const k in T.FOODS) put(T.PLACES[k].y + 1.95, () => Art.drawStall(c, k, t, night, emoji, me.s && me.s[0] === k && n - me.s[2] < 1500));
     for (const k of ['south', 'north']) put(T.PLACES[k].y + 1, () => Play.drawStation(c, k, night)); put(29.95, () => Play.drawPondSign(c));
     const sit = [...peers].filter(([, o]) => o.r?.n >= 0 && n < o.r.end).map(([k, o]) => [k, o.r]); if (rail) sit.push([id, rail]);
@@ -146,6 +182,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     put(24.95, () => Art.drawClock(c, kit.hour(), night)); put(13, () => Art.drawWheel(c, t, n, night, riders.map(([k, pid]) => [k, who(pid).av]), emoji)); put(46, () => Art.drawBoat(c, t, emoji)); put(37.9, () => Art.drawFlags(c, t));
     for (let v = 0; v < T.FOLK.length; v++) { const q = T.folkAt(v, n); if (see(q.x, q.y)) put(q.y, () => folk(c, v, q, t)); }
     for (const [pid, o] of peers) { kit.lerp(o, t); if (!(o.r && n < o.r.end)) put(o.y, () => walker(c, pid, o, t)); } if (!rail) put(me.y + 0.001, () => walker(c, id, me, t));
+    for (const [pid, o] of [...peers, [id, me]]) { const p = kit.pet(pid); if (!p || (pid === id ? rail : o.r && n < o.r.end)) continue; const q = kit.follow(pid, o, t); put(q.y, () => drawPet(c, p, q.x * S, q.y * S, { t, face: q.face, wk: q.go ? q.wk : 0, sit: !q.go, k: 1.2 })); }
     L.sort((a, b) => a[0] - b[0]); for (const q of L) q[1]();
     for (let v = 0; v < T.TRAINS; v++) { const q = T.carOf(v, 0, n); if (see(q.x, q.y, 9)) Play.drawSmoke(c, v, n); }
     toots = toots.filter((q) => t - q[1] < 1500); for (const [v, s] of toots) { const q = T.carOf(v, 0, n); bubble(c, 'ぽっぽー！', q.x * S, q.y * S - 62 - (t - s) * 0.012, Math.min(1, (t - s) / 120)); }
@@ -154,7 +191,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); if (night > 0.02 || dusk > 0.02) { c.globalCompositeOperation = 'multiply'; c.fillStyle = kit.tint(night, dusk); c.fillRect(0, 0, SW, SH); } c.restore();
     if (night > 0.05) {
       c.save(); c.globalCompositeOperation = 'lighter'; const glow = (x, y, r, a, col = '255,200,110') => { if (x + r < x0 || x - r > x1 || y + r < y0 || y - r > y1) return; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${col},${a * night})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
-      for (const [x, y] of T.LAMPS) glow((x + 0.5) * S, (y + 0.5) * S - 52, 110, 0.5); for (const d of [70, 266]) glow(f.x * S + d, f.y * S + 108, 95, 0.55); for (const k in T.FOODS) glow((T.PLACES[k].x + 1.5) * S, T.PLACES[k].y * S + 20, 110, 0.5); glow(32 * S, 25 * S - 193, 60, 0.4); for (const k of ['south', 'north']) glow((T.PLACES[k].x + 1.5) * S, T.PLACES[k].y * S + 6, 100, 0.5); for (let v = 0; v < T.TRAINS; v++) { const q = T.carOf(v, 0, n); glow((q.x + Math.cos(q.dir) * 1.5) * S, (q.y + Math.sin(q.dir) * 1.5) * S - 12, 105, 0.6, '255,235,160'); }
+      for (const [x, y] of T.LAMPS) glow((x + 0.5) * S, (y + 0.5) * S - 52, 110, 0.5); for (const k of ['fur', 'cloth', 'petshop']) for (const d of [70, 266]) glow(T.PLACES[k].x * S + d, T.PLACES[k].y * S + 108, 95, 0.55); glow(12 * S, 30 * S + 20, 170, 0.45); for (const k in T.FOODS) glow((T.PLACES[k].x + 1.5) * S, T.PLACES[k].y * S + 20, 110, 0.5); glow(32 * S, 25 * S - 193, 60, 0.4); for (const k of ['south', 'north']) glow((T.PLACES[k].x + 1.5) * S, T.PLACES[k].y * S + 6, 100, 0.5); for (let v = 0; v < T.TRAINS; v++) { const q = T.carOf(v, 0, n); glow((q.x + Math.cos(q.dir) * 1.5) * S, (q.y + Math.sin(q.dir) * 1.5) * S - 12, 105, 0.6, '255,235,160'); }
       const w = T.WHEEL, hue = ['255,150,190', '255,220,120', '140,220,255'][Math.floor(t / 1400) % 3]; glow(w.x * S, w.y * S, w.r * S * 1.45, 0.24, hue); c.restore();
     }
     if (said) { const q = T.folkAt(said.v, n), u = t - said.t; if (u > 3600) said = null; else bubble(c, said.s, q.x * S, q.y * S - 70, Math.min(1, u / 140)); }
@@ -163,8 +200,12 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
   function folk(c, v, q, t) { const X = q.x * S, Y = q.y * S, hop = Math.abs(Math.sin(t / 170 + v)) * 5, e = R.GUESTS[T.FOLK[v][1]][0]; c.fillStyle = 'rgba(0,0,0,.17)'; c.beginPath(); c.ellipse(X, Y + 2, 16, 5, 0, 0, 7); c.fill(); c.save(); c.translate(X, Y - 20 - hop); c.scale(-q.face, 1); emoji(c, e, 0, 0, 42); c.restore(); }
   function bubble(c, s, x, y, k) { c.save(); c.translate(x, y); c.scale(k, k); c.font = '800 16px system-ui'; c.textAlign = 'center'; const w = c.measureText(s).width + 28; c.fillStyle = '#fffaf0'; c.strokeStyle = '#c9a26d'; c.lineWidth = 3; c.beginPath(); c.roundRect(-w / 2, -36, w, 34, 15); c.stroke(); c.fill(); c.beginPath(); c.moveTo(-7, -4); c.lineTo(0, 7); c.lineTo(7, -4); c.fill(); c.fillStyle = '#5f4326'; c.fillText(s, 0, -13); c.restore(); }
   function tick(t) { // みせの がめんの おおきな え。あさに なったら ならべなおす
-    if (!on || ui.page !== 'town') return; const cv = sheet.querySelector('.furPic'); if (!cv) return; if (shown !== state().day + ':' + bag().money) return shop();
+    if (!on || ui.page !== 'town') return; const cv = sheet.querySelector('.furPic'); if (!cv) return; if (cv.classList.contains('wearPic')) return model(cv, t); if (shown !== state().day + ':' + bag().money) return shop();
     if (t - painter < 33) return; painter = t; const g = cv.getContext('2d'), it = R.ITEMS[pick], u = it.w > 1 ? 150 : 175; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 440, 300); g.fillStyle = '#ffeccb'; g.fillRect(0, 0, 440, 216); g.fillStyle = '#e4bd8a'; g.fillRect(0, 216, 440, 84); g.translate(220 - it.w * u / 2, it.wall ? 222 : 272); furArt(g, pick, u, { on: ['lamp', 'music'].includes(it.use), col: who(id).col, t });
   }
-  return { goTown, home, close, paint, down, drag, up: (pid) => { if (press?.pid === pid) press = null; }, tick, message, resume() { if (again) send({ t: 'town', a: 'in', ...again }); }, nav, get on() { return on; }, get ride() { return ride; }, get rail() { return rail; }, get pond() { return pond; }, get cast() { return cast; }, get me() { return me; }, visit, peers, screenOf: (x, y) => { const q = cam(); return [(x * S - q.cx) * q.Z + q.SW / 2, (y * S - q.cy) * q.Z + q.SH / 2]; } };
+  function model(cv, t) { // しちゃく
+    if (t - painter < 33) return; painter = t; const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = shown === 'pet' ? '#dff3d0' : '#ffe3ec'; g.fillRect(0, 0, 440, 250); g.fillStyle = shown === 'pet' ? '#b9dfa0' : '#f3b9cc'; g.beginPath(); g.ellipse(220, 218, 150, 26, 0, 0, 7); g.fill();
+    if (shown === 'pet') { const Q = kit.pet(id); if (Q) drawPet(g, { ...Q, h: pick }, 210, 218, { t, k: 4.6, wag: 1 }); return; } g.translate(220, 214); g.scale(3.5, 3.5); kit.person(g, 0, 0, id, 0, 1, false, t, [wearSlot(pick), pick]);
+  }
+  return { goTown, home, close, paint, down, drag, up: (pid) => { if (press?.pid === pid) press = null; }, tick, message, resume() { if (again) send({ t: 'town', a: 'in', ...again }); }, nav, get on() { return on; }, get ride() { return ride || game; }, get game() { return game; }, get rail() { return rail; }, get pond() { return pond; }, get cast() { return cast; }, get me() { return me; }, visit, peers, screenOf: (x, y) => { const q = cam(); return [(x * S - q.cx) * q.Z + q.SW / 2, (y * S - q.cy) * q.Z + q.SH / 2]; } };
 }

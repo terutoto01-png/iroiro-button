@@ -1,7 +1,8 @@
 // しまづくりの え（みち・はな・そとの かざり・ぼうし・マイデザイン）。1ます = 48
 // うごかない かざりは いちど かいて とっておく（iPad でも かるい）。
-import { box, dot, line, oval, poly } from './draw.js?v=6';
-import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=28';
+import { NEW_HAT } from './town-wear.js?v=2';
+import { box, dot, line, oval, poly } from './draw.js?v=7';
+import { DECOR, DESIGN_COLORS, FLOWERS, PAVE, PETALS, TINTS, kindOf } from './garden.js?v=29';
 const T = 48, TAU = Math.PI * 2;
 const tone = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const shadow = (g, rx, ry = 6, y = -1) => oval(g, 0, y, rx, ry, 'rgba(20,40,10,.2)');
@@ -228,6 +229,7 @@ export function gardenIcon(code, look) { // パレットの え
 
 // ---- ぼうし（かおの まんなかが (0,0)、かおの おおきさ 30） ----
 export function drawHat(g, k, c = '#e8564a') {
+  if (NEW_HAT[k]) return NEW_HAT[k](g, performance.now());
   if (k === 'cap') { g.fillStyle = c; g.beginPath(); g.arc(0, -8, 11, Math.PI, 0); g.fill(); box(g, -1, -10, 19, 4, 2, tone(c, -0.25)); dot(g, 0, -19, 2, '#fff'); }
   else if (k === 'straw') { oval(g, 0, -10, 20, 5, '#e2b65a'); g.fillStyle = '#f0cc78'; g.beginPath(); g.ellipse(0, -11, 11, 11, 0, Math.PI, 0); g.fill(); box(g, -11, -14, 22, 4, 1, c); }
   else if (k === 'crown') { poly(g, '#ffce3a', -11, -9, -12, -22, -5, -16, 0, -25, 5, -16, 12, -22, 11, -9); for (const [x, y] of [[-12, -22], [0, -25], [12, -22]]) dot(g, x, y, 2, '#fff2b0'); dot(g, 0, -13, 2.4, c); }

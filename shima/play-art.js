@@ -1,6 +1,6 @@
 // 🎵 ふむと なる みちと ⛸ スケートリンク。だれが どの ますに いるかだけで きまるので、つうしんは いらない
-import { PAVE } from './garden.js?v=28';
-import { note } from './song.js?v=21';
+import { PAVE } from './garden.js?v=29';
+import { note } from './song.js?v=22';
 const T = 48, WHO = new Map(), hits = [], KEEP = 6000;
 export const paveAt = (S, x, y) => { const c = S.garden.p.get(Math.floor(y) * S.W + Math.floor(x)); return (c && Object.hasOwn(PAVE, c[0]) && PAVE[c[0]]) || null; };
 export function tread(S, id, x, y, t, sound, far) { // まいフレーム ひとりずつ。far = じぶんからの きょり

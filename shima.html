@@ -216,8 +216,14 @@
 #town[hidden]{display:none}
 #town button{flex:0 0 auto;min-width:52px;min-height:52px;padding:4px 9px;border:none;border-radius:15px;background:#fff;box-shadow:0 3px #cbb48a;color:#63472c;font:800 26px system-ui;cursor:pointer;white-space:nowrap}
 #town button.go{background:#188467;color:#fff;box-shadow:0 3px #0e5a44;font-size:17px;padding:4px 14px}
+#town button.map{background:#fff3cf;font-size:18px;padding:4px 14px}#town button:disabled{opacity:.45}
+#voyage .twMap{position:relative;border-radius:16px;overflow:hidden;width:min(100%,calc((100dvh - 150px)*4/3));margin:0 auto;aspect-ratio:4/3}#voyage .twMap canvas{width:100%;height:100%;display:block}
+#voyage .twMap button{position:absolute;transform:translate(-50%,-50%);width:clamp(44px,13.5%,64px);height:auto;aspect-ratio:1;min-height:0;min-width:0;padding:0;border-radius:50%;background:#fffdf2;border:none;box-shadow:0 2px 5px rgba(0,0,0,.35);font-size:clamp(20px,5.5vw,30px);line-height:1;overflow:visible}
+#voyage .twMap button small{position:absolute;left:50%;top:88%;transform:translateX(-50%);white-space:nowrap;background:#fffaf0;color:#5f4326;font:800 11px system-ui;padding:2px 7px;border-radius:9px;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+#voyage .twMap i{position:absolute;transform:translate(-50%,-90%);font-style:normal;font-size:22px;pointer-events:none;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff)}#voyage .twMap i.me{font-size:28px;filter:drop-shadow(0 0 2px #e8473f) drop-shadow(0 0 2px #e8473f)}
+#voyage .gift{background:#fffdf6;border-radius:14px;display:grid;place-items:center;height:84px}#voyage .gift canvas{width:64px;height:64px}#voyage .mkGrid.furGrid.six{grid-template-columns:repeat(6,1fr);gap:5px}#voyage .mkGrid.furGrid.six button canvas{width:min(50px,11.5vw);height:min(50px,11.5vw)}#voyage .furGrid button canvas{pointer-events:none}
 #town button.dim{opacity:.6}#town button.hot{background:#e8473f;box-shadow:0 3px #a02a24;animation:pull .32s infinite alternate}@keyframes pull{to{transform:scale(1.1)}}
-@media(max-width:480px){#town{gap:4px;padding:6px}#town button{min-width:41px;padding:4px 5px;font-size:24px}#town button.go{padding:4px 11px;font-size:16px}#town button.go b{display:none}#town button.go:has(b){font-size:24px;padding:4px 6px}}
+@media(max-width:480px){#town{gap:4px;padding:6px}#town button{min-width:41px;padding:4px 5px;font-size:24px}#town button.go{padding:4px 11px;font-size:16px}}
 body.intown :is(#bag,#atlas,#reel,#guide,#roll,#confirm,#project),body.inride .camb{display:none!important}
 #voyage .furPic{display:block;width:min(100%,330px,48vh);height:auto;margin:0 auto 8px;border-radius:18px}
 #voyage .mkGrid.furGrid{grid-template-columns:repeat(5,1fr);gap:6px}#voyage .mkGrid.furGrid button{padding:4px 0}#voyage .mkGrid.furGrid button canvas{width:min(54px,13vw);height:min(54px,13vw)}#voyage .mkGrid.furGrid small{font-size:13px}
@@ -299,6 +305,6 @@ body:has(#voyage:not([hidden]),#sack:not([hidden]),#shop:not([hidden])) #tip{top
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
 <script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=75"></script>
+<script type="module" src="shima/main.js?v=76"></script>
 </body>
 </html>

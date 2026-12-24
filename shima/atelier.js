@@ -1,10 +1,11 @@
 // 🎨 じぶんの いろに する パネル（しまづくり・へやの いろ・きせかえ・マイデザイン・しゃしん）
-import * as G from './garden.js?v=28';
-import { AVS } from './rules.js?v=50';
-import { drawHold, kiteAt } from './hold-art.js?v=20';
-import * as Sg from './song.js?v=21';
-import { coinHTML } from './coin.js?v=26';
-import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=28';
+import * as G from './garden.js?v=29';
+import { AVS } from './rules.js?v=51';
+import { drawHold, kiteAt } from './hold-art.js?v=21';
+import { FIT, FIT_BACK } from './town-wear.js?v=2';
+import * as Sg from './song.js?v=22';
+import { coinHTML } from './coin.js?v=27';
+import { PRESETS, designOf, drawHat, gardenIcon, paintDesign } from './garden-art.js?v=29';
 
 const LINE = new Set(['fence', 'hedge', 'wall', 'garland', ...Object.keys(G.FLOWERS)]); // なぞって ならべられる
 const FUN = (k) => G.PAVE[k].spa || G.PAVE[k].note || G.PAVE[k].ice || G.PAVE[k].race;
@@ -171,7 +172,7 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
     const view = el('canvas', 'dressView'); view.width = 640; view.height = 300; sheet.append(view);
     const sec = (title, key, list, paint, my) => {
       const h = el('b', '', title), row = el('div', 'row');
-      list.forEach((q, j) => { const v = key === 'hat' || key === 'hold' ? q : j, b = paint(q, (look()[key] ?? null) === v, () => { set(key, v); wardrobe2(); }); b.dataset.k = key + v; row.append(b); });
+      list.forEach((q, j) => { const v = key === 'hat' || key === 'hold' || key === 'fit' ? q : j, b = paint(q, (look()[key] ?? null) === v, () => { set(key, v); wardrobe2(); }); b.dataset.k = key + v; row.append(b); });
       if (my) for (let k = 0; k < 8; k++) row.append(designSwatch(k, look()[key] === 'm' + k, () => { set(key, 'm' + k); wardrobe2(); }));
       sheet.append(h, rail(row));
     };
@@ -179,7 +180,8 @@ export function atelier(W) { // W: main.js から わたす どうぐ（S・me�
     { const h = el('b', '', 'かお'), row = el('div', 'row'); for (const v of AVS) { const b = swatch('#fffdf6', W.myAv() === v, () => { W.setAv(v); wardrobe2(); }, 'かお ' + v), c = document.createElement('canvas'); b.classList.add('hat'); b.dataset.k = 'av' + v; c.width = c.height = 96; W.drawEmoji(c.getContext('2d'), v, 48, 50, 68); b.append(pics(c)); row.append(b); } sheet.append(h, rail(row)); }
     const plain = (c, on, go) => swatch(c, on, go, c);
     sec('ふく', 'cl', G.ROOFS, plain, 1);
-    sec('ぼうし', 'hat', Object.keys(G.HATS), (k, on, go) => { const b = swatch('#fffdf6', on || (k === 'none' && !look().hat), go, G.HATS[k]); b.classList.add('hat'); const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.scale(2, 2); g.translate(24, 38); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#8a6a45'; g.fillText('なし', 0, -9); } else drawHat(g, k, W.color(W.id)); b.append(pics(c)); return b; });
+    { const mine = W.me().wd || [], own = mine.filter((k) => G.FITS[k]); if (own.length) sec('おでかけの ふく', 'fit', ['none', ...own], (k, on, go) => { const b = swatch('#fffdf6', on || (k === 'none' && !look().fit), go, k === 'none' ? 'なし' : G.FITS[k][0]), c = document.createElement('canvas'), g = c.getContext('2d'); b.classList.add('hat'); c.width = c.height = 96; g.scale(2, 2); g.translate(24, 24); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#8a6a45'; g.fillText('なし', 0, 5); } else { g.scale(1.25, 1.25); FIT_BACK[k]?.(g, 0); FIT[k](g, 0); } b.append(pics(c)); return b; }); }
+    sec('ぼうし', 'hat', [...Object.keys(G.HATS), ...(W.me().wd || []).filter((k) => G.NEW_HATS[k])], (k, on, go) => { const b = swatch('#fffdf6', on || (k === 'none' && !look().hat), go, G.HATS[k] || G.NEW_HATS[k][0]); b.classList.add('hat'); const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.scale(2, 2); g.translate(24, 38); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#8a6a45'; g.fillText('なし', 0, -9); } else drawHat(g, k, W.color(W.id)); b.append(pics(c)); return b; });
     sec('てに もつもの', 'hold', Object.keys(G.HOLDS), (k, on, go) => { const b = swatch('#cfeaf5', on || (k === 'none' && !look().hold), go, G.HOLDS[k]); b.classList.add('hat'); const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.scale(2, 2); if (k === 'none') { g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#6a5a45'; g.fillText('なし', 24, 28); } else if (k === 'kite') kiteAt(g, 24, 20, 0.62, 0, (q, n) => paintDesign(q, designOf(look(), 0), 0, 0, n, n)); else { const [x, y, z] = { balloon: [8, 74, 0.78], umbrella: [17, 66, 0.72], lantern: [2, 54, 1], pinwheel: [5, 66, 1], bubble: [-4, 56, 1.15], sparkler: [-6, 52, 1], guitar: [18, 52, 1.35], trumpet: [0, 60, 1.25], drum: [24, 46, 1.35], bell: [3, 58, 1.2] }[k]; g.translate(x, y); g.scale(z, z); drawHold(g, k, { c: W.color(W.id) }); } b.append(pics(c)); return b; });
     sec('やね', 'roof', G.ROOFS, plain, 1); sec('いえの かべ', 'wall', G.WALLS, plain); sec('ドア', 'door', G.DOORS, plain);
     let on = true; leave = () => { on = false; };

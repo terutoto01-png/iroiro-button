@@ -1,7 +1,9 @@
 // しまぐらし の おまちの しま（かいものと あそびの まち）。サーバーと がめんで おなじ ものを つかう。
 // ・ほんとうの しまとは べつの ちず。どの あいことばでも おなじ まちなみで、ほぞんする ものは ない（かった かぐは かばんへ）
 // ・かんらんしゃ・あるく どうぶつ・しなぞろえは とけいと たねから きまるので、くばらない
-import * as R from './rules.js?v=50';
+import * as R from './rules.js?v=51';
+import { FITS, NEW_HATS, wearSlot } from './garden.js?v=29';
+import { PET_WEAR } from './mates.js?v=26';
 const TAU = Math.PI * 2;
 export const W = 64, H = 48, CX = 32, CY = 24;
 export const START = { x: 32, y: 45.4 };
@@ -13,7 +15,7 @@ export const onLawn = (x, y, k = 1) => blob(x, y, LAWN[0] * k, LAWN[1] * k) < 1;
 export const PIER = { x: 30, y: 42, w: 4, h: 6 };
 export const PLAZA = { x: 32, y: 24, r: 7.6 };
 // いしの みち [x, y, w, h]
-export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 28, 3], [27, 13, 10, 3], [22, 37, 3, 4], [22, 40, 5, 2], [36, 13, 8, 2], [42, 6, 2, 8], [38, 6, 6, 2]];
+export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 28, 3], [27, 13, 10, 3], [22, 37, 3, 4], [22, 40, 5, 2], [36, 13, 8, 2], [42, 6, 2, 8], [38, 6, 6, 2], [16, 26, 2, 8], [9, 32, 9, 2]];
 export const onRoad = (x, y) => Math.hypot(x - PLAZA.x, y - PLAZA.y) < PLAZA.r || ROADS.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h);
 
 // たてもの。x, y, w, h = ふさぐ ます、door = たつ ところ
@@ -30,6 +32,9 @@ export const PLACES = {
   donut: { x: 26, y: 32, w: 3, h: 2, door: [27, 35], name: 'ドーナツやさん', food: 1 },
   crepe: { x: 35, y: 32, w: 3, h: 2, door: [36, 35], name: 'クレープやさん', food: 1 },
   soda: { x: 40, y: 32, w: 3, h: 2, door: [41, 35], name: 'ジュースやさん', food: 1 },
+  cloth: { x: 40, y: 17, w: 7, h: 4, door: [43, 21], name: 'ふくやさん' },
+  petshop: { x: 49, y: 17, w: 7, h: 4, door: [52, 21], name: 'ペットやさん' },
+  shoot: { x: 9, y: 29, w: 6, h: 3, door: [12, 32], name: 'まとあて' },
   pond: { x: 46, y: 30, w: 9, h: 5, door: [46, 35], name: 'つりぼり', open: 1 },
   south: { x: 19, y: 39, w: 3, h: 1, door: [24, 41], name: 'みなみえき', st: 0 },
   north: { x: 39, y: 10, w: 3, h: 1, door: [40, 6], name: 'きたえき', st: 1 },
@@ -37,10 +42,10 @@ export const PLACES = {
 };
 export const doorOf = (k) => [PLACES[k].door[0] + 0.5, PLACES[k].door[1] + 0.5];
 export const CLOCK = { x: 31, y: 23, w: 2, h: 2 };
-export const LAMPS = [[7, 21], [18, 21], [24, 26], [39, 26], [46, 21], [57, 21], [29, 31], [34, 31], [29, 39], [34, 39], [26, 38], [48, 38], [44, 8], [26, 16], [37, 16], [7, 26], [57, 26]];
+export const LAMPS = [[7, 21], [18, 21], [24, 26], [39, 26], [47, 21], [57, 21], [29, 31], [34, 31], [29, 39], [34, 39], [26, 38], [48, 38], [44, 8], [26, 16], [37, 16], [7, 26], [57, 26]];
 // はなの かだん [x, y, いろ] と ベンチ
 export const BEDS = [[27, 20, 0], [35, 20, 1], [27, 28, 2], [35, 28, 3], [18, 27, 1], [44, 27, 2], [11, 27, 3], [51, 27, 0]];
-export const BENCHES = [[22, 21], [40, 21], [14, 27], [48, 27], [28, 41], [35, 41]];
+export const BENCHES = [[22, 21], [37, 28], [14, 27], [48, 27], [28, 41], [35, 41]];
 // 🎣 つりぼりの いけ（だえん）
 export const POND = { x: 50.5, y: 32.6, rx: 4.4, ry: 2.8 };
 const pondAt = (x, y) => ((x - POND.x) / POND.rx) ** 2 + ((y - POND.y) / POND.ry) ** 2;
@@ -84,11 +89,10 @@ export function route(sx, sy, goals) {
 
 // ---- 🛋️ かぐやさん（まいあさ かわる） ----
 export const FUR = R.ITEM_KEYS.filter((k) => R.ITEMS[k].town), SHELF = 5;
-export function stockOf(S, day) { // おなじ ひは みんな おなじ。きのうと ちがう ものが かならず まざる ように、じゅんばんに ならべて ずらす
-  const lap = Math.floor(day * SHELF / FUR.length), order = (n) => FUR.map((k, i) => [R.hash(S.seed, n, i, 91), k]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), out = [];
-  for (let n = lap, k = day * SHELF - lap * FUR.length; out.length < SHELF; k++) { if (k >= FUR.length) { k = 0; n++; } const q = order(n)[k]; if (!out.includes(q)) out.push(q); }
-  return out;
-}
+const turn = (list, n, seed, tag, day) => { const lap = Math.floor(day * n / list.length), order = (l) => list.map((k, i) => [R.hash(seed, l, i, tag), k]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), out = []; for (let l = lap, k = day * n - lap * list.length; out.length < n; k++) { if (k >= list.length) { k = 0; l++; } const q = order(l)[k]; if (!out.includes(q)) out.push(q); } return out; };
+export const wearOf = (S, day) => [...turn(Object.keys(FITS), 3, S.seed, 92, day), ...turn(Object.keys(NEW_HATS), 3, S.seed, 93, day)]; // 👕 ふく 3つと ぼうし 3つ
+export const wearInfo = (k) => (wearSlot(k) === 'fit' ? FITS : NEW_HATS)[k];
+export const stockOf = (S, day) => turn(FUR, SHELF, S.seed, 91, day);
 
 // ---- 🎡 かんらんしゃ ----
 export const CARS = 8, REV = 60e3, SEATS = 4, JOIN = 8000;
@@ -147,6 +151,22 @@ export function buyFur(S, P, q, k, day) {
   if (!stockOf(S, day).includes(k)) return { why: 'day' }; if (!nearDoor(q, 'fur')) return { why: 'far' };
   const cost = R.ITEMS[k].town; if (P.money < cost) return { why: 'short' };
   P.money -= cost; P.bag[k] = (P.bag[k] || 0) + 1; return { ok: 1, k };
+}
+export function buyWear(S, P, q, k, day) {
+  if (!wearSlot(k) || !wearOf(S, day).includes(k)) return { why: 'day' }; if (P.wd?.includes(k)) return { why: 'have' }; if (!nearDoor(q, 'cloth')) return { why: 'far' };
+  const cost = wearInfo(k)[1]; if (P.money < cost) return { why: 'short' }; P.money -= cost; (P.wd ||= []).push(k); return { ok: 1, k };
+}
+export function buyPetWear(P, q, k) {
+  if (typeof k !== 'string' || !Object.hasOwn(PET_WEAR, k)) return { why: 'item' }; if (P.pw?.includes(k)) return { why: 'have' }; if (!nearDoor(q, 'petshop')) return { why: 'far' };
+  const cost = PET_WEAR[k][1]; if (P.money < cost) return { why: 'short' }; P.money -= cost; (P.pw ||= []).push(k); return { ok: 1, k };
+}
+// 🎯 まとあて。あたった かずだけ けいひん（0こでも 1こ）。ぜんぶ あたると 1にち 1かい おおきな くま
+export const BALLS = 10, SHOOT = 50, TOYS = [['ybead', 26], ['yball', 22], ['ycrane', 20], ['ycar', 14], ['yyoyo', 14], ['yrobo', 4]];
+export function startShoot(P, q, now) { if (!nearDoor(q, 'shoot')) return { why: 'far' }; if (P.money < SHOOT) return { why: 'short' }; P.money -= SHOOT; P.tg = now; return { ok: 1 }; }
+export function prizes(P, n, now, day, rnd = Math.random) {
+  if (!P.tg) return { why: 'gone' }; n = Math.max(0, Math.min(BALLS, Number.isInteger(n) ? n : 0, Math.floor((now - P.tg) / 250))); delete P.tg;
+  const got = []; for (let j = 0; j < Math.max(1, n); j++) { let u = rnd() * 100; const k = TOYS.find(([, w]) => (u -= w) < 0)?.[0] || 'ybead'; got.push(k); }
+  if (n === BALLS && P.tb !== day) { P.tb = day; got.push('ykuma'); } for (const k of got) P.bag[k] = (P.bag[k] || 0) + 1; return { ok: 1, n, got };
 }
 export function buyFood(P, q, k, v, now) {
   const f = Object.hasOwn(FOODS, k) && FOODS[k]; if (!f || !f.v[v]) return { why: 'item' }; if (!nearDoor(q, k)) return { why: 'far' };

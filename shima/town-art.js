@@ -1,8 +1,11 @@
 // おまちの しまの え。ます × 48 の ざひょう。うごかない ものは still / stamp に まかせる
-import * as T from './town.js?v=3';
-import { ITEMS } from './rules.js?v=50';
-import { furArt } from './art.js?v=34';
-import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=6';
+import * as T from './town.js?v=4';
+import { ITEMS } from './rules.js?v=51';
+import { FIT, FIT_BACK, NEW_HAT } from './town-wear.js?v=2';
+import { drawPet } from './mate-art.js?v=26';
+import { PET_WEAR } from './mates.js?v=26';
+import { furArt } from './art.js?v=35';
+import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=7';
 const S = 48, RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0', '#ff8fb8', '#3fc1b0'];
 const shade = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f))); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const text = (c, s, x, y, size, col, edge) => { c.font = `900 ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; if (edge) { c.lineJoin = 'round'; c.lineWidth = size * 0.28; c.strokeStyle = edge; c.strokeText(s, x, y); } c.fillStyle = col; c.fillText(s, x, y); c.textBaseline = 'alphabetic'; };
@@ -28,23 +31,40 @@ export function drawGround(c, t, lawn, cold, x0, y0, x1, y1) {
 }
 
 // ---- たてもの ----
-export function drawFurShop(c, stock, night) {
-  const p = T.PLACES.fur, x = p.x * S, y = p.y * S, w = p.w * S, b = y + p.h * S, lit = night > 0.3;
-  still(c, 'tw-fur', x - 24, y - 96, w + 48, p.h * S + 112, (g) => {
-    oval(g, x + w / 2, b + 2, w / 2 + 14, 13, 'rgba(0,0,0,.18)'); box(g, x, y + 12, w, b - y - 12, 8, '#fff3de'); box(g, x, b - 22, w, 22, 4, '#b98a62');
+const LOOKS = {
+  fur: { name: 'かぐやさん', roof: ['#2f8f8a', '#3fae9f', '#26756f'], wall: '#fff3de', cloth: '#e8674f', door: '#d9774a', icon: (g, x, y) => { g.translate(x, y); furArt(g, 'sofa', 25, {}); } },
+  cloth: { name: 'ふくやさん', roof: ['#c9527e', '#ee7da3', '#a83f66'], wall: '#fff0f4', cloth: '#a77be0', door: '#8a63c4', icon: (g, x, y) => { g.translate(x + 24, y - 13); g.scale(1.05, 1.05); FIT.dress(g); } },
+  petshop: { name: 'ペットやさん', roof: ['#d98324', '#f5a742', '#b36a18'], wall: '#fffbe8', cloth: '#5fc28a', door: '#4f9e58', icon: (g, x, y) => drawPet(g, { k: 'dog', c: 2, p: 0, s: 0 }, x + 20, y, { k: 0.95 }) },
+};
+export function drawShop(c, key, stock, night) {
+  const O = LOOKS[key], p = T.PLACES[key], x = p.x * S, y = p.y * S, w = p.w * S, b = y + p.h * S, lit = night > 0.3;
+  still(c, 'tw-shop' + key, x - 24, y - 96, w + 48, p.h * S + 112, (g) => {
+    oval(g, x + w / 2, b + 2, w / 2 + 14, 13, 'rgba(0,0,0,.18)'); box(g, x, y + 12, w, b - y - 12, 8, O.wall); box(g, x, b - 22, w, 22, 4, '#b98a62');
     for (let k = 0; k < 9; k++) line(g, 'rgba(190,150,105,.25)', 2, x + 8, y + 40 + k * 17, x + w - 8, y + 40 + k * 17);
-    poly(g, '#2f8f8a', x - 18, y + 26, x + 26, y - 50, x + w - 26, y - 50, x + w + 18, y + 26); poly(g, '#3fae9f', x - 6, y + 19, x + 31, y - 45, x + w - 31, y - 45, x + w + 6, y + 19); for (let k = 0; k < 4; k++) line(g, 'rgba(20,90,85,.35)', 3, x + 22 - k * 11, y - 28 + k * 15, x + w - 22 + k * 11, y - 28 + k * 15); box(g, x - 18, y + 22, w + 36, 9, 4, '#26756f');
+    poly(g, O.roof[0], x - 18, y + 26, x + 26, y - 50, x + w - 26, y - 50, x + w + 18, y + 26); poly(g, O.roof[1], x - 6, y + 19, x + 31, y - 45, x + w - 31, y - 45, x + w + 6, y + 19); for (let k = 0; k < 4; k++) line(g, 'rgba(70,40,40,.2)', 3, x + 22 - k * 11, y - 28 + k * 15, x + w - 22 + k * 11, y - 28 + k * 15); box(g, x - 18, y + 22, w + 36, 9, 4, O.roof[2]);
     box(g, x + w - 86, y - 78, 26, 40, 4, '#b98a62'); box(g, x + w - 90, y - 84, 34, 9, 3, '#8a5f3c');
     // かんばん
-    box(g, x + w / 2 - 104, y - 66, 208, 58, 14, '#7a4a2c'); box(g, x + w / 2 - 98, y - 60, 196, 46, 10, '#fff7e4'); g.save(); g.translate(x + w / 2 - 90, y - 19); furArt(g, 'sofa', 25, {}); g.restore(); text(g, 'かぐやさん', x + w / 2 + 27, y - 36, 23, '#7a4a2c');
+    box(g, x + w / 2 - 104, y - 66, 208, 58, 14, '#7a4a2c'); box(g, x + w / 2 - 98, y - 60, 196, 46, 10, '#fff7e4'); g.save(); O.icon(g, x + w / 2 - 90, y - 19); g.restore(); text(g, O.name, x + w / 2 + 27, y - 36, O.name.length > 5 ? 20 : 23, '#7a4a2c');
     // まど 2つ と とびら
     for (const [X, W] of [[x + 14, 112], [x + w - 126, 112]]) { box(g, X - 5, y + 62, W + 10, 92, 9, '#8a5f3c'); box(g, X, y + 67, W, 82, 5, lit ? '#ffe9a8' : '#cfeefb'); box(g, X, y + 134, W, 15, 0, '#d9b284'); box(g, X - 10, y + 152, W + 20, 9, 4, '#a9743f'); }
-    const D = x + w / 2; box(g, D - 34, y + 70, 68, b - y - 70, [16, 16, 0, 0], '#8a5f3c'); box(g, D - 28, y + 76, 56, b - y - 76, [12, 12, 0, 0], '#d9774a'); box(g, D - 19, y + 86, 38, 46, 8, lit ? '#ffe9a8' : '#cfeefb'); dot(g, D + 19, y + 152, 5, '#ffd23f'); box(g, D - 40, b - 8, 80, 14, 5, '#c98f5e');
-    awning(g, x + 4, y + 36, w - 8, 24, '#e8674f', 12);
+    const D = x + w / 2; box(g, D - 34, y + 70, 68, b - y - 70, [16, 16, 0, 0], '#8a5f3c'); box(g, D - 28, y + 76, 56, b - y - 76, [12, 12, 0, 0], O.door); box(g, D - 19, y + 86, 38, 46, 8, lit ? '#ffe9a8' : '#cfeefb'); dot(g, D + 19, y + 152, 5, '#ffd23f'); box(g, D - 40, b - 8, 80, 14, 5, '#c98f5e');
+    awning(g, x + 4, y + 36, w - 8, 24, O.cloth, 12);
     // まどの なか = きょうの しな
-    stock.slice(0, 4).forEach((k, n) => { const it = ITEMS[k], X = x + (n < 2 ? 16 : w - 124) + (n % 2) * 54, u = it.w > 1 ? 26 : 38; g.save(); g.translate(X + 27 - it.w * u / 2, it.wall ? y + 126 : y + 139); furArt(g, k, u, { col: '#8fc7f2', t: 0 }); g.restore(); }); for (const X of [x + 14, x + w - 126]) poly(g, 'rgba(255,255,255,.28)', X + 8, y + 149, X + 40, y + 67, X + 62, y + 67, X + 30, y + 149);
+    stock.slice(0, 4).forEach((k, n) => { if (key !== 'fur') { g.save(); g.translate(x + (n < 2 ? 16 : w - 124) + (n % 2) * 54 + 27, y + 138); show(g, key, k); g.restore(); return; } const it = ITEMS[k], X = x + (n < 2 ? 16 : w - 124) + (n % 2) * 54, u = it.w > 1 ? 26 : 38; g.save(); g.translate(X + 27 - it.w * u / 2, it.wall ? y + 126 : y + 139); furArt(g, k, u, { col: '#8fc7f2', t: 0 }); g.restore(); }); for (const X of [x + 14, x + w - 126]) poly(g, 'rgba(255,255,255,.28)', X + 8, y + 149, X + 40, y + 67, X + 62, y + 67, X + 30, y + 149);
   }, stock.join() + lit);
 }
+function show(g, key, k) { // まどに かざる
+  if (key === 'petshop') return drawPet(g, { k: ['dog', 'cat', 'rabbit', 'penguin'][Object.keys(PET_WEAR).indexOf(k) % 4], c: Object.keys(PET_WEAR).indexOf(k) % 4 === 3 ? 4 : 1, p: 0, s: -1, h: k }, -4, 0, { k: 1.15 });
+  box(g, -1.5, -14, 3, 14, 0, '#a9743f'); oval(g, 0, 0, 11, 3, '#a9743f'); if (FIT[k]) { g.translate(0, -28); g.scale(1.2, 1.2); FIT_BACK[k]?.(g, 0); FIT[k](g, 0); } else { dot(g, 0, -25, 14, '#f3dfc1'); g.translate(0, -25); g.scale(0.95, 0.95); NEW_HAT[k](g, 0); }
+}
+// 🎯 まとあての やたい
+export function drawBooth(c, t, night, emoji) {
+  const p = T.PLACES.shoot, x = p.x * S, y = p.y * S, w = p.w * S, b = y + p.h * S, lit = night > 0.3; if (!seen(x - 30, y - 110, x + w + 30, b + 20)) return;
+  still(c, 'tw-boothb', x - 10, y - 20, w + 20, b - y + 34, (g) => { oval(g, x + w / 2, b + 2, w / 2 + 12, 12, 'rgba(0,0,0,.18)'); box(g, x + 4, y, w - 8, b - y - 6, 6, lit ? '#a87fd0' : '#8b5bb5'); for (let k = 0; k < 9; k++) if (k % 2) box(g, x + 8 + k * (w - 16) / 9, y, (w - 16) / 9, b - y - 8, 0, 'rgba(255,255,255,.09)'); for (const q of [48, 88]) box(g, x + 8, y + q, w - 16, 7, 2, '#7a4a2c'); }, lit);
+  for (let v = 0; v < 2; v++) for (let k = 0; k < 5; k++) { const W = w - 60, X = x + 30 + (((k * W / 5 + (v ? -1 : 1) * t / 55) % W) + W) % W, Y = y + 31 + v * 40; dot(c, X, Y, 16, '#fff'); dot(c, X, Y, 14.5, RAIN[(k * 2 + v) % 8]); dot(c, X, Y, 11, '#fffaf0'); emoji(c, ['🐸', '⭐', '🐷', '🍎', '🐥'][(k + v * 2) % 5], X, Y, 17); }
+  still(c, 'tw-boothf', x - 26, y - 104, w + 52, b - y + 112, (g) => { for (const q of [x, x + w - 12]) box(g, q, y - 24, 12, b - y + 24, 3, '#7a4a2c'); box(g, x - 6, b - 40, w + 12, 40, 7, '#e8473f'); for (let k = 0; k < 6; k++) star2(g, x + 24 + k * (w - 48) / 5, b - 17, 10, '#ffd23f'); box(g, x - 12, b - 47, w + 24, 12, 5, '#e6b27c'); poly(g, '#c93a33', x - 18, y - 8, x + 24, y - 60, x + w - 24, y - 60, x + w + 18, y - 8); for (let k = 0; k < 6; k++) { const a = (k + 0.5) / 6.5, e = (k + 1) / 6.5; if (k % 2) continue; poly(g, '#fffaf2', x + 24 + (w - 48) * a, y - 60, x + 24 + (w - 48) * e, y - 60, x - 18 + (w + 36) * e, y - 8, x - 18 + (w + 36) * a, y - 8); } awning(g, x - 18, y - 10, w + 36, 16, '#e8473f', 13); box(g, x + w / 2 - 82, y - 98, 164, 50, 14, '#7a4a2c'); box(g, x + w / 2 - 76, y - 92, 152, 38, 10, '#fff7e4'); text(g, 'まとあて', x + w / 2 + 14, y - 72, 24, '#7a4a2c'); for (const [r, q] of [[13, '#e8473f'], [9, '#fff'], [5, '#e8473f']]) dot(g, x + w / 2 - 54, y - 73, r, q); });
+}
+const star2 = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 10; k++) { const b = -Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.5 : r; g.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); } g.closePath(); g.fill(); };
 const STALL = { soft: ['#ff9fbd', '🐻'], donut: ['#f0a044', '🐱'], crepe: ['#a77be0', '🐰'], soda: ['#3fb6b2', '🐼'] };
 export function drawStall(c, k, t, night, emoji, busy) {
   const p = T.PLACES[k], x = p.x * S, w = p.w * S, b = (p.y + p.h) * S, [col, who] = STALL[k], X = x + w / 2, lit = night > 0.3; if (!seen(x - 20, b - 210, x + w + 20, b + 20)) return;

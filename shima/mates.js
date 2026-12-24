@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=50';
-import { TINTS } from './garden.js?v=28';
+import * as R from './rules.js?v=51';
+import { TINTS } from './garden.js?v=29';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -62,11 +62,12 @@ export const nyFire = (now) => { const j = jst(now); return j.getUTCMonth() === 
 export const PETS = { dog: 'いぬ', cat: 'ねこ', rabbit: 'うさぎ', chick: 'ひよこ', penguin: 'ペンギン', hamster: 'ハムスター' };
 export const COATS = ['#fff6e6', '#f2c48a', '#d98a4a', '#8a5a3c', '#4a4550', '#b9bcc6', '#ffd95c', '#ffb3c6', '#9ad4f0', '#b8a0e8'];
 export const MARKS = ['むじ', 'ぶち', 'しま', 'くつした'];
+export const PET_WEAR = { bow: ['リボン', 150], bell: ['すずの くびわ', 120], tie: ['ちょうネクタイ', 150], crown: ['おうかん', 500], cap: ['ぼうし', 200], flower: ['おはな', 120], wing: ['てんしの はね', 600], glass: ['まるめがね', 250], bag: ['リュック', 300], santa: ['サンタぼうし', 250] }; // 🐾 おまちの ペットやさん [なまえ, ねだん]
 export const PET_COST = [0, 600, 1200, 2000, 3000, 4000];
 export const LOVE = [0, 4, 12, 24]; // なかよしの だんかい（ほりだせる かずが ふえる）
 export const petLv = (q) => { let l = 0; while (l + 1 < LOVE.length && (q?.n || 0) >= LOVE[l + 1]) l++; return l; };
 export const petOf = (P) => (P?.pet?.a ? { k: P.pet.a, ...P.pet.l[P.pet.a] } : null);
-export const petPub = (P) => { const q = petOf(P); return q ? { k: q.k, c: q.c, p: q.p, s: q.s, home: Object.entries(P.pet.l).filter(([k]) => k !== q.k).map(([k, e]) => ({ k, c: e.c, p: e.p, s: e.s })) } : null; };
+export const petPub = (P) => { const q = petOf(P); return q ? { k: q.k, c: q.c, p: q.p, s: q.s, h: q.h, home: Object.entries(P.pet.l).filter(([k]) => k !== q.k).map(([k, e]) => ({ k, c: e.c, p: e.p, s: e.s, h: e.h })) } : null; };
 export const nextPetCost = (P) => PET_COST[Object.keys(P.pet?.l || {}).length];
 export function runPet(S, P, m, now) {
   const no = (why) => ({ why }), day = dayOf(now), L = P.pet?.l, cur = P.pet?.a && L[P.pet.a];
@@ -76,7 +77,7 @@ export function runPet(S, P, m, now) {
   }
   if (!cur) return no('item');
   if (m.a === 'go') { if (!own(L, m.k)) return no('item'); P.pet.a = m.k; return { ok: 1, pub: 1 }; }
-  if (m.a === 'look') { if (whole(m.c, 0, COATS.length - 1)) cur.c = m.c; if (whole(m.p, 0, MARKS.length - 1)) cur.p = m.p; if (whole(m.s, -1, TINTS.length - 1)) cur.s = m.s; return { ok: 1, pub: 1 }; }
+  if (m.a === 'look') { if (whole(m.c, 0, COATS.length - 1)) cur.c = m.c; if (whole(m.p, 0, MARKS.length - 1)) cur.p = m.p; if (whole(m.s, -1, TINTS.length - 1)) cur.s = m.s; if (m.h === '' || (typeof m.h === 'string' && own(PET_WEAR, m.h) && P.pw?.includes(m.h))) cur.h = m.h; return { ok: 1, pub: 1 }; }
   if (m.a === 'pat') { if (cur.d === day) return no('again'); cur.d = day; cur.n += 1; return { ok: 1, n: 1 }; }
   if (m.a === 'feed') { if (!own(ITEMS, m.k) || !ITEMS[m.k].food || !(P.bag[m.k] > 0)) return no('item'); if (cur.f === day) return no('again'); add(P, m.k, -1); cur.f = day; cur.n += 2; return { ok: 1, n: 2 }; }
   return no('item');

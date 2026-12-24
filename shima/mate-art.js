@@ -1,9 +1,10 @@
 // クリスマスツリー・かざり・ペット・おくりものの かぐ の え
-import { box, dot, line as ln, lively, oval, poly, TAU } from './draw.js?v=6';
-import { TINTS } from './garden.js?v=28';
-import { COATS } from './mates.js?v=25';
-import { VILL } from './rules.js?v=50';
-import { cold } from './season-art.js?v=26';
+import { petGear } from './town-wear.js?v=2';
+import { box, dot, line as ln, lively, oval, poly, TAU } from './draw.js?v=7';
+import { TINTS } from './garden.js?v=29';
+import { COATS } from './mates.js?v=26';
+import { VILL } from './rules.js?v=51';
+import { cold } from './season-art.js?v=27';
 const dark = (c, k = 0.75) => { const n = parseInt(c.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 export function starShape(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.48 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.fill(); }
 
@@ -74,7 +75,7 @@ export function drawPet(c, q, x, y, o = {}) {
     const P = q.k === 'penguin', w = P ? 11 : 11.5, h = P ? 15 : 12; for (const s of [-1, 1]) oval(c, s * 5 + run * s * 2, 0, 4.4, 2.2, '#ff9d3a');
     const flap = wk || wag ? Math.sin(t / 70) * 0.5 : 0; for (const s of [-1, 1]) oval(c, s * (w - 0.5), -h * 0.95, 3.6, P ? 8 : 5.5, D, s * (-0.45 - flap)); oval(c, 0, -h, w, h, C); mark(0, -h, w, h); if (P) { oval(c, 1.5, -h * 0.82, w * 0.72, h * 0.72, light); }
     const Y = P ? -h * 1.42 : -h * 1.35; if (P) oval(c, 2, Y + 1, 7.4, 6.2, light); else { c.strokeStyle = D; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -h * 2); c.quadraticCurveTo(2, -h * 2.4, 5, -h * 2.25); c.stroke(); }
-    dot(c, -1.6, Y, 1.8, eye); dot(c, 6, Y, 1.8, eye); dot(c, -1.1, Y - 0.7, 0.7, '#fff'); dot(c, 6.5, Y - 0.7, 0.7, '#fff'); poly(c, '#ff9d3a', 0.4, Y + 2, 5, Y + 2, 2.8, Y + 6); for (const s of [-1, 1]) oval(c, 2.2 + s * 6.4, Y + 3.4, 2, 1.3, 'rgba(255,130,130,.5)'); scarf(0.5, P ? -h * 0.98 : -h * 0.8, w * 0.86); c.restore(); return;
+    dot(c, -1.6, Y, 1.8, eye); dot(c, 6, Y, 1.8, eye); dot(c, -1.1, Y - 0.7, 0.7, '#fff'); dot(c, 6.5, Y - 0.7, 0.7, '#fff'); poly(c, '#ff9d3a', 0.4, Y + 2, 5, Y + 2, 2.8, Y + 6); for (const s of [-1, 1]) oval(c, 2.2 + s * 6.4, Y + 3.4, 2, 1.3, 'rgba(255,130,130,.5)'); scarf(0.5, P ? -h * 0.98 : -h * 0.8, w * 0.86); if (q.h) petGear(c, q.h, { hx: 1.5, hy: Y, hr: P ? 9 : 8, nx: 0.5, ny: P ? -h * 0.98 : -h * 0.8, bx: -2, by: -h * 0.9, ex: 2.2, ey: Y }, t); c.restore(); return;
   }
   const H = q.k === 'hamster', B = q.k === 'rabbit', K = q.k === 'cat', bw = H ? 12 : 13, by = H ? -10 : -11.5, bh = H ? 9.5 : 8.6, w2 = wag || !wk ? Math.sin(t / (wag ? 70 : 260)) * (wag ? 0.6 : 0.25) : run * 0.2;
   if (K) { c.strokeStyle = D; c.lineWidth = 4.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-11, by); c.quadraticCurveTo(-20, by - 2, -18 + w2 * 6, by - 15); c.stroke(); c.strokeStyle = C; c.lineWidth = 3; c.stroke(); } else if (B || H) dot(c, -bw - 1, by + 1, B ? 4.6 : 2.4, B ? light : D); else { c.save(); c.translate(-11, by - 3); c.rotate(-0.7 + w2); oval(c, -6, 0, 7.5, 3.4, D); c.restore(); }
@@ -87,7 +88,7 @@ export function drawPet(c, q, x, y, o = {}) {
   dot(c, hx, hy, hr, C); if (q.p === 1) { c.save(); c.beginPath(); c.arc(hx, hy, hr, 0, TAU); c.clip(); dot(c, hx - 5, hy - 3, 5, q.c === 0 ? '#d98a4a' : D); c.restore(); }
   if (!K && !B && !H) for (const s of [-1, 1]) oval(c, hx + s * 8.4, hy - 1.5, 3.4, 6.6, D, s * -0.28);
   oval(c, hx + 2.5, hy + 3.6, H ? 6.4 : 5.4, 3.9, light); for (const s of [-1, 1]) { dot(c, hx + 1.6 + s * 4, hy - 1.2, 1.8, eye); dot(c, hx + 2.1 + s * 4, hy - 1.9, 0.7, '#fff'); oval(c, hx + 1.8 + s * 6.8, hy + 2.4, 1.9, 1.2, 'rgba(255,120,120,.45)'); }
-  oval(c, hx + 2.8, hy + 1.9, 1.9, 1.4, K || B || H ? '#f08a96' : '#3a2c26'); if (wag) oval(c, hx + 3, hy + 6, 1.9, 2.6, '#f58a96'); scarf(hx - 1, hy + hr - 1.5, 7.6); c.restore();
+  oval(c, hx + 2.8, hy + 1.9, 1.9, 1.4, K || B || H ? '#f08a96' : '#3a2c26'); if (wag) oval(c, hx + 3, hy + 6, 1.9, 2.6, '#f58a96'); scarf(hx - 1, hy + hr - 1.5, 7.6); if (q.h) petGear(c, q.h, { hx, hy, hr, nx: hx - 1, ny: hy + hr - 1, bx: -2, by: by - 1, ex: hx + 1.6, ey: hy - 1.2 }, t); c.restore();
 }
 
 // ---- おくりものの かぐ（u = 1ますの おおきさ、(0,0) = ひだりした） ----

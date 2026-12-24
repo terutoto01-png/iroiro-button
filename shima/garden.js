@@ -1,8 +1,8 @@
 // しまづくりの きまり（みち・はな・そとの かざり・マイデザイン・いえと ふくの いろ）。サーバーと がめんで おなじ ものを つかう。
 // ・みち p と かざり d は 1ますに 1つずつ。おいた ひとの もので、しまうと ざいりょうは ぜんぶ もどる（なんどでも ためせる）
 // ・かざりは とおれる（だれかの みちを ふさがない）
-import * as R from './rules.js?v=50';
-import { isSong } from './song.js?v=21';
+import * as R from './rules.js?v=51';
+import { isSong } from './song.js?v=22';
 
 // みち。cost は 1ます ぶん。'm0'〜'm7' は おいた ひとの マイデザイン
 export const PAVE = {
@@ -174,10 +174,15 @@ export const ROOFS = ['#ff6b6b', '#ff9f45', '#ffc93c', '#6bcb77', '#3fb6b2', '#4
 export const WALLS = ['#fff4df', '#ffe1d6', '#ffeeb0', '#dff3d0', '#d5eef5', '#e6dcf7', '#c99a6b', '#b9bec7'];
 export const DOORS = ['#9a6234', '#d9544a', '#f0a030', '#4f9e58', '#3f87c9', '#8a63c4', '#ff8fb5', '#f7f0e0'];
 const DESIGN = /^[0-9a-f]{256}$/, range = (n) => (v) => Number.isInteger(v) && v >= 0 && v < n;
+// 👕 おまちの ふくやさんで かう もの（かった ひとだけ きられる）。[なまえ, ねだん]
+export const FITS = { dress: ['ワンピース', 400], overall: ['オーバーオール', 350], sailor: ['セーラーふく', 450], kimono: ['きもの', 700], hero: ['ヒーロー', 800], space: ['うちゅうふく', 900], stripe: ['しましま', 250], dino: ['きょうりゅう', 850], bee: ['みつばち', 600], tux: ['タキシード', 750] };
+export const NEW_HATS = { pirate: ['かいぞく', 500], bunny: ['うさみみ', 300], frog: ['カエル', 350], astro: ['ヘルメット', 600], tophat: ['シルクハット', 450], beret: ['ベレーぼう', 250], mask: ['ヒーローの マスク', 400], dinoh: ['きょうりゅうの フード', 550], starb: ['ほしの カチューシャ', 300], shades: ['サングラス', 350] };
+export const wearSlot = (k) => (typeof k !== 'string' ? null : own(FITS, k) ? 'fit' : own(NEW_HATS, k) ? 'hat' : null);
 export const LOOK_OK = {
+  fit: (v) => v === 'none' || wearSlot(v) === 'fit',
   hold: (v) => typeof v === 'string' && own(HOLDS, v), form: (v) => typeof v === 'string' && own(FORMS, v),
   song: (v) => v === null || isSong(v), // 🎵 げんかんの うた
-  cl: (v) => range(ROOFS.length)(v) || isMy(v), hat: (v) => typeof v === 'string' && own(HATS, v),
+  cl: (v) => range(ROOFS.length)(v) || isMy(v), hat: (v) => typeof v === 'string' && (own(HATS, v) || own(NEW_HATS, v)),
   rw: (v) => v === null || range(ROOFS.length)(v) || isMy(v), rf: (v) => v === null || range(ROOFS.length)(v) || isMy(v), // へやの かべ・ゆか（null = もとの かべがみ）
   roof: (v) => range(ROOFS.length)(v) || isMy(v), wall: (v) => range(WALLS.length)(v), door: (v) => range(DOORS.length)(v),
 };
@@ -188,5 +193,6 @@ export function setLook(P, k, v) {
   const L = (P.look ||= {});
   if (/^d[0-7]$/.test(k)) { if (v !== null && !(typeof v === 'string' && DESIGN.test(v))) return false; if (v === null) delete L[k]; else L[k] = v; return true; }
   if (!own(LOOK_OK, k) || !LOOK_OK[k](v)) return false;
+  if ((k === 'fit' || k === 'hat') && wearSlot(v) && !P.wd?.includes(v)) return false;
   L[k] = v; return true;
 }
