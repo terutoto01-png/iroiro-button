@@ -1,6 +1,6 @@
 // おまちの しまの きしゃ・えき・つりぼりの え
-import * as T from './town.js?v=5';
-import { TAU, box, dot, line, oval, poly, seen, stamp, still } from './draw.js?v=8';
+import * as T from './town.js?v=6';
+import { TAU, box, dot, line, oval, poly, seen, stamp, still } from './draw.js?v=9';
 const S = 48;
 // ---- さかな（art.js の かぐと おなじ やくそく） ----
 const fish = (g, u, body, belly, fin, o = {}) => { const w = (o.w || 0.38) * u, h = (o.h || 0.2) * u, y = -0.46 * u, x = 0.47 * u; poly(g, fin, x + w * 0.75, y, x + w * 1.38, y - h * 1.2, x + w * 1.18, y, x + w * 1.38, y + h * 1.2); poly(g, fin, x - w * 0.2, y - h * 0.8, x + w * 0.2, y - h * 1.65, x + w * 0.55, y - h * 0.6); poly(g, fin, x - w * 0.1, y + h * 0.7, x + w * 0.2, y + h * 1.5, x + w * 0.4, y + h * 0.6); oval(g, x, y, w, h, body); g.save(); g.beginPath(); g.ellipse(x, y, w, h, 0, 0, TAU); g.clip(); oval(g, x - w * 0.1, y + h * 0.75, w, h * 0.55, belly); for (const [a, b, r, c] of o.spots || []) dot(g, x + a * w, y + b * h, r * h, c); g.restore(); dot(g, x - w * 0.62, y - h * 0.2, (o.eye || 0.045) * u, '#fff'); dot(g, x - w * 0.65, y - h * 0.18, (o.eye || 0.045) * 0.62 * u, '#2b2430'); g.strokeStyle = 'rgba(60,30,30,.6)'; g.lineWidth = 0.02 * u; g.beginPath(); g.arc(x - w * 0.86, y + h * 0.2, 0.05 * u, -0.4, 1.1); g.stroke(); };
@@ -25,7 +25,7 @@ export function drawRails(c) {
 }
 // ---- えき ----
 export function drawStation(c, k, night) {
-  const p = T.PLACES[k], x = p.x * S, b = (p.y + p.h) * S, w = p.w * S, lit = night > 0.3, col = k === 'south' ? '#e8674f' : '#4d8fd6'; still(c, 'tw-st' + k, x - 16, b - 126, w + 32, 136, (g) => {
+  const p = T.PLACES[k], x = p.x * S, b = (p.y + p.h) * S, w = p.w * S, lit = night > 0.3, col = k === 'south' ? '#e8674f' : '#4d8fd6'; if (!seen(x - 20, b - 130, x + w + 20, b + 14)) return; still(c, 'tw-st' + k, x - 16, b - 126, w + 32, 136, (g) => {
     oval(g, x + w / 2, b, w / 2 + 8, 9, 'rgba(0,0,0,.18)'); box(g, x, b - 78, w, 78, 5, '#fff3de'); box(g, x, b - 14, w, 14, 3, '#b98a62'); box(g, x + 12, b - 60, 36, 32, 5, lit ? '#ffe9a8' : '#cfeefb'); box(g, x + w - 48, b - 60, 36, 32, 5, lit ? '#ffe9a8' : '#cfeefb'); box(g, x + w / 2 - 17, b - 58, 34, 58, [10, 10, 0, 0], '#9a6234'); poly(g, col, x - 14, b - 74, x + 14, b - 108, x + w - 14, b - 108, x + w + 14, b - 74); box(g, x - 14, b - 78, w + 28, 7, 3, 'rgba(0,0,0,.22)');
     box(g, x + 18, b - 122, w - 36, 26, 7, '#7a4a2c'); box(g, x + 21, b - 119, w - 42, 20, 5, '#fff7e4'); g.fillStyle = '#5f4326'; g.font = '900 15px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(p.name, x + w / 2, b - 103);
   }, lit);

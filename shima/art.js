@@ -2,12 +2,12 @@
 // furArt(g, k, u, o): ひだりした（ゆかの てまえの へり）が (0, 0)。よこは w ます × u、うえ（マイナス）へ のびる
 //   かべの もの（frame・clock）は かべの ます（0..u, -u..0）の なかに かく
 //   o = { on, col, t, hour }（on = つけた、col = もちぬしの いろ、t = ミリびょう、hour = とけい）
-import { TAU, box, dot, oval, poly } from './draw.js?v=8';
-import { drawForage } from './forage-art.js?v=30';
-import { MATE_ART, MATE_H } from './mate-art.js?v=27';
-import { POND_ART, POND_H } from './town-play.js?v=4';
-import { TOY_ART, TOY_H } from './town-wear.js?v=3';
-import { TOWN_FUR, TOWN_H } from './town-fur.js?v=5';
+import { TAU, box, dot, oval, poly } from './draw.js?v=9';
+import { drawForage } from './forage-art.js?v=31';
+import { MATE_ART, MATE_H } from './mate-art.js?v=28';
+import { POND_ART, POND_H } from './town-play.js?v=5';
+import { TOY_ART, TOY_H } from './town-wear.js?v=4';
+import { TOWN_FUR, TOWN_H } from './town-fur.js?v=6';
 const line = (g, c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); g.stroke(); };
 const lighten = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(v + (255 - v) * f); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const darken = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.round(v * (1 - f)); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };

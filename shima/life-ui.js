@@ -1,14 +1,14 @@
 // ゆきだま・ゆきだるま、じぶんの おみせ、うみと すいぞくかんの いりぐち（しまの うえの えと がめん）
-import * as R from './rules.js?v=52';
-import * as L from './life.js?v=28';
-import { HATS, ROOFS, TINTS, WALLS } from './garden.js?v=30';
-import { drawHat, designPic, designOf } from './garden-art.js?v=30';
-import { ITEMS } from './rules.js?v=52';
-import { itemIcon } from './art.js?v=36';
-import { coinHTML, drawCoin } from './coin.js?v=28';
-import { drawBall, drawMan, step, trail, cold } from './season-art.js?v=28';
-import { aquaHouse, drawStall } from './life-art.js?v=28';
-import { seaView } from './sea-ui.js?v=28';
+import * as R from './rules.js?v=53';
+import * as L from './life.js?v=29';
+import { HATS, ROOFS, TINTS, WALLS } from './garden.js?v=31';
+import { drawHat, designPic, designOf } from './garden-art.js?v=31';
+import { ITEMS } from './rules.js?v=53';
+import { itemIcon } from './art.js?v=37';
+import { coinHTML, drawCoin } from './coin.js?v=29';
+import { drawBall, drawMan, step, trail, cold } from './season-art.js?v=29';
+import { aquaHouse, drawStall } from './life-art.js?v=29';
+import { seaView } from './sea-ui.js?v=29';
 
 const T = 48, mmss = (ms) => Math.floor(ms / 6e4) + ':' + String(Math.ceil(ms / 1e3) % 60).padStart(2, '0');
 const nameOf = (k) => R.STOCK[k] || R.DEX.flatMap((g) => g.items).find(([q]) => q === k)?.[1] || R.FACILITIES.mill.recipes.concat(R.FACILITIES.kobo.recipes).find(([q]) => q === k)?.[1] || '';

@@ -1,5 +1,5 @@
 // 🎯 まとあて の がめん（がめん いっぱい）。まとは とけいで うごく。おした ところへ ボールが とぶ
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=8';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=9';
 const FACE = ['🐸', '⭐', '🐷', '🍎', '🐥', '🎈', '🐻', '🍩'], RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0'], FLY = 340, BACK = 1500;
 export function shootGame({ balls, sound, emoji, done }) {
   const born = performance.now(), down = new Map(), fly = [], pops = []; let left = balls, hits = 0, ended = 0, box_ = null;

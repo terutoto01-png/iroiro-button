@@ -1,11 +1,11 @@
 // おまちの しまの え。ます × 48 の ざひょう。うごかない ものは still / stamp に まかせる
-import * as T from './town.js?v=5';
-import { ITEMS } from './rules.js?v=52';
-import { FIT, FIT_BACK, NEW_HAT } from './town-wear.js?v=3';
-import { drawPet } from './mate-art.js?v=27';
-import { PET_WEAR } from './mates.js?v=27';
-import { furArt } from './art.js?v=36';
-import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=8';
+import * as T from './town.js?v=6';
+import { ITEMS } from './rules.js?v=53';
+import { FIT, FIT_BACK, NEW_HAT } from './town-wear.js?v=4';
+import { drawPet } from './mate-art.js?v=28';
+import { PET_WEAR } from './mates.js?v=28';
+import { furArt } from './art.js?v=37';
+import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=9';
 const S = 48, RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0', '#ff8fb8', '#3fc1b0'];
 const shade = (c, f) => { const n = parseInt(c.slice(1), 16), m = (v) => Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f))); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const text = (c, s, x, y, size, col, edge) => { c.font = `900 ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; if (edge) { c.lineJoin = 'round'; c.lineWidth = size * 0.28; c.strokeStyle = edge; c.strokeText(s, x, y); } c.fillStyle = col; c.fillText(s, x, y); c.textBaseline = 'alphabetic'; };
@@ -27,7 +27,7 @@ export function drawGround(c, t, lawn, cold, x0, y0, x1, y1) {
   c.fillStyle = pattern(c, 'tw-road', 96, 96, (g) => { box(g, 0, 0, 96, 96, 0, '#e2c8a6'); for (let y = 0; y < 4; y++) for (let x = -1; x < 3; x++) box(g, x * 48 + (y % 2) * 24 + 1.5, y * 24 + 1.5, 45, 21, 5, ['#f1dcbd', '#ecd3b1', '#f5e3c8'][(x * 2 + y + 6) % 3]); }); c.fill(p.road);
   { const X = T.PLAZA.x * S, Y = T.PLAZA.y * S, r = T.PLAZA.r * S; dot(c, X, Y, r, '#f3dfc1'); c.lineWidth = 15; [['#f2a48f', 0.9], ['#fff3de', 0.79], ['#8ecfc4', 0.68], ['#fff3de', 0.57]].forEach(([q, k]) => { c.strokeStyle = q; c.beginPath(); c.arc(X, Y, r * k, 0, TAU); c.stroke(); }); c.strokeStyle = 'rgba(150,105,65,.28)'; c.lineWidth = 2; c.beginPath(); for (let k = 0; k < 32; k++) { const a = k * TAU / 32; c.moveTo(X + Math.cos(a) * r * 0.5, Y + Math.sin(a) * r * 0.5); c.lineTo(X + Math.cos(a) * r * 0.97, Y + Math.sin(a) * r * 0.97); } c.stroke(); }
   // さんばし
-  still(c, 'tw-pier', T.PIER.x * S - 12, T.PIER.y * S - 4, T.PIER.w * S + 24, T.PIER.h * S + 26, (g) => { const X = T.PIER.x * S, Y = T.PIER.y * S, w = T.PIER.w * S, h = T.PIER.h * S; for (const x of [X + 2, X + w - 14]) for (let k = 0; k < 4; k++) box(g, x, Y + 60 + k * 72, 12, 30, 4, '#7a5030'); for (let k = 0; k < 18; k++) box(g, X, Y + k * 16, w, 14.5, 3, k % 3 ? '#c99762' : '#d8aa76'); box(g, X - 6, Y, 9, h, 4, '#a9743f'); box(g, X + w - 3, Y, 9, h, 4, '#a9743f'); });
+  if (seen(T.PIER.x * S - 12, T.PIER.y * S - 4, (T.PIER.x + T.PIER.w) * S + 12, (T.PIER.y + T.PIER.h) * S + 24)) still(c, 'tw-pier', T.PIER.x * S - 12, T.PIER.y * S - 4, T.PIER.w * S + 24, T.PIER.h * S + 26, (g) => { const X = T.PIER.x * S, Y = T.PIER.y * S, w = T.PIER.w * S, h = T.PIER.h * S; for (const x of [X + 2, X + w - 14]) for (let k = 0; k < 4; k++) box(g, x, Y + 60 + k * 72, 12, 30, 4, '#7a5030'); for (let k = 0; k < 18; k++) box(g, X, Y + k * 16, w, 14.5, 3, k % 3 ? '#c99762' : '#d8aa76'); box(g, X - 6, Y, 9, h, 4, '#a9743f'); box(g, X + w - 3, Y, 9, h, 4, '#a9743f'); });
 }
 
 // ---- たてもの ----
@@ -85,7 +85,7 @@ export function drawSnack(c, k, v, x, y, s = 1, left = 1) {
   c.restore();
 }
 export function drawClock(c, hour, night) {
-  const x = (T.CLOCK.x + 1) * S, b = (T.CLOCK.y + T.CLOCK.h) * S, lit = night > 0.3;
+  const x = (T.CLOCK.x + 1) * S, b = (T.CLOCK.y + T.CLOCK.h) * S, lit = night > 0.3; if (!seen(x - 68, b - 290, x + 68, b + 16)) return;
   still(c, 'tw-clock', x - 66, b - 286, 132, 300, (g) => {
     oval(g, x, b - 14, 60, 22, 'rgba(0,0,0,.16)'); oval(g, x, b - 18, 58, 22, '#b98a62'); oval(g, x, b - 23, 54, 19, '#6fb653'); for (let k = 0; k < 18; k++) { const a = k * TAU / 18; dot(g, x + Math.cos(a) * 47, b - 26 + Math.sin(a) * 15, 6, RAIN[(k * 3) % 8]); dot(g, x + Math.cos(a) * 47, b - 26 + Math.sin(a) * 15, 2.2, '#fff6c4'); }
     box(g, x - 27, b - 196, 54, 172, 5, '#f9e6c8'); box(g, x + 10, b - 196, 17, 172, 0, 'rgba(180,130,80,.2)'); for (let k = 0; k < 6; k++) box(g, x - 27, b - 60 - k * 24, 54, 3, 0, 'rgba(180,130,80,.22)'); box(g, x - 32, b - 40, 64, 16, 4, '#c98f6b'); box(g, x - 10, b - 118, 20, 34, [10, 10, 2, 2], lit ? '#ffe08a' : '#8fc9e0');
@@ -108,7 +108,7 @@ export function drawWheel(c, t, now, night, riders, face) { // riders = [[かご
 }
 function paintCar(g, col) { line(g, '#8d97ab', 5, 0, 0, 0, 11); box(g, -25, 9, 50, 9, [9, 9, 2, 2], shade(col, -0.18)); box(g, -23, 17, 46, 22, 0, '#e6f7ff'); for (const x of [-25, 20]) box(g, x, 15, 5, 26, 0, shade(col, -0.18)); box(g, -26, 38, 52, 20, [3, 3, 13, 13], col); box(g, -20, 42, 40, 5, 2.5, shade(col, 0.45)); }
 export function drawBoat(c, t, emoji) {
-  const b = T.PLACES.boat, x = (b.x + 2) * S, y = (b.y + 1.7) * S + Math.sin(t / 800) * 4; c.save(); c.translate(x, y); c.rotate(Math.sin(t / 1100) * 0.015);
+  const b = T.PLACES.boat, x = (b.x + 2) * S, y = (b.y + 1.7) * S + Math.sin(t / 800) * 4; if (!seen(x - 130, y - 200, x + 130, y + 70)) return; c.save(); c.translate(x, y); c.rotate(Math.sin(t / 1100) * 0.015);
   still(c, 'tw-boat', -112, -132, 224, 190, (g) => { oval(g, 0, 40, 98, 14, 'rgba(20,80,120,.25)'); g.fillStyle = '#fffaf2'; g.beginPath(); g.moveTo(-100, -14); g.lineTo(102, -14); g.quadraticCurveTo(92, 42, 60, 44); g.lineTo(-66, 44); g.quadraticCurveTo(-94, 40, -100, -14); g.fill(); g.fillStyle = '#e8674f'; g.beginPath(); g.moveTo(-94, 14); g.lineTo(96, 14); g.quadraticCurveTo(86, 42, 60, 44); g.lineTo(-66, 44); g.quadraticCurveTo(-88, 40, -94, 14); g.fill(); box(g, -106, -20, 214, 9, 4, '#3f7fc4'); box(g, -62, -68, 116, 50, 8, '#fff'); box(g, -70, -76, 132, 11, 5, '#3f7fc4'); for (let k = 0; k < 3; k++) { dot(g, -36 + k * 32, -43, 12, '#3f7fc4'); dot(g, -36 + k * 32, -43, 8.5, '#bfe9fb'); } box(g, 8, -120, 28, 46, 4, '#e8674f'); box(g, 8, -108, 28, 11, 0, '#fffaf2'); box(g, 4, -125, 36, 9, 4, '#4b4f5a'); });
   for (let k = 0; k < 3; k++) { const p = (t / 2600 + k / 3) % 1; c.globalAlpha = (1 - p) * 0.6; dot(c, 22 - p * 34, -132 - p * 48, 7 + p * 13, '#fff'); } c.globalAlpha = 1; emoji(c, '🚩', -82, -40, 34); c.restore();
 }

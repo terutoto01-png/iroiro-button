@@ -1,9 +1,9 @@
 // しまぐらし の おまちの しま（かいものと あそびの まち）。サーバーと がめんで おなじ ものを つかう。
 // ・ほんとうの しまとは べつの ちず。どの あいことばでも おなじ まちなみで、ほぞんする ものは ない（かった かぐは かばんへ）
 // ・かんらんしゃ・あるく どうぶつ・しなぞろえは とけいと たねから きまるので、くばらない
-import * as R from './rules.js?v=52';
-import { FITS, NEW_HATS, wearSlot } from './garden.js?v=30';
-import { PET_WEAR } from './mates.js?v=27';
+import * as R from './rules.js?v=53';
+import { FITS, NEW_HATS, wearSlot } from './garden.js?v=31';
+import { PET_WEAR } from './mates.js?v=28';
 const TAU = Math.PI * 2;
 export const W = 64, H = 48, CX = 32, CY = 24;
 export const START = { x: 32, y: 45.4 };
@@ -15,7 +15,7 @@ export const onLawn = (x, y, k = 1) => blob(x, y, LAWN[0] * k, LAWN[1] * k) < 1;
 export const PIER = { x: 30, y: 42, w: 4, h: 6 };
 export const PLAZA = { x: 32, y: 24, r: 7.6 };
 // いしの みち [x, y, w, h]
-export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 28, 3], [27, 13, 10, 3], [22, 37, 3, 4], [22, 40, 5, 2], [36, 13, 8, 2], [42, 6, 2, 8], [38, 6, 6, 2], [16, 26, 2, 8], [9, 32, 9, 2], [17, 14, 2, 8], [47, 14, 2, 8], [23, 19, 2, 3]];
+export const ROADS = [[6, 22, 20, 4], [38, 22, 20, 4], [30, 30, 4, 13], [30, 13, 4, 5], [20, 35, 28, 3], [27, 13, 10, 3], [22, 37, 3, 4], [22, 40, 5, 2], [36, 13, 8, 2], [42, 6, 2, 8], [38, 6, 6, 2], [16, 26, 2, 8], [9, 32, 9, 2], [17, 14, 2, 8], [47, 14, 2, 8], [23, 19, 2, 3], [14, 37, 6, 2]];
 export const onRoad = (x, y) => Math.hypot(x - PLAZA.x, y - PLAZA.y) < PLAZA.r || ROADS.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h);
 
 // たてもの。x, y, w, h = ふさぐ ます、door = たつ ところ
@@ -38,6 +38,9 @@ export const PLACES = {
   merry: { x: 15, y: 10, w: 6, h: 3, door: [17, 14], name: 'メリーゴーランド' },
   bowl: { x: 45, y: 11, w: 6, h: 3, door: [47, 14], name: 'ボウリング' },
   pizza: { x: 21, y: 16, w: 5, h: 3, door: [23, 19], name: 'ピザやさん' },
+  kart: { x: 14, y: 35, w: 5, h: 2, door: [16, 37], name: 'カート' },
+  balloon: { x: 37, y: 26, w: 2, h: 1, door: [38, 27], name: 'ふうせんやさん' },
+  piano: { x: 37, y: 38, w: 8, h: 3, door: [40, 38], name: 'ピアノの みち', open: 1 },
   pond: { x: 46, y: 30, w: 9, h: 5, door: [46, 35], name: 'つりぼり', open: 1 },
   south: { x: 19, y: 39, w: 3, h: 1, door: [24, 41], name: 'みなみえき', st: 0 },
   north: { x: 39, y: 10, w: 3, h: 1, door: [40, 6], name: 'きたえき', st: 1 },
@@ -139,6 +142,20 @@ export const BITE_MS = 3600, SHOW_MS = 2800;
 export const byPond = (q) => pondAt(q.x, q.y) < 2.3;
 export const floatOf = (q) => { const dx = POND.x - q.x, dy = POND.y - q.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, 2.5 / d); return [+(q.x + dx * k).toFixed(2), +(q.y + dy * k).toFixed(2)]; };
 export function hook(u, v) { let s = CATCH.reduce((a, q) => a + q[1], 0) * u; for (const [k, w, a, b] of CATCH) { if (s < w) return [k, Math.round(a + (b - a) * v)]; s -= w; } return ['pkin', 6]; }
+
+// ---- 🏎️ カート（のったまま まちを はしる。⭐を 8こ あつめると、1にち 1かい コイン） ----
+export const KARTS = ['くるま', 'ひよこ', 'かえる', 'うさぎ', 'いちご', 'きょうりゅう'], KART_SPEED = 2, LAP = 100, REST = 6000; // REST = ぜんぶ あつめてから つぎが でるまで
+export const STARS = [[8, 24], [18, 16], [32, 15.5], [43, 9], [48, 16], [56, 24], [46, 36.5], [21, 36.5]], ALL = 255;
+export const starAt = (x, y, g = 0) => STARS.findIndex(([a, b], k) => !(g >> k & 1) && Math.hypot(a - x, b - y) < 1.7);
+export const isKart = (k) => Number.isInteger(k) && k >= 0 && k < KARTS.length;
+
+// ---- 🎈 ふうせん（もって あるける。はなすと そらへ） ----
+export const BALLOONS = [['まる', '#ff5f6d'], ['ハート', '#ff86b5'], ['ほし', '#ffcf3a'], ['いぬ', '#c98a4e'], ['うさぎ', '#f7f1fb'], ['さかな', '#4fb4ee']], BALLOON = 30;
+export const isBalloon = (v) => Number.isInteger(v) && v >= 0 && v < BALLOONS.length;
+export function buyBalloon(P, q, v) { if (!isBalloon(v)) return { why: 'item' }; if (!nearDoor(q, 'balloon')) return { why: 'far' }; if (P.money < BALLOON) return { why: 'short' }; P.money -= BALLOON; P.bag.yfusen = (P.bag.yfusen || 0) + 1; q.b = v; return { ok: 1, v }; }
+
+// ---- 🎹 ピアノの みち ----
+export const keyAt = (x, y) => { const p = PLACES.piano; return x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h ? Math.floor(x - p.x) : -1; };
 
 // ---- 🍦 やたい ----
 export const SNACK_MS = 45e3;
