@@ -639,7 +639,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   };
   const loadPuzzles = () => {
     if (puzzleMod) return Promise.resolve(puzzleMod);
-    puzzleModPromise ||= import('./astra-puzzles.js?v=1').then((m) => (puzzleMod = m));
+    puzzleModPromise ||= import('./astra-puzzles.js?v=2').then((m) => (puzzleMod = m));
     return puzzleModPromise;
   };
 
@@ -978,6 +978,13 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     moveAt = time + 0.18;
   };
 
+  // 大きな場面は、パズル・会話・絵本・歩いている途中には割りこまず、終わってから順に見せる
+  const scenes = [];
+  function nextScene() {
+    if (!scenes.length || !online || opening || pipEl || !sheet.hidden || path.length || pending !== null) return;
+    scenes.shift()();
+  }
+
   function showReconcile() {
     const p = dialog('くろい くじら「きらきらが ほしかったの。ごめんね」\nアストラ「いっしょに ひかろう」\nくろい くじら「ありがとう。もう さみしくないよ」');
     const row = document.createElement('div');
@@ -1090,8 +1097,8 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
         selected = -1;
         if (!opening) tell(shapes[s.z][1] + ' ' + shapes[s.z][0] + 'ざを みつけた！', 5);
       }
-      if (s.id === 98 && !opening && count < 100) {
-        showReconcile();
+      if (s.id === 98) {
+        scenes.push(showReconcile);
       } else if (s.k === 8 && !opening) {
         tell('✨ ' + zones[s.z].name + ' に ひかりが もどったよ！', 5);
       }
@@ -1105,10 +1112,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
         }
       }
       ui();
-      if (count >= 100 && !seenEnding && !opening) {
-        close();
-        openBook('ending');
-      }
+      if (count >= 100) scenes.push(() => seenEnding || openBook('ending'));
     }
   }
 
@@ -1269,6 +1273,9 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     let s;
     if (count < 3) {
       s = choices.find((p) => p.z === 1) || choices[0];
+    } else if (count >= 60 && !found[98] && !choices.some((p) => p.z === area)) {
+      // いまの場所が おわったら、くもの にわへ。黒いクジラとの なかなおりを さきに見せる
+      s = choices.find((p) => p.z === 9) || choices[0];
     } else {
       s = choices.find((p) => (p.z === 9) === (area === 9)) || choices[0];
     }
@@ -2181,6 +2188,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     lastTime = ms;
     time += dt;
     move(dt);
+    nextScene();
     sea = talking ? h * (w > h ? 0.46 : 0.33) : 0;
     zoom = overview ? Math.min((w - 18) / W, (h - 145) / H) : clamp(unit / 16.5, 29, 53);
     if (!overview && area === 1) zoom *= 1 - 0.31 * clamp((18 - distance(zones[1])) / 7, 0, 1);

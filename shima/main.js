@@ -1636,7 +1636,7 @@ async function goDino() { try { dino ||= (await import('./dino-ui.js?v=2')).dino
 let stars = null;
 async function goAstra() {
   try {
-    const { starIsland } = await import('./astra.js?v=4');
+    const { starIsland } = await import('./astra.js?v=5');
     const pier = S?.sites?.wharf;
     if (stars || away() || trip.ui.page !== 'fame' || !pier || !R.finished('wharf', pier)) return;
     trip.cancel();

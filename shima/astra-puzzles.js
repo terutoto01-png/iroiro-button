@@ -585,7 +585,7 @@ export function mountPuzzle(sheet, s, p, { zone, sound, onSolve, onClose }) {
         const pos = trayPos(i);
         if (Math.hypot(pt.x - pos.x, pt.y - pos.y) < 30) {
           selected = i;
-          drag = { idx: i, x: pt.x, y: pt.y, moved: false };
+          drag = { idx: i, x: pt.x, y: pt.y, sx: pt.x, sy: pt.y, moved: false };
           cv.setPointerCapture?.(e.pointerId);
           playTone(sound, 380, 0.08, 'sine', 0.08);
           return;
@@ -599,7 +599,8 @@ export function mountPuzzle(sheet, s, p, { zone, sound, onSolve, onClose }) {
     cv.onpointermove = (e) => {
       if (!drag) return;
       const pt = toCanvas(e);
-      if (Math.hypot(pt.x - drag.x, pt.y - drag.y) > 4) drag.moved = true;
+      // ゆっくり動かしても引っぱったとわかるよう、押した場所からの距離で見る
+      if (Math.hypot(pt.x - drag.sx, pt.y - drag.sy) > 6) drag.moved = true;
       drag.x = pt.x;
       drag.y = pt.y;
     };
@@ -1253,7 +1254,7 @@ export function mountPuzzle(sheet, s, p, { zone, sound, onSolve, onClose }) {
         const pos = trayPos(i);
         if (Math.hypot(pt.x - pos.x, pt.y - pos.y) < 34) {
           selected = i;
-          drag = { idx: i, x: pt.x, y: pt.y, moved: false };
+          drag = { idx: i, x: pt.x, y: pt.y, sx: pt.x, sy: pt.y, moved: false };
           cv.setPointerCapture?.(e.pointerId);
           playTone(sound, 390, 0.08, 'sine', 0.08);
           return;
@@ -1264,7 +1265,8 @@ export function mountPuzzle(sheet, s, p, { zone, sound, onSolve, onClose }) {
     cv.onpointermove = (e) => {
       if (!drag) return;
       const pt = toCanvas(e);
-      if (Math.hypot(pt.x - drag.x, pt.y - drag.y) > 4) drag.moved = true;
+      // ゆっくり動かしても引っぱったとわかるよう、押した場所からの距離で見る
+      if (Math.hypot(pt.x - drag.sx, pt.y - drag.sy) > 6) drag.moved = true;
       drag.x = pt.x;
       drag.y = pt.y;
     };
@@ -1386,18 +1388,24 @@ export function mountPuzzle(sheet, s, p, { zone, sound, onSolve, onClose }) {
       return best;
     };
 
-    const toggleEdge = (u, v) => {
-      if (u === v || u < 0 || v < 0) return;
+    // みほんに ない線は引かない（余分な線が残ると、どこが違うのかわからなくなる）
+    const wanted = new Set(p.edges.map(([u, v]) => norm(u, v)));
+    const addEdge = (u, v) => {
       const key = norm(u, v);
-      const idx = edges.findIndex(([a, b]) => norm(a, b) === key);
-      if (idx >= 0) edges.splice(idx, 1);
-      else edges.push([u, v]);
+      if (!wanted.has(key)) {
+        triggerShake();
+        return false;
+      }
+      if (edges.some(([a, b]) => norm(a, b) === key)) return true;
+      edges.push([u, v]);
       playTone(sound, 440 + edges.length * 45, 0.14, 'sine', 0.12);
       const flat = edges.flat();
       if (solved(s, flat)) finish(flat);
+      return true;
     };
 
-    let dragStart = -1;
+    let dragStart = -1,
+      refused = -1;
     cv.onpointerdown = (e) => {
       if (won) return;
       touchNow();
@@ -1408,13 +1416,14 @@ export function mountPuzzle(sheet, s, p, { zone, sound, onSolve, onClose }) {
         return;
       }
       if (active >= 0 && active !== i) {
-        toggleEdge(active, i);
+        addEdge(active, i);
         active = i;
       } else {
         active = i;
         playTone(sound, 392, 0.08, 'sine', 0.08);
       }
       dragStart = i;
+      refused = -1;
       pointer = pt;
       cv.setPointerCapture?.(e.pointerId);
     };
@@ -1423,9 +1432,10 @@ export function mountPuzzle(sheet, s, p, { zone, sound, onSolve, onClose }) {
       const pt = toCanvas(e);
       pointer = pt;
       const i = hitStar(pt.x, pt.y);
-      if (i >= 0 && i !== active) {
-        toggleEdge(active, i);
-        active = i;
+      if (i < 0) refused = -1;
+      else if (i !== active && i !== refused && !won) {
+        if (addEdge(active, i)) active = i;
+        else refused = i;
       }
     };
     cv.onpointerup = () => {
