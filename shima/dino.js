@@ -2,8 +2,8 @@
 // ・たまごを みつける → すで みんなで なでる → うまれる → きのみで おおきくなる → のれる
 // ・きょうりゅうごとに いける ところが ちがう。ほぞんは その ひとの ぎょう P.dino だけ
 // ・あるいて いる きょうりゅう・きのみ・かざんは とけいと たねから きまるので、くばらない
-import * as R from './rules.js?v=54';
-import { pathOn } from './town.js?v=7';
+import * as R from './rules.js?v=55';
+import { pathOn } from './town.js?v=8';
 const TAU = Math.PI * 2;
 export const W = 60, H = 46, CX = 30, CY = 22, START = { x: 30, y: 42.6 };
 const blob = (x, y, rx, ry, cx = CX, cy = CY) => (Math.abs(x - cx) / rx) ** 2.4 + (Math.abs(y - cy) / ry) ** 2.4;

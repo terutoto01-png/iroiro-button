@@ -1,6 +1,6 @@
 // おまちの しまの きしゃ・えき・つりぼりの え
-import * as T from './town.js?v=7';
-import { TAU, box, dot, line, oval, poly, seen, stamp, still } from './draw.js?v=10';
+import * as T from './town.js?v=8';
+import { TAU, box, dot, line, oval, poly, seen, stamp, still } from './draw.js?v=11';
 const S = 48;
 // ---- さかな（art.js の かぐと おなじ やくそく） ----
 const fish = (g, u, body, belly, fin, o = {}) => { const w = (o.w || 0.38) * u, h = (o.h || 0.2) * u, y = -0.46 * u, x = 0.47 * u; poly(g, fin, x + w * 0.75, y, x + w * 1.38, y - h * 1.2, x + w * 1.18, y, x + w * 1.38, y + h * 1.2); poly(g, fin, x - w * 0.2, y - h * 0.8, x + w * 0.2, y - h * 1.65, x + w * 0.55, y - h * 0.6); poly(g, fin, x - w * 0.1, y + h * 0.7, x + w * 0.2, y + h * 1.5, x + w * 0.4, y + h * 0.6); oval(g, x, y, w, h, body); g.save(); g.beginPath(); g.ellipse(x, y, w, h, 0, 0, TAU); g.clip(); oval(g, x - w * 0.1, y + h * 0.75, w, h * 0.55, belly); for (const [a, b, r, c] of o.spots || []) dot(g, x + a * w, y + b * h, r * h, c); g.restore(); dot(g, x - w * 0.62, y - h * 0.2, (o.eye || 0.045) * u, '#fff'); dot(g, x - w * 0.65, y - h * 0.18, (o.eye || 0.045) * 0.62 * u, '#2b2430'); g.strokeStyle = 'rgba(60,30,30,.6)'; g.lineWidth = 0.02 * u; g.beginPath(); g.arc(x - w * 0.86, y + h * 0.2, 0.05 * u, -0.4, 1.1); g.stroke(); };

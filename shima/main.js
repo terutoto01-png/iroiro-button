@@ -1,34 +1,34 @@
 // しまぐらし の がめん。しまの ほんとうの ようすは サーバー（worker-shima）が もつ。
 // ・ここは 「サーバーから きた しま（auth）」に、まだ こたえが きて いない じぶんの しごと（pending）を かさねて みせる（view）
 // ・あるくのは じぶんの がめんで うごかし、いちを ときどき おくる
-import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=29';
-import {meals} from './meals.js?v=42';
-import * as R from './rules.js?v=54';
-import { voyage } from './voyage.js?v=61';
-import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=30';
-import * as A from './art.js?v=38';
-import { drawForage, isArt, watchText } from './forage-art.js?v=32';
-import * as Dw from './draw.js?v=10';
-import { drawDino } from './mate-art.js?v=29';
+import { ballAt, ballOf, KICK_GAP, kickBall, rollOf, SEEK_MS } from './mates.js?v=30';
+import {meals} from './meals.js?v=43';
+import * as R from './rules.js?v=55';
+import { voyage } from './voyage.js?v=62';
+import { coinHTML, coinReady, moneyText, drawCoin } from './coin.js?v=31';
+import * as A from './art.js?v=39';
+import { drawForage, isArt, watchText } from './forage-art.js?v=33';
+import * as Dw from './draw.js?v=11';
+import { drawDino } from './mate-art.js?v=30';
 // きのこ・むしは 文字でなく えで かく
 const drawEmoji = (c, e, x, y, s) => (isArt(e) ? drawForage(c, e, x, y, s * 1.2) : e === '🦖' || e === '🦕' ? drawDino(c, e, x, y, s) : globalThis.drawEmoji(c, e, x, y, s));
 watchText();
 
-import * as Gd from './garden.js?v=32';
-import { BEAT_MS, playBeat } from './song.js?v=25';
-import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=32';
-import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=24';
-import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=25';
-import { atelier } from './atelier.js?v=32';
-import {plaza,drawBench} from './plaza.js?v=32';
-import { lifeView } from './life-ui.js?v=30';
-import * as Lf from './life.js?v=30';
-import { mateView } from './mate-ui.js?v=29';
-import { FIT, FIT_BACK } from './town-wear.js?v=5';
-import { townView } from './town-ui.js?v=7';
-import { guide as makeGuide } from './guide.js?v=28';
-import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=27';
-import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=30';
+import * as Gd from './garden.js?v=33';
+import { BEAT_MS, playBeat } from './song.js?v=26';
+import { SIT, decorLights, designOf, designPic, drawDecor, drawHat, drawPaves, drawSteam, mainColor, paintDecor, paintDesign, shell, stalePaves } from './garden-art.js?v=33';
+import { blow, drawBubbles, drawHold, drawKite, popBubble } from './hold-art.js?v=25';
+import { confetti, drawNotes, drawPlay, drawRace, glide, paveAt, racing, secs, tread } from './play-art.js?v=26';
+import { atelier } from './atelier.js?v=33';
+import {plaza,drawBench} from './plaza.js?v=33';
+import { lifeView } from './life-ui.js?v=31';
+import * as Lf from './life.js?v=31';
+import { mateView } from './mate-ui.js?v=30';
+import { FIT, FIT_BACK } from './town-wear.js?v=6';
+import { townView } from './town-ui.js?v=8';
+import { guide as makeGuide } from './guide.js?v=29';
+import { drawAir, drawFall, drawPiles, grass as grassCols, kick, litter, tinted, treeCols, turn } from './turn-art.js?v=28';
+import { cap, cold, drawSky, drawSteps, roofSnow } from './season-art.js?v=31';
 const cv = document.getElementById('cv'); let ctx = cv.getContext('2d');
 const T = 48; // 1ます の おおきさ（せかいの ます）
 const TAU = Math.PI * 2;
@@ -1630,7 +1630,7 @@ let dino = null; const away = () => town.on || !!dino?.on, spotNow = () => (dino
     sky(c, t, x, y) { const air = skySet || R.skyAt(S, now()); if (!air.f && !air.bow) return; c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); drawSky(c, t, air, SW, SH, x, y, nightF()); c.restore(); },
   },
 }, town = townView(OUT);
-async function goDino() { try { dino ||= (await import('./dino-ui.js?v=1')).dinoView(OUT); } catch { return notice('つながりを たしかめて もういちど'); } if (!away()) dino.goDino(); }
+async function goDino() { try { dino ||= (await import('./dino-ui.js?v=2')).dinoView(OUT); } catch { return notice('つながりを たしかめて もういちど'); } if (!away()) dino.goDino(); }
 function townRow() { const f = document.querySelector('#voyage article'), row = document.createElement('div'); row.className = 'offer'; row.innerHTML = '<span>🎡 おまちの しま<small>かいもの・おやつ・かんらんしゃ</small></span>'; f.append(row); trip.ui.button(row, 'いく', () => town.goTown(), 'ok'); const r2 = document.createElement('div'); r2.className = 'offer'; r2.innerHTML = '<span>🦖 きょうりゅうの しま<small>たまご・そだてる・のる</small></span>'; f.append(r2); trip.ui.button(r2, 'いく', goDino, 'ok'); }
 function newTown() { const w = S.sites?.wharf, k = ['shima-town-', 'shima-dino-'].find((v) => !localStorage.getItem(v + room)); if (away() || !k || !w || !R.finished('wharf', w)) return; localStorage.setItem(k + room, '1'); setTimeout(() => away() || notice(k === 'shima-town-' ? '🎡 おまちの しまへ ふねが でるよ！ 🚢 ふなつきばへ' : '🦖 きょうりゅうの しまへ ふねが でるよ！ 🚢 ふなつきばへ'), 1500); }
 guide = makeGuide({
@@ -1638,5 +1638,27 @@ guide = makeGuide({
   go(k) { trip.cancel(); resetPlan(); P.mode = 'hand'; hold = null; bagUi(); setTask(k.a === 'shop' ? { a: 'shop', i: R.shopDoor(V), r: R.SHOP_REACH } : k); if (!P.task) notice('とおれないよ'); },
   busy: () => !online || P.inside >= 0 || P.mode === 'build' || !!plan || craft.mode || life.sea.on || away() || !project.hidden || !shopEl.hidden || !document.querySelector('#voyage').hidden || !document.querySelector('#sack').hidden,
 });
+// ---- 🏠: ひらいて いる ものを とじる → ✋ に もどる → なにも なければ ホームへ。うえに ある ものから じゅんばん ----
+const $ = (q) => document.querySelector(q), shown = (q) => { const e = $(q); return !!e && !e.hidden; }, press = (q) => () => $(q)?.click();
+const BACK = [
+  [() => !!moodBar, closeMood],
+  [() => shown('#meals'), press('#meals .dismiss')],
+  [() => shown('#shutter'), press('#shutter .no')],
+  [() => shown('#salon'), press('#salon header button')],
+  [() => !shopEl.hidden && !shopEl.querySelector('.trade').hidden, () => { shopEl.querySelector('.trade').hidden = true; }],
+  [() => !shopEl.hidden, () => { shopEl.hidden = true; }],
+  [() => !sackEl.hidden, closeSack],
+  [() => shown('#voyage'), press('#voyage header button')],
+  [() => life.sea.on, () => life.sea.close()],
+  [() => away() && spotNow().back(), () => spotNow().back(true)],
+  [() => !away() && !project.hidden, () => { project.hidden = true; }],
+  [() => !away() && !confirmBar.hidden, () => confirmBar.firstElementChild.click()],
+  [() => !!craft.mode, () => craft.close()],
+  [() => !away() && shown('#reel'), () => trip.cancel()],
+  [() => !away() && P.mode !== 'hand', () => { resetPlan(); P.mode = 'hand'; bagUi(); }],
+];
+window.IroBack = () => { if (!online || !Vme) return false; const q = BACK.find(([on]) => on()); if (!q) return false; q[1](); Sfx.pop(); backIcon(); return true; }; // つながって いない ときは いつでも ホームへ
+function backIcon() { const a = $('.back'), t = online && Vme && BACK.some(([on]) => on()) ? '✖️' : '🏠'; if (a && a.textContent !== t) { a.textContent = t; a.setAttribute('aria-label', t === '🏠' ? 'ホームへ' : 'とじる'); } }
+setInterval(backIcon, 200);
 connect(); requestAnimationFrame(loop);
 window.__shima = { town, get dino() { return dino; }, goDino, ball: bs, craft, life, mate, trip, get guide() { return guide; }, set sky(v) { skySet = v; }, set cold(v) { coldSet = v; }, set season(v) { seasonSet = v; }, warp(ms) { tOff += ms; }, drawNow: () => draw(performance.now()), Gd, looks: LOOKS, shells, get S() { return S; }, get V() { return V; }, get me() { return Vme; }, R, P, IP, set hour(v) { hourSet = v; }, tapTile, roomTap, roomGeo, enterHouse, exitHouse, act, others, on, toScreen:(x,y)=>{const {cx,cy}=camera();return [(x*T-cx)*Z+SW/2,(y*T-cy)*Z+SH/2]}, get online() { return online; }, room };

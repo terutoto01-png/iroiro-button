@@ -1,11 +1,11 @@
 // 🦖 きょうりゅうの しまの がめん。いく ときに はじめて よみこむ。on の あいだ main.js は しまを かかない
-import * as R from './rules.js?v=54';
-import * as D from './dino.js?v=1';
-import * as Art from './dino-art.js?v=1';
-import { drawBoat } from './town-art.js?v=7';
-import { itemIcon } from './art.js?v=38';
-import { drawPet } from './mate-art.js?v=29';
-import { box, dot, forget, oval, setView } from './draw.js?v=10';
+import * as R from './rules.js?v=55';
+import * as D from './dino.js?v=2';
+import * as Art from './dino-art.js?v=2';
+import { drawBoat } from './town-art.js?v=8';
+import { itemIcon } from './art.js?v=39';
+import { drawPet } from './mate-art.js?v=30';
+import { box, dot, forget, oval, setView } from './draw.js?v=11';
 const S = 48, NAME = Object.fromEntries(R.DEX.flatMap((g) => g.items));
 
 export function dinoView({ state, bag, send, notice, sound, now, id, emoji, who, ui, kit, walkTo, moods, changed }) {
@@ -150,5 +150,6 @@ export function dinoView({ state, bag, send, notice, sound, now, id, emoji, who,
     kit.sky(c, t, cx * Z, cy * Z);
   }
   function need(c, x, y, g) { const n = D.BIG, w = 78; box(c, x - w / 2 - 5, y - 11, w + 10, 22, 11, 'rgba(255,250,240,.92)'); box(c, x - w / 2 + 16, y - 5, w - 16, 10, 5, '#e6d8c2'); box(c, x - w / 2 + 16, y - 5, Math.max(9, (w - 16) * g / n), 10, 5, '#ff7f96'); emoji(c, '🍓', x - w / 2 + 5, y, 19); }
-  return { goDino, home, close, paint, down, drag, up: (pid) => { if (press?.pid === pid) press = null; }, tick() {}, message, resume() { if (again) send({ t: 'dino', a: 'in', ...again }); }, nav, get on() { return on; }, get me() { return me; }, peers, herd, find, meet, grab, toNest, berry, warm, screenOf: (x, y) => { const q = cam(); return [(x * S - q.cx) * q.Z + q.SW / 2, (y * S - q.cy) * q.Z + q.SH / 2]; } };
+  const back = (run) => { if (!on || !me?.r) return false; if (run) say('off'); return true; };
+  return { goDino, home, back, close, paint, down, drag, up: (pid) => { if (press?.pid === pid) press = null; }, tick() {}, message, resume() { if (again) send({ t: 'dino', a: 'in', ...again }); }, nav, get on() { return on; }, get me() { return me; }, peers, herd, find, meet, grab, toNest, berry, warm, screenOf: (x, y) => { const q = cam(); return [(x * S - q.cx) * q.Z + q.SW / 2, (y * S - q.cy) * q.Z + q.SH / 2]; } };
 }

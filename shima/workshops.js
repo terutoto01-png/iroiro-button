@@ -1,6 +1,6 @@
-import { FACILITIES, finished } from './rules.js?v=54';
-import { lively, seen } from './draw.js?v=10';
-import { cap, cold } from './season-art.js?v=30';
+import { FACILITIES, finished } from './rules.js?v=55';
+import { lively, seen } from './draw.js?v=11';
+import { cap, cold } from './season-art.js?v=31';
 
 let T0 = 0; // いまの じかん（うごく ところが つかう）
 export function workshops(main, s, layers, t, emoji) {

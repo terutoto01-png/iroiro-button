@@ -1,5 +1,5 @@
 // きょうりゅうの しまの たから（かぐと おなじ やくそく: ひだりした = (0, 0)、1ます = u）
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=10';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=11';
 const bone = (g, u, x, y, X, Y, w = 0.1) => { for (const [c, p] of [['#c9b58e', 0.03], ['#fff8e4', 0]]) { line(g, c, (w + p) * u, x * u, y * u, X * u, Y * u); const a = Math.atan2(Y - y, X - x) + Math.PI / 2, s = w * 0.62; for (const [q, r] of [[x, y], [X, Y]]) for (const d of [-1, 1]) dot(g, (q + Math.cos(a) * s * d) * u, (r + Math.sin(a) * s * d) * u, (w * 0.72 + p * 0.6) * u, c); } };
 export const DINO_ART = {
   dfig(g, u) { line(g, '#7a5030', 0.05 * u, 0.5 * u, -0.98 * u, 0.5 * u, -0.7 * u); for (const s of [-1, 1]) oval(g, (0.5 + s * 0.17) * u, -0.88 * u, 0.17 * u, 0.08 * u, '#4fa552', s * 0.4); for (const [x, y] of [[0.36, -0.62], [0.64, -0.62], [0.28, -0.4], [0.5, -0.42], [0.72, -0.4], [0.4, -0.2], [0.61, -0.2]]) { dot(g, x * u, y * u, 0.13 * u, '#c23a6a'); dot(g, (x - 0.01) * u, (y - 0.015) * u, 0.11 * u, '#ee5f8c'); dot(g, (x - 0.04) * u, (y - 0.05) * u, 0.03 * u, '#ffd0de'); } },

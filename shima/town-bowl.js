@@ -1,7 +1,7 @@
 // 🎳 ボウリング の がめん（あそぶ ときだけ よみこむ）。おした ほうへ ボールが ころがる。3かいせん、ピンの ならびが ちがう
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=10';
-import { gifts } from './town-shoot.js?v=5';
-import { pin } from './town-more.js?v=4';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=11';
+import { gifts } from './town-shoot.js?v=6';
+import { pin } from './town-more.js?v=5';
 const L0 = 6.2, BR = 0.2, PR = 0.105, SETS = [
   () => { const o = []; for (let v = 0; v < 4; v++) for (let u = 0; u <= v; u++) o.push([(u - v / 2) * 0.42, L0 + v * 0.38]); return o; }, // さんかく
   () => Array.from({ length: 10 }, (_, k) => [(k % 5 - 2) * 0.24, L0 + 0.2 + Math.floor(k / 5) * 0.5]), // よこに ならんで ゆらゆら

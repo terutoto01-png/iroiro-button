@@ -1,7 +1,7 @@
 // しまぐらし の なかまの きまり（クリスマスツリー・ペット）。サーバーと がめんで おなじ ものを つかう。
 // じゅうにんの なかよしは rules.js（プレゼントの しごとと いっしょに すすむので）
-import * as R from './rules.js?v=54';
-import { TINTS } from './garden.js?v=32';
+import * as R from './rules.js?v=55';
+import { TINTS } from './garden.js?v=33';
 const { hash, ITEMS, dayOf, G } = R;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;

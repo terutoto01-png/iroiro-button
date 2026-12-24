@@ -1,6 +1,6 @@
 // おまちの メリーゴーランド・ボウリングじょう・ピザやさん の え（たてものと、てに もつ ピザ）
-import { TAU, box, dot, line, oval, poly, seen, still } from './draw.js?v=10';
-import * as T from './town.js?v=7';
+import { TAU, box, dot, line, oval, poly, seen, still } from './draw.js?v=11';
+import * as T from './town.js?v=8';
 const S = 48, RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0'];
 const text = (c, s, x, y, size, col) => { c.font = `900 ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, x, y); c.textBaseline = 'alphabetic'; };
 const sign = (g, x, y, w, s) => { box(g, x - w / 2 - 6, y - 25, w + 12, 50, 14, '#7a4a2c'); box(g, x - w / 2, y - 19, w, 38, 10, '#fff7e4'); text(g, s, x + 14, y + 1, 21, '#7a4a2c'); };

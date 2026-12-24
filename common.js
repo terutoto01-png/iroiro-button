@@ -243,6 +243,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!downOn) return; downOn = false;
     const r = a.getBoundingClientRect(), m = 30;
     if (e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m) {
+      // ページが IroBack を おいて いれば、さきに「とじる・もどる」を する（する ことが なければ false → ホームへ）
+      if (window.IroBack && window.IroBack()) return;
       if (toHiroba) {
         // ひろばでは この アトラクションの でぐちに あらわれる
         try { sessionStorage.setItem('hiroba-from', location.pathname.split('/').pop().replace(/\.html$/, '')); } catch (err) {}

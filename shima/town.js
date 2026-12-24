@@ -1,9 +1,9 @@
 // しまぐらし の おまちの しま（かいものと あそびの まち）。サーバーと がめんで おなじ ものを つかう。
 // ・ほんとうの しまとは べつの ちず。どの あいことばでも おなじ まちなみで、ほぞんする ものは ない（かった かぐは かばんへ）
 // ・かんらんしゃ・あるく どうぶつ・しなぞろえは とけいと たねから きまるので、くばらない
-import * as R from './rules.js?v=54';
-import { FITS, NEW_HATS, wearSlot } from './garden.js?v=32';
-import { PET_WEAR } from './mates.js?v=29';
+import * as R from './rules.js?v=55';
+import { FITS, NEW_HATS, wearSlot } from './garden.js?v=33';
+import { PET_WEAR } from './mates.js?v=30';
 const TAU = Math.PI * 2;
 export const W = 64, H = 48, CX = 32, CY = 24;
 export const START = { x: 32, y: 45.4 };

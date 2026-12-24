@@ -1,10 +1,10 @@
 // みんなの ツリー・ペット・じゅうにんと なかよし（しまと へやの えと がめん）
-import * as R from './rules.js?v=54';
-import * as M from './mates.js?v=29';
-import { TINTS } from './garden.js?v=32';
-import { itemIcon } from './art.js?v=38';
-import { coinHTML } from './coin.js?v=30';
-import { drawGift, drawMelon, drawNew, drawSanta, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=29';
+import * as R from './rules.js?v=55';
+import * as M from './mates.js?v=30';
+import { TINTS } from './garden.js?v=33';
+import { itemIcon } from './art.js?v=39';
+import { coinHTML } from './coin.js?v=31';
+import { drawGift, drawMelon, drawNew, drawSanta, drawPet, drawTree, ornament, treeAt, treePos } from './mate-art.js?v=30';
 const T = 48, NAMES = new Map(R.DEX.flatMap((g) => g.items)), nameOf = (k) => (k === 'money' ? 'おかね' : R.STOCK[k] || NAMES.get(k) || '');
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 

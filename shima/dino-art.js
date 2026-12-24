@@ -1,6 +1,6 @@
 // きょうりゅうの しまの え。1ます = 48。きょうりゅうは みぎむき、(0, 0) = あしもと
-import * as D from './dino.js?v=1';
-import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=10';
+import * as D from './dino.js?v=2';
+import { TAU, box, dot, line, oval, pattern, poly, seen, stamp, still } from './draw.js?v=11';
 const S = 48, RAIN = ['#ff6b6b', '#ff9f45', '#ffd23f', '#6bcb77', '#4d96ff', '#a77be0'];
 const HUE = [['#7ccf5a', '#e3f7b8', '#4f9c3c'], ['#ff9b6a', '#ffe6c9', '#d86a45'], ['#6fbdf0', '#dcf4ff', '#3f87c4'], ['#c39af0', '#f1e3ff', '#8f63c9'], ['#ffd257', '#fff6cf', '#d99a28'], ['#ff8fb8', '#fffbe0', '#8b7be0']]; // さいごは にじいろ
 const main = (g, c) => { if (c !== D.RAINBOW) return HUE[c][0]; const q = g.createLinearGradient(-50, 0, 55, -70); RAIN.forEach((v, k) => q.addColorStop(k / 5, v)); return q; };

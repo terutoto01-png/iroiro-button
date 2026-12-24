@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#7cc8e8">
 <title>しまぐらし</title>
 <link rel="stylesheet" href="common.css?v=40">
-<link rel="stylesheet" href="shima/atelier.css?v=2">
+<link rel="stylesheet" href="shima/atelier.css?v=3">
 <style>
   html, body { background: #4aa8d8; touch-action: none; }
   #cv { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -79,6 +79,11 @@
     #shop .col.buy { padding-left: 0; border-left: none; padding-top: 10px; border-top: 4px dashed rgba(150,100,40,.3); flex: 1; min-height: 0; }
     #shop .it { font-size: min(8vw, 36px); }
   }
+  /* iPad の たて: × は まどの なか（みぎうえの 顔の しるしと かさねない） */
+  @media (min-width: 621px) and (max-width: 900px) and (min-height: 541px) {
+    #shop .box { padding-top: 80px; }
+    #shop .x { top: 26px; right: 12px; width: 48px; height: 48px; font-size: 22px; }
+  }
   /* スマホの よこ: ひくいので カードを ちいさく */
   @media (max-height: 500px) {
     #shop .box { max-height: 88vh; padding: 12px; }
@@ -114,6 +119,9 @@
 #voyage article{width:min(92vw,480px);max-height:89vh;padding:14px;box-sizing:border-box;border-radius:26px;background:#fff6dc;color:#634929;box-shadow:0 6px #b48451,0 14px 50px #16334870;font:800 16px system-ui;overflow-y:auto;touch-action:pan-y}
 #voyage header,#voyage .offer,#voyage footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
 #voyage header{font-size:19px;padding-left:6px;margin-bottom:9px}
+/* したへ スクロールしても × が きえない */
+#voyage article{--vp:14px}#voyage article:not(:has(.cavern))>header{position:sticky;top:calc(var(--vp) * -1);z-index:6;background:#fff6dc;margin:calc(var(--vp) * -1) calc(var(--vp) * -1) 5px;padding:var(--vp) var(--vp) 4px calc(var(--vp) + 6px)}
+.back{z-index:57;min-width:27px;text-align:center}
 #voyage button{padding:8px;border:none;border-radius:16px;min-width:44px;min-height:44px;font:800 16px system-ui;color:#644526;background:#fff;box-shadow:0 3px #d9bc8d;cursor:pointer}
 #voyage button.ok{background:#188467;color:white;box-shadow:0 3px #0e5a44}
 #voyage button:disabled{opacity:.45}
@@ -192,8 +200,9 @@
 #voyage .meter{background:#d1b98a;margin-top:6px;display:block;height:7px;border-radius:5px;overflow:hidden}
 #voyage .meter i{display:block;height:100%;background:#24896b}
 /* スマホ縦: みぎうえの かぞくの しるしに × が かくれない ように さげる */
-@media(max-width:619px) and (min-height:541px){#voyage{padding-top:104px;box-sizing:border-box}#voyage article{max-height:calc(100vh - 116px)}}
-@media(max-height:540px){#voyage article{padding:10px;max-height:94vh;width:min(80vw,570px)}#voyage .chart{width:min(64vh,58%);float:left;margin-right:10px}#voyage .offer{padding:4px;margin:5px}#voyage header{margin-bottom:4px}#voyage footer{margin-top:4px}#atlas{left:auto;right:12px;bottom:calc(var(--zb) + var(--cb)*2 + 28px)}}
+@media(max-width:900px) and (min-height:541px){#voyage{padding-top:104px;box-sizing:border-box}#voyage article{max-height:calc(100vh - 116px)}}
+@media(min-width:621px) and (max-width:900px) and (min-height:541px){#salon{padding-top:104px;box-sizing:border-box}#salon article{max-height:calc(100vh - 116px)}}
+@media(max-height:540px){#voyage article{--vp:10px;padding:10px;max-height:94vh;width:min(80vw,570px)}#voyage .chart{width:min(64vh,58%);float:left;margin-right:10px}#voyage .offer{padding:4px;margin:5px}#voyage header{margin-bottom:4px}#voyage footer{margin-top:4px}#atlas{left:auto;right:12px;bottom:calc(var(--zb) + var(--cb)*2 + 28px)}}
 #sea{position:fixed;inset:0;z-index:54;background:#0b2a55;touch-action:none}
 #sea[hidden],#sea section[hidden]{display:none}
 #sea canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
@@ -304,7 +313,7 @@ body:has(#voyage:not([hidden]),#sack:not([hidden]),#shop:not([hidden])) #tip{top
 <div id="shutter" hidden><button class="no" aria-label="やめる">×</button><button class="go" aria-label="とる">📸</button></div>
 <div id="meals" hidden><section role="dialog" aria-label="ごはん"></section></div>
 <div id="shop" hidden><div class="box"><div class="col sell"></div><div class="col buy"></div><div class="trade" hidden></div><button class="x">✖️</button></div></div>
-<script src="common.js?v=23"></script>
-<script type="module" src="shima/main.js?v=79"></script>
+<script src="common.js?v=25"></script>
+<script type="module" src="shima/main.js?v=80"></script>
 </body>
 </html>

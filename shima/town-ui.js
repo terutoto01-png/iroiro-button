@@ -1,18 +1,18 @@
 // 🎡 おまちの しまの がめん。しまと おなじ canvas に かく（on の あいだ main.js は しまを かかない）
-import * as R from './rules.js?v=54';
-import * as T from './town.js?v=7';
-import * as Art from './town-art.js?v=7';
-import * as More from './town-more.js?v=4';
-import { FIT, FIT_BACK, NEW_HAT, drawBalloon } from './town-wear.js?v=5';
-import { drawPet } from './mate-art.js?v=29';
-import { PETS, PET_WEAR } from './mates.js?v=29';
-import { wearSlot } from './garden.js?v=32';
-import * as Play from './town-play.js?v=6';
-import { furArt, itemIcon } from './art.js?v=38';
-import * as Ride from './town-ride.js?v=2';
-import { coinHTML } from './coin.js?v=30';
-import { forget, setView, stamp } from './draw.js?v=10';
-import { grass, treeCols } from './turn-art.js?v=27';
+import * as R from './rules.js?v=55';
+import * as T from './town.js?v=8';
+import * as Art from './town-art.js?v=8';
+import * as More from './town-more.js?v=5';
+import { FIT, FIT_BACK, NEW_HAT, drawBalloon } from './town-wear.js?v=6';
+import { drawPet } from './mate-art.js?v=30';
+import { PETS, PET_WEAR } from './mates.js?v=30';
+import { wearSlot } from './garden.js?v=33';
+import * as Play from './town-play.js?v=7';
+import { furArt, itemIcon } from './art.js?v=39';
+import * as Ride from './town-ride.js?v=3';
+import { coinHTML } from './coin.js?v=31';
+import { forget, setView, stamp } from './draw.js?v=11';
+import { grass, treeCols } from './turn-art.js?v=28';
 const S = 48, SAYS = ['きょうは いい ひだね', 'アイス たべた？', 'かんらんしゃ たのしいよ', 'かぐやさんは まいあさ かわるよ', 'ドーナツ だいすき！', 'おまちへ ようこそ', 'うえから しまが みえるよ', 'また あそびに きてね'];
 const NAME = Object.fromEntries(R.DEX.flatMap((g) => g.items));
 
@@ -21,7 +21,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
   const nav = document.querySelector('#town'), sheet = document.querySelector('#voyage article'), peers = new Map();
   let on = false, me = null, again = null, busy = 0, ride = null, sent = 0, press = null, mark = null, said = null, pick = '', top = false, food = null, rail = null, wait = null, pond = false, cast = null, spin = null, game = null, chug = 0, toots = [], flies = [], notes = [], lit = [], hops = [], tapped = [-1, 0], swipe = null;
   // ひろい がめんの あそびは、あそぶ ときに はじめて よみこむ（メモリの せつやく）
-  const LOAD = { shoot: () => import('./town-shoot.js?v=5'), bowl: () => import('./town-bowl.js?v=4'), pizza: () => import('./town-pizza.js?v=4') }, mods = {};
+  const LOAD = { shoot: () => import('./town-shoot.js?v=6'), bowl: () => import('./town-bowl.js?v=5'), pizza: () => import('./town-pizza.js?v=5') }, mods = {};
   const load = async (k) => { try { return (mods[k] ||= await LOAD[k]()); } catch { notice('つながりを たしかめて もういちど'); return null; } };
   const frame = (title) => { wipe(); ui.frame('town', title); sheet.querySelector('header button').onclick = shut; }, shut = () => { wipe(); ui.close(); }, wipe = () => { for (const c of sheet.querySelectorAll('canvas')) c.width = c.height = 0; }; // まえの えを すぐ かえす
   const say = (a, o = {}) => send({ t: 'town', a, ...(me && { x: +me.x.toFixed(2), y: +me.y.toFixed(2) }), ...ware(me), ...o }), ware = (q) => ({ ...(q?.k >= 0 && { k: q.k, g: q.g }), ...(q?.b >= 0 && { b: q.b }) }); // カートと ふうせんも おぼえて おく
@@ -78,7 +78,9 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
   // おるごーる（とけいに あわせるので、いっしょに のると おなじ きょくが きこえる）
   const TUNE = [72, 76, 79, 84, 79, 76, 74, 77, 81, 79, 0, 76, 72, 76, 79, 83, 81, 77, 76, 74, 71, 72, 0, 0], BASS = [48, 55, 55, 50, 57, 57, 48, 55, 55, 43, 55, 50], hz = (n) => 440 * 2 ** ((n - 69) / 12); let beat = -1;
   function tune() { const b = Math.floor(now() / 290); if (b === beat) return; beat = b; const a = TUNE[b % 24], d = BASS[b % 12]; if (a) sound.tone(hz(a), 0.4, 'triangle', 0.075); sound.tone(hz(d), 0.22, 'sine', b % 3 ? 0.03 : 0.06); }
-  function leave() { if (spin) { say('off'); spin = null; [me.x, me.y] = T.doorOf('merry'); stop(); show(true); return sound.chime(); } if (rail) { const at = T.landing(rail, now()); say('off'); rail = null; [me.x, me.y] = at; stop(); bar(); return sound.chime(); } if (!ride) return; say('off'); ride = null; const q = who(id); if (q) [me.x, me.y] = T.doorOf('wheel'); show(true); sound.chime(); }
+  let gotOff = null; // おりた ばしょ。サーバーの へんじ（pos）が おくれて きても、そのあと えらんだ いきさきを けさない
+  function leave() { getOff(); if (me) gotOff = { x: me.x, y: me.y, t: performance.now() }; }
+  function getOff() { if (spin) { say('off'); spin = null; [me.x, me.y] = T.doorOf('merry'); stop(); show(true); return sound.chime(); } if (rail) { const at = T.landing(rail, now()); say('off'); rail = null; [me.x, me.y] = at; stop(); bar(); return sound.chime(); } if (!ride) return; say('off'); ride = null; const q = who(id); if (q) [me.x, me.y] = T.doorOf('wheel'); show(true); sound.chime(); }
 
   // ---- 🏎️ カート・🎈 ふうせん・🎹 ピアノ ----
   const HORN = [[392, 494], [880, 1175], [196, 165], [659, 880], [523, 784], [147, 110]];
@@ -151,7 +153,7 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     }
     if (m.a === 'far') { const was = on || again; close(); if (was) notice('🏝️ しまに もどったよ'); return; }
     if (!on) return;
-    if (m.a === 'pos') { me.x = m.x; me.y = m.y; stop(); return; }
+    if (m.a === 'pos') { const o = gotOff; gotOff = null; if (o && performance.now() - o.t < 5000 && Math.hypot(m.x - o.x, m.y - o.y) < 0.3) return; me.x = m.x; me.y = m.y; stop(); return; }
     if (m.a === 'shoot') { busy = 0; if (!m.ok) return notice(m.why === 'short' ? 'おかねが たりないよ' : 'もうすこし ちかくへ'); shut(); stop(); press = null; const made = (k, M) => { forget(); game = M[k + 'Game']({ balls: T.BALLS, sound, emoji, done: (n) => { bar(); say('prize', { n }); } }); show(true); sound.chime(); }; if (mods[m.g]) made(m.g, mods[m.g]); else load(m.g).then((M) => { if (on && !game && M) made(m.g, M); }); return; }
     if (m.a === 'prize') { if (!game) return; if (!m.ok) { quitGame(); return notice('🎁 けいひんは かばんを みてね'); } game.prize(m); if (m.n) sound.yay(); return bar(); }
     if (m.a === 'star') { me.g = m.g; let n = 0; for (let k = 0; k < 8; k++) n += m.g >> k & 1; sound.tone(hz([72, 74, 76, 79, 81, 84, 86, 88][n - 1]), 0.3, 'triangle', 0.18); sound.tone(hz([76, 79, 81, 84, 86, 88, 91, 93][n - 1]), 0.4, 'triangle', 0.12, 0.09); me.cheer = performance.now(); return notice('⭐ あと ' + (8 - n) + 'こ'); }
@@ -246,5 +248,10 @@ export function townView({ state, bag, send, notice, sound, now, id, emoji, who,
     if (t - painter < 33) return; painter = t; const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = shown === 'pet' ? '#dff3d0' : '#ffe3ec'; g.fillRect(0, 0, 440, 250); g.fillStyle = shown === 'pet' ? '#b9dfa0' : '#f3b9cc'; g.beginPath(); g.ellipse(220, 218, 150, 26, 0, 0, 7); g.fill();
     if (shown === 'pet') { const Q = kit.pet(id); if (Q) drawPet(g, { ...Q, h: pick }, 210, 218, { t, k: 4.6, wag: 1 }); return; } g.translate(220, 214); g.scale(3.5, 3.5); kit.person(g, 0, 0, id, 0, 1, false, t, [wearSlot(pick), pick]);
   }
-  return { goTown, home, close, paint, down, drag, up: (pid) => { if (swipe === pid) swipe = null; if (press?.pid === pid) press = null; }, tick, message, resume() { if (again) send({ t: 'town', a: 'in', ...again }); }, nav, get on() { return on; }, get ride() { return ride || game; }, get spin() { return spin; }, get game() { return game; }, get rail() { return rail; }, get pond() { return pond; }, get cast() { return cast; }, get me() { return me; }, visit, peers, screenOf: (x, y) => { const q = cam(); return [(x * S - q.cx) * q.Z + q.SW / 2, (y * S - q.cy) * q.Z + q.SH / 2]; } };
+  // 🏠: のって いる・あそんで いる ものを ひとつ もどす（する ことが なければ false）
+  function back(run) {
+    if (!on || !me || !(game || rail || pond || ride || spin || me.k >= 0)) return false; if (!run) return true;
+    if (game?.kind === 'pizza') { if (!game.baking || game.ready) { game = null; show(true); } } else if (game) { if (game.over) quitGame(); else game.stop(); } else if (rail || ride || spin) leave(); else if (pond) { quitPond(); bar(); } else say('kart', { k: -1 }); return true;
+  }
+  return { goTown, home, back, close, paint, down, drag, up: (pid) => { if (swipe === pid) swipe = null; if (press?.pid === pid) press = null; }, tick, message, resume() { if (again) send({ t: 'town', a: 'in', ...again }); }, nav, get on() { return on; }, get ride() { return ride || game; }, get spin() { return spin; }, get game() { return game; }, get rail() { return rail; }, get pond() { return pond; }, get cast() { return cast; }, get me() { return me; }, visit, peers, screenOf: (x, y) => { const q = cam(); return [(x * S - q.cx) * q.Z + q.SW / 2, (y * S - q.cy) * q.Z + q.SH / 2]; } };
 }

@@ -1,6 +1,6 @@
 // 🍕 ピザづくり の がめん（あそぶ ときだけ よみこむ）。ぐを えらんで、ピザを おすと のる
-import { TAU, box, dot, line, oval, poly } from './draw.js?v=10';
-import { TOPS, drawPizza, topping } from './town-more.js?v=4';
+import { TAU, box, dot, line, oval, poly } from './draw.js?v=11';
+import { TOPS, drawPizza, topping } from './town-more.js?v=5';
 const BAKE = 2600;
 export function pizzaGame({ max, sound, changed }) {
   let v = '', pick = 0, bake = 0, out = 0, pop = 0; const b36 = (f) => Math.max(0, Math.min(35, Math.round(f * 17.5 + 17.5))).toString(36);
