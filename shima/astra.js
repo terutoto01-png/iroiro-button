@@ -22,7 +22,7 @@ import {
   SKY,
 } from './astra-world.js?v=3';
 import { MISSIONS, nameOf } from './astra-stars.js?v=1';
-import { createMissions } from './astra-missions.js?v=1';
+import { createMissions } from './astra-missions.js?v=2';
 
 export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   const root = document.createElement('div');

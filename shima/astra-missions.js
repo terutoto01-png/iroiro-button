@@ -632,7 +632,7 @@ export function createMissions({ me, tile, pen, available, find, walk, halt, ton
         gap({ x, y }, m.home) < 9.5 &&
         !m.rocks.some((r) => gap(r, { x, y }) < 1.15),
       go(p, angle, far) {
-        for (const turn of [0, 0.5, -0.5, 1, -1]) {
+        for (const turn of m.q.mode === 'jump' ? [0, 0.4, -0.4] : [0, 0.5, -0.5, 1, -1]) {
           const x = p.x + Math.cos(angle + turn) * far,
             y = p.y + Math.sin(angle + turn) * far;
           if (this.free(x, y)) return Object.assign(p, { x, y });
