@@ -1,6 +1,6 @@
 // ほしぞらじまのパズル画面（その2）：はめこみ・引っこし・重さ・買い物・時計・しりとり・小さな事件・星座など。
 // どれも { draw(t), down, move, up, hint } を返す。hint は「つぎの正しい1手」で、👆の案内と自動テストが同じものを使う。
-import { solved, roomStep, hanoiNext, chainLink, clueOk } from './astra-world.js?v=3';
+import { solved, roomStep, hanoiNext, chainLink, clueOk } from './astra-world.js?v=4';
 
 const { sin, cos, PI, hypot, min, max, floor, round } = Math;
 const TAU = PI * 2;

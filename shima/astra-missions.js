@@ -1,7 +1,7 @@
 // ほしぞらじまの「島の上で動くお題」。看板まで行くと始まり、できると星が出る。
 // サーバーへ送るのは最後の「星を見つけた」だけで、途中の動きは自分の画面だけのもの。
 import { MISSIONS, nameOf } from './astra-stars.js?v=1';
-import { stars, zones, pass } from './astra-world.js?v=3';
+import { stars, zones, pass } from './astra-world.js?v=4';
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const pickOne = (n) => Math.floor(Math.random() * n);

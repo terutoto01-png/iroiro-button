@@ -13,6 +13,8 @@ import {
   canOpen,
   nextStar,
   puzzle,
+  islandTrails,
+  terraces,
   river,
   bridge,
   land,
@@ -20,9 +22,9 @@ import {
   water,
   gate,
   SKY,
-} from './astra-world.js?v=3';
+} from './astra-world.js?v=4';
 import { MISSIONS, nameOf } from './astra-stars.js?v=1';
-import { createMissions } from './astra-missions.js?v=2';
+import { createMissions } from './astra-missions.js?v=3';
 
 export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   const root = document.createElement('div');
@@ -76,7 +78,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   #astra .pz-controls button{font-size:15px;min-height:46px;margin:0;padding:0 16px;background:#1d2e5c}
   #astra .pz-controls button.gold{background:linear-gradient(#fff4a6,#ffbb55);color:#4d2d3e}
   #astra.talking footer,#astra.talking header,#astra.talking h2,#astra.intro-wait footer,#astra.intro-wait header,#astra.intro-wait h2,#astra.intro-open footer,#astra.intro-open header,#astra.intro-open h2,#astra.talking .goal,#astra.intro-open .goal{display:none}
-  #astra.talking .sheet{top:55%;left:50%;transform:translateX(-50%);width:min(520px,93%);padding:0;max-height:none;overflow:visible;background:none;border:none;box-shadow:none}
+  #astra.talking .sheet{top:55%;left:50%;transform:translate(-50%,min(0px,45dvh - 100% - max(10px,env(safe-area-inset-bottom))));width:min(520px,93%);padding:0;max-height:none;overflow:visible;background:none;border:none;box-shadow:none}
   #astra.talking .sheet button{font-size:15px;margin:4px 3px;padding:5px 12px}
   #astra.talking .sheet .x{position:absolute;right:5px;top:4px;background:#ebdfc9;color:#34315d;box-shadow:none;z-index:1;min-width:44px}
   #astra.talking .sheet p{position:relative;color:#27294b;font-size:clamp(16px,2.5vw,21px);margin:0 0 12px;padding:14px 15px 18px;background:#fff7e2;border-radius:30px;box-shadow:0 6px 0 #10132e55;line-height:1.45}
@@ -100,9 +102,13 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   #astra .pip p{margin:0;font-size:clamp(15px,2.6vw,19px);color:#fff7df;line-height:1.4}
   #astra .pip small{display:block;margin-top:4px;font-size:12px;color:#ffe39a}
   @keyframes astraBob{0%,48%,100%{transform:translateY(0)}22%{transform:translateY(-5px)}}
-  @media(orientation:landscape){#astra.talking .sheet{top:62%;left:46%;width:49%;max-width:570px;transform:translateY(-42%)}
+  @media(orientation:landscape){#astra.talking .sheet{top:62%;left:46%;width:49%;max-width:570px;transform:translateY(min(-42%,38dvh - 100% - max(10px,env(safe-area-inset-bottom))))}
   #astra.talking .sheet p:before{top:48%;bottom:auto;left:auto;right:99%;border:14px solid transparent;border-right:32px solid #fff7e2;transform:skewY(-15deg)}}
   @media(max-height:590px),(max-width:520px){#astra.talking .sheet p{padding:10px 8px;font-size:15px}#astra.talking .sheet button{font-size:13px;padding:4px 9px;min-width:42px}#astra .pictures{font-size:27px;gap:6px}}
+  @media(orientation:landscape) and (max-height:440px){
+    #astra.talking .sheet{left:45%;width:53%}
+    #astra.talking .sheet button{margin:3px 2px;padding:4px 7px}
+  }
   @media(prefers-reduced-motion:reduce){#astra .pictures span,#astra .new:after,#astra .pz-animal.cheer{animation:none}}
   </style><canvas aria-label="ほしぞらじま"></canvas><h2><small>ASTRA</small>ほしぞらじま</h2><header></header><footer aria-live="polite"></footer>`;
 
@@ -310,7 +316,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
         x1 = (w - cx) / zoom + 2,
         y0 = -cy / zoom - 2,
         y1 = (h - cy) / zoom + 2;
-      if (y0 >= 26 && land(x0, y0) && land(x1, y0) && land(x0, y1) && land(x1, y1)) return;
+      if (x0 >= 31 && x1 <= 142 && y0 >= 35 && y1 <= 118) return;
     }
     c.fillStyle = talking
       ? gradient(sea, h, '#48527d', '#1c3e68', '#0e2c4e', '#08172f')
@@ -773,7 +779,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   };
   const loadPuzzles = () => {
     if (puzzleMod) return Promise.resolve(puzzleMod);
-    puzzleModPromise ||= import('./astra-puzzles.js?v=3').then((m) => (puzzleMod = m));
+    puzzleModPromise ||= import('./astra-puzzles.js?v=4').then((m) => (puzzleMod = m));
     return puzzleModPromise;
   };
 
@@ -1574,41 +1580,119 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     scale = 16;
   terrain.width = W * scale;
   terrain.height = H * scale;
+  const trails = islandTrails();
+  const reserved = new Uint8Array(W * H);
+  for (const path of trails)
+    for (const { x, y } of path)
+      for (let j = -1; j <= 1; j++) reserved.fill(1, (y + j) * W + x - 1, (y + j) * W + x + 2);
+
+  function drawTerraces(g) {
+    for (const [left, right, top, height, stairs] of terraces) {
+      const lip = top - 0.5;
+      const rock = g.createLinearGradient(0, lip, 0, lip + height);
+      rock.addColorStop(0, '#63597d');
+      rock.addColorStop(0.55, '#403959');
+      rock.addColorStop(1, '#201f41');
+      for (let x = left; x <= right; x++) {
+        for (let j = top; j < top + height; j++) reserved[j * W + x] = 1;
+        if (river(x, top)) continue;
+        const u = x - 0.5;
+        if (stairs.includes(x)) {
+          g.fillStyle = '#47364a';
+          g.fillRect(u, lip, 1, height);
+          for (let j = 0; j < height * 4; j++) {
+            g.fillStyle = j % 2 ? '#c7a77e' : '#dbbf91';
+            g.fillRect(u, lip + j / 4, 1, 0.17);
+            g.fillStyle = '#ffe0a1';
+            g.fillRect(u, lip + j / 4, 1, 0.05);
+          }
+          continue;
+        }
+        g.fillStyle = '#09152d70';
+        g.fillRect(u, lip + height, 1, 0.19);
+        g.fillStyle = rock;
+        g.fillRect(u, lip, 1, height);
+        const f = random(x + top * W);
+        g.fillStyle = '#14193572';
+        g.beginPath();
+        g.moveTo(u, lip);
+        g.lineTo(u + 0.24 + f * 0.32, lip + height * 0.48);
+        g.lineTo(u + f * 0.3, lip + height);
+        g.lineTo(u, lip + height);
+        g.fill();
+        g.fillStyle = '#a190ac5e';
+        g.fillRect(u + 0.78, lip + 0.15, 0.1, height * f * 0.47);
+        g.fillStyle = top < 60 ? '#7393af' : '#45918a';
+        g.fillRect(u, lip, 1, 0.19);
+        g.fillStyle = top < 60 ? '#c6d7e0' : '#a5d4a4';
+        g.fillRect(u, lip, 1, 0.06);
+        g.fillStyle = top < 60 ? '#87a6bd' : '#438777';
+        g.beginPath();
+        g.ellipse(x, lip + 0.12, 0.38, 0.1 + f * 0.19, 0, 0, tau);
+        g.fill();
+      }
+    }
+  }
+
   function build() {
     const g = terrain.getContext('2d');
     g.scale(scale, scale);
+    g.translate(0.5, 0.5);
+    const wet = (x, y) => river(x, y) || water(x, y);
+    // 境界をマスの辺の中点どうしで結ぶ。角は丸めても、マスの中心は判定と一致する。
+    const dry = (x, y) => land(x, y) && !wet(x, y);
+    const banks = new Path2D(), shore = new Path2D(), planks = [];
+    function edge(path, inside, x, y) {
+      const a = inside(x, y), b = inside(x + 1, y);
+      const c = inside(x + 1, y + 1), d = inside(x, y + 1);
+      if (a === b && b === c && c === d) return;
+      if (a !== b) {
+        path.moveTo(x + 0.5, y);
+        if (b !== c) path.quadraticCurveTo(x + 0.5, y + 0.5, x + 1, y + 0.5);
+        else if (a !== d) path.quadraticCurveTo(x + 0.5, y + 0.5, x, y + 0.5);
+        else path.lineTo(x + 0.5, y + 1);
+      }
+      if (c !== d && (a === b || (a !== d && b !== c))) {
+        path.moveTo(x + 0.5, y + 1);
+        path.quadraticCurveTo(x + 0.5, y + 0.5, x + (a !== d ? 0 : 1), y + 0.5);
+      }
+      if (a === b && c === d) {
+        path.moveTo(x, y + 0.5);
+        path.lineTo(x + 1, y + 0.5);
+      }
+    }
+    const deep = g.createRadialGradient(83, 79, 1, 83, 79, 10);
+    deep.addColorStop(0, '#123868');
+    deep.addColorStop(0.6, '#145685');
+    deep.addColorStop(1, '#197a9c');
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
-        const landHere = land(x, y),
-          stream = y >= 25 && river(x, y);
-        if (!landHere && !dock(x, y)) continue;
+        if (y >= 24) {
+          edge(shore, y >= 124 ? dry : land, x, y);
+          if (y < 124) edge(banks, wet, x, y);
+        }
+        if (!land(x, y) && !dock(x, y)) continue;
         const z = zoneAt(x, y),
           sand = y >= 25 && (!land(x + 2, y) || !land(x - 2, y) || !land(x, y + 2) || !land(x, y - 2));
-        const wood = dock(x, y) || (stream && bridge(y));
-        g.fillStyle = wood ? '#704543' : stream || water(x, y) ? '#173c5e' : sand ? '#585c75' : zones[z].color;
+        const pool = wet(x, y);
+        g.fillStyle = pool ? deep : sand ? '#746880' : zones[z].color;
         g.fillRect(x - 0.5, y - 0.5, 1.03, 1.03);
-        if (wood) {
-          g.fillStyle = '#b98862';
-          for (let j = 0; j < 3; j++) g.fillRect(x - 0.5, y - 0.5 + j / 3, 0.96, 0.28);
-        } else if (stream || water(x, y)) {
-          g.fillStyle = '#7ad8e845';
-          g.fillRect(x - 0.28, y + sin(x * y) * 0.3, 0.54, 0.055);
-        } else {
-          const road =
-            y >= 25 &&
-            ((y >= 42 &&
-              y <= 115 &&
-              [38, 84, 130].some((i) => Math.abs(x - i - 1.8 * sin(((y - 42) * Math.PI) / 18)) < 0.94)) ||
-              (x >= 38 &&
-                x <= 130 &&
-                [42, 79, 115].some((i) => Math.abs(y - i - 1.35 * sin(((x - 38) * Math.PI) / 23)) < 0.9)) ||
-              (x === 84 && y > 115));
-          if (road) {
-            g.fillStyle = '#d4bd8d6b';
+        if (dock(x, y) || bridge(x, y)) {
+          planks.push([x, y]);
+        } else if (pool) {
+          const seed = x + y * W;
+          if (random(seed) > 0.72) {
+            const v = y + (random(seed + 20) - 0.5) * 0.5;
+            g.lineWidth = 0.075;
+            g.lineCap = 'round';
+            g.strokeStyle = random(seed + 17) > 0.82 ? '#ffedafad' : '#9debff99';
             g.beginPath();
-            g.ellipse(x, y, 0.49, 0.39, 0, 0, tau);
-            g.fill();
+            g.moveTo(x - 0.35, v);
+            g.quadraticCurveTo(x - 0.17, v + 0.12, x, v);
+            g.quadraticCurveTo(x + 0.17, v + 0.12, x + 0.35, v);
+            g.stroke();
           }
+        } else {
           g.fillStyle = random(x + y * W) > 0.5 ? '#ffe7a624' : '#080e2444';
           for (let j = 0; j < 2; j++) {
             const v = x + y * W + j * 488;
@@ -1618,17 +1702,39 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
           }
         }
       }
-    // 湖の岸と夜の静かな水面
-    for (const [r, color] of [
-      [1.08, '#8a7e77'],
-      [1.03, '#64b8c8'],
-      [1, '#184266'],
-      [0.84, '#102d4d'],
+    // 水際と橋も地形キャッシュに描き、毎フレームの処理は増やさない。
+    g.lineCap = 'round';
+    for (const [path, width, color] of [
+      [shore, 0.54, '#336285'], [shore, 0.12, '#a1dedd'],
+      [banks, 0.86, '#288ca2'], [banks, 0.46, '#52b8bd'], [banks, 0.12, '#bff4df'],
     ]) {
-      g.fillStyle = color;
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke(path);
+    }
+    // 先に岸、次に歩ける道、最後に石段と橋。水際に道が埋もれない順に重ねる。
+    for (const path of trails) {
       g.beginPath();
-      g.ellipse(84, 79, 7.6 * r, 5.8 * r, 0, 0, tau);
-      g.fill();
+      g.moveTo(path[0].x, path[0].y);
+      for (const { x, y } of path) g.lineTo(x, y);
+      g.lineJoin = 'round';
+      g.lineWidth = 0.74;
+      g.strokeStyle = '#424958';
+      g.stroke();
+    }
+    g.fillStyle = '#948975';
+    for (const path of trails)
+      for (const { x, y } of path) {
+        g.beginPath();
+        g.ellipse(x, y, 0.39, 0.32, random(y * W + x) - 0.5, 0, tau);
+        g.fill();
+      }
+    drawTerraces(g);
+    for (const [x, y] of planks) {
+      g.fillStyle = '#704543';
+      g.fillRect(x - 0.5, y - 0.5, 1, 1);
+      g.fillStyle = '#c69162';
+      for (let j = 0; j < 3; j++) g.fillRect(x - 0.5, y - 0.5 + j / 3, 0.96, 0.28);
     }
   }
 
@@ -1636,6 +1742,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   const BUCKET = 16;
   const BW = Math.ceil(W / BUCKET),
     BH = Math.ceil(H / BUCKET);
+  build();
   const clear = Object.entries(MISSIONS).flatMap(([i, q]) => {
     const s = stars[i],
       cups = Array.from({ length: q.cups || 0 }, (_, k) => [(k - (q.cups - 1) / 2) * 2, -2]);
@@ -1650,9 +1757,11 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     if (
       !land(x, y) ||
       water(x, y) ||
+      river(x, y + 0.65) ||
       river(x, y) ||
-      [38, 84, 130].some((a) => Math.abs(a - x) < 1.8) ||
-      [42, 79, 115].some((a) => Math.abs(a - y) < 1.6) ||
+      bridge(x, y) ||
+      reserved[Math.round(y) * W + Math.round(x)] ||
+      (Math.abs(x - 130) < 5 && y > 72 && y < 79) ||
       stars.some((p) => distance(p, { x, y }) < 2) ||
       clear.some((p) => distance(p, { x, y }) < 1.4) ||
       zones.some((p) => distance(p, { x, y }) < 3.4) ||
@@ -1932,6 +2041,82 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     return { x: 84 + (4 - solvedCloud) * 3.2, y: 4.5 + solvedCloud * 1.4 };
   }
 
+  function waterfall(lit) {
+    return makeSprite('falls-' + lit, 410, 286, (g) => {
+      g.translate(205, 268);
+      function shape(color, d) {
+        g.fillStyle = color;
+        g.fill(new Path2D(d));
+      }
+      function pool(x, y, w, h, color) {
+        g.fillStyle = color;
+        g.beginPath();
+        g.ellipse(x, y, w, h, 0, 0, tau);
+        g.fill();
+      }
+      pool(0, -68, 163, 41, '#123e68');
+      pool(0, -72, 150, 36, '#238bb0');
+      pool(0, -69, 128, 27, '#55c6cd');
+      // 水の両脇に重なる岩棚と苔。手前ほど低く描く。
+      for (const side of [-1, 1]) {
+        g.save();
+        g.scale(side, 1);
+        for (let j = 0; j < 4; j++) {
+          g.save();
+          g.translate(120 + [8, 38, -12, 21][j] + side * 13, -153 + j * 28);
+          g.scale(1 - j * 0.09, 1 - j * 0.1);
+          shape('#1b2441', 'M-55 6 L-48 -59 L-20 -83 L38 -78 L53 -40 L61 5 L8 19 Z');
+          shape('#454265', 'M-48 -59 L-20 -83 L39 -76 L19 -23 L-4 11 L-55 6 Z');
+          shape('#626080', 'M-48 -59 L-20 -83 L5 -68 L-18 -12 L-27 -50 Z');
+          shape('#24616a', 'M-54 -58 Q-45 -94 5 -86 Q47 -89 49 -63 Q16 -68 11 -47 L-2 -62 Q-25 -49 -54 -58');
+          shape('#62aa96', 'M-53 -62 Q-27 -105 44 -72 Q6 -78 -8 -65 Z');
+          for (let k = 0; k < 5; k++) {
+            const u = random(80 * side + 15 * j + k) * 63 - 29;
+            pool(u, -78 + sin(k * 7) * 5, 3, 3, k % 2 ? '#ffcd91' : '#e5cfff');
+          }
+          g.restore();
+        }
+        g.restore();
+      }
+      const flow = g.createLinearGradient(0, -232, 0, -55);
+      for (const [t, col] of [[0, '#ccfff1'], [0.17, '#6cdbeb'], [0.63, '#3285c4'], [1, '#b3f9fa']])
+        flow.addColorStop(t, col);
+      g.save();
+      g.translate(23, 0);
+      g.scale(lit ? 1.16 : 0.8, 1);
+      shape(flow, 'M-51 -230 Q3 -244 78 -228 C48 -204 64 -172 38 -143 Q24 -114 62 -57 L-111 -57 C-68 -118 -83 -158 -62 -184 Q-48 -207 -51 -230');
+      shape('#e4fffbb0', 'M-51 -230 Q-44 -201 -62 -184 Q-77 -164 -74 -119 Q-68 -164 -50 -182 Q-25 -207 -27 -230 Z');
+      shape('#e4fffba1', 'M22 -232 Q25 -200 4 -165 Q-13 -136 5 -85 Q-5 -135 17 -163 Q43 -202 39 -232 Z');
+      shape('#a2efffd1', 'M-21 -166 Q-54 -118 -72 -59 L-47 -59 Q-43 -106 -21 -166');
+      pool(13, -229, 65, 7, '#d5fff6');
+      g.restore();
+      for (let i = 0; i < 26; i++) {
+        const u = (i - 12.5) * (lit ? 8 : 5.5);
+        pool(u, -55 - random(i + 17) * 10, 15, 5 + random(i + 8) * 10, i % 3 ? '#c6f8fa' : '#eefeff');
+      }
+      for (let j = 0; j < 3; j++) {
+        g.strokeStyle = '#b5fff5a6';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(0, -61, 83 + j * 23, 12 + j * 6, 0, 0.25, 2.88);
+        g.stroke();
+      }
+      if (lit) {
+        g.save();
+        g.translate(0, -65);
+        g.scale(1, 0.72);
+        for (const [i, col] of ['#ff8597','#ffc174','#fff6a3','#81efc2','#91c9ff','#c4a2ff'].entries()) {
+          g.strokeStyle = col;
+          g.lineWidth = 7;
+          g.beginPath();
+          g.arc(0, 0, 155 - i * 6, Math.PI, tau);
+          g.stroke();
+        }
+        g.restore();
+      }
+    });
+  }
+
   function landmark(z) {
     const x = z.x * tile,
       y = z.y * tile;
@@ -2005,25 +2190,24 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       return;
     }
     if (z.i === 5) {
-      // にじの たき：58解決で滝が流れ、虹がかかる
-      const flowing = restored(5);
-      for (let i = 0; i < 10; i++) {
-        const u = x - 116 + i * 25;
-        oval(u, y - 78, 24, 62, '#303f63');
-        if (flowing) {
-          c.fillStyle = i % 2 ? '#a6f4ff' : '#5bcfea';
-          c.fillRect(u - 12, y - 112, 25, 122);
-          oval(u, y + sin(time * 6 + i) * 4, 23, 14, '#e3ffff');
-        }
+      const lit = restored(5);
+      c.drawImage(waterfall(lit), x - 205, y - 268);
+      // 流れの筋と飛沫だけを動かす。
+      c.beginPath();
+      for (let i = 0; i < (lit ? 25 : 14); i++) {
+        const t = (time * 0.92 + random(i)) % 1;
+        const u = x + 39 - t * 38 + (random(i + 111) - 0.5) * (lit ? 115 : 62);
+        const v = y - 216 + t * 145;
+        c.moveTo(u, v);
+        c.lineTo(u - 2, v + 5 + 13 * t);
       }
-      if (flowing) {
-        for (let j = 0; j < 5; j++) {
-          c.strokeStyle = ['#ff7d90', '#ffc767', '#fcff9d', '#75edd2', '#92a6ff'][j];
-          c.lineWidth = 6;
-          c.beginPath();
-          c.arc(x, y - 30, 150 - j * 7, Math.PI, tau);
-          c.stroke();
-        }
+      c.lineWidth = 2;
+      c.strokeStyle = '#edffff9c';
+      c.stroke();
+      for (let i = 0; i < (lit ? 20 : 10); i++) {
+        const t = (time * 1.3 + random(i + 88)) % 1;
+        const u = x + (random(i + 34) - 0.5) * (lit ? 165 : 100) * (1 + t * 0.38);
+        oval(u, y - 55 - sin(Math.PI * t) * (11 + random(i) * 25), 2, 2, '#e0fffbe0');
       }
       return;
     }
@@ -2110,21 +2294,27 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       else if (p.z === 2 || p.z === 1) poly('#104754a1', x - r, y, x, y - 2 * r, x + r, y);
       else oval(x, y, r * 0.66, r * 0.5, '#ffe7a666');
     }
+    const compact = zoom < 3.35;
+    const shortNames = ['なぎさ', 'みずうみ', 'もり', 'たに', 'いりえ', 'たき', 'やま', 'てんもんだい', 'どうくつ', 'くも'];
+    const px = X(me.x);
+    let py = Y(me.y);
     for (const z of zones) {
       const x = X(z.x),
         y = Y(z.y),
         open = visited.has(z.i) || (z.i === 9 && count >= 60);
-      icon(z.i === 9 && !open ? '🔒' : z.icon, x, y - 14, 27);
+      // 現在地が地名と重なる場合だけ、印を地名の上へ逃がす。
+      if (Math.abs(px - x) < (compact ? 46 : 84) && Math.abs(py - y - 13) < 23) py = y - 8;
+      icon(z.i === 9 && !open ? '🔒' : z.icon, x, y - 14, compact ? 21 : 27);
       label(
-        (open ? '✦ ' : '') + z.name + ' ' + regionCount(z.i) + '/10',
+        (open ? '✦ ' : '') + (compact ? shortNames[z.i] : z.name + ' ' + regionCount(z.i) + '/10'),
         x,
         y + 13,
         clamp(zoom * 2.45, 10, 14),
         open ? '#1a5a68' : '#151e45dc',
       );
     }
-    oval(X(me.x), Y(me.y), 10, 10, 'white');
-    oval(X(me.x), Y(me.y), 7, 7, '#ff594a');
+    oval(px, py, 7, 7, 'white');
+    oval(px, py, 5, 5, '#ff594a');
   }
 
   let away = 0;
@@ -2383,7 +2573,8 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     move(dt);
     nextScene();
     sea = talking ? h * (w > h ? 0.46 : 0.33) : 0;
-    zoom = overview ? Math.min((w - 18) / W, (h - 145) / H) : clamp(unit / 16.5, 29, 53);
+    const shortMap = h < 600 && w > h;
+    zoom = overview ? Math.min((w - 18) / W, (h - (shortMap ? 116 : 145)) / H) : clamp(unit / 16.5, 29, 53);
     // 5問目のあと：カメラが場所のまんなかへ行き、光が戻るのを見せて、自分の所へ帰る
     const eye = { x: me.x, y: me.y };
     if (reveal) {
@@ -2400,7 +2591,15 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       }
       if (a > 3.8) reveal = null;
     }
-    if (!overview && area === 1) zoom *= 1 - 0.31 * clamp((18 - distance(zones[1], eye)) / 7, 0, 1);
+    // 横長画面でも到着地点からクジラ・滝の上端までを収める。
+    if (!overview && area === 1) {
+      const lakeZoom = Math.min(zoom * 0.69, (h * 0.595 - 28) / 11.5);
+      zoom += (lakeZoom - zoom) * clamp((18 - distance(zones[1], eye)) / 7, 0, 1);
+    }
+    if (!overview && area === 5) {
+      const fallsZoom = Math.min(zoom, (h * 0.5 - 26) / 6.2);
+      zoom += (fallsZoom - zoom) * clamp((12 - distance(zones[5], eye)) / 7, 0, 1);
+    }
     cx = w / 2 - (overview ? 84 : eye.x) * zoom;
     cy = overview ? (h - 10) / 2 - 72 * zoom : (h + sea) * 0.5 - 10 - eye.y * zoom;
     if (!overview && !talking && area === 1) cy += clamp((14 - distance(zones[1], eye)) / 5, 0, 1) * h * 0.095;
@@ -2420,10 +2619,9 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       c.fillRect(0, 0, w, h);
       frozen = true;
     }
-    if (overview && time < until) label(hint, w / 2, h - 97, 14);
+    if (overview && time < until) label(hint, w / 2, shortMap ? 21 : h - 88, shortMap ? 12 : 14);
   }
 
-  build();
   root.probe = () => ({ me, path, missions, busy: pending !== null || reveal || nextGo, area, count, found, X, Y }); // 自動テストの入口
   document.body.append(root);
   ui();

@@ -7,6 +7,12 @@ import {
   stage,
   route,
   pass,
+  islandTrails,
+  terraces,
+  bridge,
+  river,
+  water,
+  land,
   puzzle,
   solved,
   canOpen,
@@ -35,6 +41,53 @@ test('all 100 stars and ten gates reachable from lake start, including clouds af
   }
   assert.equal(pass(84, 12, 59), false);
   assert.equal(pass(84, 12, 60), true);
+});
+
+test('mountain stream connects the falls, lake and sea, with walkable crossings', () => {
+  const pending = [[40, 42]], seen = new Set();
+  let sea = false;
+  for (const [x, y] of pending) {
+    const key = x + ',' + y;
+    if (seen.has(key)) continue;
+    if (!land(x, y)) sea = true;
+    if (!river(x, y) && !water(x, y)) continue;
+    seen.add(key);
+    assert.equal(pass(x, y, 100), bridge(x, y), key);
+    pending.push([x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]);
+  }
+  for (const key of ['130,76', '84,79', '59,125']) assert.ok(seen.has(key), key);
+  assert.ok(sea);
+  for (const z of zones.slice(0, 9)) {
+    const dest = gate(z);
+    if (z.i !== 1) assert.deepEqual(route(start, dest, 0).at(-1), dest);
+  }
+});
+
+test('mainland paths join all gates on foot, using stairs and bridges', () => {
+  const paths = islandTrails();
+  const roads = new Set();
+  for (const path of paths) {
+    for (const [i, { x, y }] of path.entries()) {
+      assert.ok(pass(x, y, 0), 'blocked road ' + [x, y]);
+      if (river(x, y) || water(x, y)) assert.ok(bridge(x, y));
+      if (i) assert.equal(Math.abs(path[i - 1].x - x) + Math.abs(path[i - 1].y - y), 1);
+      roads.add(x + ',' + y);
+    }
+  }
+  const pending = [start];
+  for (const { x, y } of pending) {
+    if (!roads.delete(x + ',' + y)) continue;
+    pending.push({ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 });
+  }
+  assert.equal(roads.size, 0, 'disconnected trail');
+  for (const z of zones.slice(0, 9)) {
+    const g = gate(z);
+    assert.ok(paths.flat().some(p => p.x === g.x && p.y === g.y), z.name);
+  }
+  for (const [left, right, top, height, stairs] of terraces)
+    for (let y = top; y < top + height; y++)
+      for (let x = left; x <= right; x++)
+        assert.equal(pass(x, y, 0), stairs.includes(x), 'cliff ' + [x, y]);
 });
 
 test('all 50 area puzzles (and 10 sky puzzles) have valid solution and unsolved initial state', () => {
@@ -170,8 +223,10 @@ test('legacy save with k=5..8 already found can still reach 100 stars', () => {
   while (game.count < 100) {
     const next = stars.find((s) => canOpen(s, game.found, game.count));
     assert.ok(next, `legacy save stuck at count=${game.count}`);
+    const before = game.count;
     send(0, 'move', { x: next.x, y: next.y });
     send(0, 'find', { i: next.id, answer: puzzle(next)?.sample });
+    assert.equal(game.count, before + 1, 'blocked legacy star ' + next.id);
   }
   assert.equal(game.count, 100);
 });

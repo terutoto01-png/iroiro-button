@@ -1,7 +1,7 @@
 // アストラの ほしぞらじま：パズルの枠と、光・音・水のパズル（タップ＆ドラッグ両対応・音がなくても解ける）
-import { DIRS8, DIRS4, traceLighthouse, tracePipe, traceCrystal, solved } from './astra-world.js?v=3';
+import { DIRS8, DIRS4, traceLighthouse, tracePipe, traceCrystal, solved } from './astra-world.js?v=4';
 import { nameOf } from './astra-stars.js?v=1';
-import { LESSONS } from './astra-lessons.js?v=1';
+import { LESSONS } from './astra-lessons.js?v=2';
 
 const TAU = Math.PI * 2;
 const { sin, cos, PI } = Math;

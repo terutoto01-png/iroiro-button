@@ -57,26 +57,101 @@ export const zoneAt = (x, y) =>
       ][y < 61 + 3 * Math.sin(x * 0.19) + 2 * Math.cos(x * 0.32) ? 0 : y < 98 + 4 * Math.cos(x * 0.14) ? 1 : 2][
         x < 61 + 2 * Math.sin(y * 0.13) ? 0 : x < 107 + 2 * Math.sin(y * 0.13) ? 1 : 2
       ];
-export const river = (x, y) =>
-  Math.abs(x - 61 - 2 * Math.sin(y * 0.13)) < 1.55 || Math.abs(x - 107 - 2 * Math.sin(y * 0.13)) < 1.55;
-export const bridge = (y) => [42, 79, 115].some((v) => Math.abs(v - y) <= 1);
-export const water = (x, y) => Math.hypot((x - 84) / 7.6, (y - 79) / 5.8) < 1;
-export function land(x, y) {
-  if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
-  if (y < 25) return Math.hypot((x - 84) / 23, (y - 12) / 11) < 1;
-  return (
-    Math.pow((x - 84) / 79, 4) + Math.pow((y - 79) / 54, 4) <
-    1 + 0.18 * Math.sin(x * 0.18) * Math.cos(y * 0.18) + 0.11 * Math.cos(x * 0.31 + y * 0.2) + 0.08 * Math.sin(y * 0.48)
-  );
+// 描画・経路探索・サーバーの移動判定で同じマスを使う。
+const GROUND = 1, STREAM = 2, LAKE = 4, BRIDGE = 8, CLIFF = 16;
+// 左端、右端、上端、高さ、石段の列。段をずらして山裾と海岸の丘を作る。
+export const terraces = [
+  [22, 32, 45, 1, [27]], [33, 39, 44, 2, [37, 38]], [42, 55, 44, 1, [49]],
+  [23, 31, 56, 2, [27]], [32, 42, 55, 2, [37, 38]],
+  [68, 78, 49, 1, [72]], [79, 88, 50, 2, [84, 85]], [89, 103, 49, 1, [95]],
+  [112, 123, 55, 2, [118]], [124, 135, 56, 2, [130, 131]], [136, 145, 55, 2, [141]],
+  [122, 138, 74, 2, [124, 137]],
+  [25, 35, 95, 1, [29]], [36, 48, 96, 2, [38, 39, 46]], [49, 55, 95, 1, [52]],
+  [73, 78, 98, 1, [76]], [79, 90, 99, 1, [83, 84]], [91, 101, 98, 1, [96]],
+  [112, 124, 96, 2, [118]], [125, 134, 95, 2, [129, 130]], [135, 141, 96, 1, [139]],
+];
+const tiles = new Uint8Array(W * H);
+function tileAt(x, y) {
+  x = Math.round(x);
+  y = Math.round(y);
+  return x >= 0 && x < W && y >= 0 && y < H ? tiles[y * W + x] : 0;
 }
+export const river = (x, y) => !!(tileAt(x, y) & STREAM);
+export const bridge = (x, y) => !!(tileAt(x, y) & BRIDGE);
+export const water = (x, y) => !!(tileAt(x, y) & LAKE);
+export const land = (x, y) => !!(tileAt(x, y) & GROUND);
 export const dock = (x, y) => Math.abs(x - 84) <= 1 && y >= 130 && y <= 138;
 export function pass(x, y, n) {
-  return (
-    Number.isFinite(x) &&
-    Number.isFinite(y) &&
-    (dock(x, y) || (land(x, y) && !water(x, y) && (y < 25 ? n >= 60 : !river(x, y) || bridge(y))))
-  );
+  const t = tileAt(x, y);
+  return dock(x, y) || (!!(t & GROUND) && (y < 25 ? n >= 60 : !(t & (STREAM | LAKE | CLIFF)) || !!(t & BRIDGE)));
 }
+
+function buildIsland() {
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x;
+      const inside = (cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
+      if (y < 25) {
+        if (inside(84, 12, 23, 11)) tiles[i] = GROUND;
+        continue;
+      }
+      const coast = 1 + 0.18 * Math.sin(x * 0.18) * Math.cos(y * 0.18)
+        + 0.11 * Math.cos(x * 0.31 + y * 0.2) + 0.08 * Math.sin(y * 0.48);
+      if (((x - 84) / 79) ** 4 + ((y - 79) / 54) ** 4 >= coast) continue;
+      // 森の岬、山あいの湾、貝殻の入り江と南の河口
+      if (inside(4, 61, 18, 9) || inside(8, 101, 12, 13) || inside(55, 24, 11, 9)
+        || inside(163, 60, 16, 10) || inside(161, 98, 17, 9) || inside(147, 132, 11, 13)
+        || inside(60, 136, 11, 11) || inside(109, 135, 9, 9)) continue;
+      tiles[i] = GROUND;
+      if (inside(83, 79, 10.4, 6.55) || inside(89, 77, 5, 4) || inside(78, 81, 6, 4))
+        tiles[i] |= LAKE;
+    }
+  }
+
+  // 月の山の湧き水 → 虹の滝 → 星の湖 → なぎさ。各点の3番目は川幅の半分。
+  const course = [
+    [40, 42, 1.2], [41, 50, 1.2], [45, 55, 1.5], [54, 57, 1.6],
+    [62, 53, 1.4], [69, 54, 1.5], [77, 59, 1.8], [86, 59, 1.7],
+    [96, 56, 1.6], [105, 57, 2], [113, 62, 1.6], [124, 62, 1.8],
+    [132, 65, 1.5], [132, 71, 1.25], [131, 74, 1.6], [130, 76.5, 1.9], [125, 77.7, 1.35], [121, 77.5, 1.35],
+    [115, 75, 1.7], [106, 73, 1.8], [101, 74, 1.6], [95, 78, 1.8],
+    [91, 79, 2], [76, 79, 2], [68, 79, 1.8], [63, 83, 1.6],
+    [62, 90, 2], [67, 96, 2.2], [66, 100, 1.9], [61, 106, 1.8],
+    [63, 114, 2], [63, 119, 2.4], [59, 126, 3.6], [59, 131, 5],
+  ];
+  for (let i = 1; i < course.length; i++) {
+    const [a, b, r] = course[i - 1], [c, d, end] = course[i];
+    const steps = Math.ceil(Math.hypot(c - a, d - b) * 4);
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps, cx = a + (c - a) * t, cy = b + (d - b) * t, radius = r + (end - r) * t;
+      for (let y = Math.ceil(cy - radius); y <= cy + radius; y++)
+        for (let x = Math.ceil(cx - radius); x <= cx + radius; x++) {
+          const k = y * W + x;
+          if (tiles[k] === GROUND && (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2) tiles[k] |= STREAM;
+        }
+    }
+  }
+  for (const [left, right, top, height, stairs] of terraces)
+    for (let y = top; y < top + height; y++)
+      for (let x = left; x <= right; x++)
+        if (!stairs.includes(x) && !river(x, y)) tiles[y * W + x] |= CLIFF;
+
+  // 滝つぼの左右に張り出す岩。描画の下に歩き込ませない。
+  for (let y = 76; y <= 78; y++)
+    for (let x = 126; x <= 134; x++)
+      if (!river(x, y)) tiles[y * W + x] |= CLIFF;
+
+  // 橋は両岸まで届くよう、渡る方向ごとに範囲を指定。
+  for (const [cx, cy, rx, ry] of [
+    [54, 57, 1, 2], [85, 59, 1, 2], [118, 62, 1, 2], [132, 68, 3, 1],
+    [124, 78, 0, 2], [111, 74, 1, 2], [69, 79, 1, 2], [65, 94, 4, 1], [63, 115, 4, 1],
+  ]) {
+    for (let y = cy - ry; y <= cy + ry; y++)
+      for (let x = cx - rx; x <= cx + rx; x++)
+        tiles[y * W + x] |= BRIDGE;
+  }
+}
+buildIsland();
 
 const offsets = [
   [0, 10],
@@ -164,6 +239,27 @@ export function route(from, to, n, avoid = []) {
   const path = [];
   for (let j = closest; j !== a; j = prev[j]) path.push({ x: j % W, y: Math.floor(j / W) });
   return path.reverse();
+}
+
+// 道の途中もプレイヤーと同じ経路探索を通す。岸から離した中継点を置く。
+export function islandTrails() {
+  return [
+    [[38,42],[38,40],[55,40],[69,40],[69,42],[84,42],[101,42],[101,44],[115,44],[115,42],[130,42]],
+    [[38,42],[38,56],[38,79],[38,97],[38,115]],
+    [[84,42],[85,51],[85,59],[85,70],[84,70]],
+    [[130,42],[130,58],[136,58],[136,68],[137,68],[137,77],[137,80],[130,80],[130,79]],
+    [[38,79],[56,79],[58,76],[69,76],[69,82],[72,82]],
+    [[84,70],[76,70],[76,72],[69,72],[69,82],[72,82],[72,85],[76,85],[76,87],[84,87],
+      [92,87],[92,84],[96,84],[96,81],[111,81],[111,71],[96,71],[96,72],[92,72],[92,70],[84,70]],
+    [[111,81],[111,80],[124,80],[130,80]],
+    [[124,80],[124,72]], [[129,68],[137,68]],
+    [[84,87],[84,100],[84,115],[84,130]], [[130,79],[130,96],[130,115]],
+    [[38,115],[63,115],[84,115],[102,115],[102,117],[117,117],[117,115],[130,115]],
+  ].map(([first, ...points]) => {
+    const path = [{ x: first[0], y: first[1] }];
+    for (const [x, y] of points) path.push(...route(path.at(-1), { x, y }, 0));
+    return path;
+  });
 }
 
 // --- 場所ごとのパズル定義（50問）＋ 答え合わせ solved() ---
