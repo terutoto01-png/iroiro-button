@@ -145,11 +145,14 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     c.fill();
   }
 
-  // パフォーマンス対策：光の円（halo）は事前焼き込みスプライトを再利用し、毎フレームのグラデーション生成を避ける
+  // パフォーマンス対策：光の円・絵文字・ラベル・木などの静的飾りは事前焼き込みスプライトを再利用
   // 5問目を解いた直後は、まだ変わる前の景色を見せてから 光を戻す
   let reveal = null;
   const restored = (z) => areaRestored(z, found) && !(reveal?.z === z && time < reveal.t + 1.5);
   const glowCache = new Map();
+  const emojiCache = new Map();
+  const labelCache = new Map();
+  const decorCache = new Map();
   function glowSprite(hex) {
     const keyCol = hex.slice(0, 7);
     let sp = glowCache.get(keyCol);
@@ -169,6 +172,32 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   function halo(x, y, r, color) {
     c.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
   }
+  function makeSprite(keyName, w0, h0, draw) {
+    let sp = decorCache.get(keyName);
+    if (sp) return sp;
+    sp = document.createElement('canvas');
+    sp.width = w0;
+    sp.height = h0;
+    draw(sp.getContext('2d'));
+    decorCache.set(keyName, sp);
+    return sp;
+  }
+  // 毎フレーム同じグラデーションを作らないようキャッシュ
+  const whaleBodyGrad = c.createLinearGradient(0, -38, 0, 36);
+  whaleBodyGrad.addColorStop(0, '#8de3d3');
+  whaleBodyGrad.addColorStop(0.38, '#409eaf');
+  whaleBodyGrad.addColorStop(0.75, '#275d8a');
+  whaleBodyGrad.addColorStop(1, '#1a3e6c');
+  const whaleBellyGrad = c.createLinearGradient(0, 8, 0, 38);
+  whaleBellyGrad.addColorStop(0, '#fff3cf');
+  whaleBellyGrad.addColorStop(1, '#c7dfd2');
+  const shadowWhaleGrad = c.createLinearGradient(0, -38, 0, 36);
+  shadowWhaleGrad.addColorStop(0, '#644d8a');
+  shadowWhaleGrad.addColorStop(0.5, '#2b2050');
+  shadowWhaleGrad.addColorStop(1, '#151232');
+  const sailGrad = c.createLinearGradient(0, -96, 0, -16);
+  sailGrad.addColorStop(0, '#fff0c2');
+  sailGrad.addColorStop(1, '#ffb265');
   function star(x, y, r, color, n = 4) {
     c.beginPath();
     c.fillStyle = color;
@@ -275,30 +304,47 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
         c.fill();
       }
     }
+    // 湖まわりなど画面全域が陸地で覆われているときは、見えない海とさざ波をスキップ
+    if (!talking && !overview) {
+      const x0 = -cx / zoom - 2,
+        x1 = (w - cx) / zoom + 2,
+        y0 = -cy / zoom - 2,
+        y1 = (h - cy) / zoom + 2;
+      if (y0 >= 26 && land(x0, y0) && land(x1, y0) && land(x0, y1) && land(x1, y1)) return;
+    }
     c.fillStyle = talking
       ? gradient(sea, h, '#48527d', '#1c3e68', '#0e2c4e', '#08172f')
       : gradient(0, h, '#0b1936', '#122c52', '#0a1b38');
     c.fillRect(0, sea, w, h - sea);
-    // 夜の海面のさざ波（軽量本数）
-    for (let i = 0; i < 110; i++) {
-      const d = random(i + 271),
-        y = sea + d * (h - sea);
-      const x = random(i + 230) * w + sin(t + i) * 5;
-      oval(x, y, 3 + random(i + 538) * u * 0.032, 0.7 + d * 0.7, i % 3 ? '#7ad8e835' : '#ffe39a2a');
+    // 夜の海面のさざ波（色ごとに1回のパスへバッチ化）
+    for (let passIdx = 0; passIdx < 2; passIdx++) {
+      c.fillStyle = passIdx ? '#ffe39a2a' : '#7ad8e835';
+      c.beginPath();
+      for (let i = passIdx; i < 54; i += 2) {
+        const d = random(i + 271),
+          y = sea + d * (h - sea);
+        const x = random(i + 230) * w + sin(t + i) * 5;
+        const rx = 3 + random(i + 538) * u * 0.032,
+          ry = 0.7 + d * 0.7;
+        c.moveTo(x + rx, y);
+        c.ellipse(x, y, rx, ry, 0, 0, tau);
+      }
+      c.fill();
     }
     if (talking) {
-      for (let j = 0; j < 2; j++)
-        for (let i = 0; i < 24; i++) {
-          const d = i / 24,
-            x = (j ? 0.81 : 0.19) * w + sin(t * 2 + i * 8) * u * 0.03;
-          oval(
-            x,
-            sea + d * (h - sea) * 0.85,
-            u * (0.018 + 0.055 * random(i + 23)) * (1 - d),
-            1.4,
-            j ? '#9ce8f552' : '#ffe89c66',
-          );
+      for (let j = 0; j < 2; j++) {
+        c.fillStyle = j ? '#9ce8f552' : '#ffe89c66';
+        c.beginPath();
+        for (let i = 0; i < 20; i++) {
+          const d = i / 20,
+            x = (j ? 0.81 : 0.19) * w + sin(t * 2 + i * 8) * u * 0.03,
+            y = sea + d * (h - sea) * 0.85,
+            rx = u * (0.018 + 0.055 * random(i + 23)) * (1 - d);
+          c.moveTo(x + rx, y);
+          c.ellipse(x, y, rx, 1.4, 0, 0, tau);
         }
+        c.fill();
+      }
     }
   }
 
@@ -379,12 +425,19 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     g.fill();
     g.stroke();
     g.restore();
-    // 本体（絵本カラー）
-    const bodyGrad = g.createLinearGradient(0, -38, 0, 36);
-    bodyGrad.addColorStop(0, '#8de3d3');
-    bodyGrad.addColorStop(0.38, '#409eaf');
-    bodyGrad.addColorStop(0.75, '#275d8a');
-    bodyGrad.addColorStop(1, '#1a3e6c');
+    // 本体（絵本カラー・キャッシュ済みグラデーション）
+    let bodyGrad = whaleBodyGrad;
+    let bellyGrad = whaleBellyGrad;
+    if (ctxOverride) {
+      bodyGrad = g.createLinearGradient(0, -38, 0, 36);
+      bodyGrad.addColorStop(0, '#8de3d3');
+      bodyGrad.addColorStop(0.38, '#409eaf');
+      bodyGrad.addColorStop(0.75, '#275d8a');
+      bodyGrad.addColorStop(1, '#1a3e6c');
+      bellyGrad = g.createLinearGradient(0, 8, 0, 38);
+      bellyGrad.addColorStop(0, '#fff3cf');
+      bellyGrad.addColorStop(1, '#c7dfd2');
+    }
     g.fillStyle = bodyGrad;
     g.strokeStyle = '#c1ebd9';
     g.lineWidth = 1.6;
@@ -396,9 +449,6 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     g.fill();
     g.stroke();
     // お腹
-    const bellyGrad = g.createLinearGradient(0, 8, 0, 38);
-    bellyGrad.addColorStop(0, '#fff3cf');
-    bellyGrad.addColorStop(1, '#c7dfd2');
     g.fillStyle = bellyGrad;
     g.beginPath();
     g.moveTo(-33, 17);
@@ -439,14 +489,17 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     g.stroke();
     g.restore();
 
-    // 見つけた星1つごとに体の光点が1つ増える
-    g.fillStyle = '#fff4b0';
-    for (let i = 0; i < 100; i++) {
-      if (!fnd || !fnd[i]) continue;
-      const [bx, by] = bodyStars[i];
-      const r = 1.15 + 0.45 * sin(t * 2.5 + i);
+    // 見つけた星1つごとに体の光点が1つ増える（1回のパスにバッチ化して高速描画）
+    if (cnt > 0 && fnd) {
+      g.fillStyle = '#fff4b0';
       g.beginPath();
-      g.arc(bx, by, r, 0, tau);
+      for (let i = 0; i < 100; i++) {
+        if (!fnd[i]) continue;
+        const [bx, by] = bodyStars[i];
+        const r = 1.15 + 0.45 * sin(t * 2.5 + i);
+        g.moveTo(bx + r, by);
+        g.arc(bx, by, r, 0, tau);
+      }
       g.fill();
     }
     // 6つの大きな星は節目（3・8・15・25・40・60）で灯り、線で結ばれる
@@ -484,7 +537,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     c.translate(x, y);
     c.scale(scale, scale);
     c.rotate(0.04 * sin(time * 2.2 + 1));
-    const g = gradient(-38, 36, '#644d8a', '#2b2050', '#151232');
+    const g = shadowWhaleGrad;
     // 尾びれ
     c.save();
     c.translate(-46, -2);
@@ -557,20 +610,43 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   }
 
   function tree(x, y, i) {
-    oval(x, y, 39, 13, '#0a142e66');
-    c.fillStyle = '#33243e';
-    c.fillRect(x - 7, y - 62, 14, 62);
-    for (let j = 0; j < 3; j++) {
-      const a = y - 36 - j * 23,
-        r = 42 - j * 7;
-      oval(x, a, r, r * 0.7, '#0d2239');
-      oval(x, a - 7, r, r * 0.64, ['#11354c', '#184b5f', '#256c78'][j]);
-      oval(x - 10, a - 14, r * 0.5, r * 0.24, '#79d6c635');
-    }
-    if (i % 2 === 0) {
-      const b = x + 18 * sin(i * 31);
-      star(b, y - 58, 4.5, '#ffeaa0');
-    }
+    const lit = i % 2 === 0;
+    const sp = makeSprite(lit ? 'tree1' : 'tree0', 112, 128, (g) => {
+      g.translate(56, 110);
+      g.fillStyle = '#0a142e66';
+      g.beginPath();
+      g.ellipse(0, 0, 39, 13, 0, 0, tau);
+      g.fill();
+      g.fillStyle = '#33243e';
+      g.fillRect(-7, -62, 14, 62);
+      for (let j = 0; j < 3; j++) {
+        const a = -36 - j * 23,
+          r = 42 - j * 7;
+        g.fillStyle = '#0d2239';
+        g.beginPath();
+        g.ellipse(0, a, r, r * 0.7, 0, 0, tau);
+        g.fill();
+        g.fillStyle = ['#11354c', '#184b5f', '#256c78'][j];
+        g.beginPath();
+        g.ellipse(0, a - 7, r, r * 0.64, 0, 0, tau);
+        g.fill();
+        g.fillStyle = '#79d6c635';
+        g.beginPath();
+        g.ellipse(-10, a - 14, r * 0.5, r * 0.24, 0, 0, tau);
+        g.fill();
+      }
+      if (lit) {
+        g.fillStyle = '#ffeaa0';
+        g.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4,
+            d = k % 2 ? 1.3 : 4.5;
+          k ? g.lineTo(14 + sin(a) * d, -58 - cos(a) * d) : g.moveTo(14 + sin(a) * d, -58 - cos(a) * d);
+        }
+        g.fill();
+      }
+    });
+    c.drawImage(sp, x - 56, y - 110);
   }
 
   const me = { ...start, face: 1, wk: 0 },
@@ -1026,8 +1102,13 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     say('out');
     root.remove();
     // iPad は画面から外しただけだと絵の置き場がしばらく残るので、大きさを0にして手放す
-    for (const v of [canvas, terrain, ...glowCache.values()]) v.width = v.height = 0;
+    for (const v of [canvas, terrain, ...glowCache.values(), ...decorCache.values()]) v.width = v.height = 0;
+    for (const e of emojiCache.values()) e.cv.width = e.cv.height = 0;
+    for (const l of labelCache.values()) l.cv.width = l.cv.height = 0;
     glowCache.clear();
+    decorCache.clear();
+    emojiCache.clear();
+    labelCache.clear();
     leave();
   }
   function resume() {
@@ -1584,61 +1665,193 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   }
 
   function icon(s, x, y, size) {
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = size + 'px "Apple Color Emoji","Segoe UI Emoji",system-ui';
-    c.fillStyle = '#fff';
-    c.fillText(s, x, y);
+    const bucket = Math.min(144, Math.max(24, Math.ceil(size / 12) * 12));
+    const k = s + '@' + bucket;
+    let ent = emojiCache.get(k);
+    if (!ent) {
+      if (emojiCache.size > 110) {
+        const firstKey = emojiCache.keys().next().value;
+        const old = emojiCache.get(firstKey);
+        old.cv.width = old.cv.height = 0;
+        emojiCache.delete(firstKey);
+      }
+      const cv = document.createElement('canvas');
+      const g = cv.getContext('2d');
+      const px = bucket * 1.5;
+      g.font = px + 'px "Apple Color Emoji","Segoe UI Emoji",system-ui';
+      const mw = Math.ceil(g.measureText(s).width);
+      const cw = Math.max(Math.ceil(px * 1.35), mw + 12);
+      const ch = Math.ceil(px * 1.35);
+      cv.width = cw;
+      cv.height = ch;
+      g.font = px + 'px "Apple Color Emoji","Segoe UI Emoji",system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#fff';
+      g.fillText(s, cw / 2, ch / 2 + px * 0.04);
+      ent = { cv, w: cw / 1.5, h: ch / 1.5, bucket };
+      emojiCache.set(k, ent);
+    }
+    const sc = size / ent.bucket;
+    const dw = ent.w * sc,
+      dh = ent.h * sc;
+    c.drawImage(ent.cv, x - dw / 2, y - dh / 2, dw, dh);
   }
   function label(s, x, y, size = 14, color = '#0e1939e0') {
-    c.font = '800 ' + size + 'px system-ui';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    const l = c.measureText(s).width + 20;
-    c.fillStyle = color;
-    c.beginPath();
-    c.roundRect(x - l / 2, y - size * 0.96, l, size * 1.92, 14);
-    c.fill();
-    c.fillStyle = '#fff7e0';
-    c.fillText(s, x, y);
+    const sz = Math.round(size);
+    const k = s + '|' + sz + '|' + color;
+    let ent = labelCache.get(k);
+    if (!ent) {
+      if (labelCache.size > 48) {
+        const firstKey = labelCache.keys().next().value;
+        const old = labelCache.get(firstKey);
+        old.cv.width = old.cv.height = 0;
+        labelCache.delete(firstKey);
+      }
+      const cv = document.createElement('canvas');
+      const g = cv.getContext('2d');
+      const sc = 1.5;
+      g.font = '800 ' + sz + 'px system-ui';
+      const lw = Math.ceil(g.measureText(s).width + 20);
+      const lh = Math.ceil(sz * 1.92);
+      cv.width = Math.ceil(lw * sc);
+      cv.height = Math.ceil(lh * sc);
+      g.scale(sc, sc);
+      g.fillStyle = color;
+      g.beginPath();
+      g.roundRect(0, 0, lw, lh, 14);
+      g.fill();
+      g.font = '800 ' + sz + 'px system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#fff7e0';
+      g.fillText(s, lw / 2, lh / 2);
+      ent = { cv, w: lw, h: lh };
+      labelCache.set(k, ent);
+    }
+    c.drawImage(ent.cv, x - ent.w / 2, y - ent.h / 2, ent.w, ent.h);
   }
 
   function ornament({ x, y, z, i }) {
     const X0 = x * tile,
       Y0 = y * tile,
       r = 10 + random(i + 1000) * 16;
-    c.save();
-    c.translate(X0, Y0);
-    if (distance({ x, y }) < 1.8) c.globalAlpha = 0.4;
+    const fade = distance({ x, y }) < 1.8;
+    if (fade) {
+      c.save();
+      c.globalAlpha = 0.4;
+    }
     if ((z === 2 || z === 1) && i % 3) {
-      c.scale(r / 34, r / 34);
-      tree(0, 0, i);
+      const k = r / 34;
+      const sp = makeSprite(i % 2 === 0 ? 'tree1' : 'tree0', 112, 128, (g) => {
+        g.translate(56, 110);
+        g.fillStyle = '#0a142e66';
+        g.beginPath();
+        g.ellipse(0, 0, 39, 13, 0, 0, tau);
+        g.fill();
+        g.fillStyle = '#33243e';
+        g.fillRect(-7, -62, 14, 62);
+        for (let j = 0; j < 3; j++) {
+          const a = -36 - j * 23,
+            rr = 42 - j * 7;
+          g.fillStyle = '#0d2239';
+          g.beginPath();
+          g.ellipse(0, a, rr, rr * 0.7, 0, 0, tau);
+          g.fill();
+          g.fillStyle = ['#11354c', '#184b5f', '#256c78'][j];
+          g.beginPath();
+          g.ellipse(0, a - 7, rr, rr * 0.64, 0, 0, tau);
+          g.fill();
+          g.fillStyle = '#79d6c635';
+          g.beginPath();
+          g.ellipse(-10, a - 14, rr * 0.5, rr * 0.24, 0, 0, tau);
+          g.fill();
+        }
+        if (i % 2 === 0) {
+          g.fillStyle = '#ffeaa0';
+          g.beginPath();
+          for (let q = 0; q < 8; q++) {
+            const a = (q * Math.PI) / 4,
+              d = q % 2 ? 1.3 : 4.5;
+            q ? g.lineTo(14 + sin(a) * d, -58 - cos(a) * d) : g.moveTo(14 + sin(a) * d, -58 - cos(a) * d);
+          }
+          g.fill();
+        }
+      });
+      c.drawImage(sp, X0 - 56 * k, Y0 - 110 * k, 112 * k, 128 * k);
     } else if (z === 3) {
-      oval(0, 0, r * 0.73, 6, '#100c2455');
-      oval(0, -r * 0.65, r * 0.32, r * 0.68, '#f4e6b8');
-      oval(0, -r * 1.3, r, r * 0.75, i % 2 ? '#d66470' : '#df9850');
-      for (const a of [-0.6, 0, 0.6]) oval(r * a, -r * (1.67 - a * a), r * 0.17, r * 0.15, '#fffad3');
+      const k = r / 20;
+      const sp = makeSprite(i % 2 ? 'mush1' : 'mush0', 68, 72, (g) => {
+        g.translate(34, 62);
+        g.fillStyle = '#100c2455';
+        g.beginPath();
+        g.ellipse(0, 0, 14.6, 6, 0, 0, tau);
+        g.fill();
+        g.fillStyle = '#f4e6b8';
+        g.beginPath();
+        g.ellipse(0, -13, 6.4, 13.6, 0, 0, tau);
+        g.fill();
+        g.fillStyle = i % 2 ? '#d66470' : '#df9850';
+        g.beginPath();
+        g.ellipse(0, -26, 20, 15, 0, 0, tau);
+        g.fill();
+        g.fillStyle = '#fffad3';
+        for (const a of [-0.6, 0, 0.6]) {
+          g.beginPath();
+          g.ellipse(20 * a, -20 * (1.67 - a * a), 3.4, 3, 0, 0, tau);
+          g.fill();
+        }
+      });
+      c.drawImage(sp, X0 - 34 * k, Y0 - 62 * k, 68 * k, 72 * k);
     } else if (z === 8 || z === 6) {
       const litCrystal = z === 8 && restored(8);
-      const a = z === 6 ? (restored(6) ? '#c9d7ee' : '#6c7da3') : litCrystal ? '#92f3ff' : '#4a7fa8';
-      poly(a, -r, 0, -r * 0.2, -r * 2.3, r * 0.6, -r * 0.6, r, 0);
-      poly('#2f2f6a', -r * 0.2, -r * 2.3, r * 0.6, -r * 0.6, r, 0, 0, 0);
-      if (litCrystal && i % 2 === 0) halo(0, -r * 1.3, r * 1.6, '#84f0ff');
+      const col = z === 6 ? (restored(6) ? '#c9d7ee' : '#6c7da3') : litCrystal ? '#92f3ff' : '#4a7fa8';
+      const k = r / 20;
+      const sp = makeSprite('cry_' + col, 64, 72, (g) => {
+        g.translate(32, 62);
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(-20, 0);
+        g.lineTo(-4, -46);
+        g.lineTo(12, -12);
+        g.lineTo(20, 0);
+        g.closePath();
+        g.fill();
+        g.fillStyle = '#2f2f6a';
+        g.beginPath();
+        g.moveTo(-4, -46);
+        g.lineTo(12, -12);
+        g.lineTo(20, 0);
+        g.lineTo(0, 0);
+        g.closePath();
+        g.fill();
+      });
+      c.drawImage(sp, X0 - 32 * k, Y0 - 62 * k, 64 * k, 72 * k);
+      if (litCrystal && i % 3 === 0) halo(X0, Y0 - r * 1.3, r * 1.5, '#84f0ff');
     } else if (z === 9) {
-      for (const k of [-1, 0, 1]) oval(k * r * 0.8, -r * (k ? 0 : 0.6), r, r * 0.7, '#e2e6fb');
+      const k = r / 20;
+      const sp = makeSprite('cloud', 96, 56, (g) => {
+        g.translate(48, 38);
+        g.fillStyle = '#e2e6fb';
+        for (const q of [-1, 0, 1]) {
+          g.beginPath();
+          g.ellipse(q * 16, -20 * (q ? 0 : 0.6), 20, 14, 0, 0, tau);
+          g.fill();
+        }
+      });
+      c.drawImage(sp, X0 - 48 * k, Y0 - 38 * k, 96 * k, 56 * k);
     } else {
       const icons = ['🐚🌴', '🌿🌷', '🍃🌲', '🍄🌱', '🪸🐚', '🌿🌼', '🪨🌲', '🌸🪻', '💎🪨', '🌷🌸'];
-      icon([...icons[z]][i % 2], 0, -r * 0.55, r * 1.48);
+      icon([...icons[z]][i % 2], X0, Y0 - r * 0.55, r * 1.48);
     }
-    if (count >= 8 && i % 4 === 0) icon('🌼', r, 0, 16);
-    if ((count >= 15 || (z === 2 && restored(2))) && i % (z === 2 && restored(2) ? 1 : 2) === 0) {
+    if (count >= 8 && i % 5 === 0) icon('🌼', X0 + r, Y0, 16);
+    if ((count >= 15 || (z === 2 && restored(2))) && i % (z === 2 && restored(2) ? 2 : 3) === 0) {
       const a = time + i;
-      const fx = r * sin(a),
-        fy = -30 + 14 * cos(a);
+      const fx = X0 + r * sin(a),
+        fy = Y0 - 30 + 14 * cos(a);
       halo(fx, fy, 11, '#ffed75');
-      oval(fx, fy, 2, 2, '#fffea1');
     }
-    c.restore();
+    if (fade) c.restore();
   }
 
   // 絵本の小さな帆船（湖の南岸そばに停泊）
@@ -1668,7 +1881,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     c.moveTo(-12, -8);
     c.lineTo(-12, -106);
     c.stroke();
-    c.fillStyle = gradient(-96, -16, '#fff0c2', '#ffb265');
+    c.fillStyle = sailGrad;
     c.strokeStyle = '#ffe39a';
     c.lineWidth = 1.6;
     c.beginPath();
@@ -1699,10 +1912,16 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     c.scale(k, k);
     whale(0, 0, 1);
     if (count >= 25) {
+      c.fillStyle = '#aefbff';
+      c.beginPath();
       for (let i = 0; i < 12; i++) {
         const f = (time * 0.62 + i / 12) % 1;
-        oval(-8 + (i % 2 ? 1 : -1) * 24 * f, -39 - 145 * f * (1 - f), 2, 3, '#aefbff');
+        const sx = -8 + (i % 2 ? 1 : -1) * 24 * f,
+          sy = -39 - 145 * f * (1 - f);
+        c.moveTo(sx + 2, sy);
+        c.ellipse(sx, sy, 2, 3, 0, 0, tau);
       }
+      c.fill();
     } else if (count < 3) oval(29, 4 + sin(time) * 2, 3, 5, '#74efff');
     c.restore();
   }
@@ -1718,14 +1937,17 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       y = z.y * tile;
     if (z.i === 1) {
       const lakeLit = restored(1);
-      for (let i = 0; i < (lakeLit ? 32 : 20); i++) {
-        oval(
-          x + sin(i * 7 + time * 0.21) * 198,
-          y + cos(i * 3) * 140,
-          14,
-          2,
-          lakeLit && i % 2 ? '#ffe99499' : '#8de8f058',
-        );
+      const ripN = lakeLit ? 26 : 18;
+      for (let p = 0; p < (lakeLit ? 2 : 1); p++) {
+        c.fillStyle = p ? '#ffe99499' : '#8de8f058';
+        c.beginPath();
+        for (let i = p; i < ripN; i += lakeLit ? 2 : 1) {
+          const rx = x + sin(i * 7 + time * 0.21) * 198,
+            ry = y + cos(i * 3) * 140;
+          c.moveTo(rx + 14, ry);
+          c.ellipse(rx, ry, 14, 2, 0, 0, tau);
+        }
+        c.fill();
       }
       if (lakeLit) {
         for (let i = 0; i < 8; i++) {
@@ -1912,7 +2134,24 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     c.rect(0, sea, w, h - sea);
     c.clip();
     c.imageSmoothingEnabled = true;
-    c.drawImage(terrain, X(-0.5), Y(-0.5), W * zoom, H * zoom);
+    // 可視範囲だけ切り出して転送（巨大地形テクスチャ全体のサンプリングを防ぐ）
+    const wx0 = Math.max(-0.5, -cx / zoom),
+      wx1 = Math.min(W - 0.5, (w - cx) / zoom);
+    const wy0 = Math.max(-0.5, (sea - cy) / zoom),
+      wy1 = Math.min(H - 0.5, (h - cy) / zoom);
+    if (wx1 > wx0 && wy1 > wy0) {
+      c.drawImage(
+        terrain,
+        (wx0 + 0.5) * scale,
+        (wy0 + 0.5) * scale,
+        (wx1 - wx0) * scale,
+        (wy1 - wy0) * scale,
+        X(wx0),
+        Y(wy0),
+        (wx1 - wx0) * zoom,
+        (wy1 - wy0) * zoom,
+      );
+    }
     if (overview) {
       mapView();
       c.restore();
@@ -2128,7 +2367,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       w = root.clientWidth;
       h = root.clientHeight;
       unit = Math.min(w, h);
-      const d = Math.min(2, devicePixelRatio, Math.sqrt(2600000 / Math.max(1, w * h)));
+      const d = Math.min(2, devicePixelRatio, Math.sqrt(1600000 / Math.max(1, w * h)));
       canvas.width = Math.round(w * d);
       canvas.height = Math.round(h * d);
       c.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
