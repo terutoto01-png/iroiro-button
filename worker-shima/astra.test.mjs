@@ -13,6 +13,7 @@ import {
   zoneAt,
   start,
 } from '../shima/astra-world.js';
+import { MISSIONS, NAMES, nameOf } from '../shima/astra-stars.js';
 import { progressSummary, extractFinders, bookDuration, BOOK_DURATION } from '../shima/astra-book.js';
 import { Astra } from './src/astra.js';
 
@@ -51,9 +52,33 @@ test('all 50 area puzzles (and 10 sky puzzles) have valid solution and unsolved 
     assert.equal(solved(s, ['0']), false);
     assert.equal(solved(s, [999]), false);
   }
-  // 複数解パズル（くもの にわ 水路 96）の左右両ルートが通ることも確認
-  const cloudPipe = stars[96];
-  assert.equal(solved(cloudPipe, [0, 0, 2, 1, 0, 0, 2, 0, 3]), true); // 右回り別解
+});
+
+test('every star has its own name, and all 40 island missions are laid out on walkable ground', () => {
+  assert.equal(new Set(stars.map(nameOf)).size, 100);
+  assert.equal(NAMES.flat().length, 100);
+  const world = stars.filter((s) => s.kind === 'world');
+  assert.equal(world.length, 40);
+  for (const s of world) {
+    const q = MISSIONS[s.id];
+    // 10 は 歩いて ひろうだけの さいしょの星
+    assert.ok(q && (q.how || s.id === 10), 'missing mission for ' + s.id);
+    assert.equal(puzzle(s), null);
+    for (const [x, y] of [...(q.at || []), ...(q.post ? [q.post] : [])]) {
+      const p = { x: s.x + x, y: s.y + y };
+      assert.ok(pass(p.x, p.y, 100), 'blocked spot in ' + s.id);
+      assert.deepEqual(route(s, p, 100).at(-1) ?? { x: s.x, y: s.y }, p, 'unreachable spot in ' + s.id);
+    }
+  }
+});
+
+test('the constellation of an area opens only after its last puzzle', () => {
+  for (const z of zones) {
+    const sky = stars[z.i * 10 + 9];
+    assert.equal(sky.kind, 'sky');
+    assert.equal(canOpen(sky, {}, 100), false);
+    assert.equal(canOpen(sky, { [sky.id - 1]: {} }, 100), true);
+  }
 });
 
 function setup(initialFound = null) {
@@ -114,6 +139,7 @@ test('sequential unlock, invalid answers rejected, reach 100 via open stars only
       send(0, 'find', { i: next.id, answer: p.init });
       send(0, 'find', { i: next.id, answer: [999] });
       send(0, 'find', { i: next.id, answer: 'invalid' });
+      assert.equal(ws[0].messages.at(-1).a, 'sync');
       assert.equal(game.count, n);
     }
     send(0, 'find', { i: next.id, answer: p?.sample });

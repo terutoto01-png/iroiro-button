@@ -63,7 +63,8 @@ export class Astra {
     const s = stars[m.i];
     if (!s || !canOpen(s, this.found, this.count) || Math.hypot(q.x - s.x, q.y - s.y) > 2)
       return reply({ a: 'sync', found: this.found });
-    if (!solved(s, m.answer)) return;
+    // 古い画面が残っていても止まらないよう、合わない答えには いまの星を返す
+    if (!solved(s, m.answer)) return reply({ a: 'sync', found: this.found });
     const who = { id, av: p.av };
     const found = { ...this.found, [m.i]: who };
     this.w.sql.exec("INSERT OR REPLACE INTO meta (k,v) VALUES ('astra',?)", JSON.stringify(found));

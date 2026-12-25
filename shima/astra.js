@@ -11,6 +11,7 @@ import {
   MILESTONES,
   areaRestored,
   canOpen,
+  nextStar,
   puzzle,
   river,
   bridge,
@@ -18,7 +19,10 @@ import {
   dock,
   water,
   gate,
-} from './astra-world.js?v=2';
+  SKY,
+} from './astra-world.js?v=3';
+import { MISSIONS, nameOf } from './astra-stars.js?v=1';
+import { createMissions } from './astra-missions.js?v=1';
 
 export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   const root = document.createElement('div');
@@ -34,7 +38,17 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   #astra button:active{transform:translateY(3px)}
   #astra button.gold{background:linear-gradient(#fff4a6,#ffbb55);color:#4d2d3e;border-color:#fff8cb;box-shadow:0 4px #bd6746,0 0 22px #ffbc4540}
   #astra output{display:flex;align-items:center;justify-content:center}
-  #astra h2{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);margin:0;width:auto;background:#0c1736d6;border:1px solid #ffe39a44;padding:6px 16px;border-radius:20px;white-space:nowrap;text-align:center;font:900 16px system-ui;line-height:1.25;text-shadow:0 2px 5px #070d20;pointer-events:none}
+  #astra h2{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);margin:0;width:auto;background:#0c1736d6;border:1px solid #ffe39a44;padding:6px 16px;border-radius:20px;white-space:nowrap;text-align:center;font:900 16px system-ui;line-height:1.25;text-shadow:0 2px 5px #070d20;cursor:pointer;touch-action:manipulation}
+  #astra .goal{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 62px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,92%);box-sizing:border-box;padding:7px 18px 9px;border-radius:20px;background:#fff7e2f2;color:#27294b;text-align:center;pointer-events:none;box-shadow:0 5px 0 #10132e55}
+  #astra .goal b{display:block;font-size:12px;color:#b5562f}
+  #astra .goal span{font-size:clamp(14px,2.3vw,18px);line-height:1.35}
+  #astra .list{display:grid;gap:5px;margin:8px 0 2px}
+  #astra .sheet .list button{display:flex;align-items:center;gap:9px;margin:0;padding:0 14px;min-height:44px;font-size:16px;text-align:left;background:#24346b;white-space:normal}
+  #astra .sheet .list button.got{background:#6a5426;color:#fff1b8}
+  #astra .sheet .list button.shut{opacity:.55}
+  #astra .list i{font-style:normal;min-width:24px;text-align:center}
+  #astra .turn{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #astra .turn b{font-size:18px}
   #astra h2 small{display:block;font:700 12px system-ui;letter-spacing:1px;color:#ffe694}
   @media(max-width:570px),(max-height:440px){#astra h2{display:none}#astra button,#astra output{padding:0 10px;font-size:13px}#astra footer{gap:4px}}
   #astra .sheet{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,94%);padding:16px;box-sizing:border-box;border:2px solid #ffe39a88;border-radius:28px;text-align:center;background:linear-gradient(#1b2956f7,#0d1430fa);box-shadow:0 14px 65px #050718b5;max-height:92%;overflow:auto;touch-action:pan-y}
@@ -44,7 +58,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   #astra .sheet .lit{box-shadow:0 0 18px gold;border:3px solid gold}
   #astra .sheet p{font-size:19px;margin:10px auto;white-space:pre-line}
   #astra .sheet .x{float:right;margin:0;min-width:44px}
-  #astra .sheet.puzzle-sheet{padding:12px 14px 14px;width:min(468px,95%)}
+  #astra .sheet.puzzle-sheet{padding:10px 14px 12px;width:min(620px,96%,calc((100dvh - 176px)*1.4 + 28px));min-width:min(300px,96%)}
   #astra .pz-head{display:flex;align-items:center;gap:10px;margin-bottom:8px;text-align:left}
   #astra .pz-animal{font-size:34px;line-height:1;flex:0 0 auto;display:inline-block}
   #astra .pz-animal.cheer{animation:astraCheer .4s ease-in-out infinite}
@@ -54,11 +68,14 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   #astra .pz-title b{display:block;font-size:clamp(14px,2.4vw,17px);color:#fff7e3;line-height:1.25}
   #astra .pz-head .x{float:none;flex:0 0 auto;background:#1e2c59;color:#fff6dc;min-height:44px;min-width:44px;padding:0}
   #astra .pz-stage{margin:2px 0}
-  #astra .pz-stage canvas{position:static;display:block;width:100%;max-width:420px;height:auto;margin:0 auto}
+  #astra .pz-stage canvas{position:static;display:block;width:100%;height:auto;margin:0 auto}
+  #astra .sheet .pz-note{margin:5px auto 0;min-height:22px;font-size:15px;line-height:22px;color:#ffe9b0}
+  #astra .pz-controls button.point{outline:4px solid #fff0a0;animation:astraBob 1s infinite}
   #astra .pz-controls{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px}
   #astra .pz-controls:empty{display:none}
-  #astra .pz-controls button{font-size:15px;min-height:44px;padding:0 16px;background:#1d2e5c}
-  #astra.talking footer,#astra.talking header,#astra.talking h2,#astra.intro-wait footer,#astra.intro-wait header,#astra.intro-wait h2,#astra.intro-open footer,#astra.intro-open header,#astra.intro-open h2{display:none}
+  #astra .pz-controls button{font-size:15px;min-height:46px;margin:0;padding:0 16px;background:#1d2e5c}
+  #astra .pz-controls button.gold{background:linear-gradient(#fff4a6,#ffbb55);color:#4d2d3e}
+  #astra.talking footer,#astra.talking header,#astra.talking h2,#astra.intro-wait footer,#astra.intro-wait header,#astra.intro-wait h2,#astra.intro-open footer,#astra.intro-open header,#astra.intro-open h2,#astra.talking .goal,#astra.intro-open .goal{display:none}
   #astra.talking .sheet{top:55%;left:50%;transform:translateX(-50%);width:min(520px,93%);padding:0;max-height:none;overflow:visible;background:none;border:none;box-shadow:none}
   #astra.talking .sheet button{font-size:15px;margin:4px 3px;padding:5px 12px}
   #astra.talking .sheet .x{position:absolute;right:5px;top:4px;background:#ebdfc9;color:#34315d;box-shadow:none;z-index:1;min-width:44px}
@@ -129,6 +146,9 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   }
 
   // パフォーマンス対策：光の円（halo）は事前焼き込みスプライトを再利用し、毎フレームのグラデーション生成を避ける
+  // 5問目を解いた直後は、まだ変わる前の景色を見せてから 光を戻す
+  let reveal = null;
+  const restored = (z) => areaRestored(z, found) && !(reveal?.z === z && time < reveal.t + 1.5);
   const glowCache = new Map();
   function glowSprite(hex) {
     const keyCol = hex.slice(0, 7);
@@ -205,7 +225,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
         }
       }
       c.restore();
-      const skyStars = areaRestored(7, found) ? 210 : 140;
+      const skyStars = restored(7) ? 210 : 140;
       for (let i = 1; i < skyStars; i++) {
         const x = random(i) * w,
           y = random(i + 451) * sea * 0.92;
@@ -219,7 +239,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
         my = sea * 0.52,
         r = Math.min(u * 0.043, sea * 0.175);
       halo(mx, my, 3.2 * r, '#ffe1ae');
-      if (areaRestored(6, found)) {
+      if (restored(6)) {
         c.strokeStyle = '#ffd79e77';
         c.lineWidth = 1.5;
         c.beginPath();
@@ -563,6 +583,41 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   sheet.hidden = true;
   root.append(sheet);
 
+  const goal = document.createElement('div');
+  goal.className = 'goal';
+  goal.hidden = true;
+  goal.append(document.createElement('b'), document.createElement('span'));
+  root.append(goal);
+  const missions = createMissions({
+    me,
+    tile: 42,
+    pen: { c, oval, star, halo, icon, label, poly },
+    available: (s) => available(s),
+    find: (s) => find(s),
+    walk: (p, avoid) => go(p, null, avoid),
+    halt() {
+      const moving = path.length > 0;
+      path = [];
+      job = null;
+      if (moving) moveNow();
+      return moving;
+    },
+    tone: (f, d) => {
+      try {
+        sound?.tone?.(f, d, 'sine', 0.13);
+      } catch {}
+    },
+    panel(name, text) {
+      const on = goal.hidden;
+      goal.hidden = !name;
+      if (name && text) {
+        goal.firstChild.textContent = '⭐ ' + name;
+        goal.lastChild.textContent = text;
+      }
+      if (on !== goal.hidden || !name) ui();
+    },
+  });
+
   let w,
     h,
     unit,
@@ -581,6 +636,9 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     path = [],
     job = null,
     moveAt = 0;
+  let last = '',
+    nextGo = null,
+    frozen = false;
   let hint = '',
     until = 0,
     story = -1,
@@ -639,7 +697,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   };
   const loadPuzzles = () => {
     if (puzzleMod) return Promise.resolve(puzzleMod);
-    puzzleModPromise ||= import('./astra-puzzles.js?v=2').then((m) => (puzzleMod = m));
+    puzzleModPromise ||= import('./astra-puzzles.js?v=3').then((m) => (puzzleMod = m));
     return puzzleModPromise;
   };
 
@@ -732,6 +790,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       } catch {}
     }
     cur.el.remove();
+    for (const v of cur.pages) v.width = v.height = 0;
     root.classList.remove('intro-wait', 'intro-open');
     if (mark) {
       if (cur.mode === 'intro') {
@@ -781,9 +840,14 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     if (epilogueOnly) meter.hidden = true;
     el.append(cv, hud, meter);
     root.append(el);
+    const pages = [cv];
     const render = mod.createBook(
       cv,
-      () => document.createElement('canvas'),
+      () => {
+        const v = document.createElement('canvas');
+        pages.push(v);
+        return v;
+      },
       () => ({ count, found }),
     );
     const audio = epilogueOnly ? null : new Audio(audioSrc);
@@ -794,6 +858,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     const startSec = epilogueOnly ? mod.BOOK_DURATION : 0;
     const state = {
       el,
+      pages,
       cv,
       render,
       mod,
@@ -946,6 +1011,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     if (opening) return closeOpening(true);
     if (pipEl) return clearPip();
     if (!sheet.hidden) return close();
+    if (missions.active) return missions.stop();
     if (overview || drawMode) {
       overview = drawMode = false;
       ui();
@@ -959,6 +1025,9 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     close();
     say('out');
     root.remove();
+    // iPad は画面から外しただけだと絵の置き場がしばらく残るので、大きさを0にして手放す
+    for (const v of [canvas, terrain, ...glowCache.values()]) v.width = v.height = 0;
+    glowCache.clear();
     leave();
   }
   function resume() {
@@ -969,6 +1038,8 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     pending = null;
     path = [];
     job = null;
+    reveal = nextGo = null;
+    missions.stop();
     if (!opening) root.classList.remove('intro-wait');
     close();
     ui();
@@ -981,7 +1052,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   // 大きな場面は、パズル・会話・絵本・歩いている途中には割りこまず、終わってから順に見せる
   const scenes = [];
   function nextScene() {
-    if (!scenes.length || !online || opening || pipEl || !sheet.hidden || path.length || pending !== null) return;
+    if (!scenes.length || !online || opening || pipEl || reveal || !sheet.hidden || path.length || pending !== null) return;
     scenes.shift()();
   }
 
@@ -1000,7 +1071,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
 
   function talkShadowWhale() {
     const solvedCloud = [94, 95, 96, 97].filter((i) => found[i]).length;
-    if (areaRestored(9, found)) {
+    if (restored(9)) {
       showReconcile();
       return;
     }
@@ -1039,6 +1110,8 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       visited.add(1);
       area = 1;
       peers.clear();
+      reveal = nextGo = null;
+      missions.stop();
       for (const [pid, p] of m.all) if (pid !== id) peers.set(pid, p);
       Object.assign(me, start);
       overview = false;
@@ -1071,8 +1144,14 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       area = zoneAt(me.x, me.y);
       ui();
       tell(zones[area].icon + ' ' + zones[area].name);
+      if (nextGo) {
+        const s = nextGo;
+        nextGo = null;
+        head(s);
+      }
     }
     if (m.a === 'sync') {
+      if (pending !== null && !m.found[pending]) tell('もういちど ためしてね');
       found = m.found;
       count = Object.keys(found).length;
       pending = null;
@@ -1091,22 +1170,25 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
         path = [];
       }
       if (!opening) bursts.push({ s, t: time, remote: m.who.id !== id });
+      if (m.who.id === id) last = s.kind;
       if (!opening) tell(m.who.av + '　★ ' + count + ' / 100');
       if (s.kind === 'sky') {
         memory = s.z;
         selected = -1;
         if (!opening) tell(shapes[s.z][1] + ' ' + shapes[s.z][0] + 'ざを みつけた！', 5);
       }
-      if (s.id === 98) {
-        scenes.push(showReconcile);
-      } else if (s.k === 8 && !opening) {
-        tell('✨ ' + zones[s.z].name + ' に ひかりが もどったよ！', 5);
-      }
+      if (s.k === 8 && !opening && area === s.z && !missions.active && !overview) {
+        reveal = { z: s.z, t: time, lit: false };
+        path = [];
+        job = null;
+      } else if (s.k === 8 && !opening) tell('✨ ' + zones[s.z].name + ' に ひかりが もどったよ！', 5);
+      if (s.id === 98) scenes.push(showReconcile);
       if (stage(count) > before) {
         story = stage(count);
         const hitMilestone = MILESTONES.find((v) => beforeCount < v && count >= v);
         if (hitMilestone && !opening) {
-          showMilestonePip(hitMilestone);
+          if (reveal) scenes.unshift(() => showMilestonePip(hitMilestone));
+          else showMilestonePip(hitMilestone);
         } else if (!opening) {
           tell('🐋 ' + steps[story][1], 5);
         }
@@ -1134,12 +1216,13 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       }
       ui();
     });
-    title.innerHTML = '<small>✦ ASTRA　★ ' + count + ' / 100</small>' + zones[area].name + '　' + regionCount(area) + '/10';
+    title.innerHTML = '<small>★ ' + count + ' / 100　☰ いちらん</small>' + zones[area].name + '　' + regionCount(area) + '/10';
     if (!online) {
       button(bar, 'つないで いるよ…', resume);
       return;
     }
     if (overview) {
+      button(bar, '⭐ いちらん', () => starList(area));
       button(bar, '🐋 みずうみへ', () => {
         overview = false;
         ui();
@@ -1193,7 +1276,10 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     }
     const talk = button(bar, '🐋 ' + count + '/100', () => whaleStory(stage(count)));
     if (read < stage(count)) talk.classList.add('new');
-    if (count < 100) button(bar, '⭐ さがす', guide, true);
+    if (missions.active) {
+      button(bar, '💡 おしえて', () => missions.guide(), true);
+      button(bar, 'やめる', () => missions.stop());
+    } else if (count < 100) button(bar, '⭐ さがす', guide, true);
     if (count >= 80)
       button(bar, '✧ せいざ', () => {
         drawMode = true;
@@ -1257,36 +1343,66 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       });
   }
 
-  function go(p, task = null) {
+  function go(p, task = null, avoid = []) {
     if (!online) return;
     if (p.y < 25 !== me.y < 25) {
       if (count < 60) return tell('★ 60 で くもの にわへ');
       return say('warp', { z: p.y < 25 ? 9 : 1 });
     }
-    path = route(me, p, count);
+    path = route(me, p, count, avoid);
     job = task;
     if (!path.length) arrive();
   }
-
-  function guide() {
-    const choices = stars.filter(available).sort((a, b) => distance(a) - distance(b));
-    let s;
-    if (count < 3) {
-      s = choices.find((p) => p.z === 1) || choices[0];
-    } else if (count >= 60 && !found[98] && !choices.some((p) => p.z === area)) {
-      // いまの場所が おわったら、くもの にわへ。黒いクジラとの なかなおりを さきに見せる
-      s = choices.find((p) => p.z === 9) || choices[0];
-    } else {
-      s = choices.find((p) => (p.z === 9) === (area === 9)) || choices[0];
+  // 星のある所（島の上のお題は、はじまりの立てふだ）へ向かう。雲の上と下は、ワープしてから続きを歩く
+  const spotOf = (s) => (s.kind === 'world' ? missions.postOf(s) : s);
+  function head(s) {
+    if (s.z !== area && (s.z === 9 || area === 9 || visited.has(s.z))) {
+      nextGo = s;
+      return say('warp', { z: visited.has(s.z) || s.z === 9 ? s.z : 1 });
     }
-    if (!s) return;
-    if ((s.z === 9) !== (area === 9)) {
-      say('warp', { z: s.z === 9 ? 9 : 1 });
-      return;
-    }
-    tell(zones[s.z].name + '　' + s.icon + ' を さがそう');
-    go(s, s);
+    tell('⭐ ' + nameOf(s), 4);
+    go(spotOf(s), s);
   }
+  function guide() {
+    if (reveal) return;
+    const s = nextStar(me, area, found, count, last);
+    if (s) head(s);
+  }
+
+  // 100個の星の名前。まだの星を選ぶと、そこまで歩いていく
+  function starList(z) {
+    dialog('').remove();
+    const row = document.createElement('div');
+    row.className = 'turn';
+    sheet.append(row);
+    button(row, '◀', () => starList((z + 9) % 10));
+    const name = document.createElement('b');
+    name.textContent = `${zones[z].icon} ${zones[z].name}　${regionCount(z)}/10`;
+    row.append(name);
+    button(row, '▶', () => starList((z + 1) % 10));
+    const list = document.createElement('div');
+    list.className = 'list';
+    sheet.append(list);
+    for (const s of stars.filter((v) => v.z === z)) {
+      const got = found[s.id],
+        open = available(s);
+      const b = button(list, '', () => {
+        if (got) return tell('⭐ ' + nameOf(s) + '　' + got.av);
+        if (s.need > count) return tell('★ 60 で くもの にわへ');
+        if (!open) return tell('ひとつ まえの ほしを さきに みつけよう');
+        close();
+        overview = false;
+        missions.stop();
+        ui();
+        head(s);
+      });
+      b.className = got ? 'got' : open ? '' : 'shut';
+      const mark = document.createElement('i');
+      mark.textContent = got ? got.av : open ? '☆' : '🔒';
+      b.append(mark, `${s.k + 1}　${nameOf(s)}`);
+    }
+  }
+  title.onclick = () => online && !reveal && starList(area);
 
   function find(s, answer) {
     if (!online || !available(s) || pending !== null) return;
@@ -1303,74 +1419,25 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       find(s);
       return;
     }
-    if (s.kind === 'puzzle') {
-      close();
-      sheet.hidden = false;
-      challenge = s.id;
-      loadPuzzles()
-        .then((mod) => {
-          if (challenge !== s.id || !root.isConnected || !available(s)) return;
-          activePuzzle = mod.mountPuzzle(sheet, s, game, {
-            zone: zones[s.z],
-            sound,
-            onSolve: (answer) => find(s, answer),
-            onClose: close,
-          });
-        })
-        .catch((e) => {
-          console.error(e);
-          close();
-          tell('もういちど タッチしてね');
-        });
-      return;
-    }
-    // sky（k=9 星座パズル）
-    const log = [],
-      labelEl = dialog(game.title);
+    close();
+    sheet.hidden = false;
     challenge = s.id;
-    const figure = document.createElement('canvas');
-    figure.width = 300;
-    figure.height = 132;
-    figure.style.cssText = 'display:block;width:min(100%,300px);margin:auto';
-    const pen = figure.getContext('2d');
-    pen.strokeStyle = '#f5d787';
-    pen.lineWidth = 2;
-    pen.fillStyle = '#fff4ab';
-    const points = shapes[s.z][2].map(([x, y]) => [150 + x * 36, 73 + y * 30]);
-    pen.beginPath();
-    for (const [x, y] of points) pen.lineTo(x, y);
-    pen.stroke();
-    for (const [x, y] of points) {
-      pen.beginPath();
-      pen.arc(x, y, 4, 0, tau);
-      pen.fill();
-    }
-    sheet.append(figure);
-    const buttons = [];
-    const refresh = () => {
-      clearTimeout(helpTimer);
-      buttons.forEach((b) => b.classList.remove('point'));
-      const target = buttons[game.answers[log.length]];
-      helpTimer = setTimeout(() => target?.classList.add('point'), 2800);
-      buttons.forEach((b, i) => b.classList.toggle('lit', game.answers[log.length] === i));
-    };
-    for (let i = 0; i < game.choices.length; i++) {
-      const b = button(sheet, game.choices[i], () => {
-        if (i !== game.answers[log.length]) {
-          b.animate([{ transform: 'rotate(-9deg)' }, { transform: 'rotate(9deg)' }, { transform: 'none' }], 250);
-          return;
-        }
-        log.push(i);
-        if (log.length === game.answers.length) return find(s, log);
-        b.textContent = '✨';
-        b.disabled = true;
-        refresh();
+    loadPuzzles()
+      .then((mod) => {
+        if (challenge !== s.id || !root.isConnected || !available(s)) return;
+        activePuzzle = mod.mountPuzzle(sheet, s, game, {
+          zone: zones[s.z],
+          sound,
+          onSolve: (answer) => find(s, answer),
+          onClose: close,
+        });
+        frozen = false;
+      })
+      .catch((e) => {
+        console.error(e);
+        close();
+        tell('もういちど タッチしてね');
       });
-      b.className = 'choice';
-      buttons[i] = b;
-    }
-    refresh();
-    labelEl.textContent = game.title;
   }
 
   function arrive() {
@@ -1380,12 +1447,18 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     if (task?.talk) {
       tell('🐋 タッチして おはなし しよう');
       bursts.push({ s: { x: 84, y: 79 }, t: time });
+    } else if (task?.kind === 'world') {
+      if (available(task) && distance(spotOf(task)) < 1.6 && missions.active?.s !== task) {
+        if (task.id === 10) find(task);
+        else missions.start(task);
+      }
     } else if (task && distance(task) < 1.6) interact(task);
   }
 
   function move(dt) {
     if (!online) return;
-    let speed = dt * 7.4;
+    const moving = path.length > 0;
+    let speed = dt * 7.4 * missions.pace;
     while (path.length && speed > 0) {
       const p = path[0],
         d = distance(p),
@@ -1412,7 +1485,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       ui();
       tell(zones[z].icon + ' ' + zones[z].name);
     }
-    for (const s of stars) if (s.kind === 'loose' && available(s) && distance(s) < 0.77) find(s);
+    if (sheet.hidden && !overview) missions.step(dt, moving, time);
   }
 
   const tile = 42;
@@ -1482,6 +1555,11 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
   const BUCKET = 16;
   const BW = Math.ceil(W / BUCKET),
     BH = Math.ceil(H / BUCKET);
+  const clear = Object.entries(MISSIONS).flatMap(([i, q]) => {
+    const s = stars[i],
+      cups = Array.from({ length: q.cups || 0 }, (_, k) => [(k - (q.cups - 1) / 2) * 2, -2]);
+    return [...q.at, ...(q.post ? [q.post] : []), ...cups, ...(q.rocks || []), ...(q.doors || []), ...(q.mud || []), ...(q.props || []).map((v) => v.slice(1))].map(([x, y]) => ({ x: s.x + x, y: s.y + y }));
+  });
   const decor = [];
   const buckets = Array.from({ length: BW * BH }, () => []);
   for (let i = 1; i <= 2100; i++) {
@@ -1495,6 +1573,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       [38, 84, 130].some((a) => Math.abs(a - x) < 1.8) ||
       [42, 79, 115].some((a) => Math.abs(a - y) < 1.6) ||
       stars.some((p) => distance(p, { x, y }) < 2) ||
+      clear.some((p) => distance(p, { x, y }) < 1.4) ||
       zones.some((p) => distance(p, { x, y }) < 3.4) ||
       Math.hypot(x - start.x, y - start.y) < 3.5
     )
@@ -1540,8 +1619,8 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       oval(0, -r * 1.3, r, r * 0.75, i % 2 ? '#d66470' : '#df9850');
       for (const a of [-0.6, 0, 0.6]) oval(r * a, -r * (1.67 - a * a), r * 0.17, r * 0.15, '#fffad3');
     } else if (z === 8 || z === 6) {
-      const litCrystal = z === 8 && areaRestored(8, found);
-      const a = z === 6 ? (areaRestored(6, found) ? '#c9d7ee' : '#6c7da3') : litCrystal ? '#92f3ff' : '#4a7fa8';
+      const litCrystal = z === 8 && restored(8);
+      const a = z === 6 ? (restored(6) ? '#c9d7ee' : '#6c7da3') : litCrystal ? '#92f3ff' : '#4a7fa8';
       poly(a, -r, 0, -r * 0.2, -r * 2.3, r * 0.6, -r * 0.6, r, 0);
       poly('#2f2f6a', -r * 0.2, -r * 2.3, r * 0.6, -r * 0.6, r, 0, 0, 0);
       if (litCrystal && i % 2 === 0) halo(0, -r * 1.3, r * 1.6, '#84f0ff');
@@ -1552,7 +1631,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       icon([...icons[z]][i % 2], 0, -r * 0.55, r * 1.48);
     }
     if (count >= 8 && i % 4 === 0) icon('🌼', r, 0, 16);
-    if ((count >= 15 || (z === 2 && areaRestored(2, found))) && i % (z === 2 && areaRestored(2, found) ? 1 : 2) === 0) {
+    if ((count >= 15 || (z === 2 && restored(2))) && i % (z === 2 && restored(2) ? 1 : 2) === 0) {
       const a = time + i;
       const fx = r * sin(a),
         fy = -30 + 14 * cos(a);
@@ -1638,7 +1717,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     const x = z.x * tile,
       y = z.y * tile;
     if (z.i === 1) {
-      const lakeLit = areaRestored(1, found);
+      const lakeLit = restored(1);
       for (let i = 0; i < (lakeLit ? 32 : 20); i++) {
         oval(
           x + sin(i * 7 + time * 0.21) * 198,
@@ -1668,12 +1747,12 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       return;
     }
     if (z.i === 0) {
-      lighthouse(x - 106, y - 44, 0.8, areaRestored(0, found));
+      lighthouse(x - 106, y - 44, 0.8, restored(0));
       return;
     }
     if (z.i === 3) {
       // きのこの たに：38解決できのこの階段が光る
-      if (areaRestored(3, found)) {
+      if (restored(3)) {
         for (let i = 0; i < 5; i++) {
           const sx = x - 84 + i * 42,
             sy = y + 18 - i * 24;
@@ -1689,7 +1768,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     }
     if (z.i === 4) {
       // かいがらの いりえ：48解決で開いた貝と真珠が光る
-      if (areaRestored(4, found)) {
+      if (restored(4)) {
         for (let i = 0; i < 4; i++) {
           const sx = x - 78 + i * 52,
             sy = y - 18 + (i % 2) * 16;
@@ -1705,7 +1784,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     }
     if (z.i === 5) {
       // にじの たき：58解決で滝が流れ、虹がかかる
-      const flowing = areaRestored(5, found);
+      const flowing = restored(5);
       for (let i = 0; i < 10; i++) {
         const u = x - 116 + i * 25;
         oval(u, y - 78, 24, 62, '#303f63');
@@ -1728,7 +1807,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     }
     if (z.i === 6) {
       // つきの やま：68解決で満月光
-      if (areaRestored(6, found)) {
+      if (restored(6)) {
         halo(x, y - 78, 120, '#ffe89c');
         oval(x, y - 78, 46, 46, '#fff3bf');
       } else {
@@ -1738,7 +1817,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       return;
     }
     if (z.i === 7) {
-      const active = areaRestored(7, found);
+      const active = restored(7);
       oval(x, y - 55, 95, 90, '#7c88bf');
       c.fillStyle = '#332d68';
       c.fillRect(x - 95, y - 60, 190, 66);
@@ -1757,7 +1836,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       return;
     }
     if (z.i === 8) {
-      const lit = areaRestored(8, found);
+      const lit = restored(8);
       if (lit) halo(x, y - 64, 130, '#7defff');
       oval(x, y, 92, 20, '#100c2455');
       icon(z.icon, x, y - 72, 136);
@@ -1767,7 +1846,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       // くもの にわ：奥の雲に黒いクジラ（98未解決時）
       oval(x, y, 92, 20, '#222d5544');
       icon(z.icon, x, y - 72, 136);
-      if (count >= 60 && !areaRestored(9, found)) {
+      if (count >= 60 && !restored(9)) {
         const sp = shadowWhalePos();
         shadowWhale(sp.x * tile, sp.y * tile + sin(time * 1.6) * 8, 1.55, false);
       }
@@ -1787,19 +1866,13 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       star(x + 12, y - 20, 7, '#fffbae');
       return;
     }
-    if (!available(s)) return;
-    if (s.kind === 'loose') {
-      halo(x, v, 48, '#ffef83');
-      star(x, v, 25, '#fffcee', 5);
-      star(x, v, 21, '#ffca4d', 5);
-      for (const k of [-4, 4]) oval(x + k, v, 2, 3, '#492d61');
-    } else {
-      oval(x, y, 23, 7, '#0d153266');
-      if (s.kind === 'puzzle') halo(x, v, 36, '#ffe588');
-      icon(s.icon, x, v, 44);
-      star(x + 17, v - 22, 6 + sin(time * 4) * 2.5, '#fffa94');
-      if (s.kind === 'puzzle') label(`${s.k - 3}/5`, x, y - 62, 12, '#14244be0');
-    }
+    if (s.kind === 'world' || !available(s)) return;
+    oval(x, y, 23, 7, '#0d153266');
+    halo(x, v, 36, '#ffe588');
+    icon(s.icon, x, v, 44);
+    star(x + 17, v - 22, 6 + sin(time * 4) * 2.5, '#fffa94');
+    if (distance(s) < 7) label(nameOf(s), x, y - 64, 13, '#14244bee');
+    else if (s.kind === 'puzzle') label(`${s.k - 3}/5`, x, y - 62, 12, '#14244be0');
   }
 
   const X = (x) => cx + x * zoom,
@@ -1832,6 +1905,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     oval(X(me.x), Y(me.y), 7, 7, '#ff594a');
   }
 
+  let away = 0;
   function scene(ms) {
     c.save();
     c.beginPath();
@@ -1871,20 +1945,32 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       }
     }
     for (const s of stars) if (visible(s)) collectible(s);
+    missions.draw(visible);
     for (const [pid, p] of peers) if (visible(p)) kit.person(c, p.x * tile, p.y * tile, pid, 0, 1, false, ms);
     kit.person(c, me.x * tile, me.y * tile, id, me.wk, me.face, true, ms);
-    if (count >= 60) {
+    // お題の あいだは、じゃまに ならないよう くじらたちは 空へ よけている
+    away += ((missions.active ? 1 : 0) - away) * 0.08;
+    if (count >= 60 && away < 0.97) {
+      c.save();
+      c.globalAlpha = 1 - away;
+      c.translate(0, -110 * away);
       cetacean(me.x * tile - 74, me.y * tile - 82 + 8 * sin(time * 2), 0.89);
-      if (areaRestored(9, found)) {
+      if (restored(9)) {
         shadowWhale(me.x * tile + 76, me.y * tile - 92 + 8 * sin(time * 2 + 1.2), 0.78, true);
       }
+      c.restore();
     }
+    missions.over();
     c.restore();
     c.restore();
   }
 
   function aim(e) {
     if (opening || pipEl) return;
+    if (reveal) {
+      if (time > reveal.t + 0.4) reveal.t = Math.min(reveal.t, time - 3.4);
+      return;
+    }
     if (talking) {
       if (e.clientY < sea) nextSky();
       return;
@@ -1908,182 +1994,44 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       return;
     }
 
+    // お題の最中は、足元の絵や船にさわっても 会話や帰りにならない
+    const at = { x: (x - cx) / zoom, y: (y - cy) / zoom };
+    if (missions.active) {
+      if (missions.tap(at)) return;
+      return go({ x: clamp(Math.round(at.x), 1, W - 2), y: clamp(Math.round(at.y), 1, H - 2) });
+    }
     const call = callout();
     if (call && Math.hypot(x - call.x, y - call.y) < 54) return whaleStory(stage(count));
     if (
       Math.hypot(x - X(84), y - Y(79)) < Math.min(120, zoom * 4) ||
-      (count >= 60 && Math.hypot(x - X(me.x) + (74 * zoom) / tile, y - Y(me.y) + (82 * zoom) / tile) < 48)
+      (count >= 60 && away < 0.5 && Math.hypot(x - X(me.x) + (74 * zoom) / tile, y - Y(me.y) + (82 * zoom) / tile) < 48)
     )
       return whaleStory(stage(count));
     // くもの にわ の黒いクジラに話しかける
     if (area === 9 && count >= 60) {
       const sp = shadowWhalePos();
-      if (!areaRestored(9, found) && Math.hypot(x - X(sp.x), y - Y(sp.y)) < Math.min(95, zoom * 3.5)) {
+      if (!restored(9) && Math.hypot(x - X(sp.x), y - Y(sp.y)) < Math.min(95, zoom * 3.5)) {
         return talkShadowWhale();
       }
-      if (areaRestored(9, found) && Math.hypot(x - X(me.x) - (76 * zoom) / tile, y - Y(me.y) + (92 * zoom) / tile) < 48) {
+      if (restored(9) && away < 0.5 && Math.hypot(x - X(me.x) - (76 * zoom) / tile, y - Y(me.y) + (92 * zoom) / tile) < 48) {
         return talkShadowWhale();
       }
     }
     // 湖の南岸の帆船タップで帰る
     if (Math.hypot(x - X(BOAT_POS.x), y - Y(BOAT_POS.y) + 22) < 62) return exit();
-    const s = stars.find((p) => available(p) && Math.hypot(X(p.x) - x, Y(p.y) - y - (20 * zoom) / tile) < 40);
-    if (s) return go(s, s);
+    const s = stars.find((p) => available(p) && Math.hypot(X(spotOf(p).x) - x, Y(spotOf(p).y) - y - (24 * zoom) / tile) < 44);
+    if (s) return go(spotOf(s), s);
     const dest = { x: clamp(Math.round((x - cx) / zoom), 1, W - 2), y: clamp(Math.round((y - cy) / zoom), 1, H - 2) };
     go(dest);
   }
   canvas.onpointerdown = aim;
 
-  const shapes = [
-    [
-      'ふね',
-      '⛵',
-      [
-        [-2, 1],
-        [2, 1],
-        [3, 0],
-        [-3, 0],
-        [-2, 1],
-        [0, 1],
-        [0, -2],
-        [2, 0],
-      ],
-    ],
-    [
-      'くじら',
-      '🐋',
-      [
-        [-2, 0],
-        [-1, -1],
-        [1, -1],
-        [3, 0],
-        [2, 1],
-        [-1, 1],
-        [-2, 0],
-        [-3, -1],
-        [-3, 1],
-        [-2, 0],
-      ],
-    ],
-    [
-      'ねこ',
-      '🐱',
-      [
-        [-2, 0],
-        [-2, -2],
-        [-1, -1],
-        [1, -1],
-        [2, -2],
-        [2, 0],
-        [1, 1],
-        [-1, 1],
-        [-2, 0],
-      ],
-    ],
-    [
-      'きのこ',
-      '🍄',
-      [
-        [-2, 0],
-        [-1, -1],
-        [0, -1.5],
-        [1, -1],
-        [2, 0],
-        [-2, 0],
-        [-0.5, 0],
-        [-0.5, 1],
-        [0.5, 1],
-        [0.5, 0],
-      ],
-    ],
-    [
-      'さかな',
-      '🐟',
-      [
-        [-2, -1],
-        [1, 1],
-        [2, 0],
-        [1, -1],
-        [-2, 1],
-        [-2, -1],
-      ],
-    ],
-    [
-      'ちょうちょ',
-      '🦋',
-      [
-        [0, 0],
-        [-2, -1.5],
-        [-2, 0],
-        [-1, 1],
-        [0, 0],
-        [2, -1.5],
-        [2, 0],
-        [1, 1],
-        [0, 0],
-      ],
-    ],
-    [
-      'うさぎ',
-      '🐰',
-      [
-        [-1, 1],
-        [-1.5, 0],
-        [-1, -2],
-        [0, -0.5],
-        [1, -2],
-        [1.5, 0],
-        [1, 1],
-        [-1, 1],
-      ],
-    ],
-    [
-      'ロケット',
-      '🚀',
-      [
-        [0, -2],
-        [1, -0.5],
-        [1.5, 1],
-        [0, 0.5],
-        [-1.5, 1],
-        [-1, -0.5],
-        [0, -2],
-      ],
-    ],
-    [
-      'ダイヤ',
-      '💎',
-      [
-        [-2, -0.5],
-        [-1, -1.5],
-        [1, -1.5],
-        [2, -0.5],
-        [0, 1.5],
-        [-2, -0.5],
-        [2, -0.5],
-      ],
-    ],
-    [
-      'ハート',
-      '💗',
-      [
-        [0, -0.5],
-        [1, -1.5],
-        [2, -1],
-        [2, 0],
-        [0, 1.5],
-        [-2, 0],
-        [-2, -1],
-        [-1, -1.5],
-        [0, -0.5],
-      ],
-    ],
-  ];
+  const shapes = SKY.map((q) => [q.name, q.icon, q.path.map((i) => q.pts[i])]);
   let memory = -1;
   function nextSky() {
     const list = shapes.flatMap((_, i) => (found[i * 10 + 9] ? [i] : []));
     const choices = [...list, ...book.map((_, i) => 10 + i)];
-    if (!choices.length) return tell('★ 80 から せいざを さがせるよ');
+    if (!choices.length) return tell('パズルを 5つ とくと せいざが でるよ');
     const current = memory >= 0 ? memory : selected >= 0 ? 10 + selected : -1;
     const n = choices[(choices.indexOf(current) + 1) % choices.length];
     memory = n < 10 ? n : -1;
@@ -2176,6 +2124,7 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       return;
     }
     if (w !== root.clientWidth || h !== root.clientHeight) {
+      frozen = false;
       w = root.clientWidth;
       h = root.clientHeight;
       unit = Math.min(w, h);
@@ -2184,6 +2133,11 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
       canvas.height = Math.round(h * d);
       c.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     }
+    // パズルの間は、うしろの島を1回だけ描いて止める
+    if (activePuzzle && frozen) {
+      lastTime = ms;
+      return;
+    }
     const dt = lastTime ? Math.min(0.07, (ms - lastTime) / 1000) : 0;
     lastTime = ms;
     time += dt;
@@ -2191,17 +2145,47 @@ export function starIsland(room, { kit, id, send, notice, sound }, leave) {
     nextScene();
     sea = talking ? h * (w > h ? 0.46 : 0.33) : 0;
     zoom = overview ? Math.min((w - 18) / W, (h - 145) / H) : clamp(unit / 16.5, 29, 53);
-    if (!overview && area === 1) zoom *= 1 - 0.31 * clamp((18 - distance(zones[1])) / 7, 0, 1);
-    cx = w / 2 - (overview ? 84 : me.x) * zoom;
-    cy = overview ? (h - 10) / 2 - 72 * zoom : (h + sea) * 0.5 - 10 - me.y * zoom;
-    if (!overview && !talking && area === 1) cy += clamp((14 - distance(zones[1])) / 5, 0, 1) * h * 0.095;
+    // 5問目のあと：カメラが場所のまんなかへ行き、光が戻るのを見せて、自分の所へ帰る
+    const eye = { x: me.x, y: me.y };
+    if (reveal) {
+      const a = time - reveal.t,
+        k = clamp(Math.min(a / 0.9, (3.8 - a) / 0.8), 0, 1),
+        e = k * k * (3 - 2 * k),
+        z = zones[reveal.z];
+      eye.x += (z.x - me.x) * e;
+      eye.y += (z.y - 1.2 - me.y) * e;
+      if (a > 1.5 && !reveal.lit) {
+        reveal.lit = true;
+        [392, 523, 659, 784].forEach((f, i) => setTimeout(() => sound?.tone?.(f, 0.3, 'sine', 0.14), i * 110));
+        tell('✨ ' + z.name + ' に ひかりが もどったよ！', 3);
+      }
+      if (a > 3.8) reveal = null;
+    }
+    if (!overview && area === 1) zoom *= 1 - 0.31 * clamp((18 - distance(zones[1], eye)) / 7, 0, 1);
+    cx = w / 2 - (overview ? 84 : eye.x) * zoom;
+    cy = overview ? (h - 10) / 2 - 72 * zoom : (h + sea) * 0.5 - 10 - eye.y * zoom;
+    if (!overview && !talking && area === 1) cy += clamp((14 - distance(zones[1], eye)) / 5, 0, 1) * h * 0.095;
     world();
     if (!talking) scene(ms);
+    if (reveal?.lit) {
+      const a = time - reveal.t - 1.5,
+        z = zones[reveal.z];
+      if (a < 1.2) {
+        halo(X(z.x), Y(z.y - 1.2), (0.3 + a) * unit * 0.75, '#fff3b0');
+        for (let i = 0; i < 16; i++) star(X(z.x) + cos(i * 2.4) * a * unit * 0.42, Y(z.y - 1.2) + sin(i * 2.4) * a * unit * 0.34, 12 * (1.2 - a), '#fff6b8');
+      }
+    }
     sky();
+    if (activePuzzle) {
+      c.fillStyle = '#060b1f99';
+      c.fillRect(0, 0, w, h);
+      frozen = true;
+    }
     if (overview && time < until) label(hint, w / 2, h - 97, 14);
   }
 
   build();
+  root.probe = () => ({ me, path, missions, busy: pending !== null || reveal || nextGo, area, count, found, X, Y }); // 自動テストの入口
   document.body.append(root);
   ui();
   resume();

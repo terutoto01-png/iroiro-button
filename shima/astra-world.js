@@ -1,4 +1,4 @@
-// 同じ島の全員が使う地形・星番号・50問のパズルと答え合わせ。保存済みの星番号は並べ替えない。
+// 同じ島の全員が使う地形・星番号・50問のパズルと10の星座、答え合わせ。保存済みの星番号は並べ替えない。
 export const W = 168,
   H = 144,
   lake = { x: 84, y: 79 },
@@ -36,13 +36,15 @@ export const steps = [
   [25, 'しおを ふけたよ！'],
   [40, 'すいすい およげるように なったよ！'],
   [60, 'とべたよ！ くもの にわへ いこう'],
-  [80, 'いっしょに せいざを さがそう'],
+  [80, 'きみの せいざも つくれるよ！'],
   [100, 'おかえり、ほしぞら！ ありがとう！'],
 ];
 
 // アストラの体の6つの大きな星が灯る節目
 export const MILESTONES = [3, 8, 15, 25, 40, 60];
 export const stage = (n) => steps.findLastIndex(([k]) => n >= k);
+// 「さがす」が案内する順。くもの にわ(9)は60個で開くので、6つの場所を終えるとちょうど着く
+export const ORDER = [1, 2, 3, 0, 4, 5, 9, 8, 7, 6];
 export const areaRestored = (z, found) => Boolean(found && found[z * 10 + 8]);
 
 export const zoneAt = (x, y) =>
@@ -105,23 +107,35 @@ export const stars = zones.flatMap((z) =>
     if (z.i === 1 && k === 0) dy = 7;
     const x = z.x + dx,
       y = z.y + dy;
-    const kind = k < 2 ? 'loose' : k < 4 ? 'hidden' : k < 9 ? 'puzzle' : 'sky';
-    const icon = k < 2 ? '⭐' : k === 2 ? z.hide : k === 3 ? z.other : k < 9 ? puzzleIcons[z.i] : '✨';
-    return { x, y, id: z.i * 10 + k, z: z.i, k, kind, icon, need: Math.max(z.i === 9 ? 60 : 0, k === 9 ? 80 : 0) };
+    const kind = k < 4 ? 'world' : k < 9 ? 'puzzle' : 'sky';
+    const icon = k < 4 ? '⭐' : k < 9 ? puzzleIcons[z.i] : '✨';
+    return { x, y, id: z.i * 10 + k, z: z.i, k, kind, icon, need: z.i === 9 ? 60 : 0 };
   }),
 );
 
 export const gate = (z) => ({ x: z.x, y: z.y + (z.i === 1 ? 8 : 0) });
 
-// 画面とサーバーで共通の開放判定（k=5..8 は1つ前の番号が解決済みであること）
+// 画面とサーバーで共通の開放判定（k=5..8 のパズルと k=9 の星座は、1つ前の番号が解決済みであること）
 export function canOpen(s, found, count) {
   if (!s || found?.[s.id] || s.need > count) return false;
-  if (s.k >= 5 && s.k <= 8 && !found?.[s.id - 1]) return false;
+  if (s.k >= 5 && !found?.[s.id - 1]) return false;
   return true;
 }
 
+// 「さがす」の行き先。いまの場所を終えてから次へ行き、パズルの次は なるべく べつの星さがしにする
+export function nextStar(me, area, found, count, last) {
+  const open = stars.filter((s) => canOpen(s, found, count));
+  const here = (z) => open.some((s) => s.z === z);
+  const z =
+    count < 3 && here(1) ? 1 : here(area) ? area : count >= 60 && !found[98] && here(9) ? 9 : ORDER.find(here);
+  const cost = (s) =>
+    Math.hypot(s.x - me.x, s.y - me.y) + (last && (s.kind === 'puzzle') === (last === 'puzzle') ? 14 : 0);
+  return open.filter((s) => s.z === z).sort((a, b) => cost(a) - cost(b))[0];
+}
+
 // 近い地面を選んで、川・湖の向こうには橋や岸を回る道を返す。
-export function route(from, to, n) {
+// avoid=[{x,y,r}] を渡すと、そこに近づかない道だけを使う（行き止まりなら いちばん近い所まで）。
+export function route(from, to, n, avoid = []) {
   const index = (x, y) => Math.round(x) + Math.round(y) * W;
   const a = index(from.x, from.y),
     b = index(to.x, to.y);
@@ -142,6 +156,7 @@ export function route(from, to, n) {
     if (v === b) break;
     for (const u of [v + 1, v - 1, v + W, v - W]) {
       if (prev[u] !== -1 || !pass(u % W, Math.floor(u / W), n)) continue;
+      if (avoid.length && u !== b && avoid.some((q) => Math.hypot(u % W - q.x, Math.floor(u / W) - q.y) < q.r)) continue;
       prev[u] = v;
       queue.push(u);
     }
@@ -151,7 +166,7 @@ export function route(from, to, n) {
   return path.reverse();
 }
 
-// --- エリアごとのパズル定義（50問）＋ 汎用判定 solved() ---
+// --- 場所ごとのパズル定義（50問）＋ 答え合わせ solved() ---
 
 export const DIRS8 = [
   [1, 0],
@@ -208,7 +223,7 @@ export function traceLighthouse(p, dirs) {
 }
 
 export function tracePipe(p, rots) {
-  const { w, h, src, dst, cells } = p;
+  const { w, h, src, dsts, cells } = p;
   const masks = cells.map((cell, i) => pipeMask(cell.kind, cell.lock ? cell.init : rots[i]));
   const startIdx = src.y * w + src.x;
   const wet = new Set();
@@ -233,9 +248,8 @@ export function tracePipe(p, rots) {
       }
     }
   }
-  const endIdx = dst.y * w + dst.x;
-  const ok = wet.has(endIdx) && Boolean(masks[endIdx] & (1 << dst.dir));
-  return { wet, masks, ok };
+  const out = dsts.map((d) => wet.has(d.y * w + d.x) && Boolean(masks[d.y * w + d.x] & (1 << d.dir)));
+  return { wet, masks, out, ok: out.every(Boolean) };
 }
 
 export function traceCrystal(p, rots) {
@@ -285,645 +299,1245 @@ export function traceCrystal(p, rots) {
   return { segments, hitTargets, ok: hitTargets.size === targets.length };
 }
 
-const LIGHTHOUSE = [
-  {
-    title: 'とうだいを まわして ふねを てらそう',
-    w: 6,
-    h: 5,
-    lamps: [{ x: 1, y: 2, init: 2 }],
-    ships: [{ x: 4, y: 2, need: 1 }],
-    rocks: [],
-    sample: [0],
-  },
-  {
-    title: 'ななめの ふねを てらそう',
-    w: 6,
-    h: 5,
-    lamps: [{ x: 1, y: 4, init: 0 }],
-    ships: [{ x: 4, y: 1, need: 1 }],
-    rocks: [],
-    sample: [7],
-  },
-  {
-    title: '2つの ひかりを あわせよう',
-    w: 6,
-    h: 5,
-    lamps: [
-      { x: 1, y: 4, init: 0 },
-      { x: 5, y: 4, init: 4 },
-    ],
-    ships: [{ x: 3, y: 2, need: 2 }],
-    rocks: [],
-    sample: [7, 5],
-  },
-  {
-    title: 'いわを よけて ふねを てらそう',
-    w: 6,
-    h: 5,
-    lamps: [
-      { x: 0, y: 2, init: 2 },
-      { x: 5, y: 0, init: 2 },
-    ],
-    ships: [
-      { x: 3, y: 2, need: 1 },
-      { x: 2, y: 4, need: 1 },
-    ],
-    rocks: [{ x: 2, y: 2 }],
-    sample: [1, 3],
-  },
-  {
-    title: 'きりの うみの ふねを たすけよう',
-    w: 6,
-    h: 5,
-    lamps: [
-      { x: 0, y: 4, init: 0 },
-      { x: 5, y: 3, init: 4 },
-    ],
-    ships: [
-      { x: 1, y: 3, need: 1 },
-      { x: 3, y: 1, need: 2 },
-    ],
-    rocks: [
-      { x: 2, y: 4 },
-      { x: 3, y: 3 },
-    ],
-    sample: [7, 5],
-  },
+// 場所ごとの5問。同じ場所では、同じお題を続けない（1問目で場所の仕掛けに出会い、5問目で使いこなす）
+const EPISODES = [
+  // なぎさ
+  [
+    {
+      type: 'lighthouse',
+      // 右下の灯台から左上の船は、まんなかの岩で見えない。近いほうの船を先に選ぶと行きづまる
+      title: 'いわが じゃま！ どっちが どっちを てらす？',
+      w: 6,
+      h: 5,
+      lamps: [
+        { x: 4, y: 4, init: 2 },
+        { x: 0, y: 2, init: 2 },
+      ],
+      ships: [
+        { x: 1, y: 1, need: 1 },
+        { x: 0, y: 4, need: 1 },
+      ],
+      rocks: [{ x: 2, y: 2 }],
+      sample: [4, 7],
+    },
+    {
+      type: 'signal',
+      title: 'くるまに きを つけて 3つの みちを わたろう',
+      lanes: 3,
+    },
+    {
+      type: 'lighthouse',
+      title: '×2の ふねは 2つの ひかりで てらそう',
+      w: 6,
+      h: 5,
+      lamps: [
+        { x: 0, y: 4, init: 4 },
+        { x: 5, y: 3, init: 2 },
+      ],
+      ships: [
+        { x: 1, y: 3, need: 1 },
+        { x: 3, y: 1, need: 2 },
+      ],
+      rocks: [
+        { x: 2, y: 4 },
+        { x: 3, y: 3 },
+      ],
+      sample: [7, 5],
+    },
+    {
+      type: 'room',
+      title: 'トイレの だいじけん',
+      who: '🐢',
+      start: 'かめさん「もれちゃう！ トイレは ここ？」',
+      objs: [
+        { e: '🚪', n: 'ドア', x: 44, y: 150 },
+        { e: '🚿', n: 'てあらい', x: 116, y: 84 },
+        { e: '🫧', n: 'せっけん', x: 52, y: 66 },
+        { e: '🚽', n: 'トイレ', x: 214, y: 160 },
+        { e: '💧', n: 'ながす レバー', x: 282, y: 96 },
+        { e: '🧺', n: 'たな', x: 364, y: 84 },
+        { e: '🧻', n: 'トイレットペーパー', x: 364, y: 160, on: 'shelf', off: 'wipe' },
+      ],
+      acts: [
+        { o: 0, need: [], set: 'knock', say: 'コンコン。「はいってまーす」 あれ、だれか いるみたい' },
+        { o: 0, need: ['knock'], set: 'in', say: 'もういちど コンコン。「おまたせ、どうぞ」' },
+        { o: 3, need: ['in'], set: 'sit', say: 'ふぅ、まにあった！ …あれ？ かみが ない！' },
+        { o: 5, need: ['sit'], set: 'shelf', say: 'たなの なかに あたらしい かみが あったよ' },
+        { o: 6, need: ['shelf'], set: 'wipe', say: 'くるくる。まえから うしろへ ふけたよ' },
+        { o: 4, need: ['wipe'], set: 'flush', say: 'じゃーーっ！ きれいに ながれたよ' },
+        { o: 2, need: ['flush'], set: 'soap', say: 'せっけんで あわあわ。ゆびの あいだも' },
+        { o: 1, need: ['soap'], set: 'rinse', say: 'みずで あわを ながして、ぴかぴか！' },
+        { o: 0, need: ['rinse'], set: 'out', say: 'ドアを あけて「つぎの かた、どうぞ」' },
+      ],
+      no: {
+        0: 'まだ でられないよ。わすれている ことは ない？',
+        1: 'せっけんを つけてから あらおう',
+        2: 'てを あらうのは さいごだよ',
+        3: 'ノックを してから はいろう',
+        4: 'まだ ながせないよ',
+        5: 'いまは つかわないよ',
+        6: 'いまは つかわないよ',
+      },
+    },
+    {
+      type: 'lighthouse',
+      // 1つずつ「一番たくさん当たる向き」にしても解けない
+      title: '3つの とうだいで ぜんぶ たすけよう',
+      w: 6,
+      h: 5,
+      lamps: [
+        { x: 0, y: 1, init: 6 },
+        { x: 3, y: 1, init: 2 },
+        { x: 3, y: 3, init: 2 },
+      ],
+      ships: [
+        { x: 1, y: 1, need: 2 },
+        { x: 3, y: 4, need: 1 },
+        { x: 0, y: 0, need: 1 },
+        { x: 2, y: 2, need: 1 },
+      ],
+      rocks: [
+        { x: 3, y: 2 },
+        { x: 1, y: 0 },
+      ],
+      sample: [1, 4, 5],
+    },
+  ],
+  // ほしの みずうみ
+  [
+    {
+      type: 'pack',
+      title: 'せなかの あなを かけらで うめよう',
+      theme: 'astra',
+      rows: ['.###.', '#####', '.##..'],
+      pieces: [
+        [[0, 0], [1, 0], [1, 1]],
+        [[0, 0], [1, 0], [1, 1], [1, 2]],
+        [[0, 0], [0, 1], [1, 1]],
+      ],
+      sample: [0, 1, 1, 0, 3, 0],
+    },
+    {
+      type: 'room',
+      title: 'ラッコの あさの したく',
+      who: '🦦',
+      start: 'ラッコ「むにゃ… もう あさ？ でかける じかんだ！」',
+      objs: [
+        { e: '🔔', n: 'めざまし', x: 54, y: 70 },
+        { e: '🛏', n: 'ふとん', x: 150, y: 164 },
+        { e: '👕', n: 'ふく', x: 238, y: 176, on: 'bed', off: 'wear' },
+        { e: '🍞', n: 'あさごはん', x: 238, y: 80 },
+        { e: '🪥', n: 'はブラシ', x: 146, y: 70 },
+        { e: '🎒', n: 'かばん', x: 316, y: 176 },
+        { e: '📦', n: 'おもちゃばこ', x: 54, y: 170 },
+        { e: '👟', n: 'くつ', x: 318, y: 80, on: 'shoe', off: 'shoes' },
+        { e: '🚪', n: 'げんかん', x: 378, y: 130 },
+      ],
+      acts: [
+        { o: 0, need: [], set: 'up', say: 'ジリリリ… とめたよ。おきなくちゃ' },
+        { o: 1, need: ['up'], set: 'bed', say: 'ふとんを たたんだら、したから ふくが でてきた！' },
+        { o: 2, need: ['bed'], set: 'wear', say: 'ボタンを ひとつずつ とめて、きがえたよ' },
+        { o: 3, need: ['wear'], set: 'eat', say: 'もぐもぐ。くちの まわりが パンくずだらけ' },
+        { o: 4, need: ['eat'], set: 'brush', say: 'しゃかしゃか。はも くちも ぴかぴか' },
+        { o: 5, need: ['brush'], set: 'bag', say: 'かばんは もった！ …あれ？ くつが ない！' },
+        { o: 6, need: ['bag'], set: 'shoe', say: 'おもちゃばこの なかに くつが かくれてた！' },
+        { o: 7, need: ['shoe'], set: 'shoes', say: 'みぎ、ひだり。ちゃんと はけたよ' },
+        { o: 8, need: ['shoes'], set: 'out', say: 'いってきまーす！' },
+      ],
+      no: {
+        0: 'もう とめたよ',
+        1: 'まず めざましを とめよう',
+        3: 'きがえてから たべよう',
+        4: 'はみがきは ごはんの あとが いいね',
+        5: 'まだ したくが のこってるよ',
+        6: 'いまは あそばないよ',
+        8: 'まだ でかけられないよ。なにが たりない？',
+      },
+    },
+    {
+      type: 'bins',
+      title: 'みんな すきな ものを 2つずつ',
+      items: ['🐟', '🍓', '🥕', '🐟', '🐚', '🍓'],
+      need: 2,
+      bins: [
+        { e: '🦦', t: 'ラッコ', ok: ['🐟', '🐚'] },
+        { e: '🐢', t: 'かめ', ok: ['🐟', '🍓'] },
+        { e: '🐇', t: 'うさぎ', ok: ['🥕', '🍓'] },
+      ],
+    },
+    {
+      type: 'cross',
+      title: 'えを みて もじを いれよう',
+      cells: [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [2, 3]],
+      ans: ['ほ', 'し', 'か', 'め', 'だ', 'か'],
+      words: [
+        { e: '🌟', at: [0, 1] },
+        { e: '🦌', at: [1, 2] },
+        { e: '🐢', at: [2, 3] },
+        { e: '🐟', at: [3, 4, 5] },
+      ],
+      tiles: ['か', 'め', 'す', 'ほ', 'だ', 'し', 'き', 'か'],
+    },
+    {
+      type: 'pack',
+      title: '5つの かけらを ぴったり はめよう',
+      theme: 'astra',
+      rows: ['..###.', '.#####', '######', '.###..'],
+      pieces: [
+        [[1, 0], [0, 1], [1, 1]],
+        [[0, 0], [1, 0], [1, 1], [2, 1]],
+        [[0, 0], [1, 0], [1, 1]],
+        [[0, 0], [1, 0], [2, 0], [1, 1]],
+        [[0, 0], [1, 0], [0, 1]],
+      ],
+      sample: [1, 0, 0, 2, 4, 1, 2, 2, 3, 0],
+    },
+  ],
+  // ひかりの もり
+  [
+    {
+      type: 'firefly',
+      title: 'ひかった じゅんばんを おぼえよう',
+      trees: 4,
+      seq: [0, 3, 1, 2],
+    },
+    {
+      type: 'clock',
+      title: 'ふくろうの よていひょう',
+      from: 12,
+      half: false,
+      steps: [
+        { say: 'ふくろうは よる 7じに おきるよ', goal: 14 },
+        { say: 'ごはんは おきてから 2じかん あと', goal: 18 },
+        { say: 'おさんぽは ごはんの 3じかん あと', goal: 0 },
+      ],
+    },
+    {
+      type: 'bins',
+      title: 'すてる まえに よく みて わけよう',
+      items: ['🧸', '🍌', '🥫', '🍂', '📖', '🍾', '🎒', '🥚', '🔋'],
+      need: 0,
+      bins: [
+        { e: '🔥', t: 'もえる', ok: ['🍌', '🍂', '🥚'] },
+        { e: '🥫', t: 'かん・びん・でんち', ok: ['🥫', '🍾', '🔋'] },
+        { e: '💗', t: 'まだ つかえる', ok: ['🧸', '📖', '🎒'] },
+      ],
+    },
+    {
+      type: 'chain',
+      title: 'ぜんぶ つかって しりとりを つなごう',
+      rule: 'さいごの もじから はじまる ことば',
+      cards: [
+        { e: '🦌', t: 'しか' },
+        { e: '🍣', t: 'すし' },
+        { e: '🐿️', t: 'りす' },
+        { e: '🦀', t: 'かに' },
+        { e: '🐦', t: 'からす' },
+        { e: '🐔', t: 'にわとり' },
+        { e: '🍉', t: 'すいか' },
+      ],
+      sample: [0, 3, 5, 2, 6, 4, 1],
+    },
+    {
+      type: 'firefly',
+      title: 'おなじ きが 2かい ひかる ことも あるよ',
+      trees: 5,
+      seq: [2, 0, 4, 1, 3, 1],
+    },
+  ],
+  // きのこの たに
+  [
+    {
+      type: 'hanoi',
+      title: 'ちいさい きのこの うえに おおきい きのこは のらないよ',
+      init: [0, 0, 0],
+      goal: 2,
+    },
+    {
+      type: 'bins',
+      title: 'みんなに すきな ものを 3つずつ',
+      items: ['🍎', '🌰', '🍓', '🐟', '🥕', '🍄', '🍎', '🌰', '🥕'],
+      need: 3,
+      bins: [
+        { e: '🐿️', t: 'リス', ok: ['🌰', '🍄'] },
+        { e: '🐻', t: 'くま', ok: ['🐟', '🍎', '🍄', '🌰'] },
+        { e: '🐇', t: 'うさぎ', ok: ['🥕', '🍓', '🍎'] },
+      ],
+    },
+    {
+      type: 'room',
+      title: 'きのこスープの レシピ',
+      who: '🐿️',
+      start: 'リス「おいしい スープを つくりたいな。どう やるんだっけ？」',
+      objs: [
+        { e: '📖', n: 'レシピ', x: 50, y: 74 },
+        { e: '💧', n: 'みず', x: 124, y: 66 },
+        { e: '🍲', n: 'なべ', x: 210, y: 120 },
+        { e: '🔥', n: 'コンロの ひ', x: 210, y: 196 },
+        { e: '🍄', n: 'きのこ', x: 50, y: 170 },
+        { e: '🥕', n: 'にんじん', x: 118, y: 176 },
+        { e: '🧅', n: 'たまねぎ', x: 300, y: 72 },
+        { e: '🥄', n: 'おたま', x: 306, y: 172 },
+        { e: '🥣', n: 'おさら', x: 374, y: 120 },
+      ],
+      acts: [
+        { o: 0, need: [], set: 'read', say: '「みずを わかして、きのこ 2つ、にんじん 1つ。たまねぎは なし」' },
+        { o: 1, need: ['read'], set: 'water', say: 'なべに みずを いれたよ' },
+        { o: 3, need: ['water'], set: 'fire', say: 'ひを つけたら ぶくぶく わいてきた' },
+        { o: 4, need: ['fire'], set: 'm1', say: 'きのこを ぽちゃん。いくつ いれるんだっけ？' },
+        { o: 4, need: ['m1'], set: 'm2', say: 'きのこを もう ひとつ、ぽちゃん' },
+        { o: 5, need: ['fire'], set: 'carrot', say: 'にんじんを ぽちゃん' },
+        { o: 7, need: ['m2', 'carrot'], set: 'stir', say: 'ぐるぐる まぜたら いい におい！' },
+        { o: 3, need: ['stir'], set: 'off', say: 'ひを けしたよ。これで あんぜん' },
+        { o: 8, need: ['off'], set: 'out', say: 'ふーふー して いただきます！' },
+      ],
+      no: {
+        0: 'もう いちど よむと「きのこ 2つ、にんじん 1つ」',
+        1: 'まず レシピを みてみよう',
+        2: 'なにから いれるのかな？',
+        3: 'いまは さわると あついよ',
+        4: 'おゆが わいてから 2つだけ',
+        5: 'おゆが わいてから 1つだけ',
+        6: 'たまねぎは いれないって かいて あったよ',
+        7: 'ざいりょうが まだ そろってないよ',
+        8: 'ひを けしてから よそおう',
+      },
+    },
+    {
+      type: 'scale',
+      title: 'ぜんぶ のせて シーソーを まっすぐに',
+      items: [
+        { e: '🌰', v: 1 },
+        { e: '🍄', v: 2 },
+        { e: '🍎', v: 3 },
+        { e: '🪨', v: 4 },
+      ],
+      pans: ['🐿️', '🐿️'],
+    },
+    {
+      type: 'hanoi',
+      title: 'ばらばらの きのこを みぎの しまへ',
+      init: [1, 0, 0, 1],
+      goal: 2,
+    },
+  ],
+  // かいがらの いりえ
+  [
+    {
+      type: 'shells',
+      title: 'ひとつだけ なかまの いない かいが あるよ',
+      groups: [2, 0, 1, 0, 2],
+      pairs: 2,
+    },
+    {
+      type: 'shop',
+      title: '100えんで ちょうど 3つ かおう',
+      total: 100,
+      pick: 3,
+      unit: 'えん',
+      goods: [
+        { e: '🍡', v: 15 },
+        { e: '🍧', v: 25 },
+        { e: '🍉', v: 30 },
+        { e: '🎈', v: 40 },
+        { e: '⛵', v: 45 },
+        { e: '🧸', v: 60 },
+      ],
+    },
+    {
+      type: 'pack',
+      title: 'すきまの ない おべんとうを つくろう',
+      theme: 'bento',
+      rows: ['####', '####', '####'],
+      pieces: [
+        [[0, 0], [1, 0], [1, 1]],
+        [[0, 0], [0, 1], [1, 1]],
+        [[1, 0], [0, 1], [1, 1]],
+        [[0, 0], [1, 0], [0, 1]],
+      ],
+      sample: [0, 0, 0, 1, 2, 1, 2, 0],
+    },
+    {
+      type: 'seat',
+      title: 'みんなの おねがいを きいて ならぼう',
+      who: ['🐰', '🐸', '🐢', '🐱'],
+      clues: [['end', 1], ['adj', 0, 1], ['left', 0, 1], ['far', 2, 0]],
+    },
+    {
+      type: 'shells',
+      title: 'いりえの かいの がっしょうだん',
+      groups: [2, 0, 1, 2, 1, 0],
+      pairs: 3,
+    },
+  ],
+  // にじの たき
+  [
+    {
+      type: 'pipe',
+      title: 'つかわない いしも あるよ',
+      w: 3,
+      h: 2,
+      src: { x: 0, y: 1, dir: 3 },
+      dsts: [{ x: 2, y: 0, dir: 1 }],
+      cells: [
+        { kind: 'I', init: 3 },
+        { kind: 'L', init: 2 },
+        { kind: 'I', init: 0 },
+        { kind: 'I', init: 0 },
+        { kind: 'L', init: 3 },
+        { kind: 'I', init: 0 },
+      ],
+      sample: [3, 1, 1, 1, 3, 0],
+    },
+    {
+      type: 'room',
+      title: 'どろんこ かえるの おやつ',
+      who: '🐸',
+      start: 'かえる「いっぱい あそんだ！ おなか ぺこぺこ、おにぎり たべたい」',
+      objs: [
+        { e: '👟', n: 'どろんこの くつ', x: 50, y: 176 },
+        { e: '👕', n: 'どろんこの ふく', x: 128, y: 176, on: 'shoe', off: 'basket' },
+        { e: '🧺', n: 'せんたくかご', x: 206, y: 180 },
+        { e: '🚿', n: 'すいどう', x: 104, y: 76 },
+        { e: '🫧', n: 'せっけん', x: 182, y: 72 },
+        { e: '🧻', n: 'タオル', x: 262, y: 76 },
+        { e: '🍙', n: 'おにぎり', x: 356, y: 124 },
+      ],
+      acts: [
+        { o: 0, need: [], set: 'shoe', say: 'くつを ぬいで そろえたよ。ふくも どろんこだ' },
+        { o: 1, need: ['shoe'], set: 'shirt', say: 'どろんこの ふくを ぬいだよ。どこへ おこう？' },
+        { o: 2, need: ['shirt'], set: 'basket', say: 'せんたくかごに ぽい！' },
+        { o: 3, need: ['basket'], set: 'wet', say: 'まず みずで てを ぬらして…' },
+        { o: 4, need: ['wet'], set: 'foam', say: 'てのひら、てのこう、ゆびの あいだ、つめの さき！' },
+        { o: 3, need: ['foam'], set: 'rinse', say: 'あわを ぜんぶ ながしたよ。ぽたぽた…' },
+        { o: 5, need: ['rinse'], set: 'dry', say: 'タオルで ふきふき。これで さっぱり' },
+        { o: 6, need: ['dry'], set: 'out', say: 'ぱくっ！ きれいな てで たべると おいしいね' },
+      ],
+      no: {
+        0: 'もう そろえて あるよ',
+        1: 'いまは だいじょうぶ',
+        2: 'なにを いれるのかな？',
+        3: 'どろんこの まま はいると ゆかが よごれちゃう',
+        4: 'てを ぬらしてから つかおう',
+        5: 'まだ ふかなくて いいよ',
+        6: 'その てで たべるの？ ばいきんが いっぱいだよ！',
+      },
+    },
+    {
+      type: 'pipe',
+      title: 'うごかない いしと いわを よく みよう',
+      w: 3,
+      h: 3,
+      src: { x: 0, y: 2, dir: 3 },
+      dsts: [{ x: 2, y: 1, dir: 1 }],
+      cells: [
+        { kind: 'L', init: 1 },
+        { kind: 'I', init: 0 },
+        { kind: 'L', init: 3 },
+        { kind: 'I', init: 0 },
+        { kind: 'X', init: 0, lock: true },
+        { kind: 'L', init: 2 },
+        { kind: 'L', init: 3, lock: true },
+        { kind: 'I', init: 1 },
+        { kind: 'I', init: 2 },
+      ],
+      sample: [1, 1, 2, 0, 0, 0, 3, 1, 2],
+    },
+    {
+      type: 'clock',
+      title: 'かえるの おひるの よてい',
+      from: 22,
+      half: true,
+      steps: [
+        { say: 'おひるごはんは 12じ。おひるねは その 1じかん あと', goal: 2 },
+        { say: 'おひるねは 1じかんはん。なんじに おきる？', goal: 5 },
+        { say: 'おやつは おきてから 30ぷん あと', goal: 6 },
+      ],
+    },
+    {
+      type: 'pipe',
+      title: 'みずを わけて 2つの たきへ ながそう',
+      w: 3,
+      h: 3,
+      src: { x: 0, y: 0, dir: 3 },
+      dsts: [
+        { x: 2, y: 2, dir: 1 },
+        { x: 2, y: 1, dir: 1 },
+      ],
+      cells: [
+        { kind: 'L', init: 2 },
+        { kind: 'X', init: 0, lock: true },
+        { kind: 'I', init: 3 },
+        { kind: 'T', init: 1 },
+        { kind: 'I', init: 2 },
+        { kind: 'I', init: 2 },
+        { kind: 'L', init: 3 },
+        { kind: 'I', init: 2 },
+        { kind: 'I', init: 1 },
+      ],
+      sample: [2, 0, 3, 0, 1, 1, 0, 1, 1],
+    },
+  ],
+  // つきの やま
+  [
+    {
+      type: 'pack',
+      title: 'かけた つきを 4つの かけらで うめよう',
+      theme: 'moon',
+      rows: ['.##.', '####', '####', '.##.'],
+      pieces: [
+        [[0, 0], [0, 1], [1, 1]],
+        [[0, 0], [1, 0], [0, 1]],
+        [[1, 0], [0, 1], [1, 1]],
+        [[0, 0], [1, 0], [1, 1]],
+      ],
+      sample: [2, 0, 2, 2, 0, 0, 0, 2],
+    },
+    {
+      type: 'room',
+      title: 'おやすみまえの ぼうけん',
+      who: '🐇',
+      start: 'うさぎ「まだ ねむくないもん。…ふわぁ」',
+      objs: [
+        { e: '🧸', n: 'おもちゃ', x: 50, y: 180 },
+        { e: '🛁', n: 'おふろ', x: 56, y: 80 },
+        { e: '👕', n: 'パジャマ', x: 130, y: 72 },
+        { e: '🪥', n: 'はブラシ', x: 198, y: 70 },
+        { e: '🚽', n: 'トイレ', x: 130, y: 176 },
+        { e: '📖', n: 'えほん', x: 206, y: 176 },
+        { e: '💡', n: 'でんき', x: 272, y: 66 },
+        { e: '🌙', n: 'まど', x: 356, y: 72 },
+        { e: '🛏', n: 'ベッド', x: 330, y: 174 },
+      ],
+      acts: [
+        { o: 0, need: [], set: 'tidy', say: 'おもちゃを はこに かえして、ゆかが ぴかぴか' },
+        { o: 1, need: ['tidy'], set: 'bath', say: 'ざぶーん！ 10まで かぞえて あったまったよ' },
+        { o: 2, need: ['bath'], set: 'pj', say: 'ほかほかの うちに パジャマを きよう' },
+        { o: 3, need: ['pj'], set: 'teeth', say: 'しゃかしゃか。おくばも わすれずに' },
+        { o: 4, need: ['teeth'], set: 'pee', say: 'ねる まえに トイレも いったよ' },
+        { o: 5, need: ['pee'], set: 'book', say: 'むかし むかし あるところに… ふわぁ' },
+        { o: 6, need: ['book'], set: 'dark', say: 'ぱちっ。…まっくらで ちょっと こわいな' },
+        { o: 7, need: ['dark'], set: 'moon', say: 'カーテンを あけたら おつきさまが みてて くれた' },
+        { o: 8, need: ['moon'], set: 'out', say: 'おやすみなさい。また あした' },
+      ],
+      no: {
+        0: 'もう かたづいたよ',
+        1: 'おもちゃが ころがってて あぶないよ',
+        2: 'おふろの あとに きよう',
+        3: 'パジャマに きがえてからね',
+        4: 'はみがきの あとに いこう',
+        5: 'ねる したくが すんだら よもう',
+        6: 'まだ けすと あぶないよ',
+        7: 'いまは カーテンが しまってるよ',
+        8: 'まだ ねむれないよ。なにか わすれてる？',
+      },
+    },
+    {
+      type: 'flip',
+      title: 'さわると となりの つきも いっしょに かわるよ',
+      init: [0, 1, 1, 1, 0],
+      sample: [1, 1, 0, 1, 1],
+    },
+    {
+      type: 'shop',
+      title: 'おさら 3まいで だんごを ぴったり 10こに',
+      total: 10,
+      pick: 3,
+      unit: 'こ',
+      goods: [
+        { e: '🍡', v: 4 },
+        { e: '🍡', v: 1 },
+        { e: '🍡', v: 8 },
+        { e: '🍡', v: 3 },
+        { e: '🍡', v: 6 },
+      ],
+    },
+    {
+      type: 'pack',
+      title: 'まんげつに もどそう',
+      theme: 'moon',
+      rows: ['.###.', '#####', '#####', '#####', '.###.'],
+      pieces: [
+        [[0, 0], [0, 1], [1, 1]],
+        [[1, 0], [1, 1], [0, 2], [1, 2]],
+        [[0, 0], [0, 1], [1, 1], [0, 2], [1, 2]],
+        [[0, 0], [1, 0], [0, 1]],
+        [[0, 0], [1, 0], [1, 1]],
+        [[1, 0], [0, 1], [1, 1]],
+      ],
+      sample: [1, 0, 1, 2, 0, 1, 3, 3, 2, 0, 3, 1],
+    },
+  ],
+  // てんもんだい
+  [
+    {
+      type: 'constellation',
+      title: 'つかわない ほしに まどわされないで',
+      pts: [
+        [0.24, 0.74],
+        [0.24, 0.42],
+        [0.5, 0.22],
+        [0.76, 0.42],
+        [0.76, 0.74],
+        [0.5, 0.58],
+        [0.08, 0.2],
+        [0.92, 0.2],
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+        [4, 5],
+        [5, 0],
+      ],
+    },
+    {
+      type: 'clock',
+      title: 'ロケット はっしゃの じかん',
+      from: 18,
+      half: true,
+      steps: [
+        { say: 'はっしゃは 8じ。その 1じかん まえに のりこもう', goal: 14 },
+        { say: 'のりこむ 30ぷん まえに ごはん', goal: 13 },
+        { say: 'ごはんの 2じかんはん まえに おきるよ', goal: 8 },
+      ],
+    },
+    {
+      type: 'seat',
+      title: 'ロケットの せきを きめよう',
+      who: ['🐱', '🐻', '🐸', '🦊', '🐰'],
+      clues: [['first', 3], ['far', 0, 3], ['adj', 1, 0], ['left', 4, 1], ['adj', 2, 4], ['left', 2, 4]],
+    },
+    {
+      type: 'cross',
+      title: 'よぞらの クロスワード',
+      cells: [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [2, 2], [3, 2], [4, 2]],
+      ans: ['く', 'じ', 'ら', 'も', 'っ', 'ぱ', 'ん', 'だ'],
+      words: [
+        { e: '🐋', at: [0, 1, 2] },
+        { e: '☁️', at: [0, 3] },
+        { e: '🎺', at: [2, 4, 5] },
+        { e: '🐼', at: [5, 6, 7] },
+      ],
+      tiles: ['ん', 'も', 'く', 'ぱ', 'ば', 'だ', 'じ', 'っ', 'ろ', 'ら'],
+    },
+    {
+      type: 'constellation',
+      title: 'みほんは みずに うつった さかさまの せいざ',
+      mirror: true,
+      pts: [
+        [0.16, 0.3],
+        [0.34, 0.62],
+        [0.52, 0.28],
+        [0.62, 0.72],
+        [0.82, 0.5],
+        [0.16, 0.8],
+        [0.8, 0.16],
+        [0.42, 0.9],
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+        [4, 2],
+      ],
+    },
+  ],
+  // すいしょう どうくつ
+  [
+    {
+      type: 'crystal',
+      title: '3つの すいしょうで いわを よけよう',
+      w: 5,
+      h: 4,
+      src: { x: 0, y: 3, dir: 1 },
+      mirrors: [
+        { x: 1, y: 3, kind: 'slash', init: 1 },
+        { x: 1, y: 0, kind: 'slash', init: 1 },
+        { x: 4, y: 0, kind: 'slash', init: 0 },
+      ],
+      targets: [{ x: 4, y: 3 }],
+      rocks: [],
+      sample: [0, 0, 1],
+    },
+    {
+      type: 'scale',
+      title: 'おもさを くらべて ぜんぶ のせよう',
+      items: [
+        { e: '💎', v: 5 },
+        { e: '💎', v: 2 },
+        { e: '💎', v: 6 },
+        { e: '💎', v: 3 },
+        { e: '💎', v: 4 },
+      ],
+      pans: ['🦇', '🦇'],
+    },
+    {
+      type: 'crystal',
+      // 1つめの水晶の向こうに見えている星へは、島を1周しないと届かない
+      title: 'ぐるっと まわって うらからも はねかえそう',
+      w: 6,
+      h: 4,
+      src: { x: 0, y: 3, dir: 1 },
+      mirrors: [
+        { x: 1, y: 3, kind: 'slash', init: 1 },
+        { x: 4, y: 3, kind: 'slash', init: 1 },
+        { x: 1, y: 0, kind: 'slash', init: 1 },
+        { x: 4, y: 0, kind: 'slash', init: 1 },
+      ],
+      targets: [{ x: 3, y: 3 }],
+      rocks: [
+        { x: 0, y: 2 },
+        { x: 5, y: 3 },
+      ],
+      sample: [0, 0, 0, 1],
+    },
+    {
+      type: 'chain',
+      title: 'ぜんぶの いしを とんで わたろう',
+      rule: '2つか 3つ ちがいの かずへ とべるよ',
+      jumps: [2, 3],
+      cards: [
+        { t: 3 },
+        { t: 5 },
+        { t: 8 },
+        { t: 6 },
+        { t: 1 },
+        { t: 4 },
+      ],
+      sample: [0, 1, 2, 3, 5, 4],
+    },
+    {
+      type: 'crystal',
+      // まんなかの水晶は、光が おもてと うらの 2回 当たる
+      title: 'ひかりを わけて 2つの ほしへ！',
+      w: 6,
+      h: 4,
+      src: { x: 0, y: 1, dir: 1 },
+      mirrors: [
+        { x: 3, y: 3, kind: 'split', init: 1 },
+        { x: 4, y: 1, kind: 'slash', init: 0 },
+        { x: 3, y: 1, kind: 'slash', init: 0 },
+        { x: 3, y: 0, kind: 'slash', init: 1 },
+        { x: 4, y: 3, kind: 'slash', init: 1 },
+      ],
+      targets: [
+        { x: 4, y: 2 },
+        { x: 4, y: 0 },
+      ],
+      rocks: [
+        { x: 0, y: 2 },
+        { x: 2, y: 0 },
+      ],
+      sample: [0, 1, 1, 0, 0],
+    },
+  ],
+  // くもの にわ
+  [
+    {
+      type: 'lighthouse',
+      title: 'くもの うみの ふねを ぜんぶ てらそう',
+      w: 6,
+      h: 5,
+      lamps: [
+        { x: 0, y: 4, init: 6 },
+        { x: 2, y: 2, init: 6 },
+        { x: 4, y: 2, init: 2 },
+      ],
+      ships: [
+        { x: 4, y: 4, need: 2 },
+        { x: 3, y: 1, need: 1 },
+        { x: 1, y: 4, need: 1 },
+        { x: 2, y: 4, need: 1 },
+        { x: 3, y: 4, need: 1 },
+      ],
+      rocks: [
+        { x: 4, y: 3 },
+        { x: 0, y: 0 },
+      ],
+      sample: [0, 1, 5],
+    },
+    {
+      type: 'room',
+      title: 'ことりの けんか',
+      who: '🕊️',
+      start: 'ことりが 2わ、ぬいぐるみを ひっぱりあって いるよ',
+      objs: [
+        { e: '🕊️', n: 'しろい ことり', x: 80, y: 96 },
+        { e: '🐦', n: 'あおい ことり', x: 210, y: 96 },
+        { e: '🧸', n: 'ぬいぐるみ', x: 146, y: 176 },
+        { e: '📦', n: 'さいほうばこ', x: 270, y: 180 },
+        { e: '🔔', n: 'すず', x: 334, y: 82 },
+        { e: '🐳', n: 'くろい くじら', x: 370, y: 176 },
+      ],
+      acts: [
+        { o: 0, need: [], set: 'a', say: 'しろい ことり「ぼくが さきに あそんでたの！」' },
+        { o: 1, need: ['a'], set: 'b', say: 'あおい ことり「わたしも つかいたかったの…」' },
+        { o: 2, need: ['b'], set: 'torn', say: 'あっ！ ひっぱったから うでが とれちゃってる' },
+        { o: 0, need: ['torn'], set: 's1', say: 'しろい ことり「ひっぱって ごめんね」' },
+        { o: 1, need: ['s1'], set: 's2', say: 'あおい ことり「わたしも、ごめんね」' },
+        { o: 3, need: ['s2'], set: 'fix', say: 'ふたりで ちくちく。ぬいぐるみが なおったよ' },
+        { o: 4, need: ['fix'], set: 'turn', say: 'すずが なったら こうたい。これなら けんかに ならないね' },
+        { o: 5, need: ['turn'], set: 'out', say: 'くろい くじら「…ごめんね、って いえば いいんだね」' },
+      ],
+      no: {
+        0: 'あおい ことりの はなしも きいて みよう',
+        1: 'しろい ことりの はなしも きいて みよう',
+        2: 'ふたりの はなしを きいてから',
+        3: 'なかなおりが さきだよ',
+        4: 'まだ あそべないよ',
+        5: 'くろい くじらは とおくから じっと みているよ',
+      },
+    },
+    {
+      type: 'pipe',
+      title: 'くもの いしで 2つの たきへ ながそう',
+      w: 4,
+      h: 3,
+      src: { x: 0, y: 2, dir: 3 },
+      dsts: [
+        { x: 3, y: 2, dir: 1 },
+        { x: 3, y: 0, dir: 1 },
+      ],
+      cells: [
+        { kind: 'L', init: 1 },
+        { kind: 'I', init: 3 },
+        { kind: 'I', init: 2 },
+        { kind: 'I', init: 3 },
+        { kind: 'T', init: 1 },
+        { kind: 'L', init: 0 },
+        { kind: 'X', init: 0, lock: true },
+        { kind: 'X', init: 0, lock: true },
+        { kind: 'L', init: 3, lock: true },
+        { kind: 'L', init: 0, lock: true },
+        { kind: 'I', init: 2 },
+        { kind: 'I', init: 2 },
+      ],
+      sample: [1, 3, 3, 3, 0, 2, 0, 0, 3, 0, 3, 3],
+    },
+    {
+      type: 'scale',
+      title: 'ほしの おもさを はんぶんこ しよう',
+      items: [
+        { e: '⭐', v: 6 },
+        { e: '⭐', v: 8 },
+        { e: '⭐', v: 4 },
+        { e: '⭐', v: 7 },
+        { e: '⭐', v: 5 },
+      ],
+      pans: ['🐋', '🐳'],
+    },
+    {
+      type: 'pack',
+      title: 'くろい くじらにも ほしを わけて あげよう',
+      theme: 'shadow',
+      rows: ['.####.', '######', '######', '.##...'],
+      pieces: [
+        [[2, 0], [0, 1], [1, 1], [2, 1]],
+        [[0, 0], [0, 1], [1, 1]],
+        [[1, 0], [0, 1], [1, 1]],
+        [[1, 0], [0, 1], [1, 1], [0, 2]],
+        [[0, 0], [1, 0], [0, 1], [0, 2]],
+      ],
+      sample: [3, 1, 1, 2, 3, 0, 0, 0, 2, 0],
+    },
+  ],
 ];
 
-const FIT = [
+// 場所ごとの星座。path は全部の線を1回ずつ通る道すじ。
+// trace=うすい線をなぞる / stroke=ひとふでがき（はじめの星しだいで行きどまり） / flash=光った形をおぼえてつなぐ / mirror=半分かくと黒いクジラが半分かく
+export const SKY = [
   {
-    title: 'おなじ かたちの ほしを はめよう',
-    whale: 'astra',
-    slots: [
-      { x: 0.38, y: 0.48, shape: 'star4' },
-      { x: 0.58, y: 0.42, shape: 'moon' },
-    ],
-    pieces: ['moon', 'star4'],
-    sample: [1, 0],
-  },
-  {
-    title: 'ほしの かけらを 3つ はめよう',
-    whale: 'astra',
-    slots: [
-      { x: 0.34, y: 0.52, shape: 'star4' },
-      { x: 0.5, y: 0.4, shape: 'moon' },
-      { x: 0.64, y: 0.46, shape: 'diamond' },
-    ],
-    pieces: ['diamond', 'star4', 'moon'],
-    sample: [1, 2, 0],
-  },
-  {
-    title: 'アストラの せなかに 4つ はめよう',
-    whale: 'astra',
-    slots: [
-      { x: 0.31, y: 0.52, shape: 'star5' },
-      { x: 0.44, y: 0.42, shape: 'moon' },
-      { x: 0.56, y: 0.46, shape: 'drop' },
-      { x: 0.67, y: 0.38, shape: 'diamond' },
-    ],
-    pieces: ['drop', 'diamond', 'star5', 'moon'],
-    sample: [2, 3, 0, 1],
-  },
-  {
-    title: 'よく みて おなじ ほしを はめよう',
-    whale: 'astra',
-    slots: [
-      { x: 0.28, y: 0.54, shape: 'star4' },
-      { x: 0.39, y: 0.44, shape: 'star5' },
-      { x: 0.5, y: 0.48, shape: 'diamond' },
-      { x: 0.6, y: 0.38, shape: 'hex' },
-      { x: 0.7, y: 0.46, shape: 'drop' },
-    ],
-    pieces: ['hex', 'star4', 'drop', 'star5', 'diamond'],
-    sample: [1, 3, 4, 0, 2],
-  },
-  {
-    title: '6つの ほしを ぜんぶ もどそう',
-    whale: 'astra',
-    slots: [
-      { x: 0.27, y: 0.54, shape: 'star4' },
-      { x: 0.36, y: 0.44, shape: 'star5' },
-      { x: 0.45, y: 0.48, shape: 'star6' },
-      { x: 0.54, y: 0.37, shape: 'diamond' },
-      { x: 0.63, y: 0.44, shape: 'hex' },
-      { x: 0.71, y: 0.35, shape: 'tri' },
-    ],
-    pieces: ['tri', 'star6', 'star4', 'hex', 'star5', 'diamond'],
-    sample: [2, 4, 1, 5, 3, 0],
-  },
-];
-
-const FIREFLY = [
-  { title: 'ほたるが ひかった じゅんに さわろう', trees: 3, seq: [0, 2] },
-  { title: 'ほたるの じゅんばんを おぼえよう', trees: 3, seq: [1, 0, 2] },
-  { title: '4ほんの き、ひかった じゅんに！', trees: 4, seq: [2, 0, 3] },
-  { title: '4かい ひかるよ、よく みてね', trees: 4, seq: [0, 3, 1, 2] },
-  { title: 'もりの ほたるを ぜんぶ よぼう', trees: 5, seq: [2, 0, 4, 1, 3] },
-];
-
-const SORT = [
-  { title: 'ちいさい じゅんに ならべよう', sizes: [78, 36, 56], sample: [1, 2, 0] },
-  { title: 'きのこを ちいさい じゅんに！', sizes: [64, 86, 40], sample: [2, 0, 1] },
-  { title: '4ほん ならべて かいだんに しよう', sizes: [72, 34, 90, 52], sample: [1, 3, 0, 2] },
-  { title: '5ほん ならべよう', sizes: [68, 32, 88, 50, 78], sample: [1, 3, 0, 4, 2] },
-  { title: 'よく くらべて ちいさい じゅんに！', sizes: [62, 54, 70, 46, 58], sample: [3, 1, 4, 0, 2] },
-];
-
-const SHELLS = [
-  { title: 'おなじ おとの かいを 2つ みつけよう', groups: [0, 1, 0], pairs: 1, sample: [0, 2] },
-  { title: 'おなじ おとの ペアを 2くみ！', groups: [0, 1, 1, 0], pairs: 2, sample: [0, 3, 1, 2] },
-  { title: 'ゆれかたや ひかりも ヒントだよ', groups: [2, 0, 2, 0], pairs: 2, sample: [0, 2, 1, 3] },
-  { title: '6つの かいから 3くみ みつけよう', groups: [0, 1, 2, 1, 2, 0], pairs: 3, sample: [0, 5, 1, 3, 2, 4] },
-  { title: 'いりえの かいを ぜんぶ ひらかせよう', groups: [2, 0, 1, 2, 1, 0], pairs: 3, sample: [0, 3, 1, 5, 2, 4] },
-];
-
-const PIPE = [
-  {
-    title: 'いしを まわして みずを つなごう',
-    w: 3,
-    h: 1,
-    src: { x: 0, y: 0, dir: 3 },
-    dst: { x: 2, y: 0, dir: 1 },
-    cells: [
-      { kind: 'I', init: 0 },
-      { kind: 'I', init: 1 },
-      { kind: 'I', init: 0 },
-    ],
-    sample: [1, 1, 1],
-  },
-  {
-    title: 'まがりかどを つなごう',
-    w: 2,
-    h: 2,
-    src: { x: 0, y: 0, dir: 3 },
-    dst: { x: 1, y: 1, dir: 1 },
-    cells: [
-      { kind: 'I', init: 0 },
-      { kind: 'L', init: 0 },
-      { kind: 'L', init: 1 },
-      { kind: 'L', init: 2 },
-    ],
-    sample: [1, 2, 1, 0],
-  },
-  {
-    title: 'みずの みちを たきまで つなごう',
-    w: 3,
-    h: 2,
-    src: { x: 0, y: 0, dir: 3 },
-    dst: { x: 2, y: 1, dir: 1 },
-    cells: [
-      { kind: 'L', init: 0 },
-      { kind: 'L', init: 0 },
-      { kind: 'L', init: 0 },
-      { kind: 'L', init: 2 },
-      { kind: 'L', init: 1 },
-      { kind: 'L', init: 2 },
-    ],
-    sample: [2, 1, 2, 0, 3, 0],
-  },
-  {
-    title: 'うごかない いしを つかって つなごう',
-    w: 3,
-    h: 3,
-    src: { x: 0, y: 0, dir: 3 },
-    dst: { x: 2, y: 2, dir: 1 },
-    cells: [
-      { kind: 'I', init: 0 },
-      { kind: 'I', init: 1, lock: true },
-      { kind: 'L', init: 0 },
-      { kind: 'L', init: 1 },
-      { kind: 'X', init: 0, lock: true },
-      { kind: 'I', init: 1 },
-      { kind: 'L', init: 0 },
-      { kind: 'T', init: 2 },
-      { kind: 'L', init: 2 },
-    ],
-    sample: [1, 1, 2, 1, 0, 0, 0, 2, 0],
-  },
-  {
-    title: 'いわを まわって にじの たきを ながそう',
-    w: 3,
-    h: 3,
-    src: { x: 0, y: 1, dir: 3 },
-    dst: { x: 2, y: 1, dir: 1 },
-    cells: [
-      { kind: 'L', init: 0 },
-      { kind: 'X', init: 0, lock: true },
-      { kind: 'L', init: 0 },
-      { kind: 'L', init: 0 },
-      { kind: 'X', init: 0, lock: true },
-      { kind: 'L', init: 3 },
-      { kind: 'L', init: 2 },
-      { kind: 'I', init: 0 },
-      { kind: 'L', init: 0 },
-    ],
-    sample: [0, 0, 0, 2, 0, 1, 0, 1, 3],
-  },
-];
-
-const MOON = [
-  {
-    title: 'つきに ぴったり あう かけらを いれよう',
-    slots: ['arc'],
-    pieces: ['zig', 'arc'],
-    sample: [1],
-  },
-  {
-    title: '3つから ぴったりを えらぼう',
-    slots: ['wave'],
-    pieces: ['arc', 'wave', 'zig'],
-    sample: [1],
-  },
-  {
-    title: 'かたちを よく みて いれよう',
-    slots: ['starCut'],
-    pieces: ['wave', 'arch', 'zig', 'starCut'],
-    sample: [3],
-  },
-  {
-    title: '2かしょに かけらを いれよう',
-    slots: ['arc', 'zig'],
-    pieces: ['zig', 'wave', 'arc'],
-    sample: [2, 0],
-  },
-  {
-    title: 'まんげつに もどそう！',
-    slots: ['starCut', 'wave'],
-    pieces: ['arch', 'wave', 'zig', 'starCut'],
-    sample: [3, 1],
-  },
-];
-
-const CONSTELLATION = [
-  {
-    title: 'みほんと おなじに つなごう',
+    name: 'ふね',
+    icon: '⛵',
+    mode: 'stroke',
+    title: 'ひとふでで ふねを かこう',
     pts: [
-      [0.22, 0.72],
-      [0.5, 0.25],
-      [0.78, 0.72],
+      [-3, 0],
+      [-1.7, 1.3],
+      [1.7, 1.3],
+      [3, 0],
+      [0, 0],
+      [0, -2],
     ],
-    edges: [
-      [0, 1],
-      [1, 2],
-    ],
+    path: [3, 5, 4, 0, 1, 2, 3, 4],
   },
   {
-    title: '4つの ほしを おなじ かたちに！',
+    name: 'くじら',
+    icon: '🐋',
+    mode: 'trace',
+    title: 'ほしを なぞって くじらを よぼう',
     pts: [
-      [0.18, 0.65],
-      [0.4, 0.28],
-      [0.62, 0.68],
-      [0.82, 0.3],
+      [-2, 0],
+      [-1, -1.2],
+      [1, -1.2],
+      [3, 0],
+      [2, 1.2],
+      [-1, 1.2],
+      [-3, -1.1],
+      [-3, 1.1],
     ],
-    edges: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-    ],
+    path: [0, 1, 2, 3, 4, 5, 0, 6, 7, 0],
   },
   {
-    title: 'ひしゃくの かたちに つなごう',
+    name: 'ねこ',
+    icon: '🐱',
+    mode: 'stroke',
+    title: 'ひとふでで ねこを かこう',
     pts: [
-      [0.16, 0.42],
-      [0.36, 0.36],
-      [0.54, 0.46],
-      [0.62, 0.74],
-      [0.84, 0.66],
+      [-2, 0],
+      [-2, -2],
+      [-1, -1],
+      [1, -1],
+      [2, -2],
+      [2, 0],
+      [1, 1.2],
+      [-1, 1.2],
     ],
-    edges: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-    ],
+    path: [0, 1, 2, 3, 4, 5, 6, 7, 0],
   },
   {
-    title: 'つかわない ほしも まざってるよ',
+    name: 'きのこ',
+    icon: '🍄',
+    mode: 'flash',
+    title: 'ひかった かたちを おぼえて つなごう',
     pts: [
-      [0.24, 0.74],
-      [0.24, 0.42],
-      [0.5, 0.22],
-      [0.76, 0.42],
-      [0.76, 0.74],
-      [0.5, 0.62],
+      [-2.2, 0],
+      [0, -1.8],
+      [2.2, 0],
+      [0.7, 0],
+      [0.7, 1.5],
+      [-0.7, 1.5],
+      [-0.7, 0],
     ],
-    edges: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [0, 4],
-    ],
+    path: [0, 1, 2, 3, 4, 5, 6, 0],
   },
   {
-    title: 'よく みて せいざを かんせい させよう',
+    name: 'さかな',
+    icon: '🐟',
+    mode: 'flash',
+    title: 'つかわない ほしが まざってるよ',
     pts: [
-      [0.18, 0.56],
-      [0.38, 0.3],
-      [0.64, 0.34],
-      [0.82, 0.58],
-      [0.54, 0.72],
-      [0.24, 0.22],
-      [0.84, 0.24],
+      [-2.2, -1.2],
+      [1, 1.2],
+      [2.6, 0],
+      [1, -1.2],
+      [-2.2, 1.2],
+      [-0.6, -1.6],
+      [-0.6, 1.6],
     ],
-    edges: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 0],
-    ],
+    path: [0, 1, 2, 3, 4, 0],
   },
-];
+  {
+    name: 'ちょうちょ',
+    icon: '🦋',
+    mode: 'stroke',
+    title: 'どこから かくと とべるかな？',
+    pts: [
+      [0, 0.2],
+      [-0.8, -1.6],
+      [-2.4, -1.3],
+      [-2.7, 0.3],
+      [-1.3, 1.5],
+      [1.3, 1.5],
+      [2.7, 0.3],
+      [2.4, -1.3],
+      [0.8, -1.6],
+    ],
+    path: [1, 0, 2, 3, 4, 0, 5, 6, 7, 0, 8],
+  },
+  {
+    name: 'うさぎ',
+    icon: '🐰',
+    mode: 'stroke',
+    title: 'みみも かおも ひとふでで かこう',
+    pts: [
+      [-1.7, 0],
+      [-1.4, -2],
+      [0, -0.5],
+      [1.4, -2],
+      [1.7, 0],
+      [1, 1.5],
+      [-1, 1.5],
+    ],
+    path: [0, 1, 2, 3, 4, 2, 0, 6, 5, 4],
+  },
+  {
+    name: 'ロケット',
+    icon: '🚀',
+    mode: 'flash',
+    title: 'よぞらの なかから ロケットを さがそう',
+    pts: [
+      [0, -2],
+      [1, -0.6],
+      [1.8, 1.4],
+      [0, 0.7],
+      [-1.8, 1.4],
+      [-1, -0.6],
+      [-2.6, -1.5],
+      [2.6, -1.5],
+      [2.9, 0.4],
+      [-2.9, 0.3],
+    ],
+    path: [0, 1, 2, 3, 4, 5, 0],
+  },
+  {
+    name: 'ダイヤ',
+    icon: '💎',
+    mode: 'stroke',
+    title: 'まんなかの せんも ひとふでで',
+    pts: [
+      [-2.4, -0.5],
+      [-1.2, -1.7],
+      [1.2, -1.7],
+      [2.4, -0.5],
+      [0, 1.7],
+      [0, -0.5],
+    ],
+    path: [0, 1, 2, 3, 4, 0, 5, 3],
+  },
+  {
+    name: 'ハート',
+    icon: '💗',
+    mode: 'mirror',
+    title: 'はんぶん かくと くろい くじらが はんぶん かくよ',
+    pts: [
+      [0, -0.7],
+      [-1.2, -1.7],
+      [-2.4, -0.8],
+      [-1.7, 0.7],
+      [0, 1.8],
+      [1.7, 0.7],
+      [2.4, -0.8],
+      [1.2, -1.7],
+    ],
+    path: [0, 1, 2, 3, 4, 5, 6, 7, 0],
+  },
+].map((q) => ({ ...q, edges: q.path.slice(1).map((v, i) => [q.path[i], v]) }));
 
-const CRYSTAL = [
-  {
-    title: 'すいしょうを まわして ほしへ とどけよう',
-    w: 5,
-    h: 4,
-    src: { x: 0, y: 1, dir: 1 },
-    mirrors: [{ x: 3, y: 1, kind: 'slash', init: 0 }],
-    targets: [{ x: 3, y: 3 }],
-    rocks: [],
-    sample: [1],
-  },
-  {
-    title: '2つの すいしょうで はねかえそう',
-    w: 5,
-    h: 4,
-    src: { x: 0, y: 0, dir: 1 },
-    mirrors: [
-      { x: 2, y: 0, kind: 'slash', init: 0 },
-      { x: 2, y: 3, kind: 'slash', init: 0 },
-    ],
-    targets: [{ x: 4, y: 3 }],
-    rocks: [],
-    sample: [1, 1],
-  },
-  {
-    title: '3つの すいしょうを つなごう',
-    w: 5,
-    h: 4,
-    src: { x: 0, y: 3, dir: 1 },
-    mirrors: [
-      { x: 1, y: 3, kind: 'slash', init: 1 },
-      { x: 1, y: 0, kind: 'slash', init: 1 },
-      { x: 4, y: 0, kind: 'slash', init: 0 },
-    ],
-    targets: [{ x: 4, y: 3 }],
-    rocks: [],
-    sample: [0, 0, 1],
-  },
-  {
-    title: 'いわを よけて ひかりを とどけよう',
-    w: 5,
-    h: 4,
-    src: { x: 0, y: 1, dir: 1 },
-    mirrors: [
-      { x: 1, y: 1, kind: 'slash', init: 0 },
-      { x: 1, y: 3, kind: 'slash', init: 0 },
-      { x: 4, y: 3, kind: 'slash', init: 1 },
-    ],
-    targets: [{ x: 4, y: 1 }],
-    rocks: [{ x: 3, y: 1 }],
-    sample: [1, 1, 0],
-  },
-  {
-    title: 'ひかりを わけて 2つの ほしへ！',
-    w: 5,
-    h: 4,
-    src: { x: 0, y: 2, dir: 1 },
-    mirrors: [
-      { x: 2, y: 2, kind: 'split', init: 1 },
-      { x: 2, y: 0, kind: 'slash', init: 1 },
-      { x: 2, y: 3, kind: 'slash', init: 0 },
-    ],
-    targets: [
-      { x: 4, y: 0 },
-      { x: 4, y: 3 },
-    ],
-    rocks: [{ x: 4, y: 2 }],
-    sample: [0, 0, 1],
-  },
-];
-
-const CLOUD_PUZZLES = [
-  {
-    type: 'lighthouse',
-    title: 'くもの うみで ふねを てらそう',
-    w: 6,
-    h: 5,
-    lamps: [
-      { x: 0, y: 0, init: 0 },
-      { x: 4, y: 0, init: 2 },
-    ],
-    ships: [
-      { x: 2, y: 2, need: 2 },
-      { x: 3, y: 1, need: 1 },
-    ],
-    rocks: [
-      { x: 2, y: 0 },
-      { x: 4, y: 2 },
-    ],
-    sample: [1, 3],
-  },
-  {
-    type: 'firefly',
-    title: 'くもの ほたるを じゅんに さわろう',
-    trees: 5,
-    seq: [4, 1, 3, 0],
-  },
-  {
-    type: 'pipe',
-    title: 'くもの いしで みずを つなごう',
-    w: 3,
-    h: 3,
-    src: { x: 1, y: 0, dir: 0 },
-    dst: { x: 1, y: 2, dir: 2 },
-    cells: [
-      { kind: 'L', init: 0 },
-      { kind: 'T', init: 0 },
-      { kind: 'L', init: 0 },
-      { kind: 'I', init: 1 },
-      { kind: 'X', init: 0, lock: true },
-      { kind: 'I', init: 1 },
-      { kind: 'L', init: 2 },
-      { kind: 'T', init: 0 },
-      { kind: 'L', init: 2 },
-    ],
-    sample: [1, 3, 0, 0, 0, 1, 0, 1, 2],
-  },
-  {
-    type: 'crystal',
-    title: 'くもの すいしょうで ほしを ひからせよう',
-    w: 5,
-    h: 4,
-    src: { x: 0, y: 0, dir: 2 },
-    mirrors: [
-      { x: 0, y: 3, kind: 'slash', init: 0 },
-      { x: 3, y: 3, kind: 'slash', init: 1 },
-      { x: 3, y: 1, kind: 'slash', init: 1 },
-    ],
-    targets: [{ x: 4, y: 1 }],
-    rocks: [{ x: 2, y: 1 }],
-    sample: [1, 0, 0],
-  },
-  {
-    type: 'fit',
-    title: 'くろい くじらにも ほしを わけてあげよう',
-    whale: 'shadow',
-    slots: [
-      { x: 0.3, y: 0.5, shape: 'star5' },
-      { x: 0.42, y: 0.4, shape: 'moon' },
-      { x: 0.53, y: 0.48, shape: 'star4' },
-      { x: 0.63, y: 0.38, shape: 'heart' },
-      { x: 0.72, y: 0.47, shape: 'star6' },
-    ],
-    pieces: ['heart', 'star4', 'star6', 'star5', 'moon'],
-    sample: [3, 4, 1, 0, 2],
-  },
-];
-
+const made = new Map();
 export function puzzle(s) {
-  if (!s) return null;
-  if (s.kind === 'sky') {
-    return {
-      type: 'sky',
-      title: 'ひかる ほしを つなごう',
-      choices: ['⭐', '⭐', '⭐'],
-      answers: [2, 0, 1],
-      init: [],
-      sample: [2, 0, 1],
-    };
-  }
-  if (s.kind !== 'puzzle') return null;
-  const q = s.k - 4;
-  if (q < 0 || q > 4) return null;
-  switch (s.z) {
-    case 0:
-      return { type: 'lighthouse', ...LIGHTHOUSE[q], init: LIGHTHOUSE[q].lamps.map((l) => l.init) };
-    case 1:
-      return { type: 'fit', ...FIT[q], init: FIT[q].slots.map(() => -1) };
-    case 2:
-      return { type: 'firefly', ...FIREFLY[q], init: [], sample: FIREFLY[q].seq };
-    case 3:
-      return { type: 'sort', ...SORT[q], init: SORT[q].sizes.map((_, i) => i) };
-    case 4:
-      return { type: 'shells', ...SHELLS[q], init: [] };
-    case 5:
-      return { type: 'pipe', ...PIPE[q], init: PIPE[q].cells.map((c) => c.init) };
-    case 6:
-      return { type: 'moon', ...MOON[q], init: MOON[q].slots.map(() => -1) };
-    case 7: {
-      const c = CONSTELLATION[q];
-      return { type: 'constellation', ...c, init: [], sample: c.edges.flat() };
+  if (!s || s.kind === 'world') return null;
+  if (!made.has(s.id)) made.set(s.id, build(s));
+  return made.get(s.id);
+}
+function build(s) {
+  const p = s.kind === 'sky' ? { type: 'sky', ...SKY[s.z] } : EPISODES[s.z][s.k - 4];
+  const start = { lighthouse: p.lamps, pipe: p.cells, crystal: p.mirrors }[p.type]?.map((v) => v.init);
+  let sample = p.sample;
+  // 見本の答えは、ヒントを出すときに はじめて探す
+  return {
+    ...p,
+    init: p.init || start || [],
+    get sample() {
+      return (sample ||= findSample(p));
+    },
+  };
+}
+
+// 答えを1つ探す（ヒントとテストに使う。どれも小さいので その場で全部ためせる）
+function findSample(p) {
+  const all = (n, k) => {
+    for (let m = 0; m < k ** n; m++) {
+      const a = Array.from({ length: n }, (_, i) => Math.floor(m / k ** i) % k);
+      if (check(p, a)) return a;
     }
-    case 8:
-      return { type: 'crystal', ...CRYSTAL[q], init: CRYSTAL[q].mirrors.map((m) => m.init) };
-    case 9: {
-      const p = CLOUD_PUZZLES[q];
-      if (p.type === 'lighthouse') return { ...p, init: p.lamps.map((l) => l.init) };
-      if (p.type === 'firefly') return { ...p, init: [], sample: p.seq };
-      if (p.type === 'pipe') return { ...p, init: p.cells.map((c) => c.init) };
-      if (p.type === 'crystal') return { ...p, init: p.mirrors.map((m) => m.init) };
-      if (p.type === 'fit') return { ...p, init: p.slots.map(() => -1) };
-      return null;
-    }
-    default:
-      return null;
+    return null;
+  };
+  if (p.type === 'firefly') return p.seq;
+  if (p.type === 'sky' || p.type === 'constellation') return p.edges.flat();
+  if (p.type === 'room') return p.acts.map((a) => a.o);
+  if (p.type === 'clock') return p.steps.map((q) => q.goal);
+  if (p.type === 'signal') return Array(p.lanes).fill(1);
+  if (p.type === 'bins') return all(p.items.length, p.bins.length);
+  if (p.type === 'scale') return all(p.items.length, 2);
+  if (p.type === 'shop') return all(p.goods.length, 2);
+  if (p.type === 'seat') return order(p.who.length, (a) => check(p, a));
+  if (p.type === 'cross') {
+    const used = new Set();
+    return p.ans.map((ch) => {
+      const i = p.tiles.findIndex((t, j) => t === ch && !used.has(j));
+      used.add(i);
+      return i;
+    });
   }
+  if (p.type === 'shells')
+    return p.groups.flatMap((g, i) => {
+      const j = p.groups.indexOf(g, i + 1);
+      return j < 0 ? [] : [i, j];
+    });
+  if (p.type === 'hanoi') {
+    const moves = [];
+    const at = [...p.init];
+    for (let m; (m = hanoiNext(at, p.goal)); at[m[2]] = m[1]) moves.push(m[0], m[1]);
+    return moves;
+  }
+  return p.sample;
+}
+function order(n, ok, a = []) {
+  if (a.length === n) return ok(a) ? a : null;
+  for (let i = 0; i < n; i++) {
+    const r = !a.includes(i) && order(n, ok, [...a, i]);
+    if (r) return r;
+  }
+  return null;
+}
+
+// きのこの引っこし：at[大きさ]=いまの島。いちばん短い手順の次の1手 [から, へ, 大きさ]
+export function hanoiNext(at, goal) {
+  const key = at.join();
+  const end = at.map(() => goal).join();
+  if (key === end) return null;
+  const from = new Map([[key, null]]);
+  const queue = [at];
+  for (const s of queue) {
+    for (let a = 0; a < 3; a++)
+      for (let b = 0; b < 3; b++) {
+        const d = s.indexOf(a),
+          e = s.indexOf(b);
+        if (a === b || d < 0 || (e >= 0 && e < d)) continue;
+        const t = [...s];
+        t[d] = b;
+        if (from.has(t.join())) continue;
+        from.set(t.join(), { prev: s.join(), move: [a, b, d] });
+        if (t.join() === end) {
+          let step = from.get(end);
+          while (step.prev !== key) step = from.get(step.prev);
+          return step.move;
+        }
+        queue.push(t);
+      }
+  }
+  return null;
+}
+export const chainLink = (p, a, b) => {
+  const u = p.cards[a].t,
+    v = p.cards[b].t;
+  return p.jumps ? p.jumps.includes(Math.abs(u - v)) : [...u].at(-1) === [...v][0];
+};
+export const clueOk = (at, [kind, a, b]) => {
+  const x = at.indexOf(a),
+    y = at.indexOf(b);
+  if (x < 0 || (b !== undefined && y < 0)) return false;
+  if (kind === 'first') return x === 0;
+  if (kind === 'end') return x === 0 || x === at.length - 1;
+  if (kind === 'adj') return Math.abs(x - y) === 1;
+  if (kind === 'far') return Math.abs(x - y) > 1;
+  return x < y;
+};
+// 小さな事件：さわった物の順に進める。できる手だけが進み、最後の手まで行けたら解決
+export function roomStep(p, done, o) {
+  return p.acts.find((a) => a.o === o && !done.has(a.set) && a.need.every((n) => done.has(n)));
 }
 
 export function solved(s, answer) {
   const p = puzzle(s);
   if (!p) return true;
-  if (!Array.isArray(answer)) return false;
-  if (!answer.every((v) => Number.isInteger(v))) return false;
+  return Array.isArray(answer) && answer.every((v) => Number.isInteger(v)) && check(p, answer);
+}
 
+function check(p, answer) {
+  const n = answer.length;
+  const within = (k) => answer.every((v) => v >= 0 && v < k);
+  const distinct = () => new Set(answer).size === n;
   switch (p.type) {
-    case 'sky':
-      return answer.length === p.answers.length && p.answers.every((v, i) => answer[i] === v);
     case 'lighthouse':
-      if (answer.length !== p.lamps.length) return false;
-      if (!answer.every((d) => d >= 0 && d < 8)) return false;
-      return traceLighthouse(p, answer).ok;
-    case 'fit': {
-      if (answer.length !== p.slots.length) return false;
-      const used = new Set();
-      for (let i = 0; i < p.slots.length; i++) {
-        const idx = answer[i];
-        if (idx < 0 || idx >= p.pieces.length || used.has(idx)) return false;
-        used.add(idx);
-        if (p.pieces[idx] !== p.slots[i].shape) return false;
-      }
-      return true;
-    }
-    case 'firefly':
-      return answer.length === p.seq.length && p.seq.every((v, i) => answer[i] === v);
-    case 'sort': {
-      const n = p.sizes.length;
-      if (answer.length !== n) return false;
-      const used = new Set();
-      for (let i = 0; i < n; i++) {
-        const idx = answer[i];
-        if (idx < 0 || idx >= n || used.has(idx)) return false;
-        used.add(idx);
-        if (i > 0 && p.sizes[answer[i - 1]] >= p.sizes[idx]) return false;
-      }
-      return true;
-    }
-    case 'shells': {
-      if (answer.length !== p.pairs * 2) return false;
-      const used = new Set();
-      for (let i = 0; i < answer.length; i += 2) {
-        const a = answer[i],
-          b = answer[i + 1];
-        if (a < 0 || a >= p.groups.length || b < 0 || b >= p.groups.length || a === b) return false;
-        if (used.has(a) || used.has(b)) return false;
-        if (p.groups[a] !== p.groups[b]) return false;
-        used.add(a);
-        used.add(b);
-      }
-      return true;
-    }
-    case 'pipe':
-      if (answer.length !== p.cells.length) return false;
-      for (let i = 0; i < p.cells.length; i++) {
-        if (answer[i] < 0 || answer[i] >= 4) return false;
-        if (p.cells[i].lock && answer[i] !== p.cells[i].init) return false;
-      }
-      return tracePipe(p, answer).ok;
-    case 'moon': {
-      if (answer.length !== p.slots.length) return false;
-      const used = new Set();
-      for (let i = 0; i < p.slots.length; i++) {
-        const idx = answer[i];
-        if (idx < 0 || idx >= p.pieces.length || used.has(idx)) return false;
-        used.add(idx);
-        if (p.pieces[idx] !== p.slots[i]) return false;
-      }
-      return true;
-    }
-    case 'constellation': {
-      if (answer.length !== p.edges.length * 2) return false;
-      const norm = (u, v) => (u < v ? `${u}-${v}` : `${v}-${u}`);
-      const want = new Set(p.edges.map(([u, v]) => norm(u, v)));
-      const got = new Set();
-      for (let i = 0; i < answer.length; i += 2) {
-        const u = answer[i],
-          v = answer[i + 1];
-        if (u < 0 || u >= p.pts.length || v < 0 || v >= p.pts.length || u === v) return false;
-        const k = norm(u, v);
-        if (!want.has(k) || got.has(k)) return false;
-        got.add(k);
-      }
-      return got.size === want.size;
-    }
+      return n === p.lamps.length && within(8) && traceLighthouse(p, answer).ok;
     case 'crystal':
-      if (answer.length !== p.mirrors.length) return false;
-      if (!answer.every((r) => r === 0 || r === 1)) return false;
-      return traceCrystal(p, answer).ok;
+      return n === p.mirrors.length && within(2) && traceCrystal(p, answer).ok;
+    case 'pipe':
+      return (
+        n === p.cells.length &&
+        within(4) &&
+        p.cells.every((c, i) => !c.lock || answer[i] === c.init) &&
+        tracePipe(p, answer).ok
+      );
+    case 'firefly':
+      return n === p.seq.length && p.seq.every((v, i) => answer[i] === v);
+    case 'shells': {
+      if (n !== p.pairs * 2 || !within(p.groups.length) || !distinct()) return false;
+      return answer.every((v, i) => p.groups[v] === p.groups[answer[i ^ 1]]);
+    }
+    case 'sky':
+    case 'constellation': {
+      if (n !== p.edges.length * 2 || !within(p.pts.length)) return false;
+      // ひとふでがきは、前の線の終わりから次の線が始まること
+      if (p.mode === 'stroke') for (let i = 2; i < n; i += 2) if (answer[i] !== answer[i - 1]) return false;
+      const name = (u, v) => Math.min(u, v) + '-' + Math.max(u, v);
+      const left = new Set(p.edges.map(([u, v]) => name(u, v)));
+      for (let i = 0; i < n; i += 2) if (!left.delete(name(answer[i], answer[i + 1]))) return false;
+      return !left.size;
+    }
+    case 'pack': {
+      if (n !== p.pieces.length * 2) return false;
+      const free = new Set(p.rows.flatMap((r, y) => [...r].flatMap((c, x) => (c === '#' ? [x + ',' + y] : []))));
+      return (
+        p.pieces.every((a, i) => a.every(([x, y]) => free.delete(x + answer[i * 2] + ',' + (y + answer[i * 2 + 1])))) &&
+        !free.size
+      );
+    }
+    case 'room': {
+      const done = new Set();
+      for (const o of answer) {
+        const a = roomStep(p, done, o);
+        if (!a) return false;
+        done.add(a.set);
+      }
+      return done.has('out');
+    }
+    case 'clock':
+      return n === p.steps.length && p.steps.every((q, i) => q.goal === answer[i]);
+    case 'signal':
+      return n === p.lanes && answer.every((v) => v === 1);
+    case 'bins':
+      return (
+        n === p.items.length &&
+        within(p.bins.length) &&
+        answer.every((b, i) => p.bins[b].ok.includes(p.items[i])) &&
+        (!p.need || p.bins.every((_, b) => answer.filter((v) => v === b).length === p.need))
+      );
+    case 'cross':
+      return n === p.ans.length && within(p.tiles.length) && distinct() && answer.every((t, i) => p.tiles[t] === p.ans[i]);
+    case 'chain':
+      return (
+        n === p.cards.length &&
+        within(n) &&
+        distinct() &&
+        answer[0] === 0 &&
+        answer.every((v, i) => !i || chainLink(p, answer[i - 1], v))
+      );
+    case 'hanoi': {
+      const at = [...p.init];
+      if (n % 2 || n > 2000 || !within(3)) return false;
+      for (let i = 0; i < n; i += 2) {
+        const d = at.indexOf(answer[i]),
+          e = at.indexOf(answer[i + 1]);
+        if (d < 0 || (e >= 0 && e <= d)) return false;
+        at[d] = answer[i + 1];
+      }
+      return at.every((v) => v === p.goal);
+    }
+    case 'scale':
+      return (
+        n === p.items.length && within(2) && p.items.reduce((sum, it, i) => sum + (answer[i] ? it.v : -it.v), 0) === 0
+      );
+    case 'flip':
+      return (
+        n === p.init.length &&
+        within(2) &&
+        p.init.every((v, i) => (v + answer[i] + answer[(i + 1) % n] + answer[(i + n - 1) % n]) % 2 === 1)
+      );
+    case 'shop':
+      return (
+        n === p.goods.length &&
+        within(2) &&
+        answer.reduce((a, b) => a + b, 0) === p.pick &&
+        p.goods.reduce((sum, g, i) => sum + (answer[i] ? g.v : 0), 0) === p.total
+      );
+    case 'seat':
+      return n === p.who.length && within(n) && distinct() && p.clues.every((c) => clueOk(answer, c));
     default:
       return false;
   }
