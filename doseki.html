@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff6b9a">
+<title>どせきこうじょう</title>
+<link rel="stylesheet" href="common.css?v=40">
+<style>
+  html, body { background: #8fd0e6; touch-action: none; }
+  #cv { touch-action: none; }
+  .big-btn { --c1: #ff5a4a; --c2: #a81c1c; }
+  .big-btn.call { animation: dkCall .8s ease-in-out infinite; }
+  @keyframes dkCall { 50% { transform: scale(1.1) rotate(-5deg); } }
+</style>
+</head>
+<body>
+<canvas id="cv" class="full"></canvas>
+<div class="corner"><button id="btn" class="big-btn"><span class="emoji">💣</span></button></div>
+<script src="common.js?v=23"></script>
+<script type="module">
+// どせきこうじょう: おもちゃの どせき こうじょう セット。カメラは うごかない（したの おもちゃばこを うえから みる）。
+//   やま → 💣 ドカン → ショベルカー → ダンプカー → ベルト → クラッシャー（ガリガリ）→ ふるい（ドラム）
+//     → すな  → ホイールローダー → プレスき（ガッチャン）→ ブロック → フォークリフト → クレーンしゃ → たてもの
+//     → じゃり → ミキサーとう → ミキサーしゃ → たてものの どだいに コンクリート
+//   たてものが できたら ヘリコプターが まちへ はこび、ブルドーザーと ローラーが じめんを ならす → つぎの たてもの
+// そうさ: さわると はりきって うごく。くるまは ゆびで もちあげて すきな ところへ おける（ちかくの みちから また はしる）。
+//   またせて いる もの（プレスき・クレーン）は、さわらなくても すこし まつと じぶんで うごく。やまの ドカンだけは こどもの しごと。
+import * as THREE from './lib/three.module.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
+
+const cv = document.getElementById('cv'), btn = document.getElementById('btn');
+const PI = Math.PI, TAU = PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+const span = (t, a, b) => smooth((t - a) / (b - a));
+const angLerp = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ================= がめん =================
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 0.78;
+const scene = new THREE.Scene();
+const BG = new THREE.Color('#8fd0e6');
+scene.background = BG;
+const camera = new THREE.PerspectiveCamera(20, 1, 10, 400);
+
+// プラスチックの てかり: ちいさな へやを うつしこむ
+{
+  const env = new THREE.Scene();
+  const add = (w, h, d, x, y, z, c, k) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide }));
+    m.position.set(x, y, z); env.add(m);
+  };
+  add(40, 40, 40, 0, 0, 0, '#a8c4d8', 0.55);
+  add(18, 1, 12, 0, 18, 0, '#ffffff', 7);
+  add(1, 12, 16, -18, 6, 0, '#fff2d8', 4);
+  add(16, 10, 1, 4, 6, 18, '#ffffff', 2.5);
+  add(38, 1, 38, 0, -18, 0, '#88a070', 0.6);
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(env, 0.03).texture;
+  pm.dispose();
+}
+scene.environmentIntensity = 0.42;
+const sun = new THREE.DirectionalLight('#fff1d6', 2.9);
+sun.position.set(-20, 36, 17);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 22, bottom: -22, near: 5, far: 90 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.045;
+scene.add(sun, new THREE.HemisphereLight('#dff4ff', '#a7b98a', 0.5));
+
+const plastic = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0 });
+const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, flatShading: true });
+const shiny = new THREE.MeshStandardMaterial({ color: '#ffcf3f', roughness: 0.2, metalness: 0.45, emissive: '#b86a00', emissiveIntensity: 0.4 }); // ほうせき いりは きんぴか
+
+// ================= かたちを くみたてる（ぜんぶ 1つの メッシュに まとめる） =================
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = V3(), _c = new THREE.Color();
+class Kit {
+  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; }
+  geo(g, x, y, z, color, o = {}) {
+    _e.set(o.rx || 0, o.ry || 0, o.rz || 0); _q.setFromEuler(_e);
+    const s = o.s || 1;
+    _m.compose(_v.set(x, y, z), _q, Array.isArray(s) ? V3(...s) : V3(s, s, s));
+    if (Array.isArray(s)) { g = g.clone(); }
+    const nm = new THREE.Matrix3().getNormalMatrix(_m), P = g.attributes.position, N = g.attributes.normal, base = this.p.length / 3, a = V3();
+    _c.set(color);
+    for (let k = 0; k < P.count; k++) {
+      a.fromBufferAttribute(P, k).applyMatrix4(_m); this.p.push(a.x, a.y, a.z);
+      a.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); this.n.push(a.x, a.y, a.z);
+      this.c.push(_c.r, _c.g, _c.b);
+    }
+    if (g.index) for (const k of g.index.array) this.i.push(k + base);
+    else for (let k = 0; k < P.count; k++) this.i.push(k + base);
+    return this;
+  }
+  // かどの まるい はこ（y は した）
+  box(w, h, d, x, y, z, color, o = {}) {
+    const g = new THREE.BoxGeometry(w, h, d, 3, 3, 3), P = g.attributes.position, N = g.attributes.normal;
+    const r = Math.min(o.r ?? 0.1, w / 2.01, h / 2.01, d / 2.01), H = [w / 2, h / 2, d / 2];
+    for (let k = 0; k < P.count; k++) {
+      const v = [P.getX(k), P.getY(k), P.getZ(k)], inn = [0, 0, 0], dir = [0, 0, 0];
+      for (let a = 0; a < 3; a++) {
+        const edge = Math.abs(v[a]) > H[a] * 0.9, sg = Math.sign(v[a]);
+        inn[a] = sg * (H[a] - r); dir[a] = edge ? sg : 0;
+      }
+      const L = Math.hypot(...dir) || 1;
+      P.setXYZ(k, inn[0] + dir[0] / L * r, inn[1] + dir[1] / L * r, inn[2] + dir[2] / L * r);
+      N.setXYZ(k, dir[0] / L, dir[1] / L, dir[2] / L);
+    }
+    return this.geo(g, x, o.mid ? y : y + h / 2, z, color, o);
+  }
+  // つつ（ax: 'y' たて / 'x' / 'z'）。(x,y,z) は まんなか
+  cyl(r1, r2, h, x, y, z, color, o = {}) {
+    const rot = o.ax === 'x' ? { rz: -PI / 2 } : o.ax === 'z' ? { rx: PI / 2 } : {};
+    return this.geo(new THREE.CylinderGeometry(r1, r2, h, o.seg || 20, 1, !!o.open), x, y, z, color, { ...rot, ...o });
+  }
+  sph(r, x, y, z, color, o = {}) { return this.geo(new THREE.SphereGeometry(r, 18, 12), x, y, z, color, o); }
+  tor(R, r, x, y, z, color, o = {}) { return this.geo(new THREE.TorusGeometry(R, r, 8, 28), x, y, z, color, o); }
+  get g() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setIndex(this.i); g.computeBoundingBox(); g.computeBoundingSphere();
+    return g;
+  }
+  mesh(parent, mat = plastic) {
+    const m = new THREE.Mesh(this.g, mat); m.castShadow = m.receiveShadow = true;
+    if (parent) parent.add(m); return m;
+  }
+}
+const kit = () => new Kit();
+const node = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+// ペグにんぎょうの さぎょういん
+function peg(k, x, y, z, shirt = '#2e86ff', hat = '#ffd400', s = 1) {
+  k.cyl(0.17 * s, 0.24 * s, 0.5 * s, x, y + 0.25 * s, z, shirt).sph(0.21 * s, x, y + 0.64 * s, z, '#ffd9b5');
+  k.geo(new THREE.SphereGeometry(0.235 * s, 16, 8, 0, TAU, 0, PI / 2), x, y + 0.68 * s, z, hat).cyl(0.29 * s, 0.29 * s, 0.04 * s, x, y + 0.69 * s, z, hat);
+  return k;
+}
+
+// ================= みち =================
+// segs: [{ p: [[x,z],...], rev }]。rev は バックで はしる ところ。つなぎめ（きりかえし）で いちど とまる
+function mkPath(segs, rad = 1.3) {
+  const X = [], Z = [], A = [], S = [], G = []; let len = 0; const cusps = [];
+  segs.forEach((sg, gi) => {
+    const p = sg.p, r = sg.r || rad, poly = [p[0]];
+    for (let i = 1; i < p.length - 1; i++) {
+      const a = p[i - 1], b = p[i], c = p[i + 1], la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+      const d = Math.min(r, la / 2, lc / 2), s = [b[0] + (a[0] - b[0]) / la * d, b[1] + (a[1] - b[1]) / la * d], e = [b[0] + (c[0] - b[0]) / lc * d, b[1] + (c[1] - b[1]) / lc * d];
+      for (let k = 0; k <= 12; k++) { const t = k / 12, u = 1 - t, w = u * u + 1.414 * u * t + t * t; poly.push([(u * u * s[0] + 1.414 * u * t * b[0] + t * t * e[0]) / w, (u * u * s[1] + 1.414 * u * t * b[1] + t * t * e[1]) / w]); }
+    }
+    poly.push(p[p.length - 1]);
+    let start = X.length;
+    const put = (x, z) => { if (X.length > start) len += Math.hypot(x - X[X.length - 1], z - Z[Z.length - 1]); X.push(x); Z.push(z); S.push(len); G.push(gi); };
+    put(...poly[0]);
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1], b = poly[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue;
+      const n = Math.max(1, Math.round(L / 0.2)); for (let k = 1; k <= n; k++) put(lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n));
+    }
+    for (let i = start; i < X.length; i++) {
+      const a = Math.max(start, i - 1), b = Math.min(X.length - 1, i + 1);
+      A[i] = Math.atan2(-(Z[b] - Z[a]), X[b] - X[a]) + (sg.rev ? PI : 0);
+    }
+    if (segs.length > 1) cusps.push(len);
+  });
+  const at = (s, o = {}) => {
+    s = ((s % len) + len) % len; let lo = 0, hi = S.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; }
+    const k = S[hi] > S[lo] ? (s - S[lo]) / (S[hi] - S[lo]) : 0;
+    o.x = lerp(X[lo], X[hi], k); o.z = lerp(Z[lo], Z[hi], k); o.a = angLerp(A[lo], A[hi], k); o.rev = !!segs[G[lo]].rev; return o;
+  };
+  const near = (x, z, gi = -1, ok = null) => {
+    let b = 0, bd = 1e9;
+    for (let i = 0; i < X.length; i++) if ((gi < 0 || G[i] === gi) && (!ok || ok(S[i]))) { const d = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+    return Math.min(S[b], len - 0.001);
+  };
+  return { X, Z, A, S, len, rev: (i) => !!segs[G[i]].rev, at, near, cusps: cusps.map(c => c >= len ? 0 : c) };
+}
+const R_DUMP = mkPath([
+  { p: [[-14.9, 1.5], [-14.9, 0], [-6.5, 0], [-6.5, 2.6]] },
+  { p: [[-6.5, 2.6], [-6.5, -2]], rev: true },
+  { p: [[-6.5, -2], [-6.5, 3.1], [-14.9, 3.1], [-14.9, 1.5]] },
+], 1.5);
+const R_LOAD = mkPath([
+  { p: [[4.6, -0.9], [4.6, 1.4], [2, 1.4]], rev: true }, { p: [[2, 1.4], [5.7, 1.4]] },
+  { p: [[5.7, 1.4], [2, 1.4]], rev: true }, { p: [[2, 1.4], [4.6, 1.4], [4.6, -0.9]] },
+], 1.2);
+const R_FORK = mkPath([
+  { p: [[9.3, 7], [9.3, 8.4], [11.4, 8.4]], rev: true }, { p: [[11.4, 8.4], [2.7, 8.4]] },
+  { p: [[2.7, 8.4], [11.4, 8.4]], rev: true }, { p: [[11.4, 8.4], [9.3, 8.4], [9.3, 7]] },
+], 1);
+const R_MIX = mkPath([{ p: [[14, -7], [14, 10.4], [-14.6, 10.4], [-14.6, 12.4], [16, 12.4], [16, -9.8], [14, -9.8], [14, -7]] }], 1.9);
+const R_LAP = mkPath([{ p: [[-0.8, 3], [-4.6, 3], [-4.6, 5.9], [-10.4, 5.9], [-10.4, 8.1], [-4.6, 8.1], [-4.6, 4.7], [0.9, 4.2], [0.9, 3], [-0.8, 3]] }], 0.9);
+
+// ================= だいちと みち =================
+const world = new THREE.Group(); scene.add(world);
+{
+  const tbl = new THREE.Mesh(new THREE.CircleGeometry(170, 40), new THREE.MeshStandardMaterial({ color: '#7cc6e0', roughness: 0.95 }));
+  tbl.rotation.x = -PI / 2; tbl.position.y = -1.3; tbl.receiveShadow = true; scene.add(tbl);
+  
+  kit().box(36, 0.7, 26.4, 0, -1.3, 1.1, '#f5b342', { r: 0.35 }).box(35.4, 0.75, 25.8, 0, -0.75, 1.1, '#7ccb52', { r: 0.3 }).mesh(world);
+}
+function ribbon(path, w, y, color, from = 0, to = path.X.length - 1) {
+  const p = [], n = [], c = [], ix = []; _c.set(color);
+  for (let i = from; i <= to; i++) {
+    const a = path.A[i] + (path.rev(i) ? PI : 0), nx = Math.sin(a), nz = Math.cos(a);
+    for (const s of [-1, 1]) { p.push(path.X[i] + nx * s * w / 2, y, path.Z[i] + nz * s * w / 2); n.push(0, 1, 0); c.push(_c.r, _c.g, _c.b); }
+    if (i > from) { const b = (i - from) * 2; ix.push(b - 2, b - 1, b, b, b - 1, b + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix);
+  const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; world.add(m);
+}
+const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+ribbon(R_DUMP, 2.7, 0.02, '#c99a5e'); ribbon(R_DUMP, 2.2, 0.03, '#dcb277');
+ribbon(R_LOAD, 2.5, 0.02, '#c99a5e'); ribbon(R_LOAD, 2.1, 0.03, '#dcb277');
+ribbon(R_FORK, 1.9, 0.02, '#aeb6c2');
+ribbon(R_LAP, 1.5, 0.015, '#8bd460');
+ribbon(R_MIX, 2.06, 0.04, '#59616f');
+for (let i = 4; i < R_MIX.X.length - 6; i += 8) ribbon(R_MIX, 0.1, 0.05, '#ffffff', i, i + 4);
+// ブロックの ポッチ（みちや きかいの ない ところ だけ）
+{
+  const roads = [[R_DUMP, 1.65], [R_LOAD, 1.55], [R_FORK, 1.25], [R_LAP, 1.0], [R_MIX, 1.35]], spots = [];
+  const inBox = (x, z, a, b, c, d) => x > a && x < b && z > c && z < d;
+  for (let x = -17; x <= 17; x++) for (let z = -11; z <= 13; z++) {
+    if (roads.some(([r, w]) => { for (let i = 0; i < r.X.length; i += 2) if (Math.hypot(r.X[i] - x, r.Z[i] - z) < w) return true; return false; })) continue;
+    if (inBox(x, z, -11.2, -4, 4.4, 9.6) || inBox(x, z, 0, 7.8, 3, 7.4)) continue;
+    spots.push([x, z]);
+  }
+  const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.27, 0.27, 0.12, 14), new THREE.MeshStandardMaterial({ color: '#83d158', roughness: 0.4 }), spots.length);
+  spots.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, 0.06, z)));
+  im.receiveShadow = true; im.frustumCulled = false; world.add(im);
+}
+// き・くさ・コーン・ひと
+{
+  const k = kit();
+  const tree = (x, z, s, c) => k.cyl(0.16 * s, 0.22 * s, 0.9 * s, x, 0.45 * s, z, '#a0693a').sph(0.8 * s, x, 1.45 * s, z, c).sph(0.55 * s, x + 0.25 * s, 2.05 * s, z, c);
+  tree(-5.4, -9.7, 1.25, '#3fae5a'); tree(-3.2, -10, 1, '#57c26a'); tree(1.4, -9.8, 1.3, '#3fae5a'); tree(3.4, -10.2, 0.9, '#74cf5f');
+  tree(7.6, -9.6, 1.15, '#57c26a'); tree(10, -9.9, 0.95, '#3fae5a'); tree(-16.6, 6.2, 1, '#57c26a'); tree(-12.7, 6, 0.95, '#3fae5a'); tree(-12.9, 8.3, 0.75, '#74cf5f'); tree(11.9, 5.4, 0.8, '#57c26a');
+  const cone = (x, z) => k.box(0.5, 0.08, 0.5, x, 0, z, '#ff7a1a', { r: 0.03 }).cyl(0.06, 0.2, 0.55, x, 0.33, z, '#ff7a1a').cyl(0.115, 0.15, 0.14, x, 0.36, z, '#ffffff');
+  for (const [x, z] of [[-8.9, -2], [-4.6, -1.6], [-4.6, 0], [7, 3], [12.2, 3.2], [-11.6, 4.5], [-3.6, 9.2]]) cone(x, z);
+  peg(k, -8.4, 0, -2.4, '#ff7a1a'); peg(k, 1.2, 0, -2.6, '#2e86ff', '#ffffff'); peg(k, 11.8, 0, 1.2, '#e8394a'); peg(k, -11.8, 0, 8.6, '#8a5cff', '#7ee04f');
+  k.mesh(world);
+}
+
+// ================= まいフレーム かきなおす つぶつぶ =================
+class Swarm {
+  constructor(geo, mat, max, shadow = true) {
+    this.im = new THREE.InstancedMesh(geo, mat, max); this.max = max; this.n = 0;
+    this.im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
+    this.im.frustumCulled = false; this.im.castShadow = shadow; this.im.receiveShadow = shadow; scene.add(this.im);
+  }
+  add(x, y, z, s, a, b, col) {
+    if (this.n >= this.max) return;
+    _e.set(a, b, a * 0.7); _q.setFromEuler(_e); _m.compose(_v.set(x, y, z), _q, _s.set(s, s, s));
+    this.im.setMatrixAt(this.n, _m); this.im.setColorAt(this.n, col); this.n++;
+  }
+  end() { this.im.count = this.n; this.im.visible = this.n > 0; this.im.instanceMatrix.needsUpdate = true; this.im.instanceColor.needsUpdate = true; this.n = 0; }
+}
+const _s = V3();
+function rough(g, amt) { // おなじ ばしょの てんは おなじ ように ずらす
+  const P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), h = Math.sin(x * 41.3 + y * 17.9 + z * 29.7) * 43758.5, k = 1 + ((h - Math.floor(h)) - 0.5) * amt;
+    P.setXYZ(i, x * k, y * k, z * k);
+  }
+  g.computeVertexNormals(); return g;
+}
+const instRock = new THREE.MeshStandardMaterial({ roughness: 0.75, flatShading: true });
+const rocks = new Swarm(rough(new THREE.IcosahedronGeometry(0.5, 0), 0.35), instRock, 420);
+const chunks = new Swarm(rough(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), 0.24), instRock, 260);
+const gems = new Swarm(new THREE.OctahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.15, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.12 }), 60);
+const puffs = new Swarm(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshStandardMaterial({ roughness: 1 }), 220, false);
+const chips = new Swarm(new THREE.BoxGeometry(0.34, 0.05, 0.22), new THREE.MeshStandardMaterial({ roughness: 0.4 }), 320, false);
+const C = (h) => new THREE.Color(h);
+const ROCKC = ['#a9a49c', '#8f8a86', '#bfa98a', '#9a8672'].map(C), GEMC = ['#ff4fa0', '#38c8ff', '#8dff5a', '#b06bff'].map(C);
+const SANDC = C('#f0cd7a'), GRAVC = C('#8c97a6'), CONC = C('#c9d0d6'), DUST = C('#e9d6b4'), WHITE = C('#ffffff'), FIRE = [C('#ffcf3a'), C('#ff8a2a'), C('#ff5030')], PARTY = ['#ff4f7b', '#ffd23f', '#38c8ff', '#7ee04f', '#b06bff', '#ff8a2a'].map(C);
+
+let puffL = [], chipL = [], flyL = [], timers = [];
+const later = (t, fn) => timers.push({ t, fn });
+function puff(x, y, z, n = 6, o = {}) {
+  for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(0.3, 1) * (o.v ?? 1.6); puffL.push({ x, y, z, vx: Math.cos(a) * v, vy: rand(0.4, 1.4) * (o.up ?? 1), vz: Math.sin(a) * v, r: rand(0.35, 0.8) * (o.r ?? 1), t: 0, d: rand(0.5, 1) * (o.d ?? 1), c: o.c || DUST }); }
+}
+function party(x, y, z, n = 60) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(1, 5); chipL.push({ x, y, z, vx: Math.cos(a) * v, vy: rand(5, 12), vz: Math.sin(a) * v, a: rand(0, 6), b: rand(0, 6), t: 0, c: pick(PARTY) }); } }
+// やまなりに とぶ つぶ。kind: 'r' いわ / 'g' ほうせき
+function fly(a, b, o = {}) { flyL.push({ a, b, h: o.h ?? 1.2, t: -(o.wait || 0), d: o.d || 0.5, s: o.s ?? 0.5, c: o.c, gem: o.gem, sp: rand(3, 8), end: o.end }); }
+
+// ================= おと =================
+const sndT = {};
+function snd(key, gap, fn) { const n = performance.now(); if (FAST || n - (sndT[key] || 0) < gap * 1000) return; sndT[key] = n; fn(); }
+let FAST = false; // テストで はやおくりしている あいだは ならさない
+const engine = (p = 1) => snd('eng', 0.25, () => { Sfx.tone(82 * p, 0.28, 'sawtooth', 0.05); Sfx.tone(104 * p, 0.25, 'sawtooth', 0.035, 0.12); });
+const clunk = (f = 200, v = 0.2) => { if (FAST) return; Sfx.tone(f, 0.12, 'triangle', v, 0, f * 0.5); Sfx.noise(0.12, v * 0.8, 900); };
+const HORN = { dump: [330, 415], dump2: [262, 330], loader: [440, 554], fork: [660, 784], mixer: [294, 370], crane: [350, 440], dozer: [220, 277], roller: [247, 311], digger: [392, 494] };
+const horn = (k) => { if (FAST) return; for (const f of HORN[k]) { Sfx.tone(f, 0.13, 'square', 0.06); Sfx.tone(f, 0.24, 'square', 0.06, 0.18); } };
+
+// ================= やま（どかんと くずれて、また はえてくる） =================
+const CS = 1.36, MX = -16.1, MZ = -10.2, NX = 7, NZ = 5;
+const HT = [[4, 5, 5, 5, 5, 4, 3], [4, 4, 5, 5, 4, 4, 2], [3, 4, 4, 5, 4, 3, 2], [2, 3, 3, 3, 3, 2, 1], [1, 2, 2, 2, 1, 1, 0]];
+const STRATA = ['#8d8a8c', '#a58d72', '#c79a62', '#b9866a', '#a9a49c', '#c2ab88'].map(C), GRASS = C('#7ccb52');
+const cols = [];
+for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) cols.push({ i, j, x: MX + i * CS, z: MZ + j * CS, max: HT[j][i], list: [] });
+const newChunk = (y, n) => ({ y, s: 0, rot: rand(-0.12, 0.12), c: STRATA[(n + (Math.random() < 0.25 ? 1 : 0)) % STRATA.length], gem: Math.random() < 0.05 ? pick(GEMC) : null });
+for (const c of cols) for (let n = 0; n < c.max; n++) { c.list.push(newChunk(n, n)); c.list[n].s = 1; }
+const mtTotal = cols.reduce((a, c) => a + c.max, 0);
+const mtCount = () => cols.reduce((a, c) => a + c.list.length, 0);
+let regrow = false, growT = 0, bombs = [];
+// いわの やまづみ（ショベルカーが すくう）
+const HEAP = { x: -14.5, z: -2.55 }, HEAPMAX = 30;
+const heap = []; let heapFly = 0;
+const heapPos = (() => { // したから ピラミッドに つむ
+  const p = [];
+  for (const [n, r, y] of [[1, 0, 0.3], [6, 0.68, 0.28], [9, 1.25, 0.26], [1, 0, 0.8], [5, 0.5, 0.75], [5, 0.95, 0.62], [3, 0.3, 1.15]]) for (let i = 0; i < n; i++) p.push([Math.cos(i / n * TAU + y * 9) * r * 1.15, y, Math.sin(i / n * TAU + y * 9) * r * 0.85]);
+  return p;
+})();
+const newRock = (gem) => ({ c: gem || pick(ROCKC), gem: !!gem, a: rand(0, 6), s: rand(0.52, 0.68) });
+for (let i = 0; i < 9; i++) heap.push(newRock(i === 4 ? GEMC[1] : null));
+
+const stick = kit().cyl(0.13, 0.13, 0.8, -0.16, 0, 0, '#f03a3a').cyl(0.13, 0.13, 0.8, 0.16, 0, 0, '#f03a3a').cyl(0.13, 0.13, 0.8, 0, 0.02, 0.24, '#ff5a4a').box(0.72, 0.16, 0.6, 0, -0.08, 0.08, '#ffd23f', { r: 0.05 }).cyl(0.03, 0.03, 0.35, 0, 0.55, 0.1, '#3a3a3a').g;
+function plant(col, y) { // ダイナマイトを しかける
+  if (bombs.length >= 3) return false;
+  const m = new THREE.Mesh(stick, plastic); m.castShadow = true;
+  m.position.set(col.x, (y + 1) * CS + 0.2, col.z + 0.5); scene.add(m);
+  bombs.push({ m, t: 1.15, col, y }); if (!FAST) Sfx.tone(880, 0.1, 'square', 0.07);
+  return true;
+}
+function exposed() { return cols.filter(c => c.list.length > (c.i > 0 && c.i < 6 ? 0 : 1)); }
+function plantRandom() {
+  const c = exposed().filter(c => c.j >= 1 && !bombs.some(b => b.col === c)); if (!c.length) return false;
+  const col = pick(c); return plant(col, col.list.length - 1);
+}
+let quake = 0;
+function explode(b) {
+  scene.remove(b.m); const p = b.m.position;
+  if (!FAST) { Sfx.noise(1.2, 0.75, 420); Sfx.tone(110, 0.7, 'sine', 0.5, 0, 34); Sfx.noise(0.6, 0.25, 2200, 0.05); }
+  quake = 1;
+  puff(p.x, p.y, p.z, 14, { v: 4, up: 2.4, r: 2 });
+  for (let i = 0; i < 9; i++) puff(p.x, p.y, p.z, 1, { v: 2.4, up: 1.4, r: 1.7, d: 0.45, c: FIRE[i % 3] });
+  // ちかい ところから 6こ くずれる
+  const L = [];
+  for (const c of cols) c.list.forEach((k, n) => { const d = Math.hypot(c.x - p.x, n * CS + 0.7 - p.y + 0.9, c.z - p.z + 0.5); if (d < 2.6) L.push([d, c, k]); });
+  L.sort((a, b) => a[0] - b[0]);
+  for (const [, c, k] of L.slice(0, 6)) {
+    c.list.splice(c.list.indexOf(k), 1);
+    for (let n = 0; n < 2; n++) {
+      const from = V3(c.x + rand(-0.4, 0.4), k.y * CS + 0.7, c.z), r = newRock(n === 0 ? k.gem : null);
+      if (heap.length + heapFly < HEAPMAX) {
+        const h = heapPos[heap.length + heapFly]; heapFly++;
+        fly(from, V3(HEAP.x + h[0], h[1], HEAP.z + h[2]), { h: rand(2, 4.5), d: rand(0.7, 1.25), s: r.s, c: r.c, gem: r.gem, end: () => { heapFly--; heap.push(r); if (Math.random() < 0.5) puff(HEAP.x + h[0], 0.4, HEAP.z + h[2], 1, { r: 0.7 }); snd('thud', 0.06, () => Sfx.noise(0.12, 0.2, 500)); } });
+      } else fly(from, V3(rand(-17, -9), 0.2, rand(-4, -3.4)), { h: 2.5, d: 0.9, s: r.s * 0.7, c: r.c, gem: r.gem });
+    }
+  }
+  for (const w of pegsHop) w.t = 1;
+}
+const pegsHop = [];
+
+// ================= こうじょうの きかい =================
+// ---- ホッパー → ベルトA → クラッシャー ----
+const BZ = -5.2;
+const FEED = { q: [], t: 0, boost: 0 };
+function beltFrame(a, b, w, color) { // a,b: [x,y,z]
+  const g = node(world), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz), fl = Math.hypot(dx, dz);
+  g.position.set(...a); g.rotation.order = 'YZX'; g.rotation.y = Math.atan2(-dz, dx); g.rotation.z = Math.atan2(dy, fl);
+  const k = kit().box(L, 0.16, w, L / 2, -0.3, 0, '#3c424e', { r: 0.05 });
+  for (const s of [-1, 1]) k.box(L + 0.3, 0.34, 0.14, L / 2, -0.34, s * (w / 2 + 0.05), color, { r: 0.06 });
+  for (const x of [0, L]) k.cyl(0.2, 0.2, w, x, -0.2, 0, '#c9d0d8', { ax: 'z' });
+  k.mesh(g);
+  const slats = new THREE.InstancedMesh(kit().box(0.12, 0.09, w * 0.94, 0, -0.14, 0, '#6b7484', { r: 0.03 }).g, plastic, Math.round(L / 0.62)); slats.frustumCulled = false; g.add(slats);
+  const legs = kit(); for (const t of [0.3, 0.62, 0.94]) { const y = a[1] + dy * t - 0.3; if (y > 0.7) for (const s of [-1, 1]) legs.box(0.16, y, 0.16, a[0] + dx * t, 0, a[2] + dz * t + s * (w / 2 - 0.05), color, { r: 0.05 }); }
+  if (legs.p.length) legs.mesh(world);
+  return { a, b, L, slats, off: 0, items: [], run(dt, v) { this.off = (this.off + v * dt) % 0.62; for (let i = 0; i < slats.count; i++) slats.setMatrixAt(i, _m.makeTranslation((i * 0.62 + this.off) % L, 0, 0)); slats.instanceMatrix.needsUpdate = true; for (const it of this.items) it.t += v * dt / L; }, pos(t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; } };
+}
+const beltA = beltFrame([-6.4, 1.0, BZ], [-1.9, 4.75, BZ], 1.1, '#ff8a2a');
+const beltB = beltFrame([-1.1, 0.7, BZ], [3.9, 3.6, BZ], 1, '#2e9bff');
+const beltC = beltFrame([9.6, 1.1, BZ], [13.1, 6.5, -7.1], 0.9, '#2bb673');
+{ // ホッパー（ダンプが がらがら いれる ところ）
+  const k = kit();
+  for (const s of [-1, 1]) { k.box(0.2, 1.5, 2, -6.5 + s * 1.15, 0.75, BZ + 0.6, '#ffcf24', { r: 0.08, rz: -s * 0.35 }); k.box(0.22, 1.1, 0.22, -6.5 + s * 1, 0, BZ - 0.3, '#e0a800'); }
+  k.box(2.7, 1.3, 0.2, -6.5, 1.15, BZ - 0.55, '#ffcf24', { r: 0.08, rx: -0.25 }).box(2.1, 0.7, 0.3, -6.5, 0, -3.85, '#ffcf24', { r: 0.08 });
+  for (let i = 0; i < 4; i++) k.box(0.28, 0.34, 0.05, -7.25 + i * 0.5, 0.18, -3.68, '#33373f', { r: 0.01, rz: 0.5 });
+  k.mesh(world);
+}
+// ---- クラッシャー: ギザギザの ローラー 2本 ----
+const CRU = { x: -1.05, y: 3.35, L: [], boost: 0, sh: 0 };
+CRU.g = node(world, CRU.x, 0, BZ);
+{
+  const k = kit();
+  for (const x of [-1.25, 1.25]) for (const z of [-0.95, 0.95]) k.box(0.3, 4.4, 0.3, x, 0, z, '#c9302c', { r: 0.08 });
+  k.box(3.1, 0.4, 0.3, 0, 2.35, -0.95, '#e8443e').box(3.1, 0.3, 0.3, 0, 2.3, 0.95, '#e8443e', { r: 0.08 });
+  k.box(3.1, 1.9, 0.18, 0, 2.6, -1.05, '#e8443e', { r: 0.08 });
+  for (const s of [-1, 1]) { k.box(0.2, 1.25, 2, s * 1.35, 4.15, 0, '#ff5a4a', { r: 0.08, rz: -s * 0.3 }); k.box(0.16, 1.2, 1.5, s * 0.75, 1.15, 0, '#b8272a', { r: 0.06, rz: s * 0.35 }); }
+  // かお（めだま と きばの ように みえる おもちゃの かお）
+  for (const s of [-1, 1]) k.sph(0.34, s * 0.55, 5.1, -0.95, '#ffffff').sph(0.17, s * 0.55, 5.12, -0.65, '#20242c');
+  k.box(2.2, 0.75, 0.3, 0, 4.75, -1.15, '#ff5a4a', { r: 0.15 });
+  k.mesh(CRU.g);
+  const roller = () => { const r = kit().cyl(0.56, 0.56, 1.7, 0, 0, 0, '#aab3bf', { ax: 'z' }); for (let i = 0; i < 8; i++) for (let z = -1; z <= 1; z++) { const a = (i + (z & 1) * 0.5) / 8 * TAU; r.cyl(0.02, 0.17, 0.32, Math.cos(a) * 0.68, Math.sin(a) * 0.68, z * 0.55, '#ffd23f', { rz: a - PI / 2, seg: 4 }); } return r; };
+  CRU.r1 = roller().mesh(CRU.g); CRU.r1.position.set(-0.66, 3.3, 0); CRU.r2 = roller().mesh(CRU.g); CRU.r2.position.set(0.66, 3.3, 0);
+}
+// ---- ふるい: まわる ドラム ----
+const TRO = { x: 6.6, y: 3.3, L: [], boost: 0 };
+{
+  const g = node(world, 0, 0, BZ), k = kit();
+  for (const x of [4.6, 8.8]) { for (const z of [-1.25, 1.25]) k.box(0.28, 2.5, 0.28, x, 0, z, '#2f6fd0', { r: 0.08 }); k.box(0.4, 0.4, 2.9, x, 2, 0, '#3f86ea', { r: 0.1 }); }
+  k.box(2.4, 0.16, 2.3, 5.7, 1.62, 1.1, '#ffcf24', { r: 0.05, rx: 0.55 }); // すなの すべりだい
+  for (const s of [-1, 1]) k.box(0.14, 0.4, 2.3, 5.7 + s * 1.2, 1.6, 1.1, '#e0a800', { r: 0.05, rx: 0.55 });
+  k.mesh(g);
+  TRO.d = node(g, TRO.x, TRO.y, 0); TRO.d.rotation.z = -0.07;
+  TRO.sp = node(TRO.d); const d = kit();
+  for (const x of [-2.5, -1.25, 0, 1.25, 2.5]) d.tor(1.08, Math.abs(x) === 2.5 ? 0.15 : 0.08, x, 0, 0, Math.abs(x) === 2.5 ? '#ffd23f' : '#ff9f1c', { ry: PI / 2 });
+  for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; d.box(5, 0.09, 0.13, 0, Math.cos(a) * 1.06, Math.sin(a) * 1.06, i % 2 ? '#f4f6f8' : '#cfd6de', { r: 0.03, mid: 1, rx: a }); }
+  d.mesh(TRO.sp);
+}
+const SAND = { x: 5.7, z: -2.75, n: 0, show: 0 };
+{ const g = new THREE.ConeGeometry(1.5, 1.35, 22, 5); rough(g, 0.12); g.translate(0, 0.66, 0); SAND.m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#f0cd7a', roughness: 0.95 })); SAND.m.castShadow = SAND.m.receiveShadow = true; SAND.m.position.set(SAND.x - 0.8, 0, SAND.z); world.add(SAND.m); }
+// ---- ミキサーとう（したを ミキサーしゃが くぐる） ----
+const PLANT = { n: 0, sq: 0, boost: 0 }, POUR = 5;
+PLANT.g = node(world, 14, 0, -7.6);
+{
+  const k = kit();
+  for (const x of [-1.15, 1.02]) for (const z of [-1.2, 1.2]) k.box(0.24, 4, 0.24, x, 0, z, '#7a5cd6', { r: 0.07 });
+  k.box(2.7, 0.3, 3, -0.05, 3.9, 0, '#8f70ee').cyl(1.25, 1.25, 1.7, 0, 5.05, 0, '#f4f6f8').cyl(1.28, 1.28, 0.3, 0, 5.3, 0, '#ff6fa3').cyl(0.95, 0.4, 0.8, 0, 3.6, 0, '#cfd6de').cyl(0.28, 0.28, 0.4, 0, 3.1, 0, '#8892a0');
+  k.mesh(PLANT.g);
+  PLANT.top = node(PLANT.g, 0, 5.9, 0); const t = kit().cyl(0.25, 1.35, 0.85, 0, 0.42, 0, '#ff6fa3').sph(0.24, 0, 0.95, 0, '#ffd23f');
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; t.sph(0.17, Math.cos(a) * 1.05, 0.28, Math.sin(a) * 1.05, i % 2 ? '#ffffff' : '#ffd23f'); }
+  t.mesh(PLANT.top);
+  PLANT.bar = node(PLANT.g, -0.98, 4.35, 1.02); PLANT.lamps = []; // じゃりの たまりぐあい（ランプ）
+  for (let i = 0; i < POUR; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), new THREE.MeshStandardMaterial({ color: '#55606e', roughness: 0.3, emissive: '#000000' })); m.position.set(i * 0.49, -0.28, 0.5); PLANT.bar.add(m); PLANT.lamps.push(m); }
+}
+// ---- プレスき ----
+const PRESS = { n: 0, st: 'idle', t: 0, wait: 0, out: null, gem: 0, sq: 0 }, NEED = 3;
+PRESS.g = node(world, 9.3, 0, 1.2);
+{
+  const k = kit().box(3, 0.7, 3, 0, 0, 0, '#e8394a', { r: 0.15 });
+  for (const x of [-1.2, 1.2]) k.box(0.5, 4.2, 0.6, x, 0.6, -0.9, '#ff5a6a', { r: 0.12 });
+  k.box(3.1, 0.95, 1.9, 0, 4.1, -0.35, '#e8394a', { r: 0.2 }).box(1.1, 0.12, 1.1, 0, 0.7, 0.2, '#59616f');
+  k.sph(0.3, -0.5, 4.75, 0.55, '#ffffff').sph(0.3, 0.5, 4.75, 0.55, '#ffffff').sph(0.15, -0.5, 4.77, 0.8, '#20242c').sph(0.15, 0.5, 4.77, 0.8, '#20242c');
+  // すなの いれぐち
+  k.box(1.3, 0.16, 1.7, -1.85, 1.15, 0.2, '#ffcf24', { rz: -0.35, r: 0.05 }).box(0.16, 0.7, 1.8, -2.45, 1.05, 0.2, '#ffcf24', { rz: 0.4, r: 0.05 });
+  for (const s of [-1, 1]) k.box(1.3, 0.6, 0.14, -1.85, 1.1, 0.2 + s * 0.88, '#e0a800', { r: 0.05 });
+  k.mesh(PRESS.g);
+  PRESS.h = node(PRESS.g, 0, 3, 0); kit().box(1.7, 0.7, 1.7, 0, 0, 0.1, '#aab3bf', { r: 0.12 }).cyl(0.32, 0.32, 2, 0, 1.6, -0.1, '#dfe5ea').box(1.72, 0.2, 1.72, 0, 0.08, 0.1, '#ffd23f', { r: 0.06 }).mesh(PRESS.h);
+  const r = kit().box(1.7, 0.35, 2.9, 9.3, 0, 4.1, '#7a8494', { r: 0.08 }); r.mesh(world);
+  PRESS.rolls = []; for (let i = 0; i < 6; i++) { const m = kit().cyl(0.16, 0.16, 1.5, 0, 0, 0, '#dfe5ea', { ax: 'x' }).box(0.3, 0.05, 0.05, 0, 0.15, 0, '#ff8a2a', { r: 0.01, mid: 1 }).mesh(world); m.position.set(9.3, 0.42, 2.95 + i * 0.48); PRESS.rolls.push(m); }
+}
+
+// ================= たてもの（6つの ブロックで できる） =================
+const BLD = [
+  () => [ // おしろ
+    kit().box(4, 1.3, 2.4, 0, 0, 0, '#f4e3c2').box(1, 0.95, 0.2, 0, 0, 1.2, '#8a5a2e', { r: 0.08 }).box(4.2, 0.22, 2.6, 0, 1.25, 0, '#e8c88e'),
+    kit().cyl(0.62, 0.7, 2.6, -1.8, 1.3, 0.8, '#fff3dc').cyl(0.75, 0.75, 0.25, -1.8, 2.65, 0.8, '#e8c88e'),
+    kit().cyl(0.62, 0.7, 2.6, 1.8, 1.3, 0.8, '#fff3dc').cyl(0.75, 0.75, 0.25, 1.8, 2.65, 0.8, '#e8c88e'),
+    kit().box(1.7, 1.9, 1.5, 0, 1.45, -0.2, '#fff3dc').box(0.45, 0.6, 0.1, 0, 2.2, 0.55, '#38a8ff', { r: 0.04 }).box(1.9, 0.2, 1.7, 0, 3.3, -0.2, '#e8c88e'),
+    kit().cyl(0.02, 0.85, 1.2, -1.8, 3.35, 0.8, '#3a78ff').cyl(0.02, 0.85, 1.2, 1.8, 3.35, 0.8, '#3a78ff'),
+    kit().cyl(0.02, 1.25, 1.6, 0, 4.25, -0.2, '#ff5a8a').cyl(0.05, 0.05, 0.9, 0, 5.3, -0.2, '#8a5a2e').box(0.6, 0.36, 0.06, 0.33, 5.35, -0.2, '#ffd23f', { r: 0.02 }),
+  ],
+  () => [ // ロケット
+    kit().cyl(1.5, 1.7, 0.4, 0, 0.2, 0, '#8892a0').cyl(0.55, 0.8, 0.5, 0, 0.65, 0, '#ff8a2a'),
+    kit().cyl(1, 0.85, 1.3, 0, 1.5, 0, '#f7f9fb').cyl(1.02, 0.97, 0.25, 0, 1.75, 0, '#ff4a4a'),
+    kit().cyl(0.95, 1, 1.3, 0, 2.8, 0, '#f7f9fb').cyl(0.42, 0.42, 0.2, 0, 2.85, 0.92, '#ffd23f', { ax: 'z' }).cyl(0.31, 0.31, 0.24, 0, 2.85, 0.94, '#38c8ff', { ax: 'z' }),
+    kit().cyl(0.03, 0.95, 1.6, 0, 4.25, 0, '#ff4a4a').sph(0.13, 0, 5.1, 0, '#ffd23f'),
+    kit().box(0.9, 1.5, 0.22, -1.25, 0.5, 0, '#ff4a4a', { rz: -0.35 }).box(0.9, 1.5, 0.22, 1.25, 0.5, 0, '#ff4a4a', { rz: 0.35 }),
+    kit().cyl(0.36, 0.42, 1.7, -1.85, 1.35, 0.35, '#3a78ff').cyl(0.36, 0.42, 1.7, 1.85, 1.35, 0.35, '#3a78ff').cyl(0.02, 0.36, 0.6, -1.85, 2.5, 0.35, '#ffd23f').cyl(0.02, 0.36, 0.6, 1.85, 2.5, 0.35, '#ffd23f'),
+  ],
+  () => [ // きょうりゅう
+    (() => { const k = kit(); for (const x of [-0.9, 0.9]) for (const z of [-0.65, 0.65]) k.cyl(0.36, 0.46, 1.3, x, 0.65, z, '#3fae5a').sph(0.12, x + 0.42, 0.14, z + 0.12, '#fff3dc'); return k; })(),
+    kit().sph(1.2, 0, 1.95, 0, '#57c96a', { s: [1.35, 0.85, 0.95] }),
+    kit().cyl(0.12, 0.55, 1.7, -1.95, 1.7, 0, '#57c96a', { rz: 1.2 }),
+    kit().cyl(0.42, 0.62, 2, 1.55, 2.95, 0, '#57c96a', { rz: -0.35 }),
+    kit().sph(0.62, 2.05, 4.05, 0, '#57c96a', { s: [1.2, 0.85, 0.9] }).sph(0.16, 2.2, 4.3, 0.46, '#ffffff').sph(0.09, 2.26, 4.32, 0.58, '#20242c').sph(0.16, 2.2, 4.3, -0.46, '#ffffff').sph(0.14, 2.55, 3.95, 0.35, '#ff8fb0'),
+    (() => { const k = kit(); for (let i = 0; i < 5; i++) k.cyl(0.02, 0.32, 0.65, -1.2 + i * 0.58, 2.95 + Math.sin(i / 4 * PI) * 0.18, 0, '#ff9f1c', { seg: 6 }); return k; })(),
+  ],
+  () => [ // とうだい
+    kit().cyl(1.6, 1.9, 0.7, 0, 0.35, 0, '#9aa3ae').box(0.6, 0.8, 0.2, 0, 0.7, 1.25, '#8a5a2e', { r: 0.05 }),
+    kit().cyl(1.1, 1.3, 1, 0, 1.2, 0, '#ff4a4a'), kit().cyl(0.95, 1.1, 1, 0, 2.2, 0, '#ffffff'), kit().cyl(0.82, 0.95, 1, 0, 3.2, 0, '#ff4a4a'),
+    kit().cyl(1.05, 1.05, 0.18, 0, 3.8, 0, '#ffffff').cyl(0.55, 0.55, 0.8, 0, 4.25, 0, '#ffe45a'),
+    kit().cyl(0.02, 0.85, 0.75, 0, 5.05, 0, '#3a78ff').sph(0.14, 0, 5.45, 0, '#ffd23f'),
+  ],
+  () => [ // きかんしゃ
+    (() => { const k = kit().box(4.2, 0.35, 1.5, 0, 0.55, 0, '#33373f'); for (const x of [-1.5, -0.5, 0.5, 1.5]) for (const z of [-0.75, 0.75]) k.cyl(0.42, 0.42, 0.2, x, 0.42, z, '#e8394a', { ax: 'z' }).cyl(0.14, 0.14, 0.26, x, 0.42, z, '#ffd23f', { ax: 'z' }); return k; })(),
+    kit().cyl(0.72, 0.72, 2.5, 0.6, 1.6, 0, '#2e86ff', { ax: 'x' }).tor(0.73, 0.07, 0.1, 1.6, 0, '#ffd23f', { ry: PI / 2 }).tor(0.73, 0.07, 1.1, 1.6, 0, '#ffd23f', { ry: PI / 2 }),
+    kit().box(1.3, 1.9, 1.6, -1.35, 0.9, 0, '#2e86ff').box(0.7, 0.6, 1.66, -1.35, 1.9, 0, '#bfe9ff', { r: 0.05 }),
+    kit().box(1.7, 0.25, 1.9, -1.35, 2.8, 0, '#e8394a'),
+    kit().cyl(0.36, 0.22, 0.9, 1.35, 2.6, 0, '#33373f').cyl(0.42, 0.42, 0.16, 1.35, 3.05, 0, '#ffd23f').sph(0.3, 0.35, 2.35, 0, '#ffd23f'),
+    kit().cyl(0.76, 0.76, 0.16, 1.92, 1.6, 0, '#33373f', { ax: 'x' }).sph(0.22, 2.02, 1.95, 0, '#ffe45a').box(0.5, 0.45, 1.6, 2.25, 0.2, 0, '#e8394a', { rz: 0.4 }),
+  ],
+  () => [ // ロボット
+    kit().box(0.75, 1.4, 0.9, -0.6, 0, 0, '#59616f').box(0.75, 1.4, 0.9, 0.6, 0, 0, '#59616f').box(0.9, 0.4, 1.3, -0.6, 0, 0.15, '#ff8a2a').box(0.9, 0.4, 1.3, 0.6, 0, 0.15, '#ff8a2a'),
+    kit().box(2.2, 1.7, 1.3, 0, 1.4, 0, '#38b6c8', { r: 0.2 }).cyl(0.4, 0.4, 0.2, 0, 2.3, 0.65, '#ffd23f', { ax: 'z' }),
+    kit().box(0.5, 1.5, 0.6, -1.5, 1.5, 0, '#ff8a2a').sph(0.38, -1.5, 1.35, 0, '#59616f'),
+    kit().box(0.5, 1.5, 0.6, 1.5, 2.4, 0, '#ff8a2a').sph(0.38, 1.5, 4.0, 0, '#59616f'),
+    kit().box(1.5, 1.15, 1.1, 0, 3.2, 0, '#7fd8e4', { r: 0.2 }).sph(0.22, -0.34, 3.85, 0.5, '#ffffff').sph(0.22, 0.34, 3.85, 0.5, '#ffffff').sph(0.12, -0.34, 3.85, 0.68, '#20242c').sph(0.12, 0.34, 3.85, 0.68, '#20242c').box(0.6, 0.12, 0.1, 0, 3.4, 0.55, '#e8394a', { r: 0.03 }),
+    kit().cyl(0.06, 0.06, 0.6, 0, 4.6, 0, '#59616f').sph(0.22, 0, 5, 0, '#ff4a4a'),
+  ],
+  () => [ // ケーキ
+    kit().cyl(1.9, 1.9, 1.1, 0, 0.55, 0, '#f7c98a').cyl(1.95, 1.95, 0.3, 0, 1.15, 0, '#fff7ee'),
+    kit().cyl(1.35, 1.35, 1, 0, 1.8, 0, '#ff9fc0').cyl(1.4, 1.4, 0.25, 0, 2.35, 0, '#fff7ee'),
+    kit().cyl(0.85, 0.85, 0.9, 0, 2.9, 0, '#f7c98a').cyl(0.9, 0.9, 0.25, 0, 3.4, 0, '#fff7ee'),
+    (() => { const k = kit(); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; k.cyl(0.2, 0.05, 0.36, Math.cos(a) * 1.65, 1.45, Math.sin(a) * 1.65, '#ff3b50'); } return k; })(),
+    (() => { const k = kit(); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.5; k.cyl(0.08, 0.08, 0.65, Math.cos(a) * 0.5, 3.82, Math.sin(a) * 0.5, ['#38c8ff', '#7ee04f', '#b06bff'][i]).sph(0.12, Math.cos(a) * 0.5, 4.25, Math.sin(a) * 0.5, '#ffb52a'); } return k; })(),
+    kit().sph(0.42, 0, 3.85, 0, '#ff3b50').cyl(0.03, 0.03, 0.3, 0, 4.35, 0, '#3fae5a'),
+  ],
+  () => [ // ふね
+    kit().box(4.3, 1, 1.9, 0, 0, 0, '#e8394a', { r: 0.4 }).box(1.4, 0.9, 1.5, 2, 0.15, 0, '#e8394a', { r: 0.35, rz: 0.35 }),
+    kit().box(4.4, 0.25, 2, 0.1, 0.95, 0, '#ffffff'), kit().box(2.4, 1.1, 1.4, -0.4, 1.2, 0, '#fff3dc').box(0.4, 0.4, 0.1, -1, 1.55, 0.7, '#38a8ff', { r: 0.03 }).box(0.4, 0.4, 0.1, -0.35, 1.55, 0.7, '#38a8ff', { r: 0.03 }).box(0.4, 0.4, 0.1, 0.3, 1.55, 0.7, '#38a8ff', { r: 0.03 }),
+    kit().cyl(0.32, 0.36, 1.2, -1.1, 2.85, 0, '#ff8a2a').cyl(0.34, 0.34, 0.25, -1.1, 3.35, 0, '#33373f').cyl(0.32, 0.36, 1.2, -0.1, 2.85, 0, '#ff8a2a').cyl(0.34, 0.34, 0.25, -0.1, 3.35, 0, '#33373f'),
+    kit().cyl(0.07, 0.07, 2.8, 1.5, 2.5, 0, '#8a5a2e').box(0.9, 0.5, 0.06, 1.05, 3.35, 0, '#ffd23f', { r: 0.02 }),
+    kit().tor(0.3, 0.1, 1, 0.6, 1.02, '#ffd23f').tor(0.3, 0.1, -1, 0.6, 1.02, '#ffd23f').sph(0.2, 2.45, 1.45, 0, '#ffe45a'),
+  ],
+];
+const bldCache = [];
+const parts = (i) => bldCache[i] || (bldCache[i] = BLD[i]().map(k => { const g = k.g, b = g.boundingBox, c = b.getCenter(V3()); return { g, c, y0: b.min.y, big: Math.max(b.max.x - b.min.x, (b.max.y - b.min.y) * 0.9, b.max.z - b.min.z) }; }));
+// はこんで いる あいだの ちいさい すがた。原点は したの まんなか
+function mkCargo(si, pi, gem) {
+  const p = parts(si)[pi], g = new THREE.Group(), m = new THREE.Mesh(p.g, gem ? shiny : plastic);
+  m.castShadow = m.receiveShadow = true; m.position.set(-p.c.x, -p.y0, -p.c.z); g.add(m);
+  const s = Math.min(1, 1.45 / p.big); g.scale.setScalar(s); scene.add(g);
+  return { g, si, pi, gem, s, p };
+}
+
+// ================= たてる ばしょ と まち =================
+const SITE = { x: -7.6, z: 7, si: 0, b: 0, c: 0, gem: 0, ready: true, lv: 0, st: '', t: 0, made: 0 }, POURS = 2;
+const TOWN = []; const townPos = (i) => [1.2 + (i % 4) * 1.75, 0.1, i < 4 ? 4.35 : 6.25];
+SITE.g = node(world, SITE.x, 0, SITE.z);
+kit().box(6, 0.12, 4.3, 0, 0, 0, '#b88a52', { r: 0.05 }).box(6.2, 0.42, 0.22, 0, 0, 2.15, '#ffcf24').box(6.2, 0.42, 0.22, 0, 0, -2.15, '#ffcf24').box(0.22, 0.42, 4.3, -3, 0, 0, '#ffcf24').box(4.5, 0.12, 2.9, 0, 0.12, 0, '#d8a868', { r: 0.05 }).mesh(SITE.g);
+SITE.con = kit().box(5.76, 0.3, 4.1, 0, 0, 0, '#d3dade', { r: 0.05 }).mesh(SITE.g, matte); SITE.con.position.y = -0.2;
+SITE.bld = node(SITE.g, 0, 0.26, 0);
+kit().box(7.4, 0.1, 3.9, 3.85, 0, 5.3, '#a6e07c', { r: 0.05 }).mesh(world);
+{ const k = kit(); for (let i = 0; i < 8; i++) { const [x, , z] = townPos(i); k.cyl(0.74, 0.8, 0.12, x, 0.13, z, i % 2 ? '#fff3dc' : '#ffe2a0'); } k.mesh(world); }
+const KEY = 'iroiro-doseki-v1';
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ si: SITE.si, b: SITE.b, c: SITE.c, gem: SITE.gem, town: TOWN.map(t => t && [t.i, t.gem]) })); } catch (e) {} }
+function addPart(g, si, pi, gem) { const m = new THREE.Mesh(parts(si)[pi].g, gem ? shiny : plastic); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+function putTown(slot, i, gem) {
+  if (TOWN[slot]) world.remove(TOWN[slot].g);
+  const g = node(world, ...townPos(slot)); g.position.y = 0.19; g.scale.setScalar(0.31);
+  for (let p = 0; p < 6; p++) addPart(g, i, p, gem >> p & 1); TOWN[slot] = { i, gem, g, hop: 0 };
+}
+try {
+  const d = JSON.parse(localStorage.getItem(KEY));
+  if (d && d.si >= 0) {
+    SITE.si = d.si | 0; SITE.b = clamp(d.b | 0, 0, 6); SITE.c = clamp(d.c | 0, 0, POURS); SITE.gem = d.gem | 0;
+    (d.town || []).slice(0, 8).forEach((t, k) => { if (t) putTown(k, t[0] % 8, t[1] | 0); });
+    if (SITE.b >= 6 && SITE.c >= POURS) SITE.c = POURS - 1; // できあがる ところから もういちど みせる
+    for (let p = 0; p < SITE.b; p++) addPart(SITE.bld, SITE.si % 8, p, SITE.gem >> p & 1);
+  }
+} catch (e) {}
+SITE.made = SITE.si * 6 + SITE.b; // つぎに プレスする ブロックの とおしばんごう
+SITE.lv = SITE.c;
+
+// ================= くるま（まえは +x） =================
+const wheelGeo = {};
+function wheel(parent, r, w, x, z, hub = '#ffd23f') {
+  const key = r + hub + w; const g = wheelGeo[key] || (wheelGeo[key] = (() => { const k = kit().cyl(r, r, w, 0, 0, 0, '#2b2f38', { ax: 'z', seg: 22 }).cyl(r * 0.56, r * 0.56, w + 0.05, 0, 0, 0, hub, { ax: 'z' }).cyl(r * 0.2, r * 0.2, w + 0.1, 0, 0, 0, '#f4f6f8', { ax: 'z' }); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; k.box(r * 0.22, r * 0.14, w * 1.02, Math.cos(a) * r, Math.sin(a) * r, 0, '#1f232b', { r: 0.02, mid: 1, rz: a + PI / 2 }); } return k.g; })());
+  const m = new THREE.Mesh(g, plastic); m.position.set(x, r, z); m.userData.r = r; parent.add(m); return m;
+}
+const lamps = (k, x, y, z) => { for (const s of [-1, 1]) k.sph(0.13, x, y, s * z, '#fff6b0'); return k; };
+const vehicles = [];
+function vehicle(kind, route, x, z, o = {}) {
+  const g = new THREE.Group(); scene.add(g);
+  const v = iroTag({ kind, g, route, s: 0, vel: 0, vmax: o.vmax || 3, boost: 0, y: 0, vy: 0, wheels: [], stops: [], act: null, at: 0, load: [], held: false, hop: 0, r: o.r || 1.35, h: o.h || 1, tilt: 0, home: null, hidden: false });
+  v.body = node(g);
+  if (route) { v.s = route.near(x, z, o.gi ?? -1); for (const c of route.cusps) v.stops.push({ s: c, need: () => true, run: (v, t) => t > 0.12 }); const p = route.at(v.s); g.position.set(p.x, 0, p.z); g.rotation.y = p.a; }
+  else g.position.set(x, 0, z);
+  vehicles.push(v); return v;
+}
+// ---- ダンプカー 2だい ----
+function dumpTruck(kind, c1, c2, x, z, gi) {
+  const v = vehicle(kind, R_DUMP, x, z, { vmax: 3.4, gi, r: 1.45 }), b = v.body;
+  const k = kit().box(3.1, 0.3, 1.1, 0, 0.5, 0, '#3c424e').box(0.95, 1.25, 1.6, 1.12, 0.65, 0, c1, { r: 0.18 }).box(0.5, 0.52, 1.64, 1.2, 1.18, 0, '#bfeaff', { r: 0.1 }).box(0.12, 0.5, 1.35, 1.57, 1.18, 0, '#bfeaff', { r: 0.05 }).box(0.2, 0.28, 1.7, 1.58, 0.45, 0, '#f4f6f8', { r: 0.08 }).cyl(0.09, 0.09, 0.8, 0.58, 1.9, -0.62, '#dfe5ea');
+  lamps(k, 1.62, 0.88, 0.55); peg(k, 1.05, 1.62, 0.28, '#ff7a1a', '#ffd400', 0.62); k.mesh(b);
+  v.bed = node(b, -1.45, 0.82, 0);
+  kit().box(2.1, 0.16, 1.7, 1, 0, 0, c2, { r: 0.06 }).box(2.1, 0.78, 0.15, 1, 0.05, 0.84, c1, { r: 0.06 }).box(2.1, 0.78, 0.15, 1, 0.05, -0.84, c1, { r: 0.06 }).box(0.16, 1.05, 1.75, 2.02, 0.05, 0, c1, { r: 0.06 }).box(0.75, 0.13, 1.7, 2.3, 1.02, 0, c1, { r: 0.05 }).box(0.13, 0.72, 0.1, 0.5, 0.08, 0.93, c2).box(0.13, 0.72, 0.1, 1.4, 0.08, 0.93, c2).box(0.13, 0.72, 0.1, 0.5, 0.08, -0.93, c2).box(0.13, 0.72, 0.1, 1.4, 0.08, -0.93, c2).mesh(v.bed);
+  v.gate = node(v.bed, 0, 0.8, 0); kit().box(0.13, 0.72, 1.6, 0, -0.74, 0, c2, { r: 0.05 }).mesh(v.gate);
+  for (const x of [1.05, -0.45, -1.15]) for (const s of [-1, 1]) v.wheels.push(wheel(b, x > 0 ? 0.42 : 0.38, 0.32, x, s * 0.76, c2));
+  v.stops.push({ s: R_DUMP.near(-10.6, 0, 0), need: () => v.load.length < CAP, run(v, t, dt) {
+    DIG.truck = v; if (v.go && v.load.length && !DIG.busy) { DIG.truck = null; v.go = false; return true; }
+    if (!heap.length && !heapFly && v.load.length) v.idle = (v.idle || 0) + dt; else v.idle = 0;
+    if ((v.load.length >= CAP || v.idle > 3) && !DIG.busy) { DIG.truck = null; v.idle = 0; v.go = false; engine(); return true; }
+    return false;
+  } });
+  v.stops.push({ s: R_DUMP.cusps[1], need: () => v.load.length > 0, run(v, t, dt) {
+    if (FEED.q.length > 16 && !v.tipT) return false;
+    v.tipT = (v.tipT || 0) + dt; v.tip = v.tipT < 1.7 ? span(v.tipT, 0, 0.7) : 1 - span(v.tipT, 1.7, 2.3);
+    if (v.tipT > 0.55 && v.load.length) { v.dropT = (v.dropT || 0) - dt; if (v.dropT <= 0) { v.dropT = 0.13; const r = v.load.shift(), p = v.bed.getWorldPosition(V3()); fly(p, V3(-6.5 + rand(-0.6, 0.6), 1.3, BZ + rand(-0.1, 0.7)), { h: 0.3, d: 0.35, s: r.s, c: r.c, gem: r.gem, end: () => FEED.q.push(r) }); snd('gara', 0.09, () => Sfx.noise(0.16, 0.3, rand(400, 900))); if (v.load.length % 2) puff(-6.5, 1.5, BZ + 0.6, 1, { r: 0.9 }); } }
+    if (v.tipT > 2.3 && !v.load.length) { v.tipT = 0; v.tip = 0; clunk(160); return true; } return false;
+  } });
+  return v;
+}
+const CAP = 6;
+const DIG = { x: -11.4, z: -2.9, truck: null, busy: false, t: 0, boost: 0, hold: [], yaw: PI, got: false, gave: false };
+const dumpA = dumpTruck('dump', '#ffb21a', '#ff7a1a', -10.8, 0, 0), dumpB = dumpTruck('dump2', '#ff4a4a', '#c9302c', -14.9, 1.6, 2);
+const ZONE = [R_DUMP.near(-9.9, 0, 0), R_DUMP.near(-9.4, 3.1, 2)];
+// ---- ホイールローダー ----
+const loader = vehicle('loader', R_LOAD, 4.6, 0, { vmax: 2.8, gi: 3 });
+{
+  const b = loader.body, k = kit().box(2.2, 0.55, 1.1, -0.15, 0.5, 0, '#ff8a1a').box(1.1, 0.65, 1.15, -0.8, 0.95, 0, '#ff8a1a', { r: 0.18 }).box(0.9, 0.95, 1.05, 0.15, 1, 0, '#bfeaff', { r: 0.1 }).box(1.08, 0.16, 1.2, 0.12, 1.95, 0, '#e8620a').cyl(0.08, 0.08, 0.6, -0.95, 1.85, 0.3, '#dfe5ea').sph(0.12, 0.12, 2.17, 0, '#ffd23f');
+  peg(k, 0.1, 1.05, 0, '#2e86ff', '#ffd400', 0.9); lamps(k, 0.98, 0.95, 0.4); k.mesh(b);
+  for (const x of [0.7, -0.85]) for (const s of [-1, 1]) loader.wheels.push(wheel(b, 0.5, 0.4, x, s * 0.75, '#ffd23f'));
+  loader.arm = node(b, 0.45, 1.05, 0); kit().box(1.5, 0.2, 0.18, 0.72, -0.1, 0.38, '#ffc21a').box(1.5, 0.2, 0.18, 0.72, -0.1, -0.38, '#ffc21a').mesh(loader.arm);
+  loader.bk = node(loader.arm, 1.42, 0, 0); kit().box(0.85, 0.12, 1.75, 0.42, -0.34, 0, '#8892a0', { r: 0.04 }).box(0.14, 0.72, 1.75, 0.04, -0.34, 0, '#aab3bf', { r: 0.05 }).box(0.75, 0.5, 0.08, 0.36, -0.32, 0.86, '#aab3bf', { r: 0.04 }).box(0.75, 0.5, 0.08, 0.36, -0.32, -0.86, '#aab3bf', { r: 0.04 }).mesh(loader.bk);
+  loader.heapM = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 8, 0, TAU, 0, PI / 2), SAND.m.material); loader.heapM.scale.set(0.75, 0.75, 1.35); loader.heapM.position.set(0.42, -0.24, 0); loader.bk.add(loader.heapM);
+  loader.up = 0; loader.tiltB = 0; // うで 0〜1、バケット（＋で こぼす）
+  loader.stops.push({ s: R_LOAD.cusps[3] ?? 0, need: () => !loader.load.length, run(v, t, dt) {
+    if (SAND.n < NEED && !v.sc) return false; v.sc = (v.sc || 0) + dt;
+    v.up = v.sc < 0.6 ? 0 : span(v.sc, 0.6, 1.3) * 0.55; v.lunge = Math.sin(clamp(v.sc / 1.1, 0, 1) * PI) * 0.55; v.tiltB = -0.25 * span(v.sc, 0.3, 0.7);
+    if (v.sc > 0.55 && !v.load.length) { SAND.n -= NEED; v.load = [1, 1, 1]; puff(SAND.x - 0.8, 0.7, SAND.z + 1, 4, { c: SANDC, r: 0.6 }); snd('zaa', 0.2, () => Sfx.noise(0.4, 0.28, 1500)); }
+    if (v.sc > 1.35) { v.sc = 0; v.lunge = 0; engine(1.2); return true; } return false;
+  } });
+  loader.stops.push({ s: R_LOAD.cusps[1], need: () => loader.load.length > 0, run(v, t, dt) {
+    if (PRESS.n >= NEED * 2 && !v.sc) return false; v.sc = (v.sc || 0) + dt;
+    v.up = 0.55 + 0.4 * (v.sc < 1.3 ? span(v.sc, 0, 0.4) : 1 - span(v.sc, 1.3, 1.7)); v.tiltB = v.sc < 1.2 ? span(v.sc, 0.4, 0.8) * 1.1 : 1.1 * (1 - span(v.sc, 1.2, 1.6));
+    if (v.sc > 0.65 && v.load.length) { v.load = []; PRESS.n += NEED; for (let i = 0; i < 10; i++) fly(V3(7, 2, 1.4 + rand(-0.6, 0.6)), V3(7.8, 1.25, 1.4 + rand(-0.4, 0.4)), { h: 0.15, d: 0.3, wait: i * 0.03, s: 0.2, c: SANDC }); snd('zaa', 0.2, () => Sfx.noise(0.6, 0.3, 1800)); }
+    if (v.sc > 1.7) { v.sc = 0; v.tiltB = 0; return true; } return false;
+  } });
+}
+// ---- フォークリフト ----
+const fork = vehicle('fork', R_FORK, 9.3, 7.3, { vmax: 3.4, gi: 3, r: 1.2 });
+{
+  const b = fork.body, k = kit().box(1.7, 0.6, 1.05, -0.1, 0.35, 0, '#2bb673', { r: 0.15 }).box(0.6, 0.45, 1.05, -0.68, 0.9, 0, '#1f8f58', { r: 0.12 }).box(0.45, 0.12, 0.7, -0.05, 0.95, 0, '#33373f').box(1.2, 0.12, 1.1, -0.1, 2.1, 0, '#2bb673');
+  for (const x of [-0.6, 0.42]) for (const s of [-1, 1]) k.box(0.09, 1.2, 0.09, x, 0.95, s * 0.47, '#33373f', { r: 0.02 });
+  for (const s of [-1, 1]) k.box(0.13, 2.3, 0.13, 0.86, 0.15, s * 0.32, '#8892a0', { r: 0.03 });
+  peg(k, -0.08, 1, 0, '#ff5a8a', '#ffffff', 1); k.sph(0.12, -0.1, 2.3, 0, '#ff8a2a').mesh(b);
+  for (const x of [0.5, -0.62]) for (const s of [-1, 1]) fork.wheels.push(wheel(b, 0.31, 0.26, x, s * 0.52, '#ffd23f'));
+  fork.forks = node(b, 0.95, 0.2, 0); kit().box(0.1, 0.65, 1, 0, 0, 0, '#59616f').box(1.35, 0.09, 0.2, 0.7, 0, 0.32, '#dfe5ea', { r: 0.03 }).box(1.35, 0.09, 0.2, 0.7, 0, -0.32, '#dfe5ea', { r: 0.03 }).mesh(fork.forks);
+  fork.lift = 0;
+  fork.stops.push({ s: R_FORK.cusps[3] ?? 0, need: () => !fork.box, run(v, t, dt) {
+    if (!v.sc && !(PRESS.out && PRESS.out.rdy)) return false; v.sc = (v.sc || 0) + dt;
+    if (v.sc > 0.3 && !v.box) { v.box = PRESS.out; PRESS.out = null; clunk(320, 0.15); }
+    v.lift = 0.15 + span(v.sc, 0.3, 0.9) * 0.5; if (v.sc > 1) { v.sc = 0; engine(1.5); return true; } return false;
+  } });
+  fork.stops.push({ s: R_FORK.cusps[1], need: () => !!fork.box, run(v, t, dt) {
+    if (!v.sc && CRANE.pal) return false; v.sc = (v.sc || 0) + dt; v.lift = 0.65 - span(v.sc, 0, 0.6) * 0.5;
+    if (v.sc > 0.6 && v.box) { CRANE.pal = v.box; v.box = null; const q = CRANE.pal.g; q.position.set(PAL.x, PAL.y, PAL.z); q.rotation.set(0, 0, 0); clunk(240); }
+    if (v.sc > 0.8) { v.sc = 0; return true; } return false;
+  } });
+}
+const PAL = { x: 0.75, y: 0.3, z: 8.4 };
+kit().box(1.5, 0.1, 1.5, PAL.x, 0.18, PAL.z, '#d9a35c', { r: 0.02 }).box(1.5, 0.18, 0.16, PAL.x, 0, PAL.z - 0.62, '#b8823c').box(1.5, 0.18, 0.16, PAL.x, 0, PAL.z + 0.62, '#b8823c').mesh(world);
+// ---- ミキサーしゃ ----
+const mixer = vehicle('mixer', R_MIX, 14, -7, { vmax: 5, r: 1.55 });
+{
+  const b = mixer.body, k = kit().box(3.4, 0.28, 1, -0.1, 0.5, 0, '#3c424e').box(0.95, 1.3, 1.5, 1.25, 0.6, 0, '#38a8ff', { r: 0.2 }).box(0.5, 0.5, 1.54, 1.36, 1.2, 0, '#d8f4ff', { r: 0.1 }).box(0.1, 0.5, 1.25, 1.7, 1.2, 0, '#d8f4ff', { r: 0.04 }).box(0.2, 0.26, 1.6, 1.72, 0.42, 0, '#f4f6f8', { r: 0.08 }).box(0.25, 1.05, 0.9, 0.6, 0.7, 0, '#59616f').box(0.25, 1.35, 0.9, -1.45, 0.7, 0, '#59616f').cyl(0.42, 0.2, 0.5, -1.75, 2.35, 0, '#ffd23f');
+  lamps(k, 1.76, 0.88, 0.5); peg(k, 1.2, 1.55, 0.25, '#7ee04f', '#ffffff', 0.62); k.mesh(b);
+  mixer.tilt0 = node(b, -0.45, 1.55, 0); mixer.tilt0.rotation.z = -0.2; mixer.drum = node(mixer.tilt0);
+  const d = kit().cyl(0.86, 0.5, 0.85, 0.72, 0, 0, '#ffffff', { ax: 'x', rz: PI / 2 }).cyl(0.86, 0.86, 0.6, 0, 0, 0, '#ff7ab0', { ax: 'x' }).cyl(0.86, 0.42, 1.05, -0.82, 0, 0, '#ffffff', { ax: 'x' });
+  for (let i = 0; i < 26; i++) { const t = i / 25, x = lerp(1, -1.2, t), r = x > 0.3 ? lerp(0.86, 0.53, (x - 0.3) / 0.85) : x > -0.3 ? 0.86 : lerp(0.86, 0.42, (-0.3 - x) / 1.05), a = t * TAU * 1.5; d.sph(0.1, x, Math.cos(a) * r, Math.sin(a) * r, i % 2 ? '#38a8ff' : '#ffd23f').sph(0.1, x, -Math.cos(a) * r, -Math.sin(a) * r, i % 2 ? '#38a8ff' : '#ffd23f'); }
+  d.mesh(mixer.drum);
+  mixer.chute = node(b, -1.75, 1.35, 0); kit().box(1.5, 0.1, 0.45, 0.7, 0, 0, '#aab3bf', { r: 0.03 }).box(1.5, 0.22, 0.07, 0.7, 0, 0.22, '#8892a0', { r: 0.02 }).box(1.5, 0.22, 0.07, 0.7, 0, -0.22, '#8892a0', { r: 0.02 }).mesh(mixer.chute); mixer.chute.rotation.set(0, PI, -0.25);
+  for (const x of [1.15, -0.55, -1.3]) for (const s of [-1, 1]) mixer.wheels.push(wheel(b, 0.4, 0.3, x, s * 0.7, '#ff7ab0'));
+  mixer.sw = 0;
+  mixer.stops.push({ s: R_MIX.near(14, -5.9), need: () => !mixer.load.length, run(v, t, dt) {
+    if (!v.sc && PLANT.n < POUR) return false; v.sc = (v.sc || 0) + dt; PLANT.sq = Math.sin(v.sc * 9) * 0.5 + 0.5;
+    snd('dobo', 0.18, () => Sfx.tone(rand(120, 190), 0.16, 'sine', 0.16, 0, 80));
+    const p = v.body.localToWorld(V3(-1.75, 2.6, 0)); fly(V3(p.x, 3.1, p.z), p, { h: 0, d: 0.16, s: 0.4, c: CONC });
+    if (v.sc > 1.8) { v.sc = 0; PLANT.sq = 0; PLANT.n -= POUR; v.load = [1]; engine(); return true; } return false;
+  } });
+  mixer.stops.push({ s: R_MIX.near(-8.4, 10.4), need: () => mixer.load.length > 0, run(v, t, dt) {
+    if (!v.sc && (!SITE.ready || SITE.c >= POURS)) return false; v.sc = (v.sc || 0) + dt; v.sw = v.sc < 2.6 ? span(v.sc, 0, 0.5) : 1 - span(v.sc, 2.6, 3);
+    if (v.sc > 0.5 && v.sc < 2.5) { const p = v.chute.localToWorld(V3(1.45, 0, 0)); fly(p, V3(p.x + rand(-0.3, 0.3), 0.3, p.z - 0.5), { h: 0.05, d: 0.28, s: rand(0.3, 0.45), c: CONC }); SITE.lv = Math.min(SITE.c + 1, SITE.lv + dt / 2); snd('dobo', 0.16, () => Sfx.tone(rand(110, 170), 0.18, 'sine', 0.2, 0, 70)); }
+    if (v.sc > 3) { v.sc = 0; v.sw = 0; v.load = []; SITE.c++; SITE.lv = SITE.c; save(); if (!FAST) Sfx.chime(); return true; } return false;
+  } });
+}
+// ---- ブルドーザー・ローラー（たてものが できた あと、じめんを ならす） ----
+function lapCar(kind, x, z) {
+  const v = vehicle(kind, null, x, z, { r: 1.2 }); v.route = R_LAP; v.home = { x, z, a: PI }; v.g.rotation.y = PI; v.lap = false; return v;
+}
+const dozer = lapCar('dozer', -1.2, 2.3);
+{
+  const b = dozer.body, k = kit().box(1.5, 0.7, 0.85, 0, 0.45, 0, '#ffc21a', { r: 0.14 }).box(0.75, 0.8, 0.85, -0.35, 1.05, 0, '#bfeaff', { r: 0.08 }).box(0.9, 0.13, 1, -0.35, 1.85, 0, '#e09a00').cyl(0.07, 0.07, 0.5, 0.4, 1.35, 0.2, '#59616f');
+  for (const s of [-1, 1]) k.box(1.8, 0.55, 0.34, 0, 0, s * 0.56, '#2b2f38', { r: 0.26 }).cyl(0.17, 0.17, 0.38, -0.6, 0.28, s * 0.56, '#ffd23f', { ax: 'z' }).cyl(0.17, 0.17, 0.38, 0.6, 0.28, s * 0.56, '#ffd23f', { ax: 'z' }).cyl(0.17, 0.17, 0.38, 0, 0.28, s * 0.56, '#ffd23f', { ax: 'z' });
+  peg(k, -0.35, 1.05, 0, '#38a8ff', '#ff5a4a', 0.8); k.mesh(b);
+  dozer.blade = node(b, 0.95, 0.12, 0); kit().box(0.16, 0.75, 1.75, 0.12, 0, 0, '#aab3bf', { r: 0.06, rz: 0.12 }).box(0.5, 0.14, 0.14, -0.15, 0.2, 0.45, '#e09a00').box(0.5, 0.14, 0.14, -0.15, 0.2, -0.45, '#e09a00').mesh(dozer.blade);
+}
+const roller = lapCar('roller', 2, 2.9);
+roller.home.x = -1.2; roller.home.z = 4.5; roller.g.position.set(-1.2, 0, 4.5);
+{
+  const b = roller.body, k = kit().box(1.5, 0.5, 0.9, -0.2, 0.55, 0, '#7ed321', { r: 0.14 }).box(0.6, 0.5, 0.9, -0.7, 0.95, 0, '#5fae12', { r: 0.12 }).box(1.1, 0.12, 1.05, -0.2, 2, 0, '#7ed321').box(0.9, 0.16, 0.1, 0.9, 0.5, 0.62, '#5fae12').box(0.9, 0.16, 0.1, 0.9, 0.5, -0.62, '#5fae12').box(0.14, 0.3, 1.3, 0.5, 0.5, 0, '#5fae12');
+  for (const x of [-0.65, 0.25]) for (const s of [-1, 1]) k.box(0.08, 1.1, 0.08, x, 0.95, s * 0.44, '#33373f', { r: 0.02 });
+  peg(k, -0.2, 1.02, 0, '#ff8a2a', '#ffffff', 0.95); k.mesh(b);
+  const d = kit().cyl(0.52, 0.52, 1.1, 0, 0, 0, '#c9d0d8', { ax: 'z', seg: 28 }).cyl(0.2, 0.2, 1.16, 0.22, 0, 0, '#ff8a2a', { ax: 'z' }).cyl(0.1, 0.1, 1.2, 0, 0, 0, '#59616f', { ax: 'z' }).mesh(b); d.position.set(1.05, 0.52, 0); d.userData.r = 0.52; roller.wheels.push(d);
+  for (const s of [-1, 1]) roller.wheels.push(wheel(b, 0.42, 0.26, -0.7, s * 0.55, '#ffd23f'));
+}
+// ---- ショベルカー（やまの まえで はたらく） ----
+const digger = vehicle('digger', null, DIG.x, DIG.z, { r: 1.5, h: 1.3 });
+{
+  const k = kit(); for (const s of [-1, 1]) { k.box(2.4, 0.58, 0.5, 0, 0, s * 0.72, '#2b2f38', { r: 0.28 }); for (const x of [-0.8, 0, 0.8]) k.cyl(0.18, 0.18, 0.54, x, 0.29, s * 0.72, '#ffd23f', { ax: 'z' }); }
+  k.box(1.2, 0.3, 1.1, 0, 0.35, 0, '#59616f').mesh(digger.body);
+  DIG.tu = node(digger.body, 0, 0.66, 0);
+  const t = kit().cyl(0.7, 0.7, 0.16, 0, 0.04, 0, '#33373f').box(2, 0.6, 1.5, -0.3, 0.12, 0, '#ffc21a', { r: 0.16 }).box(0.8, 0.5, 1.5, -0.95, 0.6, 0, '#e09a00', { r: 0.18 }).box(0.95, 1.05, 0.68, 0.1, 0.6, 0.4, '#bfeaff', { r: 0.1 }).box(1.05, 0.13, 0.78, 0.1, 1.62, 0.4, '#e09a00').cyl(0.08, 0.08, 0.5, -0.85, 1.3, -0.45, '#59616f');
+  peg(t, 0.08, 0.68, 0.4, '#e8394a', '#ffffff', 1).mesh(DIG.tu);
+  const arm = (parent, L, w, c) => { const g = node(parent); kit().box(L + 0.2, w, w * 0.8, L / 2, 0, 0, c, { r: 0.08, mid: 1 }).cyl(w * 0.62, w * 0.62, w * 0.95, 0, 0, 0, '#59616f', { ax: 'z' }).mesh(g); return g; };
+  DIG.a1 = arm(DIG.tu, 2.1, 0.36, '#ffb21a'); DIG.a1.position.set(0.5, 0.65, -0.3); DIG.a2 = arm(DIG.a1, 1.75, 0.28, '#ffc21a'); DIG.a2.position.set(2.1, 0, 0);
+  DIG.bk = node(DIG.a2, 1.75, 0, 0); const q = kit().box(0.12, 0.7, 0.95, 0.02, -0.6, 0, '#8892a0', { r: 0.05 }).box(0.75, 0.12, 0.95, 0.36, -0.62, 0, '#8892a0', { r: 0.05 }).box(0.68, 0.55, 0.08, 0.35, -0.6, 0.46, '#aab3bf', { r: 0.03 }).box(0.68, 0.55, 0.08, 0.35, -0.6, -0.46, '#aab3bf', { r: 0.03 });
+  for (let i = -1; i <= 1; i++) q.cyl(0.02, 0.09, 0.28, 0.83, -0.56, i * 0.33, '#f4f6f8', { rz: -PI / 2, seg: 6 }); q.mesh(DIG.bk);
+}
+// うでの さき（バケットの つけね）を (r, y) へ。y は じめんから
+function digPose(yaw, r, y, bk) {
+  const L1 = 2.1, L2 = 1.75, x = r - 0.5, h = y - 0.66 - 0.65, d = clamp(Math.hypot(x, h), 0.6, L1 + L2 - 0.01), base = Math.atan2(h, x);
+  const a = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)), b = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+  DIG.tu.rotation.y = yaw; DIG.a1.rotation.z = base + a; DIG.a2.rotation.z = b - PI; DIG.bk.rotation.z = bk - (DIG.a1.rotation.z + DIG.a2.rotation.z);
+}
+const DK = [ // [t, yaw, r, y, バケット]
+  [0, -2.3, 2.5, 3, 0], [0.2, -3.05, 3.1, 2.2, -0.9], [0.34, -3.05, 3.1, 1.0, -0.7], [0.46, -3.05, 2.6, 1.1, 0.1], [0.58, -2.8, 2.5, 2.9, 0.25], [0.74, -1.6, 2.85, 3.3, 0.2], [0.86, -1.6, 2.85, 3.0, -1.5], [1, -2.3, 2.5, 3, 0]];
+// ---- クレーンしゃ ----
+const crane = vehicle('crane', null, -1.55, 6.9, { r: 1.7, h: 1.4 }); crane.g.rotation.y = PI;
+const CRANE = { pal: null, box: null, t: 0, busy: false, wait: 0, boost: 0, yaw: 0, len: 4, hook: 2 };
+{
+  const k = kit().box(3.3, 0.35, 1.3, 0, 0.5, 0, '#3c424e').box(0.8, 0.95, 1.4, 1.35, 0.6, 0, '#ff8a2a', { r: 0.16 }).box(0.4, 0.42, 1.44, 1.5, 1, 0, '#d8f4ff', { r: 0.08 });
+  for (const x of [-1.25, 0.75]) for (const s of [-1, 1]) k.box(0.2, 0.18, 0.75, x, 0.5, s * 0.95, '#ffd23f').box(0.14, 0.5, 0.14, x, 0.05, s * 1.25, '#dfe5ea', { r: 0.03 }).cyl(0.22, 0.22, 0.08, x, 0.05, s * 1.25, '#ffd23f');
+  lamps(k, 1.76, 0.8, 0.45).mesh(crane.body);
+  for (const x of [1.2, -0.3, -1]) for (const s of [-1, 1]) crane.wheels.push(wheel(crane.body, 0.36, 0.28, x, s * 0.62, '#ff8a2a'));
+  CRANE.tu = node(crane.body, -0.35, 0.86, 0); const t = kit().cyl(0.6, 0.6, 0.18, 0, 0.05, 0, '#33373f').box(1.5, 0.65, 1.15, -0.15, 0.12, 0, '#ffb21a', { r: 0.15 }).box(0.7, 0.8, 0.5, 0.35, 0.5, 0.48, '#bfeaff', { r: 0.08 }).box(0.5, 0.5, 1.2, -0.75, 0.5, 0, '#59616f'); peg(t, 0.32, 0.55, 0.48, '#ffd23f', '#ff5a4a', 0.85).mesh(CRANE.tu);
+  CRANE.bm = node(CRANE.tu, -0.1, 0.75, -0.15); kit().box(3.4, 0.42, 0.42, 1.7, 0, 0, '#ffc21a', { r: 0.07, mid: 1 }).box(0.3, 0.44, 0.44, 0.9, 0, 0, '#33373f', { r: 0.02, mid: 1 }).box(0.3, 0.44, 0.44, 2.3, 0, 0, '#33373f', { r: 0.02, mid: 1 }).mesh(CRANE.bm);
+  CRANE.md = kit().box(3.4, 0.36, 0.36, 0, 0, 0, '#ffb21a', { r: 0.06, mid: 1 }).mesh(CRANE.bm); CRANE.ex = node(CRANE.bm); kit().box(3.4, 0.3, 0.3, -1.7, 0, 0, '#ff8a2a', { r: 0.05, mid: 1 }).cyl(0.22, 0.22, 0.4, 0, 0, 0, '#59616f', { ax: 'z' }).mesh(CRANE.ex);
+  CRANE.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: '#33373f' })); scene.add(CRANE.rope);
+  CRANE.hk = new THREE.Group(); scene.add(CRANE.hk); kit().box(0.36, 0.3, 0.3, 0, -0.1, 0, '#ffd23f', { r: 0.06 }).tor(0.16, 0.055, 0, -0.26, 0, '#dfe5ea').mesh(CRANE.hk);
+}
+// さきっぽを (x, z)、フックを たかさ y へ
+const CP = { x: -1.2, z: 6.9, y: 1.61 };
+function cranePose(x, z, tipY, hookY, sway = 0) {
+  const dx = x - CP.x, dz = z - CP.z, r = Math.max(1, Math.hypot(dx, dz)), h = tipY - CP.y, L = Math.hypot(r, h), yaw = Math.atan2(-dz, dx);
+  CRANE.tu.rotation.y = yaw - PI; CRANE.bm.rotation.z = Math.atan2(h, r); CRANE.ex.position.x = Math.max(3.5, L); CRANE.md.position.x = Math.max(3.5, L) / 2;
+  const tip = CRANE.ex.getWorldPosition(V3()); CRANE.rope.position.copy(tip); CRANE.rope.scale.y = Math.max(0.2, tip.y - hookY); CRANE.rope.rotation.z = sway;
+  CRANE.hk.position.set(tip.x + Math.sin(sway) * (tip.y - hookY), hookY, tip.z);
+}
+// ---- ヘリコプター ----
+const HELI = { g: new THREE.Group(), on: false, t: 0 }; scene.add(HELI.g); HELI.g.visible = false;
+{
+  const k = kit().sph(1, 0, 0, 0, '#ff4a4a', { s: [1.45, 1, 1] }).sph(0.82, 0.75, 0.1, 0, '#bfeaff', { s: [1.1, 0.9, 0.95] }).cyl(0.4, 0.13, 2.4, -2.2, 0.3, 0, '#ff4a4a', { ax: 'x' }).box(0.5, 1, 0.14, -3.3, 0.2, 0, '#ffd23f').cyl(0.09, 0.09, 0.5, 0, 1.1, 0, '#59616f').box(1.2, 0.2, 1.6, -0.1, -0.55, 0, '#ffd23f', { r: 0.08 });
+  for (const s of [-1, 1]) k.cyl(0.07, 0.07, 2.4, 0, -1.25, s * 0.7, '#59616f', { ax: 'x' }).cyl(0.05, 0.05, 0.5, 0.5, -1, s * 0.62, '#59616f').cyl(0.05, 0.05, 0.5, -0.5, -1, s * 0.62, '#59616f');
+  k.mesh(HELI.g); HELI.rot = node(HELI.g, 0, 1.35, 0); kit().box(5.4, 0.06, 0.32, 0, 0, 0, '#33373f').box(0.32, 0.06, 5.4, 0, 0, 0, '#33373f').sph(0.2, 0, 0.05, 0, '#ffd23f').mesh(HELI.rot);
+  HELI.tail = node(HELI.g, -3.3, 0.55, 0.14); kit().box(0.12, 1.2, 0.04, 0, 0, 0, '#33373f', { mid: 1, r: 0.01 }).mesh(HELI.tail);
+  HELI.rope = kit().cyl(0.04, 0.04, 1, 0, -0.5, 0, '#33373f', { seg: 6 }).mesh(HELI.g); HELI.rope.position.y = -0.7;
+}
+// ---- 「ここだよ」の やじるし と わ ----
+const HINT = { g: new THREE.Group(), p: null }; scene.add(HINT.g);
+{ const m = new THREE.Mesh(kit().cyl(0.55, 0.02, 0.8, 0, 0.4, 0, '#ffd23f', { seg: 4 }).box(0.42, 0.6, 0.42, 0, 0.75, 0, '#ffd23f').g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: '#ff9a00', emissiveIntensity: 0.45 })); m.castShadow = true; HINT.g.add(m); }
+
+// ================= うごかす =================
+let T = 0;
+const at = {};
+function drive(v, dt) {
+  const R = v.route, bo = v.boost > 0 ? 1.9 : 1; v.boost = Math.max(0, v.boost - dt);
+  if (v.act) { v.vel = 0; if (v.act.run(v, v.at += dt * bo, dt * bo)) { v.act = null; v.s = (v.s + 0.002) % R.len; } return; }
+  let L = 1e9, w = null;
+  for (const st of v.stops) { const d = (st.s - v.s + R.len) % R.len; if (d <= L + 1e-6 && d < R.len - 0.0015 && st.need(v)) { L = d; w = st; } }
+  if (R === R_DUMP) {
+    const o = v === dumpA ? dumpB : dumpA;
+    if (!o.held) {
+      const gap = Math.max(0, (o.s - v.s + R.len) % R.len - 3.6); if (gap < L) { L = gap; w = null; }
+      const inZ = (s) => s > ZONE[0] && s < ZONE[1];
+      if (inZ(o.s) && !inZ(v.s)) { const d = (ZONE[0] - v.s + R.len) % R.len; if (d < L) { L = d; w = null; } }
+    }
+  }
+  const vt = Math.min(v.vmax * bo, Math.sqrt(9 * L) + (w ? 0.2 : 0)); v.vel += clamp(vt - v.vel, -14 * dt, 5 * dt);
+  const mv = Math.min(Math.max(0, v.vel) * dt, L); v.s = (v.s + mv) % R.len; v.moved = mv;
+  if (w && L - mv < 0.015) { v.s = w.s; v.act = w; v.at = 0; }
+}
+function place(v, dt) {
+  if (v.route && !v.home && !v.held) {
+    const p = v.route.at(v.s, at); v.g.position.x = p.x; v.g.position.z = p.z; v.g.rotation.y = p.a;
+    const lg = v.lunge || 0; if (lg) { v.g.position.x += Math.cos(p.a) * lg; v.g.position.z -= Math.sin(p.a) * lg; }
+    const d = (v.moved || 0) * (p.rev ? -1 : 1); for (const w of v.wheels) w.rotation.z -= d / w.userData.r;
+    if (v.moved > 0 && Math.random() < dt * 3 && v.kind !== 'mixer') puff(p.x - Math.cos(p.a) * 1.3, 0.2, p.z + Math.sin(p.a) * 1.3, 1, { r: 0.45, v: 0.5 });
+    if (p.rev && v.moved > 0.001 && v.kind.startsWith('dump')) snd('pi', 0.5, () => Sfx.tone(1100, 0.16, 'square', 0.03));
+    v.moved = 0;
+  }
+  if (!v.held) { // もちあげた くるまが おちて ぽよん
+    if (v.y > 0 || v.vy > 0) { v.vy -= 22 * dt; v.y += v.vy * dt; if (v.y <= 0) { v.y = 0; if (v.vy < -3) { v.vy *= -0.32; clunk(150, 0.25); puff(v.g.position.x, 0.2, v.g.position.z, 6, { r: 0.7 }); v.hop = 1; } else v.vy = 0; } }
+    v.tilt *= Math.exp(-8 * dt);
+  } else for (const w of v.wheels) w.rotation.z -= dt * 9;
+  v.g.position.y = v.y; v.hop = Math.max(0, v.hop - dt * 2.4);
+  const sq = Math.sin(v.hop * PI * 3) * v.hop * 0.16, busy = v.vel > 0.2 || v.act ? Math.sin(T * 34 + v.r * 9) * 0.008 : 0;
+  v.body.scale.set(1 - sq * 0.6, 1 + sq + busy, 1 - sq * 0.6); v.body.rotation.z = v.tilt;
+}
+function updDigger(dt) {
+  const bo = DIG.boost > 0 ? 2.1 : 1; DIG.boost = Math.max(0, DIG.boost - dt); const tr = DIG.truck;
+  if (tr && (tr.held || !tr.act)) DIG.truck = null;
+  if (!DIG.busy && DIG.truck && heap.length && DIG.truck.load.length < CAP) { DIG.busy = true; DIG.t = 0; DIG.got = DIG.gave = false; engine(0.9); }
+  let sh = 0;
+  if (DIG.busy) {
+    const dur = 2.5; DIG.t += dt * bo / dur; const t = DIG.t;
+    if (t > 0.42 && !DIG.got) { DIG.got = true; DIG.hold = heap.splice(-3); puff(HEAP.x + 0.6, 0.9, HEAP.z, 5); snd('dig', 0.1, () => Sfx.noise(0.35, 0.35, 700)); }
+    if (t > 0.8 && !DIG.gave) {
+      if (DIG.truck) { DIG.gave = true; const v = DIG.truck, b = DIG.bk.getWorldPosition(V3()); DIG.hold.forEach((r, i) => { const n = v.load.length + i; const p = bedPos(v, n); fly(V3(b.x, b.y - 0.4, b.z), p, { h: 0.1, d: 0.28, wait: i * 0.05, s: r.s, c: r.c, gem: r.gem }); }); const h = DIG.hold; DIG.hold = []; v.load.push(...h.map(r => (r.hide = T + 0.3, r))); v.hop = 0.6; later(0.25, () => clunk(130, 0.3)); }
+      else DIG.t = 0.8; // トラックが もちあげられた → まつ
+    }
+    if (DIG.t >= 1) { DIG.busy = false; DIG.t = 0; }
+  } else { DIG.t = 0; if (DIG.boost > 0) sh = Math.sin(T * 14) * 0.25; }
+  let i = 0; while (i < DK.length - 2 && DIG.t > DK[i + 1][0]) i++;
+  const a = DK[i], b = DK[i + 1], k = smooth((DIG.t - a[0]) / (b[0] - a[0])), l = (n) => lerp(a[n], b[n], k);
+  digPose(l(1) + sh * 0.4, l(2), l(3) + (DIG.busy ? 0 : Math.sin(T * 1.6) * 0.06 + Math.abs(sh)), l(4));
+}
+const _w = V3();
+function bedPos(v, n) { const q = [[0.45, 0.4, -0.4], [0.45, 0.4, 0.4], [1.05, 0.4, -0.4], [1.05, 0.4, 0.4], [1.6, 0.42, 0], [0.8, 0.85, 0]][n % 6]; return v.bed.localToWorld(V3(...q)); }
+
+function updLine(dt) { // ホッパー → ベルト → クラッシャー → ふるい → ミキサーとう
+  for (const m of [FEED, CRU, TRO, PLANT]) m.boost = Math.max(0, m.boost - dt);
+  FEED.t -= dt * (FEED.boost > 0 ? 2.5 : 1);
+  if (FEED.q.length && FEED.t <= 0) { FEED.t = 0.6; const r = FEED.q.shift(); beltA.items.push({ t: 0.02, r }); }
+  beltA.run(dt, FEED.boost > 0 ? 3.4 : 1.9); beltB.run(dt, CRU.boost > 0 ? 3.4 : 2.1); beltC.run(dt, 2.4);
+  for (const it of beltA.items) if (it.t >= 1) { it.dead = true; CRU.L.push({ r: it.r, t: 0 }); }
+  beltA.items = beltA.items.filter(i => !i.dead);
+  // ガリガリ
+  const cv1 = CRU.boost > 0 ? 9 : CRU.L.length ? 4 : 0.7; CRU.r1.rotation.z -= dt * cv1; CRU.r2.rotation.z += dt * cv1;
+  CRU.sh = Math.max(0, CRU.sh - dt * 3);
+  for (const k of CRU.L) {
+    k.t += dt * (CRU.boost > 0 ? 2.2 : 1);
+    if (k.t > 0.35 && !k.cr) { k.cr = true; CRU.sh = 1; snd('gari', 0.09, () => { Sfx.noise(0.28, 0.32, 1300); Sfx.tone(95, 0.2, 'sawtooth', 0.09, 0, 60); }); if (!k.r.gem) puff(CRU.x, 3.5, BZ + 0.6, 2, { r: 0.6 }); }
+    if (k.t > 0.95) { k.dead = true; if (k.r.gem) beltB.items.push({ t: 0, k: 'g', c: k.r.c }); else { beltB.items.push({ t: 0, k: 's', c: SANDC }, { t: 0.045, k: 'v', c: GRAVC }); } }
+  }
+  CRU.L = CRU.L.filter(i => !i.dead);
+  const q = CRU.sh * 0.05 + (CRU.boost > 0 ? 0.03 : 0); CRU.g.position.x = CRU.x + Math.sin(T * 60) * q; CRU.g.scale.y = 1 + Math.sin(T * 30) * q * 0.6;
+  for (const it of beltB.items) if (it.t >= 1) { it.dead = true; TRO.L.push({ k: it.k, c: it.c, x: 4.3, a: rand(0, 6) }); }
+  beltB.items = beltB.items.filter(i => !i.dead);
+  // ふるい
+  const tv = TRO.boost > 0 ? 8 : TRO.L.length ? 3 : 0.8; TRO.sp.rotation.x += dt * tv; if (TRO.L.length) snd('shaka', 0.3, () => Sfx.noise(0.1, 0.05, 5000, 0, 'highpass'));
+  for (const p of TRO.L) {
+    p.x += dt * (TRO.boost > 0 ? 3.4 : 1.6); p.a += dt * tv * 1.3;
+    if (p.k === 's' && p.x > 5.4) { p.dead = true; fly(V3(p.x, 2.3, BZ), V3(p.x - 0.2, 1.9, BZ + 0.3), { h: 0, d: 0.12, s: 0.32, c: SANDC, end: () => fly(V3(p.x - 0.2, 1.9, BZ + 0.3), V3(4.9 + rand(-0.4, 0.4), 0.7, SAND.z), { h: 0.05, d: 0.45, s: 0.32, c: SANDC, end: () => { SAND.n = Math.min(24, SAND.n + 1); } }) }); }
+    if (p.x > 9.1) { p.dead = true;
+      if (p.k === 'g') { const c = p.c; if (!FAST) [0, 4, 7, 11].forEach((s, i) => Sfx.tone(880 * Math.pow(2, s / 12), 0.3, 'sine', 0.13, i * 0.07)); fly(V3(p.x, 3, BZ), V3(9.3, 5.2, 0.9), { h: 2.4, d: 1.1, s: 0.75, c, gem: true, end: () => { PRESS.gem++; PRESS.sq = 1; party(9.3, 5, 1.2, 14); } }); }
+      else fly(V3(p.x, 2.6, BZ), V3(9.9, 1.4, BZ), { h: 0.3, d: 0.3, s: 0.34, c: GRAVC, end: () => beltC.items.push({ t: 0.05 }) }); }
+  }
+  TRO.L = TRO.L.filter(i => !i.dead);
+  for (const it of beltC.items) if (it.t >= 1) { it.dead = true; fly(V3(13.1, 6.6, -7.1), V3(14, 6.2, -7.6), { h: 0.6, d: 0.3, s: 0.34, c: GRAVC, end: () => { PLANT.n = Math.min(PLANT.n + 1, 15); snd('kon', 0.1, () => Sfx.tone(rand(500, 700), 0.06, 'triangle', 0.07)); } }); }
+  beltC.items = beltC.items.filter(i => !i.dead);
+  PLANT.top.rotation.y += dt * (PLANT.boost > 0 ? 12 : PLANT.n ? 1.8 : 0.4); PLANT.g.scale.y = 1 + PLANT.sq * 0.02 + (PLANT.boost > 0 ? Math.sin(T * 22) * 0.02 : 0);
+  PLANT.lamps.forEach((m, i) => { const on = PLANT.n > i; m.material.color.set(on ? '#ffe45a' : '#55606e'); m.material.emissive.set(on ? '#ffb000' : '#000000'); });
+  SAND.show += (SAND.n - SAND.show) * Math.min(1, dt * 5); const s = SAND.show < 0.05 ? 0.001 : Math.min(1.15, 0.34 + Math.sqrt(SAND.show) * 0.19); SAND.m.scale.set(s, s, s); SAND.m.visible = SAND.show > 0.05;
+}
+function updPress(dt) {
+  PRESS.sq = Math.max(0, PRESS.sq - dt * 2);
+  let y = 3; const gz = 1.4;
+  if (PRESS.st === 'idle') { if (PRESS.n >= NEED && !PRESS.out && SITE.made < SITE.si * 6 + 8) { PRESS.st = 'wait'; PRESS.wait = 0; } }
+  else if (PRESS.st === 'wait') { PRESS.wait += dt; y = 3 + Math.sin(T * 7) * 0.12; if (PRESS.wait > 7) stamp(); }
+  else if (PRESS.st === 'press') {
+    PRESS.t += dt; const t = PRESS.t, k = Math.min(2, Math.floor(t / 0.42)), f = t / 0.42 - k; // ガッ・ガッ・チャン
+    y = t < 1.26 ? lerp(3, 1.5 - k * 0.22, f < 0.45 ? (f / 0.45) ** 3 : 1 - smooth((f - 0.55) / 0.45)) : 3;
+    if (PRESS.k !== k && f > 0.42) { PRESS.k = k; quake = Math.max(quake, 0.35); PRESS.sq = 1; if (!FAST) { Sfx.tone(k === 2 ? 180 : 120, 0.25, 'square', 0.16, 0, 50); Sfx.noise(0.25, 0.4, 900); if (k === 2) Sfx.tone(1200, 0.4, 'triangle', 0.14); } puff(9.3, 0.9, gz + 0.8, 5, { r: 0.6 }); if (k === 2) { const c = mkCargo(((SITE.made / 6) | 0) % 8, SITE.made % 6, PRESS.gem > 0); if (PRESS.gem > 0) { PRESS.gem--; party(9.3, 2, 2, 24); } SITE.made++; c.g.position.set(9.3, 0.8, gz); c.z = gz; PRESS.out = c; } }
+    if (t > 1.5) { PRESS.st = 'idle'; }
+  }
+  PRESS.h.position.y = y; const q = Math.sin(PRESS.sq * PI * 2) * PRESS.sq * 0.05; PRESS.g.scale.set(1 + q, 1 - q, 1 + q);
+  const o = PRESS.out; let roll = 0;
+  if (o) { if (PRESS.st !== 'press' && !o.rdy) { roll = dt * 2.1; o.z += roll; if (o.z >= 5) { o.z = 5; o.rdy = true; } } o.g.position.set(9.3, lerp(0.8, 0.6, span(o.z, 2.4, 2.9)), o.z); }
+  for (const m of PRESS.rolls) m.rotation.x += roll / 0.16;
+}
+function stamp() { PRESS.st = 'press'; PRESS.t = 0; PRESS.k = -1; PRESS.n -= NEED; }
+function updCrane(dt) {
+  const bo = CRANE.boost > 0 ? 1.8 : 1; CRANE.boost = Math.max(0, CRANE.boost - dt);
+  const home = [-4.6, 5.4], can = CRANE.pal && SITE.ready && ((CRANE.pal.si) === SITE.si % 8) && CRANE.pal.pi === SITE.b;
+  CRANE.can = can && !CRANE.busy;
+  if (CRANE.can) { CRANE.wait += dt; if (CRANE.wait > 6) craneGo(); } else CRANE.wait = 0;
+  if (!CRANE.busy) { const s = CRANE.boost > 0 ? Math.sin(T * 9) * 0.5 : 0; cranePose(home[0] + s, home[1], 5.6, 3.6 + Math.sin(T * 1.3) * 0.1, Math.sin(T * 1.7) * 0.05); return; }
+  CRANE.t += dt * bo; const t = CRANE.t, X = SITE.x, Z = SITE.z, p = CRANE.cur.p, top = 0.26 + p.y0 + (p.g.boundingBox.max.y - p.y0);
+  const PT = PAL.y + (p.g.boundingBox.max.y - p.y0) * CRANE.cur.s + 0.35, tx = X + p.c.x, tz = Z + p.c.z, hi = 7.6;
+  // いま: 0-1 まわる, 1-1.6 おろす, 1.6-2.3 つりあげ, 2.3-3.7 まわる, 3.7-4.5 おろす, 4.5-5.2 もどる
+  const polar = (x, z) => [Math.atan2(z - CP.z, x - CP.x), Math.hypot(x - CP.x, z - CP.z)], H = polar(...home), P = polar(PAL.x, PAL.z), S = polar(tx, tz);
+  const turn = (a, b, k) => { let A = a[0], B = b[0]; if (A < 0) A += TAU; if (B < 0) B += TAU; const g = lerp(A, B, k), r = lerp(a[1], b[1], k); return [CP.x + Math.cos(g) * r, CP.z + Math.sin(g) * r]; };
+  let xz, hy; const mid = Math.max(3.4, top + 1.2);
+  if (t < 1) { xz = turn(H, P, span(t, 0, 1)); hy = 3.6; } else if (t < 1.6) { xz = [PAL.x, PAL.z]; hy = lerp(3.6, PT, span(t, 1, 1.6)); } else if (t < 2.3) { xz = [PAL.x, PAL.z]; hy = lerp(PT, mid, span(t, 1.6, 2.3)); }
+  else if (t < 3.7) { xz = turn(P, S, span(t, 2.3, 3.7)); hy = mid + Math.sin(span(t, 2.3, 3.7) * PI) * 0.6; } else if (t < 4.5) { xz = [tx, tz]; hy = lerp(mid, top + 0.35, span(t, 3.7, 4.5)); } else { xz = turn(S, H, span(t, 4.6, 5.3)); hy = lerp(top + 0.35, 3.6, span(t, 4.5, 4.9)); }
+  cranePose(xz[0], xz[1], hi, hy, t > 2.3 && t < 3.9 ? Math.sin(t * 5) * 0.07 : 0); snd('wii', 0.22, () => Sfx.tone(240, 0.2, 'triangle', 0.03, 0, 260));
+  if (t > 1.6 && CRANE.pal === CRANE.cur) { CRANE.pal = null; CRANE.box = CRANE.cur; clunk(500, 0.12); }
+  if (CRANE.box) { const c = CRANE.box, s = lerp(c.s, 1, span(t, 2.6, 4.2)); c.g.scale.setScalar(s); c.g.position.set(CRANE.hk.position.x, CRANE.hk.position.y - 0.35 - (p.g.boundingBox.max.y - p.y0) * s, CRANE.hk.position.z); c.g.rotation.z = CRANE.rope.rotation.z;
+    if (t >= 4.5) { scene.remove(c.g); const m = addPart(SITE.bld, c.si, c.pi, c.gem); m.userData.pop = 1; if (c.gem) SITE.gem |= 1 << c.pi; SITE.b++; CRANE.box = null; save(); clunk(110, 0.4); quake = Math.max(quake, 0.3); puff(tx, 0.5 + p.y0, tz + 1, 8, { v: 2.6 }); if (!FAST) Sfx.tone(392 * Math.pow(2, [0, 2, 4, 7, 9, 12][c.pi] / 12), 0.45, 'triangle', 0.22, 0.08); } }
+  if (t > 5.3) { CRANE.busy = false; CRANE.cur = null; }
+}
+function craneGo() { CRANE.busy = true; CRANE.t = 0; CRANE.cur = CRANE.pal; CRANE.wait = 0; engine(1.1); }
+
+function updSite(dt) {
+  SITE.con.position.y = -0.21 + SITE.lv * 0.12;
+  for (const m of SITE.bld.children) if (m.userData.pop > 0) { m.userData.pop = Math.max(0, m.userData.pop - dt * 2); const q = Math.sin(m.userData.pop * PI * 3) * m.userData.pop * 0.12; m.scale.set(1 + q, 1 - q * 0.5, 1 + q); }
+  const X = SITE.x, Z = SITE.z;
+  if (SITE.ready && !SITE.st && SITE.b >= 6 && SITE.c >= POURS && !CRANE.busy) {
+    SITE.ready = false; SITE.st = 'yay'; SITE.t = 0; if (!FAST) Sfx.yay(); for (let i = 0; i < 4; i++) later(i * 0.45, () => { party(X + rand(-3, 3), 3 + rand(0, 3), Z, 55); if (!FAST) { Sfx.noise(0.3, 0.2, 2500); Sfx.tone(rand(600, 1000), 0.3, 'triangle', 0.12); } });
+    for (const v of vehicles) later(rand(0, 1.2), () => { v.hop = 1; horn(v.kind); });
+  }
+  if (!SITE.st) return;
+  SITE.t += dt; const t = SITE.t, slot = SITE.si % 8, [hx, , hz] = townPos(slot);
+  if (SITE.st === 'yay') { SITE.bld.position.y = 0.26 + Math.abs(Math.sin(t * 7)) * 0.5 * Math.max(0, 1 - t / 2.2); SITE.bld.rotation.y = Math.sin(t * 6) * 0.12 * Math.max(0, 1 - t / 2.2); if (t > 2.4) { SITE.st = 'heli'; SITE.t = 0; SITE.bld.position.y = 0.26; SITE.bld.rotation.y = 0; HELI.g.visible = true; } }
+  else if (SITE.st === 'heli') {
+    snd('heli', 0.11, () => Sfx.noise(0.07, 0.13, 500)); HELI.rot.rotation.y += dt * 26; HELI.tail.rotation.z += dt * 30;
+    // 0-2 くる, 2-2.8 つなぐ, 2.8-5.6 はこぶ, 5.6-6 おろす, 6-8 かえる
+    let hh, x, z, yaw = PI; const top = SITE.si % 8 === 7 ? 4 : 5.4, up = 9.4;
+    if (t < 2) { const k = span(t, 0, 2); x = lerp(24, X, k); z = lerp(2, Z, k); hh = lerp(14, up, k); }
+    else if (t < 3.6) { x = X; z = Z; hh = up + span(t, 2.8, 3.6) * 1.6; }
+    else if (t < 5.8) { const k = span(t, 3.6, 5.6); x = lerp(X, hx, k); z = lerp(Z, hz, k); hh = up + 1.6 - span(t, 4.8, 5.8) * 4.6; yaw = 0; }
+    else { const k = span(t, 5.9, 8); x = lerp(hx, 26, k); z = lerp(hz, -4, k); hh = lerp(up - 3, 17, k); yaw = 0; }
+    HELI.yaw = angLerp(HELI.yaw ?? PI, yaw, Math.min(1, dt * 5)); HELI.g.position.set(x, hh + Math.sin(T * 3) * 0.08, z); HELI.g.rotation.set(0, HELI.yaw, 0); HELI.g.rotateZ(t < 1.6 || (t > 3.9 && t < 5.2) || t > 6.2 ? -0.16 : 0);
+    const s = t < 3.6 ? 1 : lerp(1, 0.31, span(t, 3.6, 5.6)); HELI.rope.visible = t > 2 && t < 5.85;
+    if (t < 5.8) { const carry = t > 2.8, by = carry ? HELI.g.position.y - (up - 0.26) + (t > 3.6 ? (1 - s) * (up - 5.4) * 0.35 : 0) : 0.26; const yy = t > 4.8 ? lerp(by, 0.19, span(t, 4.8, 5.8)) : by; HELI.rope.scale.y = Math.max(0.2, HELI.g.position.y - 0.7 - (yy + top * s)) * (t < 2.8 ? span(t, 2, 2.7) + 0.02 : 1); if (carry) { SITE.bld.position.set(x - X, yy, z - Z); SITE.bld.scale.setScalar(s); } if (carry && !SITE.hk) { SITE.hk = 1; clunk(420, 0.2); } }
+    else if (SITE.hk) { SITE.hk = 0; putTown(slot, SITE.si % 8, SITE.gem); TOWN[slot].hop = 1; SITE.bld.clear(); SITE.bld.position.set(0, 0.26, 0); SITE.bld.scale.setScalar(1); SITE.si++; SITE.b = SITE.c = SITE.gem = 0; save(); party(hx, 1.5, hz, 26); if (!FAST) Sfx.chime(); dozer.lap = true; dozer.s = 0; later(2.6, () => { roller.lap = true; roller.s = 0; }); }
+    if (t > 8) { HELI.g.visible = false; SITE.st = 'level'; SITE.t = 0; }
+  } else if (SITE.st === 'level') { if (!dozer.lap && !roller.lap && t > 0.3) { SITE.st = ''; SITE.ready = true; SITE.lv = 0; if (!FAST) Sfx.tone(784, 0.3, 'triangle', 0.18); } }
+  if (dozer.lap && dozer.s > 8) SITE.lv = Math.max(0, SITE.lv - dt * 0.7);
+}
+function updLap(v, dt) {
+  if (v.held) return; const p = v.g.position;
+  if (v.lap) {
+    const bo = v.boost > 0 ? 1.8 : 1; v.boost = Math.max(0, v.boost - dt); v.vel = 3.4; const mv = 3.4 * bo * dt; v.s += mv; engine(v === dozer ? 0.8 : 0.95);
+    if (v.s >= R_LAP.len) { v.lap = false; v.vel = 0; return; }
+    const q = R_LAP.at(v.s, at), k = Math.min(1, dt * 7); p.x = lerp(p.x, q.x, k); p.z = lerp(p.z, q.z, k); v.g.rotation.y = angLerp(v.g.rotation.y, q.a, k);
+    for (const w of v.wheels) w.rotation.z -= mv / w.userData.r; if (Math.random() < dt * 12) puff(p.x, 0.4, p.z, 1, { r: 0.6 });
+  } else { v.boost = Math.max(0, v.boost - dt); const d = Math.hypot(v.home.x - p.x, v.home.z - p.z), k = Math.min(1, dt * 3); p.x = lerp(p.x, v.home.x, k); p.z = lerp(p.z, v.home.z, k); v.g.rotation.y = angLerp(v.g.rotation.y, v.home.a, k); for (const w of v.wheels) w.rotation.z -= d * k; }
+  if (v === dozer) dozer.blade.position.y = 0.05 + (v.lap ? 0 : 0.22) + (v.boost > 0 && !v.lap ? Math.abs(Math.sin(T * 9)) * 0.45 : 0);
+}
+function updMountain(dt) {
+  for (const b of bombs) { b.t -= dt; b.m.scale.setScalar(1.15 + Math.sin(b.t * 22) * 0.12); if (Math.random() < dt * 40) puffL.push({ x: b.m.position.x, y: b.m.position.y + 0.8, z: b.m.position.z, vx: rand(-1, 1), vy: rand(1, 2), vz: rand(-1, 1), r: 0.2, t: 0, d: 0.3, c: FIRE[0] }); snd('fuse', 0.12, () => Sfx.noise(0.08, 0.09, 4500, 0, 'highpass')); if (b.t <= 0) { b.dead = true; explode(b); } }
+  bombs = bombs.filter(b => !b.dead);
+  const n = mtCount(); if (n < mtTotal * 0.5) regrow = true; if (n >= mtTotal) regrow = false;
+  growT -= dt;
+  if (regrow && growT <= 0) { growT = 0.22; const c = pick(cols.filter(c => c.list.length < c.max)); if (c) { for (const k of c.list) k.up = 1; c.list.unshift(newChunk(-1, c.list.length)); puff(c.x, 0.4, c.z + 0.6, 2, { r: 0.7 }); snd('moko', 0.1, () => Sfx.tone(rand(180, 260), 0.14, 'sine', 0.13, 0, 380)); } }
+  for (const c of cols) c.list.forEach((k, i) => { k.s = Math.min(1, k.s + dt * 3); if (k.y > i) { k.vy = (k.vy || 0) + 9 * dt; k.y = Math.max(i, k.y - k.vy * dt); if (k.y === i) k.vy = 0; } else if (k.y < i) k.y = Math.min(i, k.y + dt * 4.5); });
+}
+
+function step(dt) {
+  T += dt;
+  for (const q of timers) q.t -= dt; { const due = timers.filter(q => q.t <= 0); timers = timers.filter(q => q.t > 0); for (const q of due) q.fn(); }
+  updMountain(dt);
+  for (const v of vehicles) if (v.route && !v.home) { if (!v.held && v.y <= 0) drive(v, dt); } else if (v.home) updLap(v, dt);
+  updDigger(dt); updLine(dt); updPress(dt); updCrane(dt); updSite(dt);
+  for (const v of vehicles) place(v, dt);
+  // くるまの うごく ところ
+  for (const v of [dumpA, dumpB]) { if (v.held || !v.act) { v.tipT = 0; v.tip = Math.max(0, (v.tip || 0) - dt * 2.5); } v.bed.rotation.z = (v.tip || 0) * 0.95; v.gate.rotation.z = -(v.tip || 0) * 1.35; }
+  for (const v of [loader, fork, mixer]) if (!v.act) { v.sc = 0; v.lunge = 0; }
+  if (!loader.act) { loader.up += ((loader.load.length ? 0.55 : 0.02) - loader.up) * Math.min(1, dt * 5); loader.tiltB += ((loader.load.length ? -0.25 : 0) - loader.tiltB) * Math.min(1, dt * 5); }
+  loader.arm.rotation.z = -0.42 + loader.up * 1.05; loader.bk.rotation.z = -loader.arm.rotation.z - loader.tiltB; loader.heapM.visible = loader.load.length > 0;
+  if (!fork.act) fork.lift += ((fork.box ? 0.65 : 0.12) - fork.lift) * Math.min(1, dt * 5); fork.forks.position.y = 0.1 + fork.lift;
+  if (fork.box) { const p = fork.forks.localToWorld(_w.set(0.75, 0.1, 0)); fork.box.g.position.copy(p); fork.box.g.rotation.y = fork.g.rotation.y - PI / 2; }
+  mixer.drum.rotation.x += dt * (mixer.boost > 0 ? 7 : mixer.load.length || mixer.act ? 2.6 : 1); if (!mixer.act) mixer.sw = Math.max(0, mixer.sw - dt * 2); mixer.chute.rotation.y = PI + mixer.sw * -0.95; mixer.chute.rotation.z = -0.25 - mixer.sw * 0.2;
+  for (const t of TOWN) if (t) { t.hop = Math.max(0, t.hop - dt * 1.6); const q = Math.sin(t.hop * PI * 3) * t.hop; t.g.scale.set(0.31 * (1 - q * 0.2), 0.31 * (1 + q * 0.3), 0.31 * (1 - q * 0.2)); t.g.rotation.y = q * 0.4; }
+  quake = Math.max(0, quake - dt * 2.2);
+  for (const p of puffL) { p.t += dt; const f = Math.exp(-2.5 * dt); p.vx *= f; p.vz *= f; p.vy *= f; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; } puffL = puffL.filter(p => p.t < p.d).slice(-220);
+  for (const p of chipL) { p.t += dt; const f = Math.exp(-1.6 * dt); p.vx *= f; p.vz *= f; p.vy = p.vy * f - 7 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.a += dt * 7; p.b += dt * 5; } chipL = chipL.filter(p => p.y > -0.5 && p.t < 6).slice(-320);
+  const done = []; for (const f of flyL) { f.t += dt; if (f.t >= f.d) done.push(f); } if (done.length) { flyL = flyL.filter(f => f.t < f.d); for (const f of done) if (f.end) f.end(); }
+  // 「ここだよ」: まっている ものを 1つだけ さす
+  const feeding = heap.length + heapFly + dumpA.load.length + dumpB.load.length + DIG.hold.length;
+  HINT.p = CRANE.can ? [-1.4, 4.2, 6.9] : PRESS.st === 'wait' ? [9.3, 6.2, 1.2] : feeding < 3 && !bombs.length ? [-12.2, 8.6, -6.5] : null;
+  btn.classList.toggle('call', feeding < 3 && !bombs.length);
+}
+
+// ================= かく =================
+let shadowN = 0; renderer.shadowMap.autoUpdate = false;
+function draw() {
+  const R = (r, x, y, z, s, a, b) => (r.gem ? gems : rocks).add(x, y, z, r.gem ? s * 1.15 : s, a, b, r.c);
+  for (const c of cols) for (let i = 0; i < c.list.length; i++) { const k = c.list[i], s = CS * 1.13 * k.s, top = i === c.max - 1 && i >= 3; chunks.add(c.x, k.y * CS + CS / 2, c.z, s, k.rot, k.rot * 1.6, top ? GRASS : k.c); if (k.gem && k.s > 0.9) gems.add(c.x + 0.3, k.y * CS + CS * 0.62, c.z + CS * 0.62, 0.55, 0.5, k.rot * 9, k.gem); }
+  heap.forEach((r, i) => { const h = heapPos[i] || [0, 1.4, 0]; R(r, HEAP.x + h[0], h[1], HEAP.z + h[2], r.s, r.a, r.a * 2); });
+  if (DIG.hold.length) DIG.hold.forEach((r, i) => { const p = DIG.bk.localToWorld(_w.set(0.35, -0.28 + (i === 2 ? 0.25 : 0), (i - 1) * 0.25)); R(r, p.x, p.y, p.z, r.s * 0.9, r.a, r.a); });
+  for (const v of [dumpA, dumpB]) v.load.forEach((r, i) => { if (r.hide > T) return; const p = bedPos(v, i); R(r, p.x, p.y, p.z, r.s * 1.1, r.a, r.a * 2 + v.g.rotation.y); });
+  FEED.q.forEach((r, i) => R(r, -6.5 + ((i * 7) % 5 - 2) * 0.32, 0.95 + ((i / 5) | 0) * 0.35, BZ + 0.5 + ((i * 3) % 4 - 1.5) * 0.35, r.s, r.a, r.a));
+  for (const it of beltA.items) { const p = beltA.pos(Math.min(1, it.t)); R(it.r, p[0], p[1] + 0.2, p[2], it.r.s, it.r.a, it.r.a); }
+  for (const k of CRU.L) { const y = k.t < 0.35 ? lerp(4.9, 4.05, k.t / 0.35) : lerp(4.05, 2, span(k.t, 0.35, 0.95)), s = k.r.gem ? k.r.s : k.r.s * (1 - span(k.t, 0.4, 0.9) * 0.55); R(k.r, lerp(-1.7, CRU.x, clamp(k.t / 0.35, 0, 1)) + Math.sin(T * 50) * 0.05, y, BZ, s, k.t * 9, k.r.a); }
+  for (const it of beltB.items) { const p = beltB.pos(clamp(it.t, 0, 1)); if (it.k === 'g') gems.add(p[0], p[1] + 0.25, p[2], 0.7, T * 2, T, it.c); else { rocks.add(p[0], p[1] + 0.08, p[2] - 0.15, 0.32, it.t * 9, 1, it.c); rocks.add(p[0] + 0.1, p[1] + 0.08, p[2] + 0.2, 0.26, it.t * 7, 2, it.c); } }
+  for (const p of TRO.L) { const s = p.k === 'g' ? 0.7 : 0.36, a = Math.sin(p.a) * 0.8; (p.k === 'g' ? gems : rocks).add(p.x, TRO.y - Math.cos(a) * 0.8 - (p.x - TRO.x) * 0.07, BZ + Math.sin(a) * 0.8, s, p.a, p.a, p.c); }
+  for (const it of beltC.items) { const p = beltC.pos(Math.min(1, it.t)); rocks.add(p[0], p[1] + 0.1, p[2], 0.36, it.t * 5, 1, GRAVC); }
+  for (const f of flyL) { if (f.t < 0) continue; const k = f.t / f.d; (f.gem ? gems : rocks).add(lerp(f.a.x, f.b.x, k), lerp(f.a.y, f.b.y, k) + 4 * f.h * k * (1 - k), lerp(f.a.z, f.b.z, k), f.s, f.t * f.sp, f.t * 3, f.c); }
+  for (const p of puffL) { const k = p.t / p.d; puffs.add(p.x, p.y, p.z, p.r * Math.sin(Math.min(1, k * 1.4 + 0.25) * PI * 0.72) * (1 - k * 0.35) * 1.3, 0, 0, p.c); }
+  for (const p of chipL) chips.add(p.x, p.y, p.z, 1, p.a, p.b, p.c);
+  for (const s of [rocks, chunks, gems, puffs, chips]) s.end();
+  HINT.g.visible = !!HINT.p; if (HINT.p) { HINT.g.position.set(HINT.p[0], HINT.p[1] + Math.abs(Math.sin(T * 4)) * 0.7, HINT.p[2]); HINT.g.rotation.y = T * 2; }
+  camera.position.copy(cam.pos); if (quake > 0) { camera.position.x += Math.sin(T * 71) * quake * 0.28; camera.position.y += Math.sin(T * 57) * quake * 0.28; }
+  renderer.shadowMap.needsUpdate = (shadowN++ & 1) === 0; // かげは 2かいに 1かい（かるく する）
+  renderer.render(scene, camera);
+}
+
+// ================= カメラ（がめんに ぴったり いれる） =================
+const cam = { pos: V3(), W: 0, H: 0 }; let quality = Math.min(window.devicePixelRatio || 1, 2);
+function fit() {
+  const W = innerWidth, H = innerHeight; cam.W = W; cam.H = H; renderer.setPixelRatio(quality); renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+  const tall = clamp((1.25 - W / H) / 0.5, 0, 1), dir = V3(lerp(0.24, 0.95, tall), lerp(0.94, 1.05, tall), lerp(1, 0.72, tall)).normalize(), tg = V3(0, 1, 1);
+  const P = [[-17.8, 0, -12], [17.8, 0, -12], [-17.8, -1.3, 14.2], [17.8, -1.3, 14.2], [-12, 7.4, -10.5], [14, 7, -8]].map(p => V3(...p)); let d = 80; const q = V3(), rt = V3(), up = V3();
+  for (let i = 0; i < 24; i++) {
+    camera.position.copy(tg).addScaledVector(dir, d); camera.lookAt(tg); camera.updateMatrixWorld();
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const p of P) { q.copy(p).project(camera); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    const h = d * Math.tan(camera.fov * PI / 360); rt.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
+    tg.addScaledVector(rt, (x0 + x1) / 2 * h * camera.aspect).addScaledVector(up, (y0 + y1) / 2 * h); d *= Math.max((x1 - x0) / 1.95, (y1 - y0) / 1.94) ** 0.8;
+  }
+  cam.pos.copy(tg).addScaledVector(dir, d); camera.position.copy(cam.pos); camera.lookAt(tg); camera.updateMatrixWorld();
+}
+fit(); addEventListener('resize', fit);
+const scr = (x, y, z) => { _w.set(x, y, z).project(camera); return [(_w.x + 1) / 2 * cam.W, (1 - _w.y) / 2 * cam.H]; };
+const pxPer = () => { const a = scr(0, 0, 0), b = [a[0], a[1]]; const c = scr(1, 0, 0); return Math.hypot(c[0] - b[0], c[1] - b[1]); };
+
+// ================= さわる =================
+const vCenter = (v) => { const p = v.g.position; return scr(p.x, p.y + v.h, p.z); };
+iroGrab(() => vehicles, vCenter, (v) => Math.max(34, v.r * pxPer()));
+const MACH = [ // [x, y, z, はんけい, する こと]
+  [-6.5, 1.3, -4.6, 1.3, () => { FEED.boost = 2.5; clunk(300); puff(-6.5, 1.8, BZ, 3); }],
+  [-4, 3, BZ, 1.2, () => { FEED.boost = 2.5; clunk(300); }],
+  [-1.05, 3.6, BZ, 2, () => { CRU.boost = 2.5; CRU.sh = 1; if (!FAST) { Sfx.noise(0.5, 0.35, 900); Sfx.tone(80, 0.5, 'sawtooth', 0.1); } }],
+  [6.6, 3.2, BZ, 2.2, () => { TRO.boost = 2.5; if (!FAST) for (let i = 0; i < 6; i++) Sfx.noise(0.08, 0.12, 4000, i * 0.09, 'highpass'); }],
+  [4.9, 0.6, SAND.z, 1.2, () => { puff(4.9, 0.7, SAND.z, 7, { c: SANDC, r: 0.6 }); loader.boost = 3; if (!FAST) Sfx.noise(0.3, 0.2, 2000); }],
+  [14, 5, -7.6, 1.9, () => { PLANT.boost = 2; puff(14, 6.9, -7.6, 6, { c: WHITE, up: 2 }); if (!FAST) { Sfx.tone(700, 0.4, 'sine', 0.14, 0, 1100); Sfx.noise(0.5, 0.12, 3000); } }],
+  [9.3, 2.8, 1.2, 2.3, () => { if (PRESS.st === 'wait') stamp(); else { PRESS.sq = 1; clunk(180); loader.boost = 2; } }],
+  [SITE.x, 2, SITE.z, 2.3, () => { if (CRANE.can) craneGo(); else if (CRANE.busy) CRANE.boost = 3; else { for (const m of SITE.bld.children) m.userData.pop = 1; if (!FAST) Sfx.boing(); mixer.boost = 3; } }],
+];
+function tapVehicle(v) {
+  v.hop = 1; v.boost = 3; horn(v.kind);
+  if (v === digger) DIG.boost = 3; else if (v === crane) { if (CRANE.can) craneGo(); CRANE.boost = 3; } else if (v === dumpA || v === dumpB) { if (v.act && v === DIG.truck) { DIG.boost = 3; if (v.load.length >= 3) v.go = true; } }
+}
+function pickAt(x, y) {
+  const px = pxPer(); let b = null, bd = 1e9;
+  for (const v of vehicles) { const c = vCenter(v), d = Math.hypot(c[0] - x, c[1] - y) / Math.max(34, v.r * px); if (d < 1 && d < bd) { bd = d; b = { v }; } }
+  if (b) return b;
+  for (const t of TOWN) if (t) { const c = scr(t.g.position.x, 0.8, t.g.position.z); if (Math.hypot(c[0] - x, c[1] - y) < Math.max(26, px * 0.85)) return { town: t }; }
+  for (const m of MACH) { const c = scr(m[0], m[1], m[2]), d = Math.hypot(c[0] - x, c[1] - y) / Math.max(36, m[3] * px); if (d < 1 && d < bd) { bd = d; b = { m }; } }
+  let cb = null, cd = 1e9; // やま: ゆびの したの いちばん てまえの いわ
+  for (const c of cols) c.list.forEach((k, i) => { const p = scr(c.x, i * CS + 0.7, c.z), q = Math.hypot(p[0] - x, p[1] - y); if (q < px * 1.0 + 8) { const dd = cam.pos.distanceTo(_w.set(c.x, i * CS, c.z)) + q / px; if (dd < cd) { cd = dd; cb = { col: c, i }; } } });
+  return cb && (!b || bd > 0.75) ? cb : b;
+}
+const holds = new Map(), ray = new THREE.Raycaster(), flat = new THREE.Plane(V3(0, 1, 0), -1.7), hit = V3();
+cv.addEventListener('pointerdown', (e) => {
+  const h = pickAt(e.clientX, e.clientY); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  if (!h) { ray.setFromCamera({ x: e.clientX / cam.W * 2 - 1, y: 1 - e.clientY / cam.H * 2 }, camera); if (ray.ray.intersectPlane(new THREE.Plane(V3(0, 1, 0), 0), hit) && Math.abs(hit.x) < 18 && hit.z > -12 && hit.z < 14) { puff(hit.x, 0.2, hit.z, 4, { r: 0.6 }); Sfx.pop(); } return; }
+  if (h.v) { tapVehicle(h.v); if (h.v.route && !h.v.lap && !h.v.held) holds.set(e.pointerId, { v: h.v, x: e.clientX, y: e.clientY, up: false }); }
+  else if (h.town) { h.town.hop = 1; party(h.town.g.position.x, 1.4, h.town.g.position.z, 10); Sfx.boing(); }
+  else if (h.m) h.m[4](); else if (h.col) { if (!plant(h.col, h.i)) Sfx.pop(); }
+});
+addEventListener('pointermove', (e) => {
+  const h = holds.get(e.pointerId); if (!h) return; const v = h.v;
+  if (!h.up) { if (Math.hypot(e.clientX - h.x, e.clientY - h.y) < 16) return; if (v.lap || v.held) { holds.delete(e.pointerId); return; } h.up = true; v.held = true; v.act = null; v.vel = 0; v.sc = 0; v.go = false; v.y = 1.2; v.vy = 0; v.boost = 0; if (DIG.truck === v) DIG.truck = null; if (!FAST) Sfx.tone(300, 0.2, 'sine', 0.2, 0, 620); }
+  ray.setFromCamera({ x: e.clientX / cam.W * 2 - 1, y: 1 - e.clientY / cam.H * 2 }, camera); if (!ray.ray.intersectPlane(flat, hit)) return;
+  const nx = clamp(hit.x, -17, 17), nz = clamp(hit.z, -11, 13); v.tilt = clamp(v.tilt + (nx - v.g.position.x) * -0.12, -0.45, 0.45); v.g.position.x = nx; v.g.position.z = nz;
+});
+function release(e) {
+  const h = holds.get(e.pointerId); if (!h) return; holds.delete(e.pointerId); if (!h.up) return; const v = h.v, R = v.route; v.held = false; v.vy = 0;
+  if (v.home) return;
+  const p = v.g.position; let ok = null;
+  if (R === R_DUMP) { const o = v === dumpA ? dumpB : dumpA, q = o.g.position, z = o.s > ZONE[0] && o.s < ZONE[1]; ok = (s) => { const c = R.at(s); return Math.hypot(c.x - q.x, c.z - q.z) > 3.3 && !(z && s > ZONE[0] && s < ZONE[1]); }; }
+  v.s = R.near(p.x, p.z, -1, ok); if (!FAST) Sfx.tone(520, 0.2, 'sine', 0.15, 0, 240);
+}
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, release);
+btn.addEventListener('pointerdown', () => { if (!plantRandom()) Sfx.pop(); });
+
+// ================= まわす =================
+let last = performance.now(), slow = 0, frames = 0, gone = false;
+function loop(now) {
+  if (gone) return; const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  if (dt > 0) { step(dt); draw(); }
+  // おもい ときは すこし あらく する
+  if (raw < 0.2) { frames++; if (raw > 0.024) slow++; if (frames >= 120) { if (slow > 80 && quality > 1) { quality = Math.max(1, quality - 0.3); fit(); } frames = slow = 0; } }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+addEventListener('pagehide', save);
+{ const prev = window.__iroTeardown; window.__iroTeardown = () => { gone = true; try { save(); } catch (e) {} try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) {} try { prev && prev(); } catch (e) {} }; }
+window.__doseki = { step, draw, scr, vCenter, vehicles, heap, FEED, CRU, TRO, SAND, PLANT, PRESS, CRANE, SITE, TOWN, DIG, HINT, fast(v) { FAST = v; }, get bombs() { return bombs; }, mtCount, renderer, get fly() { return flyL.length; } }; // テスト用
+</script>
+</body>
+</html>
