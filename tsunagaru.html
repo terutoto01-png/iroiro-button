@@ -32,6 +32,8 @@
 <script>
 // つながる でんしゃ: うえから みた ひろい はらっぱを、せんろを のばしながら 8ほうこうに はしる。
 //   タッチ … そこまで せんろが のびて でんしゃが くる ／ ゆびを はらう … その むき（8ほうこう）へ どこまでも
+//   まって いる どうぶつの ところへ いくと、しゃりょうが 1つ ふえて のって くる（ながい でんしゃは がめんを またぐ）
+//   にじの わを とおると、しゃりょうが 1つずつ へんしん する。まんいんに なると おまつり → みんな おりて また はじめから
 //   ボタン … ここに いれば ほかの がめんへ（🚃）、いなければ よぶ（👋）。ほうって おくと じぶんで さんぽする
 // 家族部屋で なんだいか つながると、がめんは おなじ はらっぱを のぞく「まど」に なる。
 // ひだりしたの ちずで、ほんものの おきかたと おなじ ように ならべる（うえ・した・みぎ・ひだり・ななめ）。
@@ -44,10 +46,11 @@ const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), btn = docum
 const GAP = 76;                            // がめんと がめんの あいだ（ふち）。でんしゃは ここで かくれる
 const G = 56;                              // せんろの ますめ
 const VMAX = 210, ACC = 170, LEAD = 0.3;   // はやさ・かそく・よていを かえられるように なる までの じかん
-const CARS = 4, STEP = 70, LEN = CARS * STEP;
+const STEP = 70, BASE = 3, FULL = 13;      // しゃりょうの かんかく・さいしょの かず・まんいん（きかんしゃは かぞえない）
+const KEEP = (FULL + 1) * STEP + 90;       // とおりすぎた せんろを おぼえて おく ながさ（しゃりょうが ふえても たりる ように）
 const SAFE = 50;                           // いきさきは がめんの はしから これだけ なか
 const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1]; // みぎ から とけいまわり
-const RIDERS = ['', '🐰', '🐻', '🐥'];
+const ANIMALS = ['🐰', '🐻', '🐥', '🐶', '🐱', '🐼', '🐸', '🦊', '🐧', '🐷', '🦁', '🐨'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000;
 const hash = (n) => { let t = Math.imul(n | 0, 0x9E3779B1) ^ 0x5bd1e995; t = Math.imul(t ^ (t >>> 15), 0x85ebca6b); t ^= t >>> 13; return (t >>> 0) / 4294967296; };
 const hash2 = (a, b, k) => hash(Math.imul(a, 7919) + Math.imul(b, 104729) + k * 131);
@@ -74,7 +77,8 @@ function makeCurve(nodes) {
   return { pts, mids, len };
 }
 function onCurve(c, d) {
-  const p = c.pts; d = clamp(d, 0, c.len);
+  const p = c.pts; d = Math.min(d, c.len);
+  if (d < 0) return { x: p[0].x + Math.cos(p[1].a) * d, y: p[0].y + Math.sin(p[1].a) * d }; // はじまりより うしろは まっすぐ
   let lo = 0, hi = p.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p[m].d <= d) lo = m; else hi = m; }
   const k = (d - p[lo].d) / (p[hi].d - p[lo].d || 1);
@@ -201,7 +205,7 @@ function go(x, y) { // host: せかいの (x, y) へ
   }
   if (dirs.length > 380) return false;
   // とおりすぎた せんろは すてる（ながさを ずらす）
-  let cut = 0; while (cut + 1 < c.mids.length && c.mids[cut + 1] < d0 - LEN - 70) cut++;
+  let cut = 0; while (cut + 1 < c.mids.length && c.mids[cut + 1] < d0 - KEEP) cut++;
   const start = plan.nodes[cut]; let d = d0;
   if (cut) d = d0 - c.mids[cut] + makeCurve(plan.nodes.slice(cut, cut + 2)).mids[0];
   setPlan(finish({ start, dirs: dirs.slice(cut), t0: t, d0: d, v0, id: ++planId % 90000, lay: d + dl - d0 }));
@@ -235,19 +239,79 @@ const spot = (r) => [r.x + r.w * (0.25 + Math.random() * 0.5), r.y + r.h * (0.25
 const under = (x, y) => { let b = null, bd = 1e9; for (const [id, r] of devs) { const a = away(r, x, y); if (a < bd) { bd = a; b = id; } } return b; };
 // いま むかって いる（とまって いれば いる）がめん
 const target = () => { const e = plan.nodes[plan.nodes.length - 1]; return under(e[0] * G, e[1] * G); };
+// ================= どうぶつ・にじの わ・おまつり（host が きめる） =================
+// cars: きかんしゃの うしろの しゃりょう { e どうぶつ, look すがた, t のった とき, x, y まって いた ところ }
+// waits: まって いる どうぶつ { id, e, x, y, t } / ring: にじの わ { x, y, look, t } / party: まんいんに なった とき（0 = まだ）
+const PARTY = 14, OFFGAP = 0.32;           // おまつりの ながさ・おりる かんかく（びょう）
+const newCars = () => [0, 1, 2].map(e => ({ e, look: 0, t: -99, x: 0, y: 0 }));
+let cars = newCars(), waits = [], ring = null, party = 0, headLook = 0, waitId = 0, nextWait = 0;
+const carsAt = (k) => party ? Math.max(BASE, Math.min(cars.length, cars.length - Math.floor((k - party - PARTY) / OFFGAP) - 1)) : cars.length;
+const trainLen = () => (carsAt(clock()) + 1) * STEP;
+const gameShift = (s) => { for (const o of [...cars, ...waits, ...(ring ? [ring] : [])]) o.t += s; if (party) party += s; };
+// ボタンや ほかの ものと かさならない、でんしゃから はなれた ところ。なるべく でんしゃの いない がめんに
+function freeSpot(r) {
+  const h = headPos();
+  for (let i = 0; i < 40; i++) {
+    const x = r.x + 75 + Math.random() * (r.w - 150), y = r.y + 105 + Math.random() * Math.max(10, r.h - 175), g = goalCell(x, y); if (!g) continue;
+    const px = g[0] * G, py = g[1] * G, far = i < 25 ? 1 : 0.6;
+    if (px > r.x + r.w - 165 && py > r.y + r.h - 165 || px < r.x + 105 && py > r.y + r.h - 105 || py < r.y + 85) continue;
+    if (Math.hypot(px - h.x, py - h.y) < 190 * far || [...waits, ...(ring ? [ring] : [])].some(o => Math.hypot(o.x - px, o.y - py) < 130 * far)) continue;
+    return [px, py];
+  }
+  return null;
+}
+function spawnRect() { // でんしゃの いない がめんで、まって いる ものが すくない ところ
+  const h = headPos(), here = under(h.x, h.y), n = (id) => [...waits, ...(ring ? [ring] : [])].filter(o => under(o.x, o.y) === id).length + (id === here ? 1.5 : 0) + Math.random() * 0.4;
+  return devs.get([...devs.keys()].map(id => [n(id), id]).sort((a, b) => a[0] - b[0])[0][1]);
+}
+function game() { // host: まいフレーム
+  const k = clock(), h = headPos(); let ch = false;
+  if (party) { if (k > party + PARTY + (cars.length - BASE) * OFFGAP + 0.4) { cars = cars.slice(0, BASE); party = 0; nextWait = k + 1.5; ch = true; } }
+  else for (const w of waits) if (Math.hypot(w.x - h.x, w.y - h.y) < 66 && k > w.t + 0.4) {
+    waits = waits.filter(o => o !== w); cars.push({ e: w.e, look: cars[cars.length - 1].look, t: k, x: w.x, y: w.y }); nextWait = k + 2; ch = true;
+    if (cars.length >= FULL) { party = k; waits = []; }
+    break;
+  }
+  if (!party && k > nextWait && waits.length < Math.min(4, devs.size + 1)) {
+    const p = freeSpot(spawnRect()), on = new Set([...cars, ...waits].map(o => o.e)), l = ANIMALS.map((_, i) => i).filter(i => !on.has(i));
+    nextWait = k + 0.8; if (p) { waits.push({ id: ++waitId % 90000, e: pick(l.length ? l : ANIMALS.map((_, i) => i)), x: p[0], y: p[1], t: k }); ch = true; }
+  }
+  // わは、ぜんぶの しゃりょうが へんしん したら べつの ところへ
+  if (ring && headLook === ring.look && cars.every(c => c.look === ring.look)) { ring = null; ch = true; }
+  if (!ring && (k > ringNext)) { const p = freeSpot(spawnRect()); ringNext = k + 4; if (p) { ring = { x: p[0], y: p[1], look: pick([0, 1, 2, 3].filter(i => i !== headLook)), t: k }; ch = true; } }
+  if (ch) tellGame();
+}
+let ringNext = 0;
+function tellGame() {
+  const m = [cars.length, party, headLook, ring ? ring.look : -1, ring ? ring.x : 0, ring ? ring.y : 0, ring ? ring.t : 0, waits.length];
+  for (const c of cars) m.push(c.e + c.look * 32, c.t, c.x, c.y);
+  for (const w of waits) m.push(w.id, w.e, w.x, w.y, w.t);
+  tell(9, m);
+}
+function hearGame(m) {
+  let i = 8; const old = cars, n = clamp(m[0], 0, FULL), nc = [], nw = [];
+  for (let j = 0; j < n; j++, i += 4) nc.push({ e: (m[i] % 32) % ANIMALS.length, look: Math.floor(m[i] / 32) % 4, t: m[i + 1], x: m[i + 2], y: m[i + 3] });
+  for (let j = 0; j < clamp(m[7], 0, 6); j++, i += 5) nw.push({ id: m[i], e: m[i + 1] % ANIMALS.length, x: m[i + 2], y: m[i + 3], t: m[i + 4] });
+  // こちらで もう へんしんした しゃりょうは もどさない（しらせと いれちがいに なった とき）
+  if (ring && m[3] === ring.look) nc.forEach((c, j) => { if (old[j] && old[j].look === ring.look) c.look = ring.look; });
+  cars = nc; waits = nw; party = m[1]; if (!(ring && m[3] === ring.look && headLook === ring.look)) headLook = m[2] % 4; ring = m[3] < 0 ? null : { look: m[3] % 4, x: m[4], y: m[5], t: m[6] };
+}
+const waitOn = (id) => waits.find(w => under(w.x, w.y) === id);
 let rest = now();
 function wander() { // host: だれも さわらない ときは じぶんで さんぽ
   if (!isHost() || !plan || mapping || peerMap || grab) return;
   if (clock() < plan.end) { rest = now(); return; }
-  if (now() - rest < 6) return;
+  if (now() - rest < 8) return;
   rest = now();
-  const here = target(), o = [...devs.keys()].filter(i => i !== here);
+  const here = target(), o = [...devs.keys()].filter(i => i !== here), w = waits.length && pick(waits);
+  if (w) { go(w.x, w.y); return; }
   go(...spot(devs.get(o.length ? pick(o) : here)));
 }
 setInterval(wander, 500);
 
 // ================= つうしん =================
 // 1 といあわせ [とけい, しるし, はば, たかさ] / 2 へんじ（host）[きかれた とけい, しるし, host の とけい] / 3 ならび（host）
+// 9 どうぶつ・わ・おまつり（host）
 // 4 いきさき [x, y] / 5 せんろ（host）/ 6 きてき / 7 がめんを うごかした [id, id, x, y] / 8 ちずを ひらいた [1/0]
 const tag = 1 + Math.floor(performance.now() * 7919 % 90000);
 const tell = (i, m) => { if (net) Multi.send({ a: 'g', i, m }, 0); };
@@ -266,7 +330,8 @@ function mapChanged() {
   const h = plan && headPos(), e = plan && plan.nodes[plan.nodes.length - 1];
   if (!h || !rects().some(r => away(r, h.x, h.y) < GAP)) park(devs.get(net ? net.ko : ME) || rects()[0]);
   else if (!rects().some(r => inside(r, e[0] * G, e[1] * G, 20))) { const r = devs.get(under(h.x, h.y)); go(r.x + r.w / 2, r.y + r.h / 2); }
-  saveMap(); tellMap(); tellPlan(); redraw();
+  const on = (o) => rects().some(r => inside(r, o.x, o.y, 40)); waits = waits.filter(on); if (ring && !on(ring)) ring = null;
+  saveMap(); tellMap(); tellPlan(); tellGame(); redraw();
 }
 function resized(id, w, h) { // host: がめんの おおきさ が とどいた
   if (!(w > 100 && h > 100)) return;
@@ -279,7 +344,7 @@ function resized(id, w, h) { // host: がめんの おおきさ が とどいた
 function onMsg(msg) {
   if (!net || msg.a !== 'g' || !Array.isArray(msg.m)) return;
   const m = msg.m, h = msg.from === net.ko;
-  if (msg.i === 1 && net.host) { tell(2, [m[0], m[1], now()]); if (net.ids.includes(msg.from)) resized(msg.from, m[2], m[3]); tellMap(); tellPlan(); }
+  if (msg.i === 1 && net.host) { tell(2, [m[0], m[1], now()]); if (net.ids.includes(msg.from)) resized(msg.from, m[2], m[3]); tellMap(); tellPlan(); tellGame(); }
   else if (msg.i === 2 && h && m[1] === tag) {
     const t = now(), rtt = t - m[0]; if (rtt < 0 || rtt > 3) return;
     samples.push({ rtt, off: m[2] - (m[0] + t) / 2 }); if (samples.length > 8) samples.shift();
@@ -296,17 +361,18 @@ function onMsg(msg) {
     const dirs = []; for (let i = 0; i < m[7]; i++) dirs.push(Math.floor(m[8 + Math.floor(i / 5)] / 8 ** (i % 5)) % 8);
     if (dirs.length) setPlan(Object.assign(finish({ start: [m[5], m[6]], dirs, t0: m[1], d0: m[2], v0: m[3], id: m[0], lay: m[4] }), { far: true }));
   }
+  else if (msg.i === 9 && h) hearGame(m);
   else if (msg.i === 6) toot();
   else if (msg.i === 7 && net.host) { const id = idOf(m[0], m[1]), r = id && devs.get(id); if (r) { r.x = m[2]; r.y = m[3]; custom = true; mapChanged(); } }
   else if (msg.i === 8) { if (m[0]) peerMap = msg.from; else if (peerMap === msg.from) peerMap = ''; }
 }
 function onRole(role, info) {
   if (role === 'solo') {
-    if (net || !me()) { net = null; synced = true; off = 0; devs = new Map([[ME, { x: 0, y: 0, w: W, h: H }]]); plan = null; park(me()); }
+    if (net || !me()) { const off0 = isHost() ? 0 : off; net = null; synced = true; off = 0; devs = new Map([[ME, { x: 0, y: 0, w: W, h: H }]]); plan = null; gameShift(-off0); waits = []; ring = null; nextWait = ringNext = 0; park(me()); }
   } else {
     const old = net, id = info.me.id, ids = [id, ...info.mates.map(m => m.id)], host = role === 'ko', av = new Map([[id, info.me.av], ...info.mates.map(m => [m.id, m.av])]);
     const carry = old && old.id === id && !old.host && host && plan && synced && me(); // host が いなく なって ひきつぐ
-    if (carry) { plan.t0 -= off; plan.end -= off; }
+    if (carry) { plan.t0 -= off; plan.end -= off; gameShift(-off); nextWait = ringNext = 0; }
     net = { host, id, ids, av, ko: info.ko.id };
     if (host) {
       if (!(old && old.id === id && (old.host || carry))) { devs = new Map([[id, { x: 0, y: 0, w: W, h: H }]]); plan = null; custom = false; }
@@ -329,7 +395,8 @@ btn.addEventListener('pointerdown', () => {
   touched = now(); toot(); tell(6, [1]);
   if (!plan || !me()) return;
   const here = target() === myId(), o = [...devs.keys()].filter(i => i !== myId());
-  want(...spot(here && o.length ? devs.get(pick(o)) : me()));
+  const to = here && o.length ? pick(o) : myId(), w = waitOn(to);
+  if (w) want(w.x, w.y); else want(...spot(devs.get(to)));
 });
 cv.addEventListener('pointerdown', (e) => {
   if (mapping) { mapDown(e); return; }
@@ -345,7 +412,7 @@ cv.addEventListener('pointerup', (e) => {
   if (Math.hypot(dx, dy) > 45) { // はらう
     const d = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8;
     marks.push({ x: e.clientX, y: e.clientY, t: now(), d }); Sfx.tone(420, 0.25, 'sine', 0.2, 0, 1000); wantDir(d);
-  } else { marks.push({ x: g.x, y: g.y, t: now(), d: -1 }); Sfx.pop(); want(g.x + me().x, g.y + me().y); }
+  } else { marks.push({ x: g.x, y: g.y, t: now(), d: -1 }); Sfx.pop(); const x = g.x + me().x, y = g.y + me().y, w = waits.find(o => Math.hypot(o.x - x, o.y - 16 - y) < 62); if (w) want(w.x, w.y); else want(x, y); }
 });
 cv.addEventListener('pointercancel', () => { grab = null; if (drag) drag = null; });
 
@@ -423,7 +490,7 @@ function drawThings(front, tail, dt) {
     for (const o of things) { o.hit = null; const R = o.k === 1 ? 52 : 42; for (const p of plan ? plan.curve.pts : []) if (Math.hypot(p.x - o.x, p.y + 8 - o.y) < R) { o.hit = o.hit || [p.d, p.d]; o.hit[1] = p.d; } }
   }
   for (const o of things) {
-    const hide = o.hit && front > o.hit[0] - 30 && tail < o.hit[1] + 20;
+    const hide = waits.some(w => Math.hypot(w.x - o.x, w.y - o.y + 10) < 70) || ring && Math.hypot(ring.x - o.x, ring.y - o.y + 10) < 88 || o.hit && front > o.hit[0] - 30 && tail < o.hit[1] + 20;
     o.s = clamp(o.s + (hide ? -dt * 5 : dt * 2.2), 0, 1); if (o.s <= 0) continue;
     const s = o.s < 1 ? o.s * (1 + 0.5 * Math.sin(o.s * Math.PI)) : 1;
     ctx.save(); ctx.translate(o.x, o.y); ctx.scale(s, s);
@@ -438,7 +505,7 @@ function drawRails(a, b) { // せんろの a から b まで
   const c = plan.curve, v = me(), p = [];
   for (const q of c.pts) if (q.d > a && q.d < b) p.push(q);
   const cap = (d) => { const o = onCurve(c, d), e = onCurve(c, d + 2), f = onCurve(c, d - 2); return { x: o.x, y: o.y, d, a: Math.atan2(e.y - f.y, e.x - f.x) }; };
-  a = Math.max(0, a); b = Math.min(c.len, b); if (b - a < 4) return; p.unshift(cap(a)); p.push(cap(b));
+  b = Math.min(c.len, b); if (b - a < 4) return; p.unshift(cap(a)); p.push(cap(b));
   const line = (o) => { ctx.beginPath(); p.forEach((q, i) => { const x = q.x - Math.sin(q.a) * o, y = q.y + Math.cos(q.a) * o; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke(); };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.strokeStyle = '#d3bf9f'; ctx.lineWidth = 42; line(0);
@@ -447,34 +514,95 @@ function drawRails(a, b) { // せんろの a から b まで
   ctx.stroke();
   ctx.strokeStyle = '#737c87'; ctx.lineWidth = 5; line(-10); line(10); ctx.strokeStyle = '#d5dbe2'; ctx.lineWidth = 2; line(-10); line(10);
 }
-let puffs = [];
+// ---- しゃりょうの すがた（0 でんしゃ / 1 おかし / 2 いもむし / 3 うちゅう） ----
+const COLS = [['#ffb703', '#d98f00'], ['#4aa8f0', '#2a7cc0'], ['#5cc46a', '#37954a'], ['#ff8fb8', '#d2608b'], ['#b07cf0', '#7f4cc4'], ['#ff9250', '#cf6426']];
+function body(i, look, going) { // i = 0 は きかんしゃ。みぎが まえ
+  const c = ctx, dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }, box = (x, y, w, h, r, col) => { c.fillStyle = col; rr(c, x, y, w, h, r); c.fill(); };
+  if (going && !i) { c.fillStyle = 'rgba(255,246,170,.45)'; c.beginPath(); c.moveTo(32, -12); c.lineTo(78, -30); c.lineTo(78, 30); c.lineTo(32, 12); c.fill(); }
+  if (look === 1) { // ビスケットと クリーム
+    const cream = ['#ffb3cf', '#fff3dc', '#a8e6cf', '#ffd97a'][i % 4];
+    box(-33, -23, 66, 46, 12, '#b9773a'); box(-33, -21, 66, 39, 12, '#e0a35c');
+    c.fillStyle = cream; for (let a = 0; a < 14; a++) { c.beginPath(); c.arc(Math.cos(a / 14 * 6.283) * 25, Math.sin(a / 14 * 6.283) * 14 - 1, 6.5, 0, 7); c.fill(); } box(-24, -14, 48, 26, 9, cream);
+    if (!i) { dot(4, -1, 14, '#ff4d5e'); c.fillStyle = '#ffe9a8'; for (const [a, b] of [[0, -6], [9, -3], [2, 4], [10, 5], [-5, 0]]) { c.beginPath(); c.ellipse(a, b, 1.6, 2.4, 0, 0, 7); c.fill(); } c.fillStyle = '#4caf50'; for (const a of [-0.7, 0, 0.7]) { c.save(); c.translate(-9, -1); c.rotate(a); c.beginPath(); c.ellipse(-5, 0, 7, 3, 0, 0, 7); c.fill(); c.restore(); } }
+    else for (const [a, b, k] of [[-22, -13, '#ff5a8a'], [20, 12, '#4aa8f0'], [22, -12, '#ffd23f'], [-20, 12, '#5cc46a']]) dot(a, b, 2.6, k);
+  } else if (look === 2) { // いもむし
+    const g = i % 2 ? '#8fdc4e' : '#6cc53c'; c.fillStyle = '#4b9a2a'; for (const a of [-14, 14]) for (const b of [-1, 1]) { c.beginPath(); c.arc(a, b * 23, 6, 0, 7); c.fill(); }
+    dot(0, 2, 32, '#4b9a2a'); dot(0, -1, 31, g); dot(-8, -10, 9, 'rgba(255,255,255,.3)');
+    if (!i) { c.strokeStyle = '#4b9a2a'; c.lineWidth = 4; c.beginPath(); c.moveTo(14, -20); c.lineTo(28, -38); c.moveTo(14, 20); c.lineTo(28, 38); c.stroke(); for (const b of [-1, 1]) { dot(28, 38 * b, 6, '#ff5a4f'); dot(13, 12 * b, 9, '#fff'); dot(16, 12 * b, 5, '#222'); dot(-1, 21 * b, 5, '#ff9fb5'); } dot(27, 0, 4.5, '#d63f36'); }
+  } else if (look === 3) { // うちゅう
+    if (!i) { c.fillStyle = '#ff9a3d'; c.beginPath(); c.moveTo(-26, -13); c.lineTo(-48 - Math.random() * 8, 0); c.lineTo(-26, 13); c.fill(); c.fillStyle = '#ff5a4f'; c.beginPath(); c.moveTo(-28, -14); c.lineTo(-36, -31); c.lineTo(-4, -18); c.moveTo(-28, 14); c.lineTo(-36, 31); c.lineTo(-4, 18); c.fill(); c.fillStyle = '#e8edf5'; c.beginPath(); c.moveTo(-28, -19); c.quadraticCurveTo(18, -24, 42, 0); c.quadraticCurveTo(18, 24, -28, 19); c.fill(); c.fillStyle = '#ff5a4f'; c.beginPath(); c.moveTo(24, -13); c.quadraticCurveTo(36, -8, 42, 0); c.quadraticCurveTo(36, 8, 24, 13); c.fill(); dot(4, 0, 10, '#39424e'); dot(4, 0, 7.5, '#8ad6f6'); }
+    else { const k = ['#5a5fd6', '#8a4fd0', '#2f8fc9'][i % 3]; c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.ellipse(0, 0, 38, 25, 0, 0, 7); c.fill(); c.beginPath(); c.fillStyle = k; c.ellipse(0, 0, 33, 21, 0, 0, 7); c.fill(); for (let a = 0; a < 6; a++) dot(Math.cos(a * 1.047) * 28, Math.sin(a * 1.047) * 16.5, 3, Math.floor(now() * 4 + a) % 2 ? '#ffe66b' : '#fff'); }
+  } else if (!i) { // きかんしゃ
+    box(-33, -22, 68, 44, [8, 22, 22, 8], '#d63f36'); box(-33, -19, 65, 36, [7, 18, 18, 7], '#ff5a4f');
+    c.fillStyle = '#fff3dc'; c.fillRect(-33, -4, 60, 7); box(13, -13, 9, 26, 4, '#bfe8ff'); box(-27, -13, 24, 26, 6, '#4a525d'); box(-24, -10, 18, 20, 4, '#6b7480');
+    for (const b of [-12, 12]) dot(31, b, 4.5, '#ffe66b');
+  } else { const k = COLS[(i - 1) % COLS.length]; box(-31, -22, 62, 44, 9, k[1]); box(-31, -20, 62, 37, 8, k[0]); box(-24, -14, 48, 26, 7, 'rgba(60,40,20,.35)'); }
+}
+let puffs = [], sparks = [], headT = -9;
+const RAIN = ['#ff5a5a', '#ff9a3d', '#ffd23f', '#5cc46a', '#4aa8f0', '#a56bf0'];
+const burst = (x, y, n, sp = 150) => { for (let i = 0; i < n && sparks.length < 160; i++) { const a = Math.random() * 6.283, v = sp * (0.4 + Math.random() * 0.6); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: now(), c: pick(RAIN) }); } };
 function drawTrain(d, going) {
-  const c = plan.curve, t = now(), v = me();
-  for (let i = CARS - 1; i >= 0; i--) {
-    const f = onCurve(c, d - i * STEP - 8), b = onCurve(c, d - i * STEP - 52), x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
-    if (x < v.x - 90 || x > v.x + W + 90 || y < v.y - 90 || y > v.y + H + 90) continue;
-    ctx.save(); ctx.translate(x, y + 7); ctx.rotate(a); ctx.fillStyle = 'rgba(40,50,30,.28)'; rr(ctx, -33, -21, 66, 42, 11); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-    if (i < CARS - 1) { ctx.fillStyle = '#4a525d'; ctx.fillRect(-42, -4, 16, 8); }
-    if (i === 0) { // きかんしゃ
-      if (going) { ctx.fillStyle = 'rgba(255,246,170,.45)'; ctx.beginPath(); ctx.moveTo(32, -12); ctx.lineTo(78, -30); ctx.lineTo(78, 30); ctx.lineTo(32, 12); ctx.fill(); }
-      ctx.fillStyle = '#d63f36'; rr(ctx, -33, -22, 68, 44, [8, 22, 22, 8]); ctx.fill();
-      ctx.fillStyle = '#ff5a4f'; rr(ctx, -33, -19, 65, 36, [7, 18, 18, 7]); ctx.fill();
-      ctx.fillStyle = '#fff3dc'; ctx.fillRect(-33, -4, 60, 7);
-      ctx.fillStyle = '#bfe8ff'; rr(ctx, 13, -13, 9, 26, 4); ctx.fill();
-      ctx.fillStyle = '#4a525d'; rr(ctx, -27, -13, 24, 26, 6); ctx.fill(); ctx.fillStyle = '#6b7480'; rr(ctx, -24, -10, 18, 20, 4); ctx.fill();
-      ctx.fillStyle = '#ffe66b'; for (const s of [-12, 12]) { ctx.beginPath(); ctx.arc(31, s, 4.5, 0, 7); ctx.fill(); }
-    } else { // どうぶつの のった しゃりょう
-      const col = [0, ['#ffb703', '#d98f00'], ['#4aa8f0', '#2a7cc0'], ['#5cc46a', '#37954a']][i];
-      ctx.fillStyle = col[1]; rr(ctx, -31, -22, 62, 44, 9); ctx.fill(); ctx.fillStyle = col[0]; rr(ctx, -31, -20, 62, 37, 8); ctx.fill();
-      ctx.fillStyle = 'rgba(60,40,20,.35)'; rr(ctx, -24, -14, 48, 26, 7); ctx.fill();
+  const c = plan.curve, t = now(), k = clock(), v = me(), n = carsAt(k);
+  // おりた どうぶつ: ぴょんと とんで きえる
+  if (party) for (let i = n; i < cars.length; i++) {
+    const u = (k - party - PARTY - (cars.length - 1 - i) * OFFGAP) / 0.9, p = onCurve(c, d - (i + 1) * STEP - 30); if (u < 0 || u > 1) continue;
+    const s = i % 2 ? 1 : -1; ctx.globalAlpha = 1 - u * u; drawEmoji(ctx, ANIMALS[cars[i].e], p.x + s * u * 90, p.y - Math.sin(u * Math.PI) * 80 + u * 20, 38); ctx.globalAlpha = 1;
+  }
+  let seen = 0;
+  for (let i = n; i >= 0; i--) {
+    const car = i ? cars[i - 1] : null, f = onCurve(c, d - i * STEP - 8), b = onCurve(c, d - i * STEP - 52), x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
+    const vis = x > v.x - 90 && x < v.x + W + 90 && y > v.y - 90 && y < v.y + H + 90, on = inside(v, x, y, 0); if (on) seen++;
+    // わに はいった しゃりょうから へんしん
+    if (ring && k > ring.t + 0.4 && Math.hypot(x - ring.x, y - ring.y) < 46 && (i ? car.look : headLook) !== ring.look && (i === 0 || (i > 1 ? cars[i - 2].look : headLook) === ring.look)) {
+      if (i) { car.look = ring.look; car.pop = t; } else { headLook = ring.look; headT = t; }
+      if (on) { burst(x, y, 9); Sfx.tone(520 * Math.pow(1.06, i * 2), 0.22, 'triangle', 0.2, 0, 1040 * Math.pow(1.06, i * 2)); }
     }
+    if (!vis) continue;
+    const look = i ? car.look : headLook, u = i ? clamp((k - car.t) / 0.55, 0, 1) : 1, q = clamp((t - (i ? car.pop || -9 : headT)) / 0.4, 0, 1), z = u * (1 + Math.sin(q * Math.PI) * 0.4);
+    ctx.save(); ctx.translate(x, y + 7); ctx.rotate(a); ctx.scale(u, u); ctx.fillStyle = 'rgba(40,50,30,.28)'; rr(ctx, -33, -21, 66, 42, 16); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+    if (i < n) { ctx.fillStyle = look === 2 ? '#4b9a2a' : '#4a525d'; ctx.fillRect(-42, -4, 16, 8); }
+    ctx.scale(z, z); body(i, look, going); ctx.restore();
+    if (i) { // どうぶつは いつも うえむき。のる ときは まって いた ところから とんで くる
+      const j = Math.max(0, Math.sin(clamp((t - hop - i * 0.06) / 0.4, 0, 1) * Math.PI)) * 14 + (party ? Math.abs(Math.sin(t * 7 + i)) * 11 : 0), w = 1 - u;
+      drawEmoji(ctx, ANIMALS[car.e], x + (car.x - x) * w, y - 7 - j + (car.y - 16 - y) * w - Math.sin(u * Math.PI) * 60, 36);
+    }
+  }
+  return seen / (n + 1);
+}
+function drawRing() {
+  if (!ring) return;
+  const t = now(), u = clamp((clock() - ring.t) / 0.5, 0, 1); if (u <= 0) return;
+  ctx.save(); ctx.translate(ring.x, ring.y); ctx.scale(u, u);
+  const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 62); g.addColorStop(0, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 62, 0, 7); ctx.fill();
+  ctx.lineWidth = 9; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + t * 1.2; ctx.strokeStyle = RAIN[i % 6]; ctx.beginPath(); ctx.arc(0, 0, 44 + Math.sin(t * 3) * 2, a, a + 0.5); ctx.stroke(); }
+  // なかに、なにに へんしん するか
+  ctx.save(); ctx.scale(0.62, 0.62); ctx.rotate(Math.sin(t * 2) * 0.2 - 0.4); body(0, ring.look, false); ctx.restore(); ctx.restore();
+}
+function drawWaits() {
+  const t = now(), k = clock();
+  for (const w of waits) {
+    const u = clamp((k - w.t) / 0.4, 0, 1); if (u <= 0) continue;
+    const j = Math.abs(Math.sin(t * 4 + w.id)) * 13;
+    ctx.save(); ctx.translate(w.x, w.y); ctx.scale(u, u);
+    ctx.fillStyle = '#b98a55'; ctx.beginPath(); ctx.ellipse(0, 9, 34, 15, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#e6bf8a'; ctx.beginPath(); ctx.ellipse(0, 5, 34, 15, 0, 0, 7); ctx.fill();
+    drawEmoji(ctx, ANIMALS[w.e], 0, -16 - j, 48);
+    ctx.fillStyle = '#fff'; rr(ctx, 16, -78, 44, 32, 12); ctx.fill(); ctx.beginPath(); ctx.moveTo(22, -50); ctx.lineTo(16, -38); ctx.lineTo(34, -48); ctx.fill(); drawEmoji(ctx, '🚃', 38, -62, 23);
     ctx.restore();
-    if (i) { const j = Math.max(0, Math.sin(clamp((t - hop - i * 0.08) / 0.4, 0, 1) * Math.PI)) * 14; drawEmoji(ctx, RIDERS[i], x, y - 7 - j, 36); } // どうぶつは いつも うえむき
   }
 }
 
 // ================= まいフレーム =================
+// のった・まんいん・おりた ときの おと
+let hadCars = BASE, hadParty = 0, hadOff = 0;
+function events(seen) {
+  const n = cars.length, k = clock(), v = me(), sc = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17];
+  if (n > hadCars) { const c = cars[n - 1]; if (k - c.t < 1.5) { const near = inside(v, c.x, c.y, -20), f = 392 * Math.pow(2, sc[clamp(n - BASE - 1, 0, 10)] / 12); if (near) burst(c.x, c.y - 10, 14); hop = now(); Sfx.tone(f, 0.18, 'triangle', near ? 0.26 : 0.1); Sfx.tone(f * 1.5, 0.35, 'triangle', near ? 0.22 : 0.08, 0.12); } }
+  hadCars = n;
+  if (party && !hadParty && k - party < 3) { [0, 4, 7, 12, 7, 12, 16, 19].forEach((s, i) => Sfx.tone(392 * Math.pow(2, s / 12), 0.3, 'square', 0.08, 0.45 + i * 0.14)); Sfx.noise(0.9, 0.12, 3500, 0.5, 'highpass'); }
+  hadParty = party;
+  const o = party ? n - carsAt(k) : 0; if (o > hadOff && seen) Sfx.tone(900 - o * 40, 0.14, 'sine', 0.22, 0, 1300 - o * 40); hadOff = o;
+}
 let lastT = now(), lastD = 0, lastId = -1, wasGo = false, lastFace = '', puffT = 0;
 function frame() {
   const t = now(), dt = clamp(t - lastT, 0, 0.05); lastT = t;
@@ -486,16 +614,22 @@ function frame() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(back, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const v = me();
   if (v && plan && synced) {
-    const k = clock(), [d, sp] = motion(plan, k), going = k < plan.end, tail = d - LEN - 16;
+    const k = clock(), [d, sp] = motion(plan, k), going = k < plan.end, tail = d - trainLen() - 16;
     const front = plan.R < 0.5 ? plan.curve.len : Math.min(plan.curve.len, plan.lay + 40 + Math.max(0, k - plan.t0) * 1100); // せんろは しゅるしゅる のびる
+    if (isHost()) game();
     ctx.save(); ctx.translate(-v.x, -v.y);
-    drawRails(tail - 14, Math.max(front, d)); drawThings(front, tail, dt); drawTrain(d, going);
+    drawRails(tail - 14, Math.max(front, d)); drawRing(); drawThings(front, tail, dt); drawWaits(); const seenCars = drawTrain(d, going); events(seenCars);
     // けむり
-    const h = onCurve(plan.curve, d - 45), seenCars = [0, 1, 2, 3].filter(i => { const p = onCurve(plan.curve, d - i * STEP - 30); return inside(v, p.x, p.y, 0); }).length / CARS;
-    if (sp > 40 && t - puffT > 0.22) { puffT = t; puffs.push({ x: h.x, y: h.y - 10, t }); }
+    const h = onCurve(plan.curve, d - 45);
+    if (sp > 40 && t - puffT > 0.22) { puffT = t; puffs.push({ x: h.x, y: h.y - 10, t, c: party ? pick(RAIN) : ['#fff', '#ffb3cf', '#c9f0a0', '#ffe66b'][headLook] }); }
     puffs = puffs.filter(p => t - p.t < 1.1);
-    for (const p of puffs) { const u = (t - p.t) / 1.1; ctx.globalAlpha = 0.75 * (1 - u); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y - u * 34, 7 + u * 15, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+    for (const p of puffs) { const u = (t - p.t) / 1.1; ctx.globalAlpha = 0.75 * (1 - u); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y - u * 34, 7 + u * 15, 0, 7); ctx.fill(); }
+    sparks = sparks.filter(p => t - p.t < 0.9);
+    for (const p of sparks) { p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = 1 - (t - p.t) / 0.9; ctx.fillStyle = p.c; ctx.fillRect(p.x - 5, p.y - 5, 10, 10); } ctx.globalAlpha = 1;
     ctx.restore();
+    if (party && clock() < party + PARTY) for (let i = 0; i < 46; i++) { // かみふぶき（ぜんぶの がめんに）
+      const f = (t * (0.16 + hash(i) * 0.14) + hash(i + 99)) % 1, x = hash(i + 200) * W + Math.sin(t * 2 + i) * 22; ctx.save(); ctx.translate(x, f * (H + 40) - 20); ctx.rotate(t * 3 + i); ctx.fillStyle = RAIN[i % 6]; ctx.fillRect(-7, -4, 14, 8); ctx.restore();
+    }
     // おとは でんしゃが みえて いる がめんから だけ → おとも となりへ うつって いく
     if (plan.id !== lastId) { lastId = plan.id; lastD = d; }
     if (going && Math.floor(d / 105) !== Math.floor(lastD / 105) && seenCars) { Sfx.noise(0.07, 0.42 * seenCars, 330); Sfx.noise(0.07, 0.34 * seenCars, 260, 0.1); }
