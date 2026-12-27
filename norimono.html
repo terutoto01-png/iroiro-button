@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff6b9a">
+<title>のりものの おともだち</title>
+<link rel="stylesheet" href="common.css?v=40">
+<style>
+  html, body { background: #a9e2f7; touch-action: none; }
+  #cv { touch-action: none; }
+  #hand { position: fixed; left: 0; top: 0; z-index: 30; font-size: min(13vw, 84px); line-height: 1; pointer-events: none; opacity: 0; transition: opacity .3s; filter: drop-shadow(0 5px 4px rgba(0,0,0,.35)); }
+  /* あそび えらび。ふだんは ひだりうえの ちいさい ボタン 1つだけ（ゆびが あたらないように） */
+  #nav { position: fixed; left: calc(max(12px, var(--sal, 0px)) + 68px); top: max(8px, var(--sat, 0px)); z-index: 40; display: flex; gap: 8px; pointer-events: none; }
+  #nav button { width: 52px; height: 52px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #ffe9a8; font-size: 27px; line-height: 1; box-shadow: 0 3px 0 rgba(0,0,0,.25); pointer-events: auto; font-family: inherit; }
+  #nav button.on { border-color: #ffb703; }
+  #nav:not(.open) button:not(.on) { display: none; }
+  #nav:not(.open) button.on { width: 46px; height: 46px; border-color: #fff; opacity: .88; font-size: 23px; }
+</style>
+</head>
+<body>
+<canvas id="cv" class="full"></canvas>
+<div id="hand"><span class="emoji">👆</span></div>
+<div id="nav"></div>
+<script src="common.js?v=24"></script>
+<script type="module">
+// かおの ある のりものが じゅんばんに やってくる（1しゅう 6だい → みんなで パーティー）。
+//  care: おせわ（どろんこ・はらぺこ・いたい・ねむい・さむい）。どうぐは いつでも ぜんぶ つかえて、まちがいは ない
+//  face: かおが ない のりものに め・はな・くち・ぼうしを つける（つけた かおは ずっと のこる）
+//  ride: どうぶつを のせて おさんぽ（タップで ジャンプ、くだものを ぱくっ）
+//  party: 6だいで うたう（タップで じぶんでも うたわせる）
+import { THREE, PI, TAU, clamp, lerp, smooth, V3, renderer, scene, camera, BG, plastic, matte, kit, node, Swarm, sun } from './toykit.js?v=1';
+import { CARS, VOICE, mkCar, mkEye, mkNose, mkMouth, mkHat, mkAnimal, ANIMALS, rb, toon, toonOf } from './norimono-cars.js?v=1';
+const cv = document.getElementById('cv'), handEl = document.getElementById('hand'), nav = document.getElementById('nav');
+// みための ちらばりは じぶんの らんすうで（Math.random は じゅんばんを きめる ときだけ。なかまの がめんと そろう ように）
+let seed = 12345; const R = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, rr = (a, b) => a + R() * (b - a);
+const C = (h) => new THREE.Color(h), col = {}; const cc = (h) => col[h] || (col[h] = C(h));
+const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+let T = 0, W = innerWidth, H = innerHeight;
+const later = []; const after = (s, fn) => later.push([T + s, fn, visit]);
+let visit = 0; // のりものが かわる たびに ふえる（まえの のりものの よやくを けす）
+
+// ================= おと =================
+const sT = {}; const snd = (key, gap, fn) => { if (T - (sT[key] ?? -9) < gap) return; sT[key] = T; fn(); };
+const horn = (c) => { const [f, p] = VOICE[c.id]; for (const q of [1, 1.26]) { Sfx.tone(f * q, 0.13, 'square', 0.06); Sfx.tone(f * q, 0.3, 'square', 0.06, 0.18); } c.jolt(2.5); c.talk = 0.45; };
+const say = (c, text) => { c.talk = Math.max(c.talk, 0.25 + text.length * 0.11); speak(text, 1.05, clamp(VOICE[c.id][1], 0.6, 2)); };
+const giggle = (c) => snd('gig', 0.5, () => { const f = VOICE[c.id][0] * 2; for (let i = 0; i < 4; i++) Sfx.tone(f * (1.2 - i * 0.05), 0.09, 'triangle', 0.16, i * 0.11, f * 1.5); });
+const note = (s, d = 0.3, v = 0.16, w = 0) => Sfx.tone(523.25 * 2 ** (s / 12), d, 'triangle', v, w);
+
+// ================= けしき =================
+renderer.toneMappingExposure = 1; sun.intensity = 2.5; sun.shadow.intensity = 0.42; scene.children.find(o => o.isHemisphereLight).intensity = 2.1; // アニメちょうの ひかり（かげは うすめ）
+scene.fog = new THREE.Fog('#a9e2f7', 40, 130); BG.set('#a9e2f7');
+const world = node(scene), stage = node(scene), terr = node(scene), road = node(scene);
+{ const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ color: '#93d864', roughness: 0.95 })); g.receiveShadow = true; g.position.y = -0.02; world.add(g); }
+{ const k = kit().box(300, 0.05, 4.6, 0, -0.02, 0, '#b3bccb', { r: 0.02 }).box(300, 0.14, 0.4, 0, -0.02, 2.5, '#f4efe2', { r: 0.05 }).box(300, 0.14, 0.4, 0, -0.02, -2.5, '#f4efe2', { r: 0.05 }); k.mesh(world, matte); }
+const dash = node(world); { const k = kit(); for (let i = -20; i <= 20; i++) k.box(1.7, 0.03, 0.2, i * 4, 0.035, 0, '#ffffff', { r: 0.01 }); k.mesh(dash, matte).castShadow = false; }
+const wrap = []; // よこに ながれて くりかえす もの [g, x0, はやさ, はば]
+const addWrap = (g, x, sp, w) => { world.add(g); wrap.push([g, x, sp, w]); return g; };
+{
+  const tree = (c1, c2) => kit().cyl(0.28, 0.4, 1.7, 0, 0.8, 0, '#9a6336').sph(1.35, 0, 2.6, 0, c1).sph(0.95, 0.75, 3.35, 0.2, c2).sph(0.85, -0.7, 3.2, 0.1, c2).g, TR = [tree('#3fb45a', '#58c96a'), tree('#2fa06a', '#46b87c'), tree('#ff9fc4', '#ffbad6')];
+  for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(TR[i % 7 === 3 ? 2 : i % 2], plastic), z = [-6.5, -11, -16][i % 3]; m.position.set(0, 0, z - R()); m.scale.setScalar(rr(0.8, 1.25)); m.castShadow = true; addWrap(m, i * 3.1 + rr(-0.7, 0.7), 1, 80); }
+  const hill = [kit().sph(1, 0, 0, 0, '#7fce62').g, kit().sph(1, 0, 0, 0, '#a2de77').g, kit().sph(1, 0, 0, 0, '#6bc07a').g];
+  for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(hill[i % 3], matte), s = rr(8, 14); m.scale.set(s, s * 0.62, s * 0.5); m.position.set(0, -1, -30 - (i % 3) * 8); addWrap(m, i * 11, 0.35, 176); }
+  const cloud = kit().sph(1.3, 0, 0, 0, '#ffffff').sph(1, 1.4, -0.15, 0, '#ffffff').sph(0.95, -1.4, -0.2, 0, '#ffffff').sph(0.7, 2.3, -0.4, 0, '#ffffff').g, cm = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false, toneMapped: false });
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(cloud, cm); m.position.set(0, rr(13, 24), -46); m.scale.setScalar(rr(1.2, 2)); addWrap(m, i * 14, 0.12, 126); }
+  for (let i = 0; i < 26; i++) { const k = kit(), c = ['#ff7ab8', '#ffd23f', '#ffffff', '#ff8a5c'][i % 4]; k.cyl(0.04, 0.04, 0.5, 0, 0.25, 0, '#3f9a3a'); for (let j = 0; j < 5; j++) k.sph(0.13, Math.cos(j * TAU / 5) * 0.16, 0.55 + Math.sin(j * TAU / 5) * 0.16, 0, c); k.sph(0.1, 0, 0.55, 0.07, '#ffb703'); const m = k.mesh(null); m.position.z = i % 2 ? rr(3.4, 4.6) : rr(-4.4, -3.3); addWrap(m, i * 3.1, 1, 80); }
+}
+// おせわの だい
+{ const k = kit().cyl(3.5, 3.75, 0.22, 0, 0.1, 0, '#ffffff', { seg: 48 }).cyl(3.2, 3.2, 0.26, 0, 0.12, 0, '#ffd98a', { seg: 48 }); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; k.sph(0.17, Math.cos(a) * 3.38, 0.24, Math.sin(a) * 3.38, ['#ff5a7a', '#38c8ff', '#5fd04a', '#ff9a1f'][i % 4]); } k.mesh(stage); }
+// うしろの ひなだん（おせわが おわった のりものが ならぶ）
+const tier = [0, 1].map(i => { const k = kit(); rb(k, 26, 3 + i * 2.9, 4.4, 0, -0.1, -8.4 - i * 4.2, i ? '#6cc46a' : '#86d568', 0.7); for (let j = -14; j <= 14; j++) { const y = 2.35 + i * 2.9 - Math.sin(((j + 14) % 4) / 4 * PI) * 0.3; k.cyl(0.42, 0.01, 0.62, j * 0.92, y, -6.1 - i * 4.2, ['#ff7ab8', '#ffd23f', '#38c8ff', '#ff8a4a', '#ffffff'][(j + 15) % 5], { seg: 3, s: [1, 1, 0.12], ry: 0 }).sph(0.07, j * 0.92 + 0.46, y + 0.33, -6.1 - i * 4.2, '#ffffff'); } return k.mesh(terr, matte); });
+toon(world); toon(terr); toon(stage, true); let slots = [];
+
+// ================= つぶ =================
+const balls = new Swarm(new THREE.SphereGeometry(1, 12, 9), toonOf(new THREE.MeshStandardMaterial()), 420, false), confs = new Swarm(new THREE.BoxGeometry(1, 0.12, 0.7), toonOf(new THREE.MeshStandardMaterial()), 300, false);
+let parts = [];
+const puff = (o) => { if (parts.length < 620) parts.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 0.1, life: 1, g: 0, c: '#ffffff', a: R() * 6, t: 0, ...o }); };
+const CONF = ['#ff5a7a', '#ffd23f', '#38c8ff', '#5fd04a', '#b388ff', '#ff9a1f'];
+const confetti = (x, y, z, n = 40, p = 7) => { for (let i = 0; i < n; i++) puff({ k: 1, x, y, z, vx: rr(-p, p) * 0.7, vy: rr(p * 0.5, p * 1.4), vz: rr(-2, 3), s: rr(0.12, 0.22), life: rr(1.6, 2.8), g: 7, c: CONF[i % 6] }); };
+const sparkle = (p, n = 12, c = '#fff3a0') => { for (let i = 0; i < n; i++) puff({ x: p.x, y: p.y, z: p.z, vx: rr(-2.5, 2.5), vy: rr(-1, 3.5), vz: rr(0, 2.5), s: rr(0.05, 0.12), life: rr(0.4, 0.9), g: 3, c }); };
+const hearts = (n = 5) => { for (let i = 0; i < n; i++) after(i * 0.16, () => { if (!car) return; const p = px(wp(V3(rr(-1, 1.4), rr(2.6, 3.6), rr(-1, 1)))); popText('💕', p[0], p[1], '#fff', clamp(W * 0.07, 30, 60)); }); };
+
+// ================= カメラ =================
+const cam = { x: 0, y: 2.6, z: 0, w: 6.4, h: 6.2, tray: 1, p: 0.13 }; let camT = { ...cam }, wpp = 0.01, D = 40, Dt = 30, shake = 0, tr = 90; // wpp: どうぐの ところの 1px の おおきさ
+const HF = Math.tan(10 * PI / 180) ;
+const trayS = () => Math.min(W / 5.25, H * 0.21, 132);
+const sab = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0;
+function setCam(dt, snap) {
+  const k = snap ? 1 : 1 - Math.exp(-dt * 3.2); for (const q in cam) cam[q] += (camT[q] - cam[q]) * k;
+  tr = trayS(); const top = 56, bot = tr * 1.12 * cam.tray + sab, rh = Math.max(H * 0.4, H - top - bot), VH = Math.max(cam.h * H / rh, cam.w * H / W);
+  D = VH / 2 / HF; const off = (bot - top) / 2 / H * VH, slack = Math.max(0, VH * rh / H - cam.h), cy = cam.y - off + slack * 0.24, sx = shake > 0 ? Math.sin(T * 80) * shake * 0.15 : 0;
+  camera.aspect = W / H; camera.position.set(cam.x + sx, cy + Math.sin(cam.p) * D, cam.z + Math.cos(cam.p) * D); camera.lookAt(cam.x, cy, cam.z); camera.far = D + 160; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  scene.fog.near = D + 14; scene.fog.far = D + 90; Dt = D - 7; wpp = 2 * Dt * HF / H;
+  hud.position.copy(camera.position); hud.quaternion.copy(camera.quaternion);
+}
+const _p = V3(); const px = (v) => { _p.copy(v).project(camera); return [(_p.x + 1) / 2 * W, (1 - _p.y) / 2 * H]; };
+const hudPos = (o, x, y, z = 0) => { const q = wpp * (1 - z / Dt); o.position.set((x - W / 2) * q, (H / 2 - y) * q, -Dt + z); };
+const ray = new THREE.Raycaster(); const aim = (x, y) => { ray.setFromCamera({ x: x / W * 2 - 1, y: 1 - y / H * 2 }, camera); return ray; };
+
+// ================= どうぐ（てまえに ならぶ） =================
+const front = new THREE.Scene(); // どうぐは べつに かいて、じめんや くるまに かくれない ように する
+{ const l = new THREE.DirectionalLight('#fff1d6', 2.5); l.position.set(-20, 36, 30); front.add(l, new THREE.HemisphereLight('#dff4ff', '#a7b98a', 2.1)); }
+const hud = node(front);
+const mini = { // おおきさは だいたい 2
+  sponge() { const g = new THREE.Group(), k = kit(); rb(k, 1.7, 0.75, 1.0, 0, -0.42, 0, '#ffd84a', 0.2); rb(k, 1.72, 0.3, 1.02, 0, -0.55, 0, '#5fd04a', 0.12); for (const [x, y, r] of [[-0.5, 0.42, 0.26], [0, 0.55, 0.34], [0.5, 0.42, 0.24], [0.25, 0.75, 0.18]]) k.sph(r, x, y, 0.1, '#ffffff'); for (const [x, y] of [[-0.5, 0], [0.1, 0.1], [0.55, -0.08], [-0.15, -0.12]]) k.sph(0.09, x, y, 0.48, '#e0a81a', { s: [1, 1, 0.3] }); k.mesh(g); g.rotation.set(0.35, -0.35, 0.1); return g; },
+  juice() { const g = new THREE.Group(), k = kit().cyl(0.55, 0.45, 1.25, 0, -0.35, 0, '#ff9a1f', { seg: 26 }).cyl(0.62, 0.62, 0.14, 0, 0.33, 0, '#ffffff', { seg: 26 }).cyl(0.07, 0.07, 0.95, 0.12, 0.75, 0, '#ff4d6d', { rz: -0.18 }).cyl(0.07, 0.07, 0.4, 0.36, 1.2, 0, '#ff4d6d', { rz: -1.2 }); k.sph(0.27, 0, -0.35, 0.42, '#ffd23f', { s: [1, 1, 0.3] }).sph(0.1, 0, -0.07, 0.47, '#3f9a3a', { s: [1, 0.6, 0.4] }); k.mesh(g); g.rotation.set(0.25, 0, 0.1); return g; },
+  band() { const g = new THREE.Group(), k = kit(); rb(k, 1.9, 0.66, 0.14, 0, 0, 0, '#ffb98a', 0.07, { mid: 1 }); k.box(0.62, 0.52, 0.16, 0, 0, 0.02, '#fff0dc', { r: 0.05, mid: 1 }); for (const s of [-1, 1]) for (const y of [-0.15, 0.15]) for (const x of [0.5, 0.72]) k.sph(0.045, s * x, y, 0.07, '#e08a58'); k.sph(0.13, -0.09, 0.05, 0.1, '#ff4d6d', { s: [1, 1, 0.4] }).sph(0.13, 0.09, 0.05, 0.1, '#ff4d6d', { s: [1, 1, 0.4] }).sph(0.13, 0, -0.07, 0.1, '#ff4d6d', { s: [1, 1, 0.4] }); k.mesh(g); g.rotation.set(0, 0, 0.6); return g; },
+  feather() { const g = new THREE.Group(), k = kit().cyl(0.05, 0.09, 1.0, 0, -0.65, 0, '#b8763a'); for (let i = 0; i < 9; i++) { const a = (i - 4) / 4; k.sph(0.24, a * 0.6, 0.45 + (1 - a * a) * 0.35, (i % 2) * 0.1, ['#ff7ab8', '#ffd23f', '#38c8ff'][i % 3], { s: [0.8, 2, 0.6], rz: -a * 0.7 }); } k.sph(0.24, 0, -0.1, 0, '#ff4d6d'); k.mesh(g); g.rotation.z = 0.35; return g; },
+  dryer() { const g = new THREE.Group(), k = kit().sph(0.62, 0.35, 0.3, 0, '#ff6b9a').cyl(0.42, 0.52, 0.95, -0.4, 0.3, 0, '#ff6b9a', { ax: 'x' }).cyl(0.47, 0.47, 0.18, -0.9, 0.3, 0, '#ffffff', { ax: 'x' }).cyl(0.36, 0.36, 0.2, -0.93, 0.3, 0, '#ff8a2a', { ax: 'x' }); rb(k, 0.42, 1.1, 0.42, 0.4, -1.15, 0, '#ffffff', 0.18); k.sph(0.2, 0.42, 0.3, 0.52, '#ffd23f', { s: [1, 1, 0.4] }); k.mesh(g); g.rotation.set(0.15, 0.55, 0); return g; },
+};
+const TOOLS = ['sponge', 'juice', 'band', 'feather', 'dryer'];
+const plateG = new THREE.CircleGeometry(1, 40), basic = (c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: false });
+let tray = []; // { g, kind, i, x, y, held }
+function noShadow(g) { g.traverse(o => { o.castShadow = o.receiveShadow = false; }); return toon(g, true); }
+function setTray(list) { // list: [{ kind, i, make }]
+  for (const t of tray) { hud.remove(t.g, t.plate); }
+  tray = list.map((d, n) => { const g = node(hud), plate = node(hud); g.add(noShadow(d.make())); const a = new THREE.Mesh(plateG, basic('#ffffff')), b = new THREE.Mesh(plateG, basic('#ffe9a8')); b.scale.setScalar(0.88); b.position.z = 0.01; plate.add(a, b); return { ...d, n, g, plate, ring: a, x: 0, y: H + 200, s: 0, lift: 0, off: false }; });
+}
+const home = (n) => [W / 2 + (n - (tray.length - 1) / 2) * Math.min(tr * 1.12, W / 5.05), H - sab - tr * 0.56];
+const toolTray = () => setTray(TOOLS.map(k => ({ kind: k, make: mini[k] })));
+let held = null, ptr = { x: 0, y: 0, down: false, vx: 0, id: null, moved: 0 };
+
+// ふきだし（なにを して ほしいか）
+const bub = node(hud); let bubOn = 0, bubWant = null; { const m = basic('#ffffff'); for (const [x, y, s] of [[0, 0, 1], [-0.95, -0.85, 0.2], [-1.25, -1.15, 0.12]]) { const q = new THREE.Mesh(plateG, m); q.position.set(x, y, 0); q.scale.setScalar(s); bub.add(q); } } const bubIn = node(bub, 0, 0, 0.7);
+function wantBubble(kind) { bubWant = kind; bubIn.clear(); if (kind) { const g = noShadow(mini[kind]()); g.scale.setScalar(0.6); bubIn.add(g); } }
+
+// ================= のりもの =================
+const KEY = 'iroiro-norimono-faces'; let faces = {}; try { faces = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+const okFace = (L) => L && Array.isArray(L.eyes) && L.eyes.length === 2 && [...L.eyes, L.nose, L.mouth].every(a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) && a[0] >= 0 && a[0] < 5) && Number.isInteger(L.hat) && L.hat >= -1 && L.hat < 5;
+const cars = {}; for (const id of CARS) { const c = cars[id] = mkCar(id, okFace(faces[id]) ? faces[id] : null); c.g.visible = false; scene.add(c.g); c.stuck = []; c.done = false; c.hop = 0; }
+const YAW = -0.98; let car = null, mode = 'care', st = 'none', stT = 0, plan = [], need = null, idle = 0, foam = [], busy = 0;
+const wp = (v) => car.b.localToWorld(v.clone());
+const facePt = (u, v, z = 0) => car.face.localToWorld(V3(u, v, car.surf(u, v) + z));
+const setSt = (s) => { st = s; stT = T; };
+function clean(c) { for (const m of c.stuck) c.b.remove(m); c.stuck = []; }
+
+// ================= おせわ =================
+const NEEDS = ['wash', 'juice', 'hurt', 'sleep', 'snow'], TOOL = { wash: 'sponge', juice: 'juice', hurt: 'band', sleep: 'feather', snow: 'dryer' };
+const ASK = { wash: 'どろんこに なっちゃった。あらってー！', juice: 'おなか すいたー。', hurt: 'いたいよー。ばんそうこう はってー。', sleep: 'ぐう。ぐう。', snow: 'さむいよー。ぶるぶる。' };
+const MOOD = { wash: 'sad', juice: 'hungry', hurt: 'cry', sleep: 'sleep', snow: 'cold' };
+let bagN = [], firstNeed = true;
+const nextNeed = () => { if (firstNeed) { firstNeed = false; bagN = shuffle(NEEDS.slice(1)); return 'wash'; } if (!bagN.length) bagN = shuffle(NEEDS); return bagN.pop(); };
+const mudG = [0, 1, 2].map(i => { const k = kit().sph(0.46, 0, 0, 0, '#8a5a30', { s: [1, 0.26, 1] }); for (let j = 0; j < 5; j++) { const a = j * 1.26 + i, d = 0.36 + (j * 7 + i * 3) % 5 * 0.05; k.sph(0.2 + (j + i) % 3 * 0.05, Math.cos(a) * d, 0, Math.sin(a) * d, j % 2 ? '#8a5a30' : '#79491f', { s: [1, 0.4, 1] }); } return k.g; });
+const mudM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), snowG = kit().sph(0.62, 0, 0.02, 0, '#ffffff', { s: [1, 0.5, 1] }).sph(0.4, 0.4, 0.02, 0.2, '#f2faff', { s: [1, 0.5, 1] }).sph(0.4, -0.36, 0.02, -0.2, '#f2faff', { s: [1, 0.5, 1] }).g;
+const boo = () => { const k = kit().sph(0.25, 0, 0.02, 0, '#ff3b4e', { s: [1, 0.6, 1] }); for (const a of [0.78, -0.78]) k.box(0.62, 0.07, 0.13, 0, 0.12, 0, '#ffffff', { ry: a, r: 0.03 }); return k.g; }, booG = boo(), foamG = kit().sph(0.26, 0, 0, 0, '#ffffff').sph(0.2, 0.24, 0.02, 0.08, '#f4fbff').sph(0.18, -0.2, 0.05, 0.1, '#ffffff').sph(0.15, 0.02, 0.1, -0.22, '#eaf6ff').g;
+const UP = V3(0, 1, 0);
+function hitCar(rc) { const h = rc.intersectObjects(car.solid, false)[0]; if (!h) return null; const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); return { p: car.b.worldToLocal(h.point.clone()), n: n.transformDirection(car.b.matrixWorld.clone().invert()).normalize(), w: h.point }; }
+function stick(geo, mat, h, s = 1) { const m = new THREE.Mesh(geo, mat); m.position.copy(h.p); m.quaternion.setFromUnitVectors(UP, h.n); m.rotateY(R() * 6); m.scale.setScalar(s); m.receiveShadow = true; toon(m, geo !== foamG); car.b.add(m); car.stuck.push(m); return m; }
+const nearFace = (p, k = 1) => { const L = car.look, z = -p.z; if (p.x < car.f.x - 0.5) return false; for (const e of L.eyes) if (Math.hypot(z - e[1], p.y - e[2]) < 0.62 * k) return true; return Math.hypot(z - L.mouth[1], p.y - L.mouth[2]) < 0.5 * k || Math.hypot(z - L.nose[1], p.y - L.nose[2]) < 0.4 * k; };
+function spots(n, gap, top, faceK) { // めに みえる ところに ちらばせる
+  const out = [], b = px(car.g.localToWorld(V3(0, 1.8, 0))), u = Math.abs(px(V3(0, 1, 0))[1] - px(V3(0, 0, 0))[1]);
+  for (let i = 0; i < 260 && out.length < n; i++) {
+    let h;
+    if (top) { ray.set(car.b.localToWorld(V3(rr(-2.4, 1.9), 7, rr(-1.1, 1.2))), V3(0, -1, 0)); h = hitCar(ray); if (h && h.p.y < 1.6) h = null; }
+    else h = hitCar(aim(b[0] + rr(-2.9, 2.6) * u, b[1] + rr(-1.7, 1.5) * u));
+    if (!h || (!top && nearFace(h.p, faceK)) || out.some(o => o.p.distanceTo(h.p) < gap * (i > 160 ? 0.6 : 1))) continue; out.push(h);
+  }
+  return out;
+}
+function startNeed(type) {
+  need = { type, pts: [], prog: 0, n: 0, done: false }; car.mood = MOOD[type]; scene.updateMatrixWorld();
+  if (type === 'wash') need.pts = spots(12, 0.88, false, 1.25).map((h, i) => ({ m: stick(mudG[i % 3], mudM, h), hp: 1, s: rr(0.62, 0.95), h }));
+  if (type === 'snow') need.pts = spots(9, 0.75, true).map(h => ({ m: stick(snowG, matte, { p: h.p, n: UP }, 1), hp: 1, s: rr(0.95, 1.35), h }));
+  if (type === 'hurt') need.pts = spots(3, 1.3, false, 1.15).map(h => ({ m: stick(booG, plastic, h, 1), hp: 1, s: 1.15, h }));
+  for (const p of need.pts) p.m.scale.setScalar(p.s);
+  wantBubble(TOOL[type]); if (type !== 'sleep') say(car, ASK[type]); idle = 0;
+}
+function needTarget() { // つぎに さわって ほしい ところ（px）
+  if (!need || need.done) return null;
+  if (need.type === 'juice') return px(facePt(car.look.mouth[1], car.look.mouth[2], 0.1)); if (need.type === 'sleep') return px(facePt(car.look.nose[1], car.look.nose[2], 0.2));
+  const q = need.pts.find(p => p.hp > 0); return q ? px(wp(q.m.position)) : null;
+}
+function addFoam(h, s = 1) { if (foam.length > 46) return; const m = stick(foamG, plastic, h, 0.01); foam.push({ m, s: s * rr(0.8, 1.25), t: T }); }
+function finishNeed() {
+  if (need.done) return; need.done = true; const type = need.type; wantBubble(null); idle = 0;
+  const glad = (d) => after(d, () => { car.mood = 'happy'; car.on = 1; say(car, { wash: 'ぴかぴか！ ありがとう！', juice: 'げんき いっぱい！', hurt: 'もう いたくない！ ありがとう！', sleep: 'おはよう！', snow: 'ぽかぽか！ ありがとう！' }[type]); Sfx.yay(); hearts(); const p = wp(V3(0, 3.4, 0)); confetti(p.x, p.y, p.z, 36, 5); setSt('glad'); });
+  if (type === 'wash') { setSt('rinse'); car.mood = 'tickle'; Sfx.noise(1.6, 0.25, 2600, 0, 'highpass'); glad(1.9); }
+  else if (type === 'juice') { setSt('burp'); car.mood = 'yum'; after(0.7, () => { car.mood = 'wow'; car.talk = 0.5; Sfx.tone(140, 0.5, 'sawtooth', 0.2, 0, 70); car.jolt(4); const p = facePt(car.look.mouth[1], car.look.mouth[2], 0.4); for (let i = 0; i < 12; i++) puff({ x: p.x, y: p.y, z: p.z, vx: rr(0.5, 2), vy: rr(0.3, 1.6), vz: rr(1, 2.4), s: rr(0.14, 0.3), life: rr(0.6, 1.2), g: -1, c: '#ffe0a8' }); }); glad(1.7); }
+  else if (type === 'sleep') { setSt('sneeze'); sneeze(); glad(2.0); }
+  else { setSt('ok'); car.mood = 'wow'; glad(0.5); }
+}
+function sneeze() {
+  car.mood = 'pre'; busy = T + 1.7; [0, 0.32].forEach((d, i) => after(d, () => { Sfx.tone(300 + i * 120, 0.22, 'triangle', 0.2, 0, 420 + i * 160); car.sq += 0.1; }));
+  after(0.85, () => { car.mood = 'happy'; car.jolt(7); shake = 0.6; Sfx.noise(0.5, 0.5, 2600); Sfx.tone(700, 0.35, 'square', 0.12, 0, 160); const n = car.look.nose, p = facePt(n[1], n[2], 0.3), d = V3(0, 0, 1).transformDirection(car.face.matrixWorld); for (let i = 0; i < 34; i++) puff({ x: p.x, y: p.y, z: p.z, vx: d.x * rr(3, 9) + rr(-2, 2), vy: rr(-1, 3), vz: d.z * rr(3, 9) + rr(-1, 1), s: rr(0.07, 0.2), life: rr(0.4, 1), g: 2, c: i % 3 ? '#ffffff' : '#bfeaff' }); const q = px(p); popText('はくしょん！', q[0], q[1] - 40, '#fff', clamp(W * 0.075, 28, 56)); });
+  after(1.7, () => { if (st !== 'sneeze') car.mood = restMood(); });
+}
+const restMood = () => need && !need.done ? MOOD[need.type] : mode === 'care' && st === 'need' ? 'normal' : 'happy';
+function useTool(dt) {
+  const t = held; if (!t || mode !== 'care' || !car || T < busy) return; const x = t.x, y = t.y - tr * 0.1, RAD = tr * 0.72 + 14, live = need && !need.done, mv = Math.hypot(ptr.vx, ptr.vy) / Math.max(1, tr);
+  const h = hitCar(aim(clamp(x, 0, W), clamp(y, 0, H))), mo = px(facePt(car.look.mouth[1], car.look.mouth[2], 0.1)), dm = Math.hypot(mo[0] - x, mo[1] - y); t.act = !!h; if (h) idle = 0;
+  if (t.kind === 'sponge') {
+    if (h && !need?.done) { snd('sq', 0.13, () => { Sfx.tone(rr(500, 900), 0.09, 'sine', 0.12, 0, rr(900, 1300)); Sfx.noise(0.08, 0.1, 3500, 0, 'highpass'); addFoam(h, 0.8); }); if (R() < dt * 14) puff({ x: h.w.x, y: h.w.y, z: h.w.z + 0.3, vx: rr(-1, 1), vy: rr(0.6, 2), vz: rr(0.3, 1), s: rr(0.07, 0.17), life: rr(0.8, 1.6), g: -0.6, c: '#ffffff' }); if (!live || need.type !== 'wash') tickled(); }
+    if (live && need.type === 'wash') { for (const p of need.pts) if (p.hp > 0) { const q = px(wp(p.m.position)); if (Math.hypot(q[0] - x, q[1] - y) < RAD) { p.hp -= dt * (1.1 + Math.min(3, mv * 0.5)); p.m.scale.setScalar(p.s * (0.25 + 0.75 * Math.max(0, p.hp))); if (p.hp <= 0) { p.m.visible = false; addFoam(p.h, 1.2); Sfx.pop(); need.n++; car.mood = need.n > need.pts.length * 0.5 ? 'normal' : 'sad'; } } } if (need.pts.every(p => p.hp <= 0)) finishNeed(); }
+  }
+  if (t.kind === 'juice') {
+    if (dm < RAD * 1.5) { car.mood = 'ah'; idle = 0; }
+    else if (car.mood === 'ah') car.mood = restMood();
+    if (dm < RAD) { t.drink = (t.drink || 0) + dt; snd('gulp', 0.34, () => { Sfx.tone(260, 0.13, 'sine', 0.3, 0, 520); car.sq += 0.07; }); if (live && need.type === 'juice') { need.prog += dt; if (need.prog > 2.2) finishNeed(); } else if (t.drink > 1.6) { t.drink = 0; car.mood = 'yum'; Sfx.tone(140, 0.4, 'sawtooth', 0.16, 0, 70); busy = T + 0.8; after(0.8, () => { car.mood = restMood(); }); } }
+  }
+  if (t.kind === 'band' && live && need.type === 'hurt') for (const p of need.pts) if (p.hp > 0) { const q = px(wp(p.m.position)); if (Math.hypot(q[0] - x, q[1] - y) < RAD * 0.8) { p.hp = 0; p.m.visible = false; bandAt(p.h); need.n++; car.mood = need.n > 1 ? 'normal' : 'sad'; if (need.pts.every(p => p.hp <= 0)) finishNeed(); break; } }
+  if (t.kind === 'feather' && h) {
+    if (live && need.type === 'sleep') { need.prog += dt * (0.35 + Math.min(1.2, mv * 0.4)); snd('fe', 0.35, () => { Sfx.tone(rr(900, 1300), 0.12, 'sine', 0.08, 0, 1500); car.sq += 0.03; }); if (need.prog > 1.1) finishNeed(); }
+    else { tickled(); t.tk = (t.tk || 0) + dt; if (t.tk > 2.4 && !need?.done) { t.tk = 0; sneeze(); } }
+  }
+  if (t.kind === 'dryer') {
+    snd('dry', 0.16, () => Sfx.noise(0.3, 0.09, 1500, 0, 'bandpass'));
+    if (h) { for (let i = 0; i < 1; i++) puff({ x: h.w.x + rr(-0.5, 0.5), y: h.w.y + rr(-0.4, 0.4), z: h.w.z + 0.5, vx: rr(-2, 1), vy: rr(0.5, 2), vz: 0.4, s: rr(0.05, 0.1), life: 0.5, g: -2, c: '#ffd9a0' }); if (!live) car.mood = 'squint'; }
+    else if (car.mood === 'squint') car.mood = restMood();
+    if (live && need.type === 'snow') { for (const p of need.pts) if (p.hp > 0) { const w = wp(p.m.position), q = px(w); if (Math.hypot(q[0] - x, q[1] - y) < RAD * 1.45) { idle = 0; p.hp -= dt * 1.25; p.m.scale.set(p.s * (0.4 + 0.6 * Math.max(0, p.hp)), p.s * Math.max(0.05, p.hp), p.s * (0.4 + 0.6 * Math.max(0, p.hp))); if (R() < dt * 16) puff({ x: w.x + rr(-0.4, 0.4), y: w.y, z: w.z + 0.6, vy: -0.5, s: rr(0.05, 0.1), life: 0.9, g: 7, c: '#8fdcff' }); if (p.hp <= 0) { p.m.visible = false; Sfx.tone(rr(900, 1300), 0.15, 'sine', 0.2, 0, 500); need.n++; if (need.n > need.pts.length / 2) car.mood = 'normal'; } } } if (need.pts.every(p => p.hp <= 0)) finishNeed(); }
+  }
+}
+const bandG = (() => { const g = mini.band().children[0].geometry.clone(); g.rotateX(-PI / 2); return g; })();
+function bandAt(h) { const m = stick(bandG, plastic, h, 0.52); m.position.addScaledVector(h.n, 0.05); Sfx.tone(420, 0.1, 'triangle', 0.3, 0, 900); Sfx.noise(0.06, 0.2, 2500); car.jolt(2.5); sparkle(h.w || wp(h.p), 8, '#ffd9a8'); }
+function tickled() { if (T < busy || (need && need.done && st !== 'need')) return; car.mood = 'tickle'; giggle(car); car.sq += Math.sin(T * 40) * 0.012; clearTickle = T + 0.45; }
+let clearTickle = 0;
+
+// ================= かおづくり =================
+let fs = null; // { step, L }
+const mkPart = [(i) => mkEye(i, 0.8, '#ffd9a8').g, (i) => mkEye(i, 0.8, '#ffd9a8').g, (i) => { const g = mkNose(i, car.nose); g.scale.setScalar(i === 0 ? 2.2 : i === 3 ? 1.5 : 1.9); if (i === 2) g.rotation.set(0.5, 0.9, 0); return g; }, (i) => { const m = mkMouth(i); m.set(1, i === 0 ? 0.9 : i === 3 ? 0.4 : 0); m.g.scale.setScalar(i === 4 ? 1.35 : 1.75); return m.g; }, (i) => { const g = mkHat(i); g.scale.setScalar([1.15, 1.05, 1.1, 0.85, 0.8][i]); g.position.y = [-0.5, -0.4, -0.75, -0.7, -0.2][i]; g.rotation.set(0.25, -PI / 2 + 0.25, 0); return g; }];
+function startFace() { fs = { step: 0 }; car.look = { eyes: [null, null], nose: null, mouth: null, hat: -1 }; car.build2(); say(car, 'かおが ないよー。おめめを つけて！'); car.talk = 0; faceTray(); }
+function faceTray() { const s = fs.step, w = node(new THREE.Group()); setTray([0, 1, 2, 3, 4].map(i => ({ kind: 'part', i, make: () => { const g = new THREE.Group(); g.add(mkPart[s](i)); return g; } }))); }
+const defaults = () => { const f = car.f, L = car.look; return [[L.eyes[0] ? f.e : -f.e, f.ev], [L.eyes[0] && L.eyes[0][1] > 0 ? -f.e : f.e, f.ev], [0, f.nv], [0, f.mv], null][fs.step]; };
+function partTarget() { const d = defaults(); return px(d ? facePt(d[0], d[1], 0.1) : wp(V3(car.hat[0], car.hat[1] + 0.3, car.hat[2]))); }
+function placePart(i, sx, sy) { // sx が null なら いつもの ばしょ
+  const s = fs.step, L = car.look, f = car.f; let uv = defaults();
+  if (s < 4 && sx !== null) { const r = aim(sx, sy).ray.clone().applyMatrix4(car.face.matrixWorld.clone().invert()), z0 = car.surf(0, f.nv) * 0.95, k = (z0 - r.origin.z) / r.direction.z, [mu, v0, v1] = f.box; uv = [clamp(r.origin.x + r.direction.x * k, -mu, mu), clamp(r.origin.y + r.direction.y * k, v0, v1)]; }
+  if (s === 0) L.eyes[0] = [i, ...uv]; if (s === 1) { const a = L.eyes[0], d = Math.hypot(uv[0] - a[1], uv[1] - a[2]), m = f.r * 1.7; if (d < m) { uv[0] = a[1] + (uv[0] >= a[1] ? 1 : -1) * m; if (Math.abs(uv[0]) > f.box[0]) uv[0] = a[1] - Math.sign(uv[0] - a[1]) * m; } L.eyes[1] = [i, ...uv]; }
+  if (s === 2) L.nose = [i, ...uv]; if (s === 3) L.mouth = [i, ...uv]; if (s === 4) L.hat = i;
+  car.build2(); car.jolt(4); Sfx.boing(); Sfx.pop(); car.mood = s < 1 ? 'wow' : s < 3 ? 'normal' : 'joy'; car.blink = 0; const w = s < 4 ? facePt(uv[0], uv[1], 0.4) : wp(V3(car.hat[0], car.hat[1] + 0.6, 0)); sparkle(w, 16); idle = 0;
+  if (s === 2) after(0.25, () => { car.sq += 0.12; Sfx.tone(500, 0.12, 'sine', 0.2, 0, 900); }); if (s === 3) { giggle(car); }
+  fs.step++; held = null;
+  if (fs.step > 4) { setTray([]); camT.tray = 0; faces[car.id] = car.look; try { localStorage.setItem(KEY, JSON.stringify(faces)); } catch (e) {} setSt('glad'); after(0.5, () => { car.mood = 'happy'; car.on = 1; say(car, 'わーい！ ぼくの かおだ！'); Sfx.yay(); hearts(); const p = wp(V3(0, 3.6, 0)); confetti(p.x, p.y, p.z, 46, 6); }); }
+  else { say(car, ['', 'もう ひとつ！', 'おはなも つけて！', 'おくちは どれ？', 'ぼうしも かぶりたいな！'][fs.step]); faceTray(); }
+}
+
+// ================= おさんぽ =================
+let rd = null; const FRUIT = [['#ff3b4e', 1], ['#ff9a1f', 1], ['#ffd23f', 1.1], ['#b06bff', 0.9]].map(([c, s]) => kit().sph(0.42 * s, 0, 0, 0, c).cyl(0.035, 0.035, 0.28, 0, 0.5, 0, '#7a4526').sph(0.15, 0.13, 0.55, 0, '#3f9a3a', { s: [1, 0.35, 0.6] }).g);
+const animals = Array.from({ length: ANIMALS }, (_, i) => { const a = mkAnimal(i); a.g.visible = false; scene.add(a.g); return a; });
+const stopG = (n) => { const g = node(road); const k = kit().cyl(0.09, 0.09, 2.7, 0, 1.35, 0, '#dfe5ea').cyl(0.62, 0.62, 0.14, 0, 2.9, 0, ['#ff5a7a', '#38c8ff', '#ffc52e'][n % 3], { ax: 'z', seg: 30 }).cyl(0.44, 0.44, 0.18, 0, 2.9, 0, '#ffffff', { ax: 'z', seg: 30 }); for (const [x, y, q] of [[0, 2.82, 0.17], [-0.2, 3.02, 0.08], [-0.07, 3.1, 0.08], [0.07, 3.1, 0.08], [0.2, 3.02, 0.08]]) k.sph(q, x, y, 0.09, '#8a5a30', { s: [1, 1, 0.4] }); rb(k, 4, 0.25, 1.5, -5.1, 0, 7.1, '#ffe2b0', 0.1); k.mesh(g); return toon(g, true); };
+function startRide() {
+  road.clear(); const order = shuffle([0, 1, 2, 3, 4, 5]); rd = { x: 0, v: 0, y: 0, vy: 0, stops: [], items: [], pass: [], wait: null, end: 86, jump: 0, eat: 0 };
+  [14, 37, 60].forEach((x, n) => { const g = stopG(n); g.position.set(x + 2.6, 0, -3.6); const two = order.slice(n * 2, n * 2 + 2).map((i, j) => { const a = animals[i]; a.g.visible = true; a.state = 'wait'; a.wx = x - 1.35 - j * 1.4; a.hop = -1; return a; }); rd.stops.push({ x, g, two, done: false }); });
+  for (let i = 0, x = 7; x < 82; i++) { x += 3.6 + (i % 3); if ([14, 37, 60].some(s => x > s - 4 && x < s + 5)) continue; const m = new THREE.Mesh(FRUIT[i % 4], plastic); m.castShadow = true; m.scale.setScalar(1.25); toon(m, true); road.add(m); rd.items.push({ m, x, y: i % 2 ? 4.9 : 2.0, got: false }); }
+  const k = kit(); ['#ff5a5a', '#ff9a1f', '#ffd23f', '#5fd04a', '#38a8ff', '#a86bff'].forEach((c, i) => k.geo(new THREE.TorusGeometry(6.6 - i * 0.42, 0.22, 8, 72), 0, 0, 0, c)); const m = toon(k.mesh(road, matte), true); m.position.set(rd.end + 1.5, 0, -3.3); // にじの ゴール
+  say(car, 'おさんぽに しゅっぱーつ！'); horn(car);
+}
+const seat = (n) => { const r = car.roof, l = Math.floor(n / 3), i = n % 3; return V3(r.x[2 - i], r.y + l * 1.5, 0.28 + Math.sin(T * 3 + i) * 0.07 * l); };
+function rideTap() { // タップで ジャンプ
+  if (!rd || rd.over) return; if (rd.wait) { const a = rd.wait.two.find(a => a.state === 'wait'); if (a) hopOn(a); return; }
+  if (rd.y < 0.35) { rd.vy = 10.5; Sfx.boing(); car.jolt(5); car.mood = 'joy'; for (const a of rd.pass) a.up = 3.6; }
+}
+function hopOn(a) { a.state = 'hop'; a.hop = 0; a.from = a.g.position.clone(); a.n = rd.pass.length; rd.pass.push(a); Sfx.tone(400, 0.3, 'sine', 0.25, 0, 900); idle = 0; }
+function rideStep(dt) {
+  let go = 1; idle += dt; const hi = rd.pass.length > 3 ? 1 : 0; camT.h = 7.9 + hi * 1.5; camT.y = 2.9 + hi * 0.75 + rd.y * 0.45; // 2だん つんだら すこし ひく
+  if (rd.wait) { go = 0; if (rd.wait.two.every(a => a.state === 'ride')) { rd.wait.done = true; rd.wait = null; car.mood = 'happy'; after(0.35, () => { horn(car); car.mood = 'joy'; }); } }
+  else for (const s of rd.stops) if (!s.done && rd.x > s.x - 0.2) { rd.wait = s; rd.x = s.x; idle = 0; Sfx.tone(700, 0.2, 'sine', 0.15, 0, 500); say(car, ['のって のって！', 'どうぞ！', 'いっしょに いこう！'][rd.stops.indexOf(s)]); break; }
+  if (rd.x > rd.end && !rd.over) { rd.over = true; setSt('glad'); car.mood = 'happy'; car.on = 1; say(car, 'とうちゃーく！ たのしかったね！'); Sfx.yay(); confetti(0, 5, 0, 60, 7); hearts(); rd.pass.forEach((a, i) => after(0.7 + i * 0.22, () => { a.state = 'off'; a.hop = 0; a.from = a.g.position.clone(); a.n = i; Sfx.tone(700, 0.25, 'sine', 0.2, 0, 350); })); }
+  if (rd.over) go = 0; const dist = rd.wait ? 0 : 6.2 * go; rd.v += (dist - rd.v) * (1 - Math.exp(-dt * (rd.wait || rd.over ? 12 : 2.5))); const mv = rd.v * dt; rd.x += mv; scroll += mv;
+  rd.vy -= 21 * dt; rd.y += rd.vy * dt; if (rd.y < 0) { if (rd.vy < -5) { car.jolt(-rd.vy * 0.7); Sfx.noise(0.15, 0.3, 500); for (let i = 0; i < 8; i++) puff({ x: car.g.position.x + rr(-2, 2), y: 0.2, z: 1.6, vx: rr(-3, 2), vy: rr(0.5, 2), s: rr(0.15, 0.3), life: 0.6, c: '#f4ead2' }); } rd.y = 0; rd.vy = 0; }
+  if (rd.v > 1) snd('mo', 0.17, () => Sfx.tone(VOICE[car.id][0] * 0.33, 0.18, 'triangle', 0.07, 0, VOICE[car.id][0] * 0.36));
+  car.g.position.y = rd.y + (car.fly ? 0.6 : 0); road.position.x = -rd.x; const mo = facePt(car.look.mouth[1], car.look.mouth[2], 0.3); let near = 0;
+  for (const f of rd.items) { if (f.got) { if (f.m.visible) { f.gt += dt * 5; f.m.scale.setScalar(Math.max(0.01, 1.25 * (1 - f.gt))); f.m.position.set(lerp(f.p.x, mo.x + rd.x, f.gt), lerp(f.p.y, mo.y, f.gt), lerp(f.p.z, mo.z, f.gt)); if (f.gt >= 1) f.m.visible = false; } continue; } f.m.position.set(f.x, f.y + Math.sin(T * 3 + f.x) * 0.15, 1.1); const dx = f.x - rd.x - mo.x; if (dx > -0.6 && dx < 4) near = 1; if (Math.abs(dx) < 1.1 && Math.abs(f.m.position.y - mo.y) < 1.35) { f.got = true; f.gt = 0; f.p = f.m.position.clone(); rd.eat++; [0, 0.12, 0.24].forEach(d => Sfx.noise(0.07, 0.3, 1800, d)); note([0, 2, 4, 7, 9, 12][rd.eat % 6], 0.35, 0.2); car.sq += 0.1; after(0.15, () => { car.mood = 'yum'; }); rd.yum = T + 0.7; sparkle(mo, 10); } }
+  if (!rd.wait && !rd.over && T > (rd.yum || 0)) car.mood = near ? 'ah' : 'joy';
+  if (rd.wait && idle > 9) { idle = 5; rideTap(); } // まって いても さきに すすむ
+  for (const a of animals) {
+    if (!a.g.visible || !a.state) continue; a.up = a.up || 0;
+    if (a.state === 'wait') { a.g.position.set(a.wx - rd.x, 0.25 + Math.abs(Math.sin(T * 5 + a.i)) * 0.25, 3.5); a.g.rotation.set(0, 0.35, 0); a.g.scale.setScalar(1.25); a.wave(T, true); }
+    else { const p = car.b.localToWorld(seat(a.n)); a.yo = (a.yo || 0) + a.up * dt; a.up -= 16 * dt; if (a.yo < 0) { a.yo = 0; a.up = 0; }
+      if (a.state === 'hop') { a.hop += dt * 1.9; const k = Math.min(1, a.hop); a.g.position.lerpVectors(a.from, p, k); a.g.position.y += Math.sin(k * PI) * 2.4; a.g.rotation.y = 0.35 + k * TAU; if (k >= 1) { a.state = 'ride'; car.jolt(4); note([0, 4, 7, 9, 12, 16][a.n], 0.4, 0.22); Sfx.boing(); } }
+      else if (a.state === 'off') { a.hop += dt * 1.6; const k = Math.min(1, a.hop); p.set((a.n - 2.5) * Math.min(1.25, W / H * 2 + 0.2), 0.05, 3.4); a.g.position.lerpVectors(a.from, p, k); a.g.position.y += Math.sin(k * PI) * 2 + (k >= 1 ? Math.abs(Math.sin(T * 7 + a.n)) * 0.5 : 0); a.g.rotation.set(0, 0, 0); a.g.scale.setScalar(1.05); }
+      else { a.g.position.copy(p); a.g.position.y += a.yo * (0.6 + a.n * 0.12); a.g.rotation.set(0, 0.45, Math.sin(T * 4 + a.n) * 0.07); a.g.scale.setScalar(1.05); } a.wave(T, a.yo > 0.1 || a.state === 'off'); }
+  }
+}
+
+// ================= すすめかた =================
+let scroll = 0, partyT = 0, beat = -1;
+const SEQ = ['care', 'face', 'care', 'ride', 'care', 'care'], ICON = { care: '🧽', face: '👀', ride: '🐻', party: '🎉' };
+function newRound(first) {
+  for (const id of CARS) { const c = cars[id]; c.done = false; c.g.visible = false; c.on = 0; clean(c); }
+  let o = shuffle(CARS.filter(i => !(first && i === 'bus'))); if (first) o.unshift('bus');
+  const r = o.findIndex((id, i) => cars[id].roof && !(first && i === 0)); if (r !== 3) [o[3], o[r]] = [o[r], o[3]];
+  plan = o.map((id, i) => [SEQ[i], id]);
+}
+function resetVisit() { visit++; held = null; need = null; fs = null; rd = null; foam = []; wantBubble(null); road.clear(); road.position.x = 0; for (const a of animals) { a.g.visible = false; a.state = null; a.yo = 0; } if (car) { clean(car); car.on = 0; } }
+function next() { if (plan.length) begin(...plan.shift()); else party(); }
+function begin(m, id) {
+  resetVisit(); if (car && !car.done) car.g.visible = false; mode = m; car = cars[id]; car.done = false; car.g.visible = true; car.g.scale.setScalar(1); car.mood = 'normal'; car.move = 1; car.gaze = [0, 0]; markNav(); setTray([]);
+  if (m === 'face') { car.look = { eyes: [null, null], nose: null, mouth: null, hat: -1 }; car.build2(); }
+  stage.visible = m !== 'ride'; camT = m === 'ride' ? { x: 0, y: 2.9, z: 0, w: 8, h: 7.9, tray: 0, p: 0.13 } : { x: 0, y: m === 'face' ? 2.3 : 2.5, z: 0, w: m === 'face' ? 4.9 : 6.2, h: m === 'face' ? 5.3 : 6.1, tray: 1, p: 0.13 };
+  setSt('in'); horn(car);
+}
+function arrive() { car.move = 0; car.jolt(3); idle = 0; setSt('need'); if (mode === 'care') { toolTray(); startNeed(nextNeed()); } if (mode === 'face') startFace(); if (mode === 'ride') startRide(); }
+function leave() { setSt('out'); setTray([]); car.mood = 'happy'; car.move = 1; horn(car); if (mode === 'ride') { for (const a of rd.pass) a.wx = 0; } }
+function park(c) { c.done = true; clean(c); c.move = 0; c.on = 0; c.mood = 'normal'; c.hop = T; }
+function party() {
+  resetVisit(); mode = 'party'; car = null; markNav(); setTray([]); for (const id of CARS) { if (!cars[id].done) park(cars[id]); cars[id].g.visible = true; cars[id].mood = 'sing'; cars[id].on = 1; } partyT = T; beat = -1; setSt('party'); stage.visible = true; Sfx.yay(); speak('みんなで パーティーだ！', 1.05, 1.4);
+}
+const SONG = [0, 4, 7, 4, 9, 7, 4, null, 5, 9, 12, 9, 7, 4, 2, null, 0, 4, 7, 4, 9, 12, 9, null, 7, 5, 4, 2, 0, 7, 12, null]; // じさくの みじかい うた
+const PN = [0, 4, 7, 9, 12, 16];
+function sing(c, s) { c.talk = 0.75; c.hopV = 4.6; note(s, 0.34, 0.17); Sfx.tone(523.25 * 2 ** ((s - 12) / 12), 0.25, 'square', 0.035); const p = px(c.g.localToWorld(V3(0, 4.2, 0))); popText('♪', p[0] + rr(-10, 10), p[1], CONF[Math.floor(R() * 6)], clamp(W * 0.06, 26, 50)); }
+function partyStep(dt) {
+  const b = Math.floor((T - partyT - 1.2) / 0.36); if (b !== beat && b >= 0) { beat = b; const s = SONG[b % SONG.length]; if (b % 2 === 0) Sfx.tone(131, 0.12, 'sine', 0.22, 0, 70); if (b < SONG.length * 2 && s !== null) sing(cars[CARS[(b * 5 + (b >> 3)) % 6]], s); if (b % 8 === 0) { confetti(rr(-5, 5), 8, -6, 26, 6); } }
+  if (R() < dt * 9) puff({ k: 1, x: rr(-8, 8), y: 13, z: rr(-8, -4), vx: rr(-0.6, 0.6), vy: -1.6, s: rr(0.13, 0.22), life: 5, g: 0.2, c: CONF[Math.floor(R() * 6)] });
+  if (T - partyT > 1.2 + SONG.length * 2 * 0.36 + 2.5 && st === 'party') { setSt('bye'); for (const id of CARS) { cars[id].mood = 'happy'; cars[id].move = 1; } Sfx.yay(); after(2.2, () => { newRound(false); next(); }); }
+}
+function layout() { const tall = W < H; tier[1].visible = tall; slots = CARS.map((_, i) => tall ? V3((i % 3 - 1) * 2.4, i < 3 ? 2.9 : 5.8, i < 3 ? -7.9 : -12) : V3((i - 2.5) * 2.75, 2.9, -7.9)); }
+
+// ================= ゆび =================
+const pick = (x, y) => { let b = null, bd = tr * 0.62; for (const t of tray) { const d = Math.hypot(t.x - x, t.y - y); if (d < bd) { bd = d; b = t; } } return b; };
+cv.addEventListener('pointerdown', (e) => {
+  if (ptr.down) return; nav.classList.remove('open'); try { cv.setPointerCapture(e.pointerId); } catch (err) {} ptr = { x: e.clientX, y: e.clientY, down: true, vx: 0, vy: 0, id: e.pointerId, moved: 0, t: T, tap: null }; const x = e.clientX, y = e.clientY;
+  if (mode === 'party') { let b = null, bd = 1e9; CARS.forEach((id, i) => { const p = px(cars[id].g.localToWorld(V3(0, 1.8, 0))), d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; b = i; } }); if (bd < Math.max(70, W * 0.13)) { sing(cars[CARS[b]], PN[b]); sparkle(cars[CARS[b]].g.localToWorld(V3(0, 3, 2)), 8); } else { const p = aim(x, y).ray.at(D - 3, V3()); confetti(p.x, p.y, p.z, 16, 4); Sfx.pop(); } return; }
+  if (mode === 'ride' && st === 'need') { rideTap(); return; }
+  held = st === 'need' ? pick(x, y) : null; if (held) { held.sx = held.x; idle = 0; Sfx.tone(520, 0.08, 'sine', 0.2, 0, 760); held.drink = held.tk = 0; if (held.kind !== 'part') return; return; }
+  poke(x, y);
+});
+let nosePokes = 0;
+function poke(x, y) { // のりものを つつく
+  for (const id of CARS) { const c = cars[id]; if (c === car || !c.done || !c.g.visible) continue; const p = px(c.g.localToWorld(V3(0.4, 1.8, 0))); if (Math.hypot(p[0] - x, p[1] - y) < tr * 0.45 && !hitCar(aim(x, y))) { c.hopV = 4.5; horn(c); c.mood = 'happy'; return; } }
+  if (!car || !['need', 'glad'].includes(st) || T < busy) return; const h = hitCar(aim(x, y)), L = car.look, u = tr * 0.34 + 8; ptr.on = !!h; const near = (a, z) => a && Math.hypot(...((q) => [q[0] - x, q[1] - y])(px(facePt(a[1], a[2], z)))) < u;
+  const asleep = need && !need.done && need.type === 'sleep';
+  if (near(L.nose, 0.2)) { nosePokes++; car.jolt(2.5); Sfx.tone(300, 0.16, 'square', 0.1, 0, 420); Sfx.tone(420, 0.18, 'square', 0.08, 0.14, 300); if (nosePokes % 3 === 0 && !(need && need.done) && !asleep && mode === 'care') sneeze(); idle = Math.min(idle, 2); return; }
+  for (const e of L.eyes) if (near(e, 0.3)) { if (!asleep) { car.blink = 0; car.mood = 'wow'; clearTickle = T + 0.5; } Sfx.tone(800, 0.12, 'sine', 0.2, 0, 1200); car.jolt(2); return; }
+  if (h) { car.jolt(3); if (asleep) { Sfx.tone(180, 0.3, 'sine', 0.15, 0, 140); return; } if (st === 'glad') { horn(car); sparkle(h.w, 8); } else { car.mood = 'tickle'; giggle(car); clearTickle = T + 0.6; } }
+}
+addEventListener('pointermove', (e) => { if (!ptr.down || e.pointerId !== ptr.id) return; ptr.ax = (ptr.ax || 0) + e.clientX - ptr.x; ptr.ay = (ptr.ay || 0) + e.clientY - ptr.y; ptr.moved += Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y); ptr.x = e.clientX; ptr.y = e.clientY; });
+function up(e) {
+  if (!ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; const t = held; held = null; if (!t || !car || st !== 'need') return;
+  const low = ptr.y > H - sab - tr * 1.1;
+  if (t.kind === 'part') { if (low && ptr.moved < 26) placePart(t.i, null); else if (!low && e.type === 'pointerup') placePart(t.i, t.x, t.y); return; }
+  if (['ah', 'squint'].includes(car.mood)) car.mood = restMood();
+  if (t.kind === 'band' && !low && !(need && need.done)) { const h = hitCar(aim(t.x, t.y)); if (h && car.stuck.length < 60) { bandAt(h); return; } }
+  if (low && ptr.moved < 26) { idle = 9; t.wig = T; Sfx.pop(); } // タップだけ → うごかしかたを てで みせる
+}
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+const markNav = () => { for (const b of nav.children) b.classList.toggle('on', b.dataset.m === mode); };
+let navAt = -9; for (const m of ['care', 'face', 'ride', 'party']) { const b = document.createElement('button'); b.type = 'button'; b.dataset.m = m; b.innerHTML = `<span class="emoji">${ICON[m]}</span>`; b.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (T - navAt < 0.5) return; navAt = T; Sfx.pop(); if (!nav.classList.contains('open')) { nav.classList.add('open'); return; } nav.classList.remove('open'); jump(m); }); nav.appendChild(b); }
+function jump(m) { // すきな あそびへ。いまの のりものは じゅんばんの さいごに もどす
+  if (m === 'party') { if (car) park(car); plan = []; party(); return; }
+  if (mode === 'party' || !plan.length) newRound(false); else if (car && !car.done) { car.g.visible = false; if (fs || mode === 'face') { car.look = okFace(faces[car.id]) ? faces[car.id] : fresh(car); car.build2(); } plan.push([mode, car.id]); }
+  let i = plan.findIndex(p => p[0] === m && (m !== 'ride' || cars[p[1]].roof)); if (i < 0) i = plan.findIndex(p => m !== 'ride' || cars[p[1]].roof);
+  const id = i >= 0 ? plan.splice(i, 1)[0][1] : pick1(m); begin(m, id);
+}
+const pick1 = (m) => { const L = CARS.filter(id => m !== 'ride' || cars[id].roof); return L[Math.floor(Math.random() * L.length)]; };
+const fresh = (c) => { const f = c.f; return { eyes: [[0, -f.e, f.ev], [0, f.e, f.ev]], nose: [0, 0, f.nv], mouth: [0, 0, f.mv], hat: -1 }; };
+
+// ================= まいコマ =================
+function step(dt) {
+  T += dt; for (let i = later.length - 1; i >= 0; i--) if (later[i] && T >= later[i][0]) { const [, fn, v] = later.splice(i, 1)[0]; if (v === visit) fn(); }
+  shake = Math.max(0, shake - dt * 1.6); ptr.vx = (ptr.ax || 0) / Math.max(dt, 0.008); ptr.vy = (ptr.ay || 0) / Math.max(dt, 0.008); ptr.ax = ptr.ay = 0;
+  if (mode === 'party') { camT = W < H ? { x: 0, y: 6.1, z: -8, w: 7.7, h: 8.6, tray: 0, p: 0.1 } : { x: 0, y: 4.7, z: -7, w: 16.8, h: 5.6, tray: 0, p: 0.1 }; partyStep(dt); }
+  setCam(dt); let roll = 0, gone = false; const s = T - stT;
+  if (car) {
+    const g = car.g, hw = 11 + (W / H) * 5, bob = car.fly ? (st === 'in' ? 2.4 * (1 - smooth(s / 2.1)) : st === 'out' ? 2.6 * smooth(s / 1.2) : 0) : 0, y0 = mode === 'ride' ? 0 : 0.24, yaw = mode === 'ride' ? -0.62 : mode === 'face' ? -PI / 2 + 0.2 : YAW, X = mode === 'ride' ? -0.6 : mode === 'face' ? 0 : -0.25;
+    if (st === 'in') { const k = clamp(s / 1.7, 0, 1), e = 1 - (1 - k) ** 2.4, x = lerp(-hw, X, e); roll = x - g.position.x; g.position.set(x, y0 * span01(x) + bob, 0); g.rotation.set(0, yaw * smooth((s - 1.1) / 0.8), 0); if (Math.abs(roll) > 3) roll = 0; if (s > 2.1) arrive(); }
+    else if (st === 'out') { const k = Math.max(0, s - 0.45); roll = 9 * k * dt * 2; g.position.x += roll; g.position.y = y0 * span01(g.position.x) + bob; g.rotation.y = yaw * (1 - smooth(s / 0.6)); if (g.position.x > hw) gone = true; }
+    else if (mode !== 'ride') { g.position.set(X, y0, 0); g.rotation.set(0, yaw + (st === 'glad' ? Math.sin(s * 9) * 0.12 : 0), 0); if (st === 'glad') g.position.y += Math.abs(Math.sin(s * 7)) * 0.4; if (need && !need.done && need.type === 'snow') g.position.x += Math.sin(T * 55) * 0.025; if (need && !need.done && need.type === 'sleep') car.sq += Math.sin(T * 2.2) * 0.02 * dt * 20; }
+    if (rd) { roll = rd.v * dt; rideStep(dt); car.move = rd.v > 0.5; if (st === 'glad') g.rotation.y = lerp(g.rotation.y, YAW, 0.05); }
+    if (st === 'need' && mode !== 'ride') { idle += dt * (held ? 0.35 : 1); }
+    if (st === 'glad' && T - stT > (mode === 'ride' ? 5 : 3.1)) leave();
+    if (st === 'rinse') { for (let i = 0; i < 5; i++) puff({ x: rr(-2.6, 2.6), y: 6.4, z: rr(-0.5, 2.2), vy: -7, s: rr(0.06, 0.12), life: 0.75, g: 9, c: '#7fd6ff' }); for (const f of foam) if (T - stT > 0.5) f.s *= 1 - dt * 5; if (s > 1.6) sparkleNow(); }
+    if (clearTickle && T > clearTickle && car.mood !== 'ah') { clearTickle = 0; if (['tickle', 'wow'].includes(car.mood) && T > busy && st === 'need') car.mood = restMood(); }
+    if (need && !need.done) { if (need.type === 'hurt' && R() < dt * 7) { const e = car.look.eyes[R() < 0.5 ? 0 : 1], p = facePt(e[1], e[2] - 0.3, 0.45); puff({ x: p.x, y: p.y, z: p.z, vx: rr(-0.4, 0.8), vy: 0.8, vz: 0.6, s: rr(0.07, 0.12), life: 0.9, g: 6, c: '#6fd0ff' }); } if (need.type === 'sleep') snd('zz', 1.6, () => { const p = px(wp(V3(1.2, 3.5, -0.5))); popText('Zzz', p[0], p[1], '#fff', clamp(W * 0.07, 28, 56)); Sfx.noise(0.7, 0.14, 300); Sfx.tone(110, 0.6, 'sine', 0.12, 0, 80); }); if (need.type === 'juice') snd('hun', 3.2, () => { Sfx.tone(120, 0.5, 'sawtooth', 0.09, 0, 85); car.sq += 0.05; }); for (const p of need.pts) if (need.type === 'hurt' && p.hp > 0) p.m.scale.setScalar(p.s * (1 + Math.sin(T * 7) * 0.12)); }
+    if (mode === 'face' && fs && st === 'need') car.mood = car.mood === 'tickle' || car.mood === 'wow' ? car.mood : fs.step > 3 ? 'joy' : 'normal';
+    g.updateMatrixWorld(true); useTool(dt);
+    // めは ゆびを おいかける
+    if (ptr.down && mode !== 'ride') { const c = px(facePt(0, car.f.ev, 0)); car.gaze = [clamp((ptr.x - c[0]) / (W * 0.3), -1, 1) - 0.1, clamp((c[1] - ptr.y) / (H * 0.35), -1, 1)]; if (!held && ptr.on && ptr.moved > 40 && st === 'need' && mode === 'care' && !(need && need.type === 'sleep')) tickled(); } else car.gaze = mode === 'ride' ? [rd && rd.wait ? -0.9 : 0.1, 0] : [Math.sin(T * 0.7) * 0.5 - 0.35, Math.sin(T * 0.9) * 0.25];
+  }
+  // ならんだ なかま
+  CARS.forEach((id, i) => { const c = cars[id]; if (c === car) { c.tick(T, dt, roll); return; } if (!c.done) return; const p = slots[i]; c.g.visible = mode !== 'ride'; c.hopY = Math.max(0, (c.hopY || 0) + (c.hopV || 0) * dt); c.hopV = c.hopY > 0 || c.hopV > 0 ? (c.hopV || 0) - 20 * dt : 0; const big = mode === 'party' ? 0.62 : W < H ? 0.5 : 0.56, bye = st === 'bye' ? (T - stT) : 0; c.g.position.set(p.x + bye * bye * 6, p.y + c.hopY + (c.fly && mode === 'party' ? 0.25 + Math.sin(T * 3) * 0.1 : 0), p.z); c.g.scale.setScalar(big * Math.min(1, (T - c.hop) * 3 + 0.05)); c.g.rotation.set(0, bye ? lerp(-1.15, 0, Math.min(1, bye * 3)) : -1.2 + (mode === 'party' ? Math.sin(T * 4.36 + i) * 0.16 : 0), 0); if (mode !== 'party') { if (c.mood === 'happy' && c.hopY <= 0) c.mood = 'normal'; const q = car ? [0, 2] : [0, 0]; c.gaze = ptr.down ? [clamp((ptr.x - px(c.g.position)[0]) / W * 2, -1, 1), -0.6] : [clamp(-p.x / 5, -1, 1), -0.5]; } else c.gaze = [Math.sin(T * 1.3 + i) * 0.4, 0]; c.tick(T, dt, 0); });
+  terr.visible = mode !== 'ride'; if (st === 'in' && mode === 'ride') terr.visible = false;
+  for (const w of wrap) { const L = w[3], x = ((w[1] - scroll * w[2]) % L + L) % L - L / 2; w[0].position.x = x; if (w[0].position.z > -18 && w[0].position.z < -5 && w[2] === 1) w[0].visible = mode === 'ride' || Math.abs(x) > 13.5; } dash.position.x = -(scroll % 4);
+  if (!(need && need.type === 'wash')) for (const f of foam) if (T - f.t > 3) f.s *= 1 - dt * 3;
+  for (const f of foam) f.m.scale.setScalar(Math.max(0.001, f.s * smooth((T - f.t) * 6)));
+  trayStep(dt); drawParts(dt); hint();
+  if (gone) { park(car); next(); } // まいコマの さいごに つぎの のりものへ
+}
+const span01 = (x) => smooth(1 - (Math.abs(x) - 2.5) / 2);
+let spk = 0; const sparkleNow = () => { if (T - spk < 0.09 || !car) return; spk = T; const p = wp(V3(rr(-2, 2), rr(1, 3.3), 1.4)); sparkle(p, 3, '#ffffff'); };
+function trayStep(dt) {
+  const want = need && !need.done ? TOOL[need.type] : null, k = 1 - Math.exp(-dt * 11);
+  for (const t of tray) {
+    const [hx, hy] = home(t.n), h = t === held, up = h ? tr * 0.3 : 0, tx = h ? ptr.x : hx, ty = h ? ptr.y - up : hy, kk = h ? 1 - Math.exp(-dt * 32) : k;
+    if (h && ptr.moved < 8) { t.x += (hx - t.x) * k; t.y += (hy - tr * 0.12 - t.y) * k; } else { t.x += (tx - t.x) * kk; t.y += (ty - t.y) * kk; }
+    const w = t.kind === want && !h, puls = w ? 1 + Math.sin(T * 6) * 0.07 : 1; t.s += ((h ? 1.3 : 1) - t.s) * k; hudPos(t.g, t.x, t.y, 1.2 + (h ? 1 : 0)); t.g.scale.setScalar(tr * 0.33 * wpp * t.s * puls); t.g.rotation.z = h && t.act ? Math.sin(T * 22) * 0.16 : t.wig && T - t.wig < 0.6 ? Math.sin(T * 30) * 0.2 : w ? Math.sin(T * 5) * 0.08 : 0;
+    hudPos(t.plate, hx, hy, 0); t.plate.scale.setScalar(tr * 0.47 * wpp * Math.min(1, t.s) * (w ? puls : 1)); t.ring.material.color.set(w ? '#ff9a1f' : '#ffffff');
+  }
+  bubOn += ((bubWant && st === 'need' && !(held && held.kind === bubWant) ? 1 : 0) - bubOn) * k; bub.visible = bubOn > 0.02; if (bub.visible && car) { const p = px(car.g.localToWorld(V3(0.6, 3.6, 0))), r = tr * 0.44; hudPos(bub, Math.min(W - r * 1.15, p[0] + r * 2.3), Math.max(r + 62, p[1] - r * 0.3), 2.5); bub.scale.setScalar(r * wpp * bubOn * (1 + Math.sin(T * 3) * 0.03)); bubIn.rotation.z = Math.sin(T * 5) * 0.12; }
+}
+function hint() { // うごかしかたの おてほん
+  let a = null, b = null; if (st === 'need' && !held && !ptr.down) { if (mode === 'care' && need && !need.done && idle > 3.4) { const t = tray.find(t => t.kind === TOOL[need.type]); if (t) { a = home(t.n); b = needTarget(); } } if (mode === 'face' && fs && idle > 3.4 && tray.length) { a = home(2); b = partTarget(); } if (mode === 'ride' && rd && rd.wait && idle > 1.6) { const q = rd.wait.two.find(q => q.state === 'wait'); if (q) { b = a = px(q.g.position.clone().add(V3(0, 0.8, 0))); } } }
+  if (!a || !b) { handEl.style.opacity = 0; return; } const c = (T % 2.2) / 2.2, k = smooth(clamp((c - 0.15) / 0.55, 0, 1)), tap = a === b ? Math.abs(Math.sin(T * 5)) * 12 : 0; handEl.style.opacity = a === b ? 1 : c < 0.05 || c > 0.9 ? 0 : 1; const fz = handEl.offsetWidth; handEl.style.transform = `translate(${lerp(a[0], b[0], k) - fz * 0.45}px, ${lerp(a[1], b[1], k) + tap - 4}px)`;
+}
+function drawParts(dt) {
+  parts = parts.filter(p => (p.t += dt) < p.life && p.y > -0.3); for (const p of parts) { p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const k = 1 - p.t / p.life, s = p.s * Math.min(1, k * 2.2); if (p.k) confs.add(p.x, p.y, p.z, s, p.a + T * 6, p.a * 2 + T * 3, cc(p.c)); else balls.add(p.x, p.y, p.z, s, 0, 0, cc(p.c)); } balls.end(); confs.end();
+}
+let quality = Math.min(devicePixelRatio || 1, 2);
+function fit() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(quality); renderer.setSize(W, H, false); layout(); setCam(0, true); }
+addEventListener('resize', fit); layout(); fit(); newRound(true); next(); setCam(0, true);
+renderer.autoClear = false; const draw = () => { renderer.clear(); renderer.render(scene, camera); if (tray.length || bub.visible) { renderer.clearDepth(); renderer.render(front, camera); } };
+let last = 0, slow = 0;
+function loop(now) {
+  const raw = (now - last) / 1000; last = now; let dt = clamp(raw, 0, 0.05); if (!(SHELL && SHELL.paused && SHELL.paused())) { while (dt > 0) { step(Math.min(dt, 1 / 40)); dt -= 1 / 40; } draw(); }
+  if (raw > 0.03 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.4); if (slow > 70 && quality > 1) { slow = 0; quality = Math.max(1, quality - 0.5); fit(); } // おもい きかいでは すこし あらく かく
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__nori = { step, draw, begin, jump, cars, px, facePt, wp, home, needTarget, partTarget, bags: (a) => { firstNeed = false; bagN = a; }, get S() { return { T, mode, st, id: car && car.id, need: need && need.type, left: need && need.pts.filter(p => p.hp > 0).length, npts: need && need.pts.length, done: need && need.done, fs: fs && fs.step, rd: rd && { x: rd.x, wait: !!rd.wait, pass: rd.pass.length, eat: rd.eat }, plan: plan.map(p => p.join(':')), tr, mood: car && car.mood, tools: TOOLS }; } }; // テスト用
+</script>
+</body>
+</html>
