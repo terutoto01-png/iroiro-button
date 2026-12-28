@@ -393,6 +393,8 @@ function onRole(role, info) {
       mapChanged();
     } else if (!old || old.id !== id || old.ko !== net.ko) { devs = new Map(); plan = null; synced = false; samples = []; }
     for (const d of [0, 150, 350, 700]) setTimeout(ask, d);
+    // ひとりで あそんで いた ところへ きた 人が host に なっても、いまの あそびを つづける
+    if (!old && !host && mode) { const m = mode; setTimeout(() => { if (net && !net.host && mode !== m) chooseMode(m); }, 1200); }
   }
   if (peerMap && !(net && net.ids.includes(peerMap))) peerMap = '';
   if (!net) { setMapping(false); if (mode) Games.start(mode); }
