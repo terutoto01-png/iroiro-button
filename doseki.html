@@ -1113,7 +1113,7 @@ function loadAll(o) {
   vehicles.forEach((v, i) => { const d = o.cars[i]; for (const k of VK) v[k] = d[k]; v.act = v.stops[d.act] || null; v.g.position.fromArray(d.p); v.g.rotation.y = d.ry; v.load = d.load.map(r => r === 1 ? 1 : rockI(r)); v.box = cargoI(d.box); });
 }
 if (Lock.on) Lock.start({
-  move: 7, keyed: true, snap: snapAll, load: loadAll, tick: netTick, limit: () => 3600, ups: () => vehicles.flatMap((v, i) => v.held && v.by ? [[8, v.by, i]] : []),
+  move: 7, keyed: true, snap: snapAll, load: loadAll, tick: netTick, limit: () => 3600, ups: () => vehicles.flatMap((v, i) => v.held && v.by ? [[8, v.by, i]] : []), down: () => mine.size > 0,
   sum: () => vehicles.reduce((a, v) => a + v.g.position.x + v.g.position.z * 3 + v.load.length, 0) + mtCount() + heap.length * 5 + SITE.b * 7 + SITE.c * 11 + PRESS.n * 13 + PLANT.n * 17 + SAND.n * 19,
 });
 

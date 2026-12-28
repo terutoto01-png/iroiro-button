@@ -18,6 +18,7 @@
 //   limit()       とちゅうから きた 人が はやおくりする コマの かずの うえげん。こえたら snap から はじめなおす
 //   ready(end)    つぎの くぎりに うつって よいか（end = いまの きろくを ぜんぶ なぞった）
 //   move, keyed   「うごかす」の しゅるい。つづいたら さいごの 1つだけ おくる（keyed なら 1つめの すうじが おなじ ものだけ）
+//   down()        じぶんの ゆびが いま なにかを もって いるか
 //   ups()         いま おして いる 人の「はなす」できごと [[しゅるい, だれ, …], …]（いなく なった 人の ぶんを 親が はなす）
 // }); まいフレーム Lock.frame(びょう) → すすんだ コマの かず。ゆびは Lock.put([しゅるい, すうじ…])。
 
@@ -155,8 +156,11 @@ const Lock = (() => {
   }
   // おなじ 人の つづいた「うごかす」は さいごの 1つに
   const compact = (l) => l.filter((e, i) => { const q = l[i + 1]; return !(q && e[0] === pg.move && q[0] === e[0] && (!pg.keyed || q[2] === e[2])); });
+  // 親が かわる ときに「はなす」が とどかないと、はなした ものが もった ままに なる → もう いちど おくる
+  let upAt = 0, upN = 0;
+  function reUp() { const T = now(); if (T - upAt < 700) return; upAt = T; const l = pg.down() ? [] : pg.ups().filter(e => e[1] === L.me); upN = l.length ? upN + 1 : 0; if (upN > 1) { upN = 0; for (const e of l) L.put([e[0], ...e.slice(2)]); } }
   L.frame = (dt) => {
-    if (!ep) return 0; if (follow) return followFrame(dt);
+    if (!ep) return 0; reUp(); if (follow) return followFrame(dt);
     if (role === 'oya') { hello(); if (next) { follow = true; queue = []; next.now = true; return followFrame(dt); } } // きろくが とどくまでは ひとりで うごく
     if (dt > 0.09 && now() - ranAt > 3000) bornAt = now(); ranAt = now(); // ながく とまって いた 親は、そのあいだに かわった 親に ゆずる
     return lead(dt);
@@ -216,6 +220,6 @@ const Lock = (() => {
     // テスト用: いまの くぎりを はじめから k コマ なぞりなおす（fn は 1コマごとに よぶ）
     replay: { value: (k, fn) => { L.ff = true; const at = ep.at, log = ep.log; play(ep.str); ep.at = 0; while (n < k) { run1(); if (fn) fn(rs); } L.ff = false; ep.at = at ?? 0; } },
   });
-  L.start = (page) => { pg = { limit: () => 18000, ups: () => [], ready: (end) => end, ...page }; bornAt = ranAt = now(); L.begin(); Multi.duo(PAGE_NAME, { swap: false, onMsg, onRole }); };
+  L.start = (page) => { pg = { limit: () => 18000, ups: () => [], down: () => true, ready: (end) => end, ...page }; bornAt = ranAt = now(); L.begin(); Multi.duo(PAGE_NAME, { swap: false, onMsg, onRole }); };
   return L;
 })();

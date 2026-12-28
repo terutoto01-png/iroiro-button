@@ -468,7 +468,7 @@ if (Lock.on) Lock.start({
     home.guest = !Lock.lead || home.guest; Object.assign(home, o.home); home.key = o.key; home.cnt = 0; for (const k in o.keep) K0[k].set(o.keep[k]);
     for (const s of scenes) { delete s.gT; delete s.dT; } if (!Lock.ff && leaving) Sfx.tone(300, 0.3, 'sine', 0.15, 0, 800); leaving = false; holds = []; P.r = null; show(o.i);
   },
-  tick: netTick, ready: (end) => leaving ? performance.now() - goAt > 400 : end, limit: () => ci === TOWN ? 1200 : 18000, ups: () => holds.map(h => [3, h.u]),
+  tick: netTick, ready: (end) => leaving ? performance.now() - goAt > 400 : end, limit: () => ci === TOWN ? 1200 : 18000, ups: () => holds.map(h => [3, h.u]), down: () => !!me,
   sum: () => { let s = ci + holds.length * 7; const add = (v) => { if (typeof v === 'number') s += v; else if (v && typeof v === 'object') for (const q of Object.values(v)) add(q); }; add(cur.info && cur.info()); return s; },
 });
 function netFrame(dt) {
