@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b9a">
-<title>つながる でんしゃ</title>
+<title>つながる がめん</title>
 <link rel="stylesheet" href="common.css?v=40">
 <style>
   html, body { background: #9fdc7c; touch-action: none; }
@@ -20,16 +20,26 @@
   #map.open { background: #42e695; }
   #map::after { content: ''; position: absolute; inset: -8px; }
   #map svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  body.mapping .corner { visibility: hidden; }
+  body.mapping .corner, body.game .corner { visibility: hidden; }
+  /* あそび えらび: ふだんは いまの あそびの まる 1つだけ。おすと ぜんぶ でる */
+  #games { position: fixed; left: calc(max(12px, var(--sal)) + 70px); top: max(8px, var(--sat)); z-index: 41; display: flex; gap: 10px; }
+  #games button { width: 48px; height: 48px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #fff3c4; font-size: 25px; line-height: 1; font-family: inherit; box-shadow: 0 3px 0 rgba(0,0,0,.22); touch-action: none; cursor: pointer; }
+  #games.open button { width: min(17vw, 76px); height: min(17vw, 76px); font-size: min(9vw, 40px); }
+  #games.open button.on { border-color: #ff8a00; }
+  #games:not(.open) button:not(.on) { display: none; }
+  @media (max-width: 600px) { #games.open { left: 12px; right: 12px; top: calc(max(12px, var(--sat)) + 102px); justify-content: center; } }
 </style>
 </head>
 <body>
 <canvas id="cv" class="full"></canvas>
 <div class="corner"><button id="btn" class="big-btn" aria-label="しゅっぱつ"><span class="emoji">🚃</span></button></div>
 <button id="map" aria-label="ならべかた" hidden><svg viewBox="0 0 58 52"><g fill="#ffd23f" stroke="#5a6472" stroke-width="3.5"><rect x="9" y="20" width="25" height="19" rx="4"/><rect x="38" y="9" width="12" height="19" rx="3" fill="#7fd0ff"/></g></svg></button>
+<div id="games"><button aria-label="でんしゃ">🚃</button><button aria-label="ボール">⚽</button><button aria-label="おばけ">👻</button><button aria-label="かいじゅう">🦖</button></div>
 <script src="common.js?v=23"></script>
 <script src="multi.js?v=26"></script>
+<script src="tsunagaru-games.js?v=1"></script>
 <script>
+// ひだりうえの まるい ボタンで あそびを えらぶ（みんな いっしょに かわる）。ボール・おばけ・かいじゅうは tsunagaru-games.js。
 // つながる でんしゃ: うえから みた ひろい はらっぱを、せんろを のばしながら 8ほうこうに はしる。
 //   タッチ … そこまで せんろが のびて でんしゃが くる ／ ゆびを はらう … その むき（8ほうこう）へ どこまでも
 //   まって いる どうぶつの ところへ いくと、しゃりょうが 1つ ふえて のって くる（ながい でんしゃは がめんを またぐ）
@@ -297,9 +307,9 @@ function hearGame(m) {
   cars = nc; waits = nw; party = m[1]; if (!(ring && m[3] === ring.look && headLook === ring.look)) headLook = m[2] % 4; ring = m[3] < 0 ? null : { look: m[3] % 4, x: m[4], y: m[5], t: m[6] };
 }
 const waitOn = (id) => waits.find(w => under(w.x, w.y) === id);
-let rest = now();
+let rest = now(), mode = 0;               // mode: 0 でんしゃ / 1 ボール / 2 おばけ / 3 かいじゅう
 function wander() { // host: だれも さわらない ときは じぶんで さんぽ
-  if (!isHost() || !plan || mapping || peerMap || grab) return;
+  if (!isHost() || mode || !plan || mapping || peerMap || grab) return;
   if (clock() < plan.end) { rest = now(); return; }
   if (now() - rest < 8) return;
   rest = now();
@@ -318,7 +328,7 @@ const tell = (i, m) => { if (net) Multi.send({ a: 'g', i, m }, 0); };
 const idNum = (id) => { const s = String(id).padEnd(6, '0'); return [parseInt(s.slice(0, 3), 36) || 0, parseInt(s.slice(3, 6), 36) || 0]; };
 const idOf = (a, b) => net.ids.find(i => { const n = idNum(i); return n[0] === a && n[1] === b; });
 const ask = () => tell(1, [now(), tag, W, H]);
-function tellMap() { const m = [custom ? 1 : 0]; for (const [id, r] of devs) m.push(...idNum(id), r.x, r.y, r.w, r.h); tell(3, m); }
+function tellMap() { const m = [(custom ? 1 : 0) + mode * 2]; for (const [id, r] of devs) m.push(...idNum(id), r.x, r.y, r.w, r.h); tell(3, m); }
 function tellPlan() {
   if (!plan) return;
   const m = [plan.id, plan.t0, plan.d0, plan.v0, plan.lay, plan.start[0], plan.start[1], plan.dirs.length];
@@ -331,7 +341,7 @@ function mapChanged() {
   if (!h || !rects().some(r => away(r, h.x, h.y) < GAP)) park(devs.get(net ? net.ko : ME) || rects()[0]);
   else if (!rects().some(r => inside(r, e[0] * G, e[1] * G, 20))) { const r = devs.get(under(h.x, h.y)); go(r.x + r.w / 2, r.y + r.h / 2); }
   const on = (o) => rects().some(r => inside(r, o.x, o.y, 40)); waits = waits.filter(on); if (ring && !on(ring)) ring = null;
-  saveMap(); tellMap(); tellPlan(); tellGame(); redraw();
+  saveMap(); tellMap(); tellPlan(); tellGame(); redraw(); if (mode) Games.start(mode);
 }
 function resized(id, w, h) { // host: がめんの おおきさ が とどいた
   if (!(w > 100 && h > 100)) return;
@@ -344,7 +354,7 @@ function resized(id, w, h) { // host: がめんの おおきさ が とどいた
 function onMsg(msg) {
   if (!net || msg.a !== 'g' || !Array.isArray(msg.m)) return;
   const m = msg.m, h = msg.from === net.ko;
-  if (msg.i === 1 && net.host) { tell(2, [m[0], m[1], now()]); if (net.ids.includes(msg.from)) resized(msg.from, m[2], m[3]); tellMap(); tellPlan(); tellGame(); }
+  if (msg.i === 1 && net.host) { tell(2, [m[0], m[1], now()]); if (net.ids.includes(msg.from)) resized(msg.from, m[2], m[3]); tellMap(); tellPlan(); tellGame(); Games.resend(); }
   else if (msg.i === 2 && h && m[1] === tag) {
     const t = now(), rtt = t - m[0]; if (rtt < 0 || rtt > 3) return;
     samples.push({ rtt, off: m[2] - (m[0] + t) / 2 }); if (samples.length > 8) samples.shift();
@@ -353,7 +363,7 @@ function onMsg(msg) {
   else if (msg.i === 3 && h) {
     const n = new Map(); for (let i = 1; i + 5 < m.length; i += 6) { const id = idOf(m[i], m[i + 1]); if (id) n.set(id, { x: m[i + 2], y: m[i + 3], w: m[i + 4], h: m[i + 5] }); }
     if (!n.has(net.id)) return;
-    const same = JSON.stringify([...n]) === JSON.stringify([...devs]); devs = n; custom = !!m[0]; if (!same) { saveMap(); redraw(); }
+    const same = JSON.stringify([...n]) === JSON.stringify([...devs]); devs = n; custom = !!(m[0] & 1); if (m[0] >> 1 !== mode) setMode(m[0] >> 1); if (!same) { saveMap(); redraw(); }
   }
   else if (msg.i === 4 && net.host) { go(m[0], m[1]); rest = now(); }
   else if (msg.i === 5 && h) {
@@ -362,6 +372,8 @@ function onMsg(msg) {
     if (dirs.length) setPlan(Object.assign(finish({ start: [m[5], m[6]], dirs, t0: m[1], d0: m[2], v0: m[3], id: m[0], lay: m[4] }), { far: true }));
   }
   else if (msg.i === 9 && h) hearGame(m);
+  else if (msg.i === 10 && net.host) chooseMode(m[0]);
+  else if (msg.i > 10 && msg.i < 17) Games.hear(msg.i, m, h);
   else if (msg.i === 6) toot();
   else if (msg.i === 7 && net.host) { const id = idOf(m[0], m[1]), r = id && devs.get(id); if (r) { r.x = m[2]; r.y = m[3]; custom = true; mapChanged(); } }
   else if (msg.i === 8) { if (m[0]) peerMap = msg.from; else if (peerMap === msg.from) peerMap = ''; }
@@ -383,10 +395,23 @@ function onRole(role, info) {
     for (const d of [0, 150, 350, 700]) setTimeout(ask, d);
   }
   if (peerMap && !(net && net.ids.includes(peerMap))) peerMap = '';
-  if (!net) setMapping(false);
+  if (!net) { setMapping(false); if (mode) Games.start(mode); }
   mapBtn.hidden = !net; redraw();
 }
 setInterval(() => { if (!document.hidden && net && !net.host) ask(); }, 2000);
+
+// ================= あそび えらび =================
+const gamesEl = document.getElementById('games'), gameBtns = [...gamesEl.children];
+function setMode(m) { // みんなの がめんで よばれる
+  mode = m; document.body.classList.toggle('game', !!m); gamesEl.classList.remove('open'); gameBtns.forEach((b, i) => b.classList.toggle('on', i === m));
+  grab = null; marks = []; sparks = []; puffs = []; rest = now(); Games.start(m); Sfx.chime();
+}
+function chooseMode(m) { if (!(m >= 0 && m < gameBtns.length)) return; if (!isHost()) { tell(10, [m]); return; } setMode(m); tellMap(); Games.resend(); }
+gameBtns.forEach((b, i) => { b.classList.toggle('on', i === 0); b.addEventListener('pointerdown', (e) => {
+  e.stopPropagation(); Sfx.pop(); if (mapping) setMapping(false);
+  if (!gamesEl.classList.contains('open')) { gamesEl.classList.add('open'); return; }
+  gamesEl.classList.remove('open'); if (i !== mode) chooseMode(i);
+}); });
 
 // ================= ゆび =================
 let touched = 0, hop = -9, marks = [], grab = null, mapping = false, peerMap = '';
@@ -400,12 +425,15 @@ btn.addEventListener('pointerdown', () => {
 });
 cv.addEventListener('pointerdown', (e) => {
   if (mapping) { mapDown(e); return; }
+  gamesEl.classList.remove('open');
+  if (mode) { Games.down(e); return; }
   if (grab || !me()) return;
   grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (err) {}
 });
-cv.addEventListener('pointermove', (e) => { if (mapping) mapMove(e); });
+cv.addEventListener('pointermove', (e) => { if (mapping) mapMove(e); else if (mode) Games.move(e); });
 cv.addEventListener('pointerup', (e) => {
   if (mapping) { mapUp(e); return; }
+  if (mode) { Games.up(e); return; }
   if (!grab || grab.id !== e.pointerId) return;
   const g = grab, dx = e.clientX - g.x, dy = e.clientY - g.y; grab = null; touched = now();
   if (!me() || !plan) return;
@@ -414,7 +442,7 @@ cv.addEventListener('pointerup', (e) => {
     marks.push({ x: e.clientX, y: e.clientY, t: now(), d }); Sfx.tone(420, 0.25, 'sine', 0.2, 0, 1000); wantDir(d);
   } else { marks.push({ x: g.x, y: g.y, t: now(), d: -1 }); Sfx.pop(); const x = g.x + me().x, y = g.y + me().y, w = waits.find(o => Math.hypot(o.x - x, o.y - 16 - y) < 62); if (w) want(w.x, w.y); else want(x, y); }
 });
-cv.addEventListener('pointercancel', () => { grab = null; if (drag) drag = null; });
+cv.addEventListener('pointercancel', (e) => { if (mode) Games.up(e, true); grab = null; if (drag) drag = null; });
 
 // ---- ならべかたの ちず: がめんの えを ゆびで うごかして、ほんものと おなじ ならびに する ----
 let drag = null;
@@ -570,6 +598,15 @@ function drawTrain(d, going) {
   }
   return seen / (n + 1);
 }
+function drawSparks(t, dt) {
+  sparks = sparks.filter(p => t - p.t < 0.9);
+  for (const p of sparks) { p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = 1 - (t - p.t) / 0.9; ctx.fillStyle = p.c; ctx.fillRect(p.x - 5, p.y - 5, 10, 10); } ctx.globalAlpha = 1;
+}
+function confetti(t) { // かみふぶき（ぜんぶの がめんに）
+  for (let i = 0; i < 46; i++) {
+    const f = (t * (0.16 + hash(i) * 0.14) + hash(i + 99)) % 1, x = hash(i + 200) * W + Math.sin(t * 2 + i) * 22; ctx.save(); ctx.translate(x, f * (H + 40) - 20); ctx.rotate(t * 3 + i); ctx.fillStyle = RAIN[i % 6]; ctx.fillRect(-7, -4, 14, 8); ctx.restore();
+  }
+}
 function drawRing() {
   if (!ring) return;
   const t = now(), u = clamp((clock() - ring.t) / 0.5, 0, 1); if (u <= 0) return;
@@ -613,7 +650,12 @@ function frame() {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(back, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const v = me();
-  if (v && plan && synced) {
+  if (mode) {
+    if (v && synced) {
+      const q = Games.shaking * 9; ctx.save(); ctx.translate(-v.x + Math.sin(t * 90) * q, -v.y + Math.cos(t * 77) * q);
+      if (mode !== 1) drawThings(-1e9, -1e9, dt); Games.frame(t, dt); drawSparks(t, dt); ctx.restore(); Games.overlay(t);
+    }
+  } else if (v && plan && synced) {
     const k = clock(), [d, sp] = motion(plan, k), going = k < plan.end, tail = d - trainLen() - 16;
     const front = plan.R < 0.5 ? plan.curve.len : Math.min(plan.curve.len, plan.lay + 40 + Math.max(0, k - plan.t0) * 1100); // せんろは しゅるしゅる のびる
     if (isHost()) game();
@@ -624,12 +666,9 @@ function frame() {
     if (sp > 40 && t - puffT > 0.22) { puffT = t; puffs.push({ x: h.x, y: h.y - 10, t, c: party ? pick(RAIN) : ['#fff', '#ffb3cf', '#c9f0a0', '#ffe66b'][headLook] }); }
     puffs = puffs.filter(p => t - p.t < 1.1);
     for (const p of puffs) { const u = (t - p.t) / 1.1; ctx.globalAlpha = 0.75 * (1 - u); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y - u * 34, 7 + u * 15, 0, 7); ctx.fill(); }
-    sparks = sparks.filter(p => t - p.t < 0.9);
-    for (const p of sparks) { p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = 1 - (t - p.t) / 0.9; ctx.fillStyle = p.c; ctx.fillRect(p.x - 5, p.y - 5, 10, 10); } ctx.globalAlpha = 1;
+    drawSparks(t, dt);
     ctx.restore();
-    if (party && clock() < party + PARTY) for (let i = 0; i < 46; i++) { // かみふぶき（ぜんぶの がめんに）
-      const f = (t * (0.16 + hash(i) * 0.14) + hash(i + 99)) % 1, x = hash(i + 200) * W + Math.sin(t * 2 + i) * 22; ctx.save(); ctx.translate(x, f * (H + 40) - 20); ctx.rotate(t * 3 + i); ctx.fillStyle = RAIN[i % 6]; ctx.fillRect(-7, -4, 14, 8); ctx.restore();
-    }
+    if (party && clock() < party + PARTY) confetti(t);
     // おとは でんしゃが みえて いる がめんから だけ → おとも となりへ うつって いく
     if (plan.id !== lastId) { lastId = plan.id; lastD = d; }
     if (going && Math.floor(d / 105) !== Math.floor(lastD / 105) && seenCars) { Sfx.noise(0.07, 0.42 * seenCars, 330); Sfx.noise(0.07, 0.34 * seenCars, 260, 0.1); }
