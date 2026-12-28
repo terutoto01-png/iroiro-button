@@ -24,22 +24,24 @@
   /* あそび えらび: ふだんは いまの あそびの まる 1つだけ。おすと ぜんぶ でる */
   #games { position: fixed; left: calc(max(12px, var(--sal)) + 70px); top: max(8px, var(--sat)); z-index: 41; display: flex; gap: 10px; }
   #games button { width: 48px; height: 48px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #fff3c4; font-size: 25px; line-height: 1; font-family: inherit; box-shadow: 0 3px 0 rgba(0,0,0,.22); touch-action: none; cursor: pointer; }
-  #games.open button { width: min(17vw, 76px); height: min(17vw, 76px); font-size: min(9vw, 40px); }
+  #games.open button { width: min(16vw, 76px); height: min(16vw, 76px); font-size: min(8.5vw, 40px); }
+  #games svg { width: 1.15em; height: 1.15em; vertical-align: middle; pointer-events: none; }
   #games.open button.on { border-color: #ff8a00; }
   #games:not(.open) button:not(.on) { display: none; }
-  @media (max-width: 600px) { #games.open { left: 12px; right: 12px; top: calc(max(12px, var(--sat)) + 102px); justify-content: center; } }
+  @media (max-width: 600px) { #games.open { gap: 7px; left: 12px; right: 12px; top: calc(max(12px, var(--sat)) + 102px); justify-content: center; } }
 </style>
 </head>
 <body>
 <canvas id="cv" class="full"></canvas>
 <div class="corner"><button id="btn" class="big-btn" aria-label="しゅっぱつ"><span class="emoji">🚃</span></button></div>
 <button id="map" aria-label="ならべかた" hidden><svg viewBox="0 0 58 52"><g fill="#ffd23f" stroke="#5a6472" stroke-width="3.5"><rect x="9" y="20" width="25" height="19" rx="4"/><rect x="38" y="9" width="12" height="19" rx="3" fill="#7fd0ff"/></g></svg></button>
-<div id="games"><button aria-label="でんしゃ">🚃</button><button aria-label="ボール">⚽</button><button aria-label="おばけ">👻</button><button aria-label="かいじゅう">🦖</button></div>
+<div id="games"><button aria-label="でんしゃ">🚃</button><button aria-label="ボール">⚽</button><button aria-label="おばけ">👻</button><button aria-label="かいじゅう">🦖</button><button aria-label="さがしっこ"><svg viewBox="0 0 40 40"><path d="M24 24l10 10" stroke="#8a5a34" stroke-width="7" stroke-linecap="round"/><circle cx="17" cy="17" r="11" fill="#c9efff" stroke="#5a6472" stroke-width="4.5"/><path d="M11 15a7 7 0 0 1 5-5" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg></button></div>
 <script src="common.js?v=23"></script>
 <script src="multi.js?v=26"></script>
+<script src="tsunagaru-animals.js?v=1"></script>
 <script src="tsunagaru-games.js?v=1"></script>
 <script>
-// ひだりうえの まるい ボタンで あそびを えらぶ（みんな いっしょに かわる）。ボール・おばけ・かいじゅうは tsunagaru-games.js。
+// ひだりうえの まるい ボタンで あそびを えらぶ（みんな いっしょに かわる）。ボール・おばけ・かいじゅう・さがしっこは tsunagaru-games.js。
 // つながる でんしゃ: うえから みた ひろい はらっぱを、せんろを のばしながら 8ほうこうに はしる。
 //   タッチ … そこまで せんろが のびて でんしゃが くる ／ ゆびを はらう … その むき（8ほうこう）へ どこまでも
 //   まって いる どうぶつの ところへ いくと、しゃりょうが 1つ ふえて のって くる（ながい でんしゃは がめんを またぐ）
@@ -60,7 +62,7 @@ const STEP = 70, BASE = 3, FULL = 13;      // しゃりょうの かんかく・
 const KEEP = (FULL + 1) * STEP + 90;       // とおりすぎた せんろを おぼえて おく ながさ（しゃりょうが ふえても たりる ように）
 const SAFE = 50;                           // いきさきは がめんの はしから これだけ なか
 const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1]; // みぎ から とけいまわり
-const ANIMALS = ['🐰', '🐻', '🐥', '🐶', '🐱', '🐼', '🐸', '🦊', '🐧', '🐷', '🦁', '🐨'];
+const ANIMALS = Array.from({ length: 12 }, (_, i) => i); // えは tsunagaru-animals.js
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000;
 const hash = (n) => { let t = Math.imul(n | 0, 0x9E3779B1) ^ 0x5bd1e995; t = Math.imul(t ^ (t >>> 15), 0x85ebca6b); t ^= t >>> 13; return (t >>> 0) / 4294967296; };
 const hash2 = (a, b, k) => hash(Math.imul(a, 7919) + Math.imul(b, 104729) + k * 131);
@@ -307,7 +309,7 @@ function hearGame(m) {
   cars = nc; waits = nw; party = m[1]; if (!(ring && m[3] === ring.look && headLook === ring.look)) headLook = m[2] % 4; ring = m[3] < 0 ? null : { look: m[3] % 4, x: m[4], y: m[5], t: m[6] };
 }
 const waitOn = (id) => waits.find(w => under(w.x, w.y) === id);
-let rest = now(), mode = 0;               // mode: 0 でんしゃ / 1 ボール / 2 おばけ / 3 かいじゅう
+let rest = now(), mode = 0;               // mode: 0 でんしゃ / 1 ボール / 2 おばけ / 3 かいじゅう / 4 さがしっこ
 function wander() { // host: だれも さわらない ときは じぶんで さんぽ
   if (!isHost() || mode || !plan || mapping || peerMap || grab) return;
   if (clock() < plan.end) { rest = now(); return; }
@@ -527,7 +529,7 @@ function drawThings(front, tail, dt) {
     ctx.fillStyle = 'rgba(40,90,30,.22)'; ctx.beginPath(); ctx.ellipse(3, 3, 24, 10, 0, 0, 7); ctx.fill();
     if (o.k === 0) { const g = 0.8 + o.r * 0.45; ctx.scale(g, g); ctx.fillStyle = '#9a6b43'; ctx.fillRect(-4, -20, 8, 23); ctx.fillStyle = o.r < 0.5 ? '#46a653' : '#3a9460'; for (const [a, b, r] of [[-12, -28, 15], [12, -28, 15], [0, -42, 17]]) { ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill(); } }
     else if (o.k === 1) { ctx.fillStyle = '#fff6e3'; ctx.fillRect(-24, -30, 48, 32); ctx.fillStyle = ['#e8685a', '#4d8fd6', '#f0a040'][Math.floor(o.r * 3)]; ctx.beginPath(); ctx.moveTo(-31, -28); ctx.lineTo(0, -56); ctx.lineTo(31, -28); ctx.fill(); ctx.fillStyle = '#9a6b43'; ctx.fillRect(-6, -16, 12, 18); }
-    else drawEmoji(ctx, ['🐄', '🐑', '🐔'][Math.floor(o.r * 3)], 0, -14, 34);
+    else drawAnimal(ctx, 12 + Math.floor(o.r * 3), 0, -14, 44);
     ctx.restore();
   }
 }
@@ -576,7 +578,7 @@ function drawTrain(d, going) {
   // おりた どうぶつ: ぴょんと とんで きえる
   if (party) for (let i = n; i < cars.length; i++) {
     const u = (k - party - PARTY - (cars.length - 1 - i) * OFFGAP) / 0.9, p = onCurve(c, d - (i + 1) * STEP - 30); if (u < 0 || u > 1) continue;
-    const s = i % 2 ? 1 : -1; ctx.globalAlpha = 1 - u * u; drawEmoji(ctx, ANIMALS[cars[i].e], p.x + s * u * 90, p.y - Math.sin(u * Math.PI) * 80 + u * 20, 38); ctx.globalAlpha = 1;
+    const s = i % 2 ? 1 : -1; ctx.globalAlpha = 1 - u * u; drawAnimal(ctx, cars[i].e, p.x + s * u * 90, p.y - Math.sin(u * Math.PI) * 80 + u * 20, 34, true); ctx.globalAlpha = 1;
   }
   let seen = 0;
   for (let i = n; i >= 0; i--) {
@@ -595,7 +597,7 @@ function drawTrain(d, going) {
     ctx.scale(z, z); body(i, look, going); ctx.restore();
     if (i) { // どうぶつは いつも うえむき。のる ときは まって いた ところから とんで くる
       const j = Math.max(0, Math.sin(clamp((t - hop - i * 0.06) / 0.4, 0, 1) * Math.PI)) * 14 + (party ? Math.abs(Math.sin(t * 7 + i)) * 11 : 0), w = 1 - u;
-      drawEmoji(ctx, ANIMALS[car.e], x + (car.x - x) * w, y - 7 - j + (car.y - 16 - y) * w - Math.sin(u * Math.PI) * 60, 36);
+      drawAnimal(ctx, car.e, x + (car.x - x) * w, y - 5 - j + (car.y - 16 - y) * w - Math.sin(u * Math.PI) * 60, 33, !!party || j > 0 || u < 1);
     }
   }
   return seen / (n + 1);
@@ -625,7 +627,7 @@ function drawWaits() {
     const j = Math.abs(Math.sin(t * 4 + w.id)) * 13;
     ctx.save(); ctx.translate(w.x, w.y); ctx.scale(u, u);
     ctx.fillStyle = '#b98a55'; ctx.beginPath(); ctx.ellipse(0, 9, 34, 15, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#e6bf8a'; ctx.beginPath(); ctx.ellipse(0, 5, 34, 15, 0, 0, 7); ctx.fill();
-    drawEmoji(ctx, ANIMALS[w.e], 0, -16 - j, 48);
+    drawAnimal(ctx, w.e, 0, -14 - j, 44, j > 7);
     ctx.fillStyle = '#fff'; rr(ctx, 16, -78, 44, 32, 12); ctx.fill(); ctx.beginPath(); ctx.moveTo(22, -50); ctx.lineTo(16, -38); ctx.lineTo(34, -48); ctx.fill(); drawEmoji(ctx, '🚃', 38, -62, 23);
     ctx.restore();
   }
@@ -655,7 +657,7 @@ function frame() {
   if (mode) {
     if (v && synced) {
       const q = Games.shaking * 9; ctx.save(); ctx.translate(-v.x + Math.sin(t * 90) * q, -v.y + Math.cos(t * 77) * q);
-      if (mode !== 1) drawThings(-1e9, -1e9, dt); Games.frame(t, dt); drawSparks(t, dt); ctx.restore(); Games.overlay(t);
+      if (mode !== 1 && mode !== 4) drawThings(-1e9, -1e9, dt); Games.frame(t, dt); drawSparks(t, dt); ctx.restore(); Games.overlay(t);
     }
   } else if (v && plan && synced) {
     const k = clock(), [d, sp] = motion(plan, k), going = k < plan.end, tail = d - trainLen() - 16;

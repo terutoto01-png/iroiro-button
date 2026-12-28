@@ -2,6 +2,7 @@
 //   1 ⚽ はじいて ドカン … ゆびで ボールを はじいて、はこや つぼを こわす。ボールは となりの がめんへ とんで いく
 //   2 👻 おばけ まてまて … タッチすると 2つに わかれて、べつの がめんへ にげる。ちいさいのを タッチすると ほしに なる
 //   3 🦖 かいじゅうに パイ … ゆびで ひっぱって はなすと パイが とぶ。かいじゅうは べちゃっと なげかえす（ゆびで こすって ふく）
+//   4 🔍 さがしっこ … うえの カードと おなじ こを、ぜんぶの がめんの ひとごみから さがす。5ひき みつけたら おまつり
 //
 // しくみ: host が ぜんぶ うごかして、1びょうに 20かい いち（snaps）を おくる。
 //   みんな（host も）すこし まえ（DELAY）の いちを かくので、がめんの さかいめで ずれない。
@@ -60,6 +61,7 @@ const Games = (() => {
       for (const r of l) for (let i = 0, t = 0; i < per && t < 60; t++) { const [x, y] = inRect(r, 55); if ([...items, ...ents].some(o => Math.hypot(o.x - x, o.y - y) < 92)) continue; items.push({ x, y, k: Math.floor(R() * 4) * 16 + Math.floor(R() * ANIMALS.length) }); i++; }
     } else if (mode === 2) {
       const n = clamp(l.length, 1, 3); for (let i = 0; i < n; i++) { const r = l[i % l.length]; ents.push({ id: nid++, x: r.x + r.w / 2, y: r.y + r.h / 2, vx: rnd(-150, 150), vy: rnd(-150, 150), a: 2, b: 0, h: 0 }); }
+    } else if (mode === 4) { items = [{ x: Math.floor(R() * 90000), y: round, k: 0 }]; // たね・なんかいめ・みつけた かず（ひとごみは たねから みんな おなじに つくる）
     } else {
       kind = (kind + 1) % 4; const r = pick(l); ents.push({ id: nid++, x: r.x + r.w / 2, y: r.y + r.h / 2, vx: 0, vy: 0, a: 0, b: kind }); goal = null; nextGoo = clock() + 5;
     }
@@ -89,7 +91,7 @@ const Games = (() => {
         if (slide(o, 34, dt)) o.h = Math.atan2(o.vy, o.vx);
       }
       if (!ents.length) victory();
-    } else {
+    } else if (mode === 3) {
       const o = ents[0]; if (!o) return;
       if (!goal || Math.hypot(goal[0] - o.x, goal[1] - o.y) < 20) { const h = under(o.x, o.y), l = [...devs.keys()].filter(i => i !== h); goal = inRect(devs.get(l.length && R() < 0.75 ? pick(l) : h), 90); }
       const d = Math.hypot(goal[0] - o.x, goal[1] - o.y) || 1, v = 95; o.vx = (goal[0] - o.x) / d * v; o.vy = (goal[1] - o.y) / d * v; o.x += o.vx * dt; o.y += o.vy * dt;
@@ -106,6 +108,7 @@ const Games = (() => {
   // さわった がめんから とどいた こと: 1 [id, vx, vy] ボール / 2 [id] おばけ
   function act(m) {
     if (win) return;
+    if (mode === 4) { if (m[0] === 4 && items[0] && m[1] === items[0].k) { items = [{ ...items[0], k: m[1] + 1 }]; if (items[0].k >= FIND) victory(); else sendItems(); } return; }
     const o = ents.find(e => e.id === m[1]); if (!o) return;
     if (mode === 1 && m[0] === 1) { o.vx = clamp(m[2], -1700, 1700); o.vy = clamp(m[3], -1700, 1700); }
     if (mode === 2 && m[0] === 2) {
@@ -142,6 +145,7 @@ const Games = (() => {
       const m = queue.shift(), l = []; for (let i = 3; i + 2 < m.length; i += 3) l.push({ x: m[i], y: m[i + 1], k: m[i + 2] });
       if (mode === 1) for (const o of shownItems) if (!l.some(n => n.x === o.x && n.y === o.y)) smash(o);
       if (m[2] && m[2] !== confettiAt) { confettiAt = m[2]; if (k - m[2] < 2) [0, 4, 7, 12, 7, 12, 16, 19].forEach((s, i) => Sfx.tone(392 * Math.pow(2, s / 12), 0.3, 'square', 0.08, 0.2 + i * 0.13)); }
+      if (mode === 4 && l[0]) { const o = shownItems[0]; if (o && o.x === l[0].x && l[0].k > o.k) foundFx(l[0].k - 1); if (!o || o.x !== l[0].x || o.k !== l[0].k) foundAt = now(); }
       shownItems = l;
     }
     while (snaps.length > 1 && snaps[1].t <= k) snaps.shift();
@@ -168,6 +172,7 @@ const Games = (() => {
     if (mode === 3) {
       if (goo.some(g => Math.hypot(g.x - e.clientX, g.y - e.clientY) < g.r)) { swipe = { id: e.pointerId, wipe: true }; wipe(e); return; }
       if (!aim) aim = { id: e.pointerId, x, y, tx: x, ty: y };
+    } else if (mode === 4) { lookAt(x, y);
     } else if (mode === 2) {
       const l = shown.filter(o => !o.gone && Math.hypot(o.x - x, o.y - y) < RAD[o.a] + 26).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
       if (l.length) { send([2, l[0].id]); } else { marks.push({ x: e.clientX, y: e.clientY, t: now(), d: -1 }); Sfx.tone(260, 0.1, 'sine', 0.15); }
@@ -206,6 +211,71 @@ const Games = (() => {
   const sT = {}; const snd = (key, gap, fn) => { const t = now(); if (t - (sT[key] || 0) < gap) return; sT[key] = t; fn(); };
   function splatFx(s) { const p = shotAt(s, clock()); if (!p) return; burst(p.x, p.y - p.z * 0.3, 14, 220); hitAt = now(); if (seen(p, 60)) { Sfx.noise(0.18, 0.5, 1000); Sfx.tone(330, 0.3, 'triangle', 0.25, 0, 660); } }
 
+  // ================= 🔍 さがしっこ =================
+  const FIND = 5, CLOTH = [['#ff5a4f', '#fff'], ['#3f9df0', '#fff'], ['#ffc928', '#ff8a2a'], ['#4fbf5b', '#e6ffd0'], ['#a56bf0', '#ffd9f7'], ['#ff8fb8', '#fff']];
+  let crowd = null, crowdKey = '', foundAt = 0, hops = new Map();
+  // かお e・ふく c・ぼうし h が ぜんぶ おなじ こは 1ぴき だけ。かいが すすむほど にた こが ふえる
+  function people() {
+    const o = shownItems[0]; if (!o) return null;
+    const key = o.x + '/' + o.y + '/' + rects().map(q => [q.x, q.y, q.w, q.h].join()).join(); if (key === crowdKey) return crowd;
+    crowdKey = key; hops = new Map(); let n = 0; const rr1 = () => hash(o.x * 977 + n++ * 13), ri = (m) => Math.min(m - 1, Math.floor(rr1() * m)), list = [];
+    rects().forEach((q, d) => {
+      const cols = Math.max(1, Math.floor((q.w - 40) / 77)), rows = Math.max(1, Math.floor((q.h - 130) / 86)), cw = (q.w - 40) / cols, ch = (q.h - 145) / rows;
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const x = 20 + (i + 0.5 + (j % 2 ? 0.16 : -0.16)) * cw + (rr1() - 0.5) * 16, y = 160 + j * ch + (rr1() - 0.5) * 18; if ((x < 95 && y > q.h - 85) || (y < 200 && Math.abs(x - (q.w < 620 ? 228 : q.w / 2)) < 78)) continue; // ちずの ボタンと カードの うしろ
+        list.push({ x: q.x + x, y: q.y + y, d, e: ri(12), c: ri(6), h: ri(5), p: rr1() * 6.283 });
+      }
+    });
+    const same = (a, b) => a.e === b.e && a.c === b.c && a.h === b.h, want = [];
+    for (let t = 0; t < 400 && want.length < Math.min(FIND, list.length); t++) { // つぎの こは なるべく べつの がめんに
+      const a = list[ri(list.length)]; if (want.includes(a) || want.some(w => same(w, a)) || (t < 200 && want.length && devs.size > 1 && want[want.length - 1].d === a.d)) continue; want.push(a);
+    }
+    const near = Math.min(0.55, 0.06 + (o.y - 1) * 0.12);
+    for (const a of list) { if (want.includes(a)) continue; if (rr1() < near && want.length) { const w = want[ri(want.length)], k = ri(3); if (k !== 0) a.e = w.e; if (k !== 1) a.c = w.c; if (k !== 2) a.h = w.h; } for (let t = 0; t < 40 && want.some(w => same(w, a)); t++) { a.e = ri(12); a.c = ri(6); } }
+    crowd = { list: list.sort((a, b) => a.y - b.y), want }; return crowd;
+  }
+  const sway = (a, k) => ({ x: a.x + Math.sin(k * 0.7 + a.p) * 7, y: a.y });
+  function lookAt(x, y) {
+    const g = people(), o = shownItems[0]; if (!g || !o || o.k >= FIND) return; const k = clock();
+    let b = null, bd = 48; for (const a of g.list) { const p = sway(a, k), d = Math.hypot(p.x - x, p.y - 6 - y); if (d < bd) { bd = d; b = a; } } if (!b) return;
+    if (b === g.want[o.k]) { send([4, o.k]); Sfx.pop(); } else { hops.set(b, now()); Sfx.tone(rnd(300, 420), 0.13, 'sine', 0.2, 0, 520); } // ちがう こは ぴょんと するだけ
+  }
+  function foundFx(i) {
+    const g = people(), a = g && g.want[i]; if (!a) return; hops.set(a, now()); burst(a.x, a.y - 20, 34, 300);
+    const v = seen(a) ? 1 : 0.5; [0, 4, 7, 12].forEach((s, j) => Sfx.tone(523 * Math.pow(2, s / 12), 0.35, 'triangle', 0.2 * v, j * 0.08));
+  }
+  function person(a, x, y, s, wave) {
+    const [c1, c2] = CLOTH[a.c]; ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    ctx.fillStyle = c1; for (const q of [-1, 1]) { ctx.save(); ctx.translate(q * 15, 15); ctx.rotate(q * (wave ? -2.4 + Math.sin(now() * 14) * 0.3 : -0.5)); rr(ctx, -5, 0, 10, 20, 5); ctx.fill(); ctx.restore(); }
+    ctx.fillStyle = '#5a6472'; rr(ctx, -12, 34, 9, 12, 4); ctx.fill(); rr(ctx, 3, 34, 9, 12, 4); ctx.fill();
+    ctx.fillStyle = c1; rr(ctx, -18, 8, 36, 31, 12); ctx.fill(); ctx.fillStyle = c2; ctx.fillRect(-17.5, 24, 35, 6);
+    drawAnimal(ctx, a.e, 0, -6, 40, wave);
+    if (a.h === 1) { ctx.fillStyle = '#ff5a8a'; ctx.beginPath(); ctx.moveTo(-14, -25); ctx.lineTo(0, -54); ctx.lineTo(14, -25); ctx.fill(); dot(0, -54, 5, '#ffe66b'); dot(-3, -34, 2.6, '#fff'); dot(5, -30, 2.6, '#fff'); }
+    else if (a.h === 2) { ctx.fillStyle = '#ffc928'; ctx.beginPath(); ctx.moveTo(-16, -23); ctx.lineTo(-19, -45); ctx.lineTo(-8, -35); ctx.lineTo(0, -48); ctx.lineTo(8, -35); ctx.lineTo(19, -45); ctx.lineTo(16, -23); ctx.fill(); dot(0, -30, 3.4, '#ff5a4f'); }
+    else if (a.h === 3) { ctx.fillStyle = '#2f7de0'; ctx.beginPath(); ctx.arc(0, -25, 18, Math.PI, 0); ctx.fill(); rr(ctx, -2, -29, 32, 7, 3.5); ctx.fill(); }
+    else if (a.h === 4) { for (let i = 0; i < 5; i++) dot(14 + Math.cos(i * 1.257) * 8, -27 + Math.sin(i * 1.257) * 8, 6, '#ff8fd0'); dot(14, -27, 5, '#ffe66b'); }
+    ctx.restore();
+  }
+  function drawCrowd(t) {
+    const g = people(), o = shownItems[0], k = clock(); if (!g) return; const idle = t - foundAt;
+    for (const a of g.list) {
+      if (!seen(a, 60)) continue; const p = sway(a, k), i = g.want.indexOf(a), done = i >= 0 && i < o.k, tgt = i === o.k;
+      const u = clamp((t - (hops.get(a) ?? -9)) / (done ? 1.6 : 0.45), 0, 1), hint = tgt && idle > 14 ? Math.max(0, Math.sin(t * 5)) * (idle > 26 ? 26 : 13) : 0; // みつからない ときは ぴょんぴょん して おしえる
+      const j = (u < 1 ? Math.abs(Math.sin(u * Math.PI * (done ? 4 : 1))) * (done ? 34 : 20) : Math.max(0, Math.sin(k * 3 + a.p * 3)) * 4) + hint + (o.k >= FIND ? Math.abs(Math.sin(t * 6 + a.p)) * 16 : 0);
+      oval(p.x, p.y + 45, 23, 8, 'rgba(40,70,30,.25)');
+      if (done) { ctx.globalAlpha = 0.8; dot(p.x, p.y + 2, 44, '#fff6b8'); ctx.globalAlpha = 1; }
+      person(a, p.x, p.y - j, done && u < 1 ? 1.35 : 1, (done && u < 1) || hint > 0);
+      if (done) drawEmoji(ctx, '⭐', p.x + 24, p.y - 34 - j, 24);
+    }
+  }
+  function drawCard(t) { // さがす こ の カード
+    const g = people(), o = shownItems[0]; if (!g) return; const a = g.want[Math.min(o.k, g.want.length - 1)], x = W < 620 ? 228 : W / 2, u = clamp((t - foundAt) / 0.35, 0, 1), z = 0.6 + 0.4 * u;
+    ctx.save(); ctx.translate(x, 64); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.2)'; rr(ctx, -60, -56, 120, 124, 22); ctx.fill(); ctx.fillStyle = '#fff'; rr(ctx, -60, -60, 120, 124, 22); ctx.fill(); ctx.strokeStyle = '#ff8a00'; ctx.lineWidth = 5; ctx.stroke();
+    if (o.k < FIND) person(a, 0, 0, 1.08, false); else drawEmoji(ctx, '🎉', 0, -4, 66);
+    for (let i = 0; i < FIND; i++) dot(-32 + i * 16, 55, 5, i < o.k ? '#ffb703' : '#dfe4ea'); ctx.restore();
+    if (o.k < FIND && t - foundAt > 26 && seen(a)) { ctx.strokeStyle = `rgba(255,214,60,${0.35 + 0.35 * Math.sin(t * 5)})`; ctx.lineWidth = 22; ctx.strokeRect(0, 0, W, H); } // この がめんに いるよ
+  }
+
   // ================= え =================
   const dot = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
   const oval = (x, y, a, b, c, rot = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, a, b, rot, 0, 7); ctx.fill(); };
@@ -215,7 +285,7 @@ const Games = (() => {
     if (k === 0) { box(-32, -32, 64, 62, 8, '#a8713d'); box(-32, -34, 64, 56, 8, '#d79a59'); ctx.strokeStyle = '#a8713d'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-26, -28); ctx.lineTo(26, 16); ctx.moveTo(26, -28); ctx.lineTo(-26, 16); ctx.stroke(); }
     else if (k === 1) { oval(0, 0, 33, 32, '#c4573c'); oval(0, -3, 32, 28, '#e67a58'); box(-18, -38, 36, 12, 5, '#c4573c'); ctx.fillStyle = '#ffe2b8'; ctx.fillRect(-30, -6, 60, 6); }
     else if (k === 2) { box(-32, -26, 64, 56, 8, '#d23f6e'); box(-32, -28, 64, 50, 8, '#ff6b98'); ctx.fillStyle = '#ffe66b'; ctx.fillRect(-6, -28, 12, 52); ctx.fillRect(-32, -8, 64, 11); oval(-11, -33, 12, 7, '#ffe66b', 0.4); oval(11, -33, 12, 7, '#ffe66b', -0.4); }
-    else { ctx.globalAlpha = 0.9; box(-32, -30, 64, 60, 10, '#5fb8e8'); box(-32, -32, 64, 52, 10, '#a9e3fb'); ctx.globalAlpha = 0.55; drawEmoji(ctx, ANIMALS[o.k % 16 % ANIMALS.length], 0, -6, 38); ctx.globalAlpha = 1; box(-25, -27, 14, 7, 3, '#fff'); }
+    else { ctx.globalAlpha = 0.9; box(-32, -30, 64, 60, 10, '#5fb8e8'); box(-32, -32, 64, 52, 10, '#a9e3fb'); ctx.globalAlpha = 0.55; drawAnimal(ctx, o.k % 16 % ANIMALS.length, 0, -3, 32); ctx.globalAlpha = 1; box(-25, -27, 14, 7, 3, '#fff'); }
     ctx.restore();
   }
   function drawBall(o, dt) {
@@ -266,7 +336,8 @@ const Games = (() => {
       ctx.fillStyle = 'rgba(24,22,78,.62)'; ctx.fillRect(v.x, v.y, W, H);
       const S = 150; ctx.fillStyle = '#fff6b8'; for (let j = Math.floor(v.y / S); j * S < v.y + H; j++) for (let i = Math.floor(v.x / S); i * S < v.x + W; i++) { ctx.globalAlpha = 0.45 + 0.4 * Math.sin(t * 2 + hash2(i, j, 51) * 9); ctx.beginPath(); ctx.arc((i + hash2(i, j, 52)) * S, (j + hash2(i, j, 53)) * S, 1.5 + hash2(i, j, 54) * 2.5, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
       for (const o of shown.slice().sort((a, b) => b.a - a.a)) if (seen(o, 150)) drawGhost(o);
-    } else {
+    } else if (mode === 4) drawCrowd(t);
+    else {
       for (const o of shown) if (seen(o, 260)) drawMonster(o);
       if (aim) { // ひっぱって ねらう
         const dx = aim.x - aim.tx, dy = aim.y - aim.ty; ctx.strokeStyle = '#8a5a34'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(aim.x - 24, aim.y); ctx.lineTo(aim.tx, aim.ty); ctx.lineTo(aim.x + 24, aim.y); ctx.stroke(); dot(aim.x - 24, aim.y, 9, '#8a5a34'); dot(aim.x + 24, aim.y, 9, '#8a5a34');
@@ -275,14 +346,15 @@ const Games = (() => {
       }
       for (const s of shots) { if (s.free || s.done) continue; const p = shotAt(s, k); if (!p) { if (k > s.t0 + s.T) { s.done = true; const q = { x: s.x + s.vx, y: s.y + s.vy }; burst(q.x, q.y, 8); if (seen(q)) Sfx.noise(0.12, 0.25, 800); } continue; } oval(p.x, p.y + 10, 24, 11, 'rgba(40,70,30,.25)'); drawPie(p.x, p.y - p.z * 0.5, s.k, 28 + p.z * 0.06); }
     }
-    for (const s of shots) if (s.free) { const u = (t - s.t0) / 1.1; if (u > 1) { s.done = true; continue; } ctx.globalAlpha = 1 - u * u; drawEmoji(ctx, ANIMALS[s.e % ANIMALS.length], s.x + s.s * u * 80, s.y - Math.sin(u * Math.PI) * 110, 46); ctx.globalAlpha = 1; } // はこから でた どうぶつ
+    for (const s of shots) if (s.free) { const u = (t - s.t0) / 1.1; if (u > 1) { s.done = true; continue; } ctx.globalAlpha = 1 - u * u; drawAnimal(ctx, s.e % ANIMALS.length, s.x + s.s * u * 80, s.y - Math.sin(u * Math.PI) * 110, 44, true); ctx.globalAlpha = 1; } // はこから でた どうぶつ
     shots = shots.filter(s => !s.done || (!s.free && k < s.t0 + 3));
   }
   function overlay(t) { // がめんの いち で かく もの
+    if (mode === 4) drawCard(t);
     for (const g of goo) { const u = clamp((t - g.t) / 0.15, 0, 1), r = g.r * u; ctx.globalAlpha = 0.93; dot(g.x, g.y, r, g.c); for (let i = 0; i < 9; i++) { const a = i * 0.698 + g.n; dot(g.x + Math.cos(a) * r * 0.95, g.y + Math.sin(a) * r * 0.95, r * (0.2 + 0.13 * (i % 3)), g.c); } ctx.fillStyle = g.c; rr(ctx, g.x - r * 0.3, g.y, r * 0.3, r * (1.2 + Math.min(0.7, (t - g.t) * 0.12)), r * 0.15); ctx.fill(); ctx.globalAlpha = 1; oval(g.x - r * 0.35, g.y - r * 0.4, r * 0.22, r * 0.12, 'rgba(255,255,255,.6)', -0.6); }
     goo = goo.filter(g => t - g.t < 14);
     if (confettiAt > 0 && clock() - DELAY < confettiAt + 4.5) confetti(t);
   }
   return { start, frame, overlay, down, move, up, hear, resend, get mode() { return mode; }, get shaking() { return Math.max(0, 0.25 - (now() - shake)) * 4; },
-    get debug() { return { ents, items, shown, shownItems, goo, win, round, areas, shots }; } };
+    get debug() { return { ents, items, shown, shownItems, goo, win, round, areas, shots, people, sway }; } };
 })();
