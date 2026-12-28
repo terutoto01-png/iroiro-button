@@ -39,7 +39,7 @@
 <script src="common.js?v=23"></script>
 <script src="multi.js?v=26"></script>
 <script src="tsunagaru-animals.js?v=1"></script>
-<script src="tsunagaru-games.js?v=1"></script>
+<script src="tsunagaru-games.js?v=2"></script>
 <script>
 // ひだりうえの まるい ボタンで あそびを えらぶ（みんな いっしょに かわる）。ボール・おばけ・かいじゅう・さがしっこは tsunagaru-games.js。
 // つながる でんしゃ: うえから みた ひろい はらっぱを、せんろを のばしながら 8ほうこうに はしる。
@@ -54,7 +54,8 @@
 //   ・devs: がめんごとの せかいの なかの しかく。けしきは せかいの いちで きまるので つぎめで つながる。
 //   ・plan: せんろ（ますめを 8ほうこうに つないだ もの）と「いつ どこを どの はやさで」。これだけで みんな おなじ いちを けいさんできる。
 //   ・host いがいは host の とけいとの ずれを はかって あわせる。
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), btn = document.getElementById('btn'), mapBtn = document.getElementById('map'), face = btn.querySelector('.emoji');
+const cv = document.getElementById('cv'), btn = document.getElementById('btn'), mapBtn = document.getElementById('map'), face = btn.querySelector('.emoji');
+let ctx = cv.getContext('2d');
 const GAP = 76;                            // がめんと がめんの あいだ（ふち）。でんしゃは ここで かくれる
 const G = 56;                              // せんろの ますめ
 const VMAX = 210, ACC = 170, LEAD = 0.3;   // はやさ・かそく・よていを かえられるように なる までの じかん
@@ -408,7 +409,7 @@ setInterval(() => { if (!document.hidden && net && !net.host) ask(); }, 2000);
 const gamesEl = document.getElementById('games'), gameBtns = [...gamesEl.children];
 function setMode(m) { // みんなの がめんで よばれる
   mode = m; document.body.classList.toggle('game', !!m); gamesEl.classList.remove('open'); gameBtns.forEach((b, i) => b.classList.toggle('on', i === m));
-  grab = null; marks = []; sparks = []; puffs = []; rest = now(); Games.start(m); Sfx.chime();
+  grab = null; marks = []; sparks = []; puffs = []; rest = now(); redraw(); Games.start(m); Sfx.chime();
 }
 function chooseMode(m) { if (!(m >= 0 && m < gameBtns.length)) return; if (!isHost()) { tell(10, [m]); return; } setMode(m); tellMap(); Games.resend(); }
 gameBtns.forEach((b, i) => { b.classList.toggle('on', i === 0); b.addEventListener('pointerdown', (e) => {
@@ -484,8 +485,9 @@ function drawMap() {
 // ================= けしき（せかいの いちで きまる） =================
 function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
 let back = null, things = [], shyPlan = null;
+let fine = 1;                              // えの こまかさ。おいつかない きかいでは すこし あらく する（watchSpeed）
 function redraw() {
-  dpr = Math.min(devicePixelRatio || 1, 2);
+  dpr = Math.min(devicePixelRatio || 1, 2) * fine;
   const cw = Math.floor(W * dpr), ch = Math.floor(H * dpr);
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   if (!back) back = document.createElement('canvas');
@@ -515,6 +517,9 @@ function redraw() {
   things = [];
   each(124, 70, (i, j) => { const h = hash2(i, j, 31); if (h < 0.62) things.push({ x: (i + 0.15 + hash2(i, j, 32) * 0.7) * 124, y: (j + 0.15 + hash2(i, j, 33) * 0.7) * 124, k: h < 0.38 ? 0 : h < 0.5 ? 1 : 2, r: hash2(i, j, 34), s: 1, dn: 0, up: 0 }); });
   things.sort((a, b) => a.y - b.y); shyPlan = null;
+  // でんしゃ いがいでは き・いえは うごかないので、はいけいに かきこんで おく（まいコマ かくと おもい）
+  if (mode === 2 || mode === 3) { const main = ctx; ctx = c; c.save(); c.translate(-v.x, -v.y); for (const o of things) drawThing(o); c.restore(); ctx = main; }
+  if (mode === 2) { c.fillStyle = 'rgba(24,22,78,.62)'; c.fillRect(0, 0, W, H); }
 }
 function drawThings(front, tail, dt) {
   if (shyPlan !== plan) { // あたらしい せんろに ふまれる もの を しらべる
@@ -524,6 +529,10 @@ function drawThings(front, tail, dt) {
   for (const o of things) {
     const hide = waits.some(w => Math.hypot(w.x - o.x, w.y - o.y + 10) < 70) || ring && Math.hypot(ring.x - o.x, ring.y - o.y + 10) < 88 || o.hit && front > o.hit[0] - 30 && tail < o.hit[1] + 20;
     o.s = clamp(o.s + (hide ? -dt * 5 : dt * 2.2), 0, 1); if (o.s <= 0) continue;
+    drawThing(o);
+  }
+}
+function drawThing(o) {
     const s = o.s < 1 ? o.s * (1 + 0.5 * Math.sin(o.s * Math.PI)) : 1;
     ctx.save(); ctx.translate(o.x, o.y); ctx.scale(s, s);
     ctx.fillStyle = 'rgba(40,90,30,.22)'; ctx.beginPath(); ctx.ellipse(3, 3, 24, 10, 0, 0, 7); ctx.fill();
@@ -531,7 +540,6 @@ function drawThings(front, tail, dt) {
     else if (o.k === 1) { ctx.fillStyle = '#fff6e3'; ctx.fillRect(-24, -30, 48, 32); ctx.fillStyle = ['#e8685a', '#4d8fd6', '#f0a040'][Math.floor(o.r * 3)]; ctx.beginPath(); ctx.moveTo(-31, -28); ctx.lineTo(0, -56); ctx.lineTo(31, -28); ctx.fill(); ctx.fillStyle = '#9a6b43'; ctx.fillRect(-6, -16, 12, 18); }
     else drawAnimal(ctx, 12 + Math.floor(o.r * 3), 0, -14, 44);
     ctx.restore();
-  }
 }
 function drawRails(a, b) { // せんろの a から b まで
   const c = plan.curve, v = me(), p = [];
@@ -645,8 +653,17 @@ function events(seen) {
   const o = party ? n - carsAt(k) : 0; if (o > hadOff && seen) Sfx.tone(900 - o * 40, 0.14, 'sine', 0.22, 0, 1300 - o * 40); hadOff = o;
 }
 let lastT = now(), lastD = 0, lastId = -1, wasGo = false, lastFace = '', puffT = 0;
+// コマの あいだが ながい（だいたい 45コマ/びょう みまん）が つづいたら、えを すこし あらく する。それで はやく ならなければ もどす
+const speed = { n: 0, sum: 0, before: 0, stop: false };
+function watchSpeed(gap) {
+  if (speed.stop || gap > 0.2 || document.hidden) { speed.n = speed.sum = 0; return; }
+  speed.sum += gap; if (++speed.n < 60) return;
+  const avg = speed.sum / speed.n; speed.n = speed.sum = 0;
+  if (speed.before) { if (avg > speed.before * 0.93) { fine = Math.min(1, fine / 0.8); speed.stop = true; redraw(); return; } speed.before = 0; }
+  if (avg > 0.022 && fine > 0.6) { speed.before = avg; fine *= 0.8; redraw(); }
+}
 function frame() {
-  const t = now(), dt = clamp(t - lastT, 0, 0.05); lastT = t;
+  const t = now(), dt = clamp(t - lastT, 0, 0.05); watchSpeed(t - lastT); lastT = t;
   if (innerWidth !== W || innerHeight !== H) {
     W = innerWidth; H = innerHeight;
     if (!net) { Object.assign(me(), { w: W, h: H }); plan = null; park(me()); } else if (net.host) resized(net.id, W, H); else ask();
@@ -657,7 +674,7 @@ function frame() {
   if (mode) {
     if (v && synced) {
       const q = Games.shaking * 9; ctx.save(); ctx.translate(-v.x + Math.sin(t * 90) * q, -v.y + Math.cos(t * 77) * q);
-      if (mode !== 1 && mode !== 4) drawThings(-1e9, -1e9, dt); Games.frame(t, dt); drawSparks(t, dt); ctx.restore(); Games.overlay(t);
+      Games.frame(t, dt); drawSparks(t, dt); ctx.restore(); Games.overlay(t);
     }
   } else if (v && plan && synced) {
     const k = clock(), [d, sp] = motion(plan, k), going = k < plan.end, tail = d - trainLen() - 16;

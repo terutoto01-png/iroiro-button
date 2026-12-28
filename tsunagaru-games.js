@@ -4,20 +4,22 @@
 //   3 🦖 かいじゅうに パイ … ゆびで ひっぱって はなすと パイが とぶ。かいじゅうは べちゃっと なげかえす（ゆびで こすって ふく）
 //   4 🔍 さがしっこ … うえの カードと おなじ こを、ぜんぶの がめんの ひとごみから さがす。5ひき みつけたら おまつり
 //
-// しくみ: host が ぜんぶ うごかして、1びょうに 20かい いち（snaps）を おくる。
-//   みんな（host も）すこし まえ（DELAY）の いちを かくので、がめんの さかいめで ずれない。
+// しくみ: host が ただしい うごきを きめて、1びょうに 15かい いちと はやさ（snapshot）を おくる。
+//   ほかの がめんも おなじ うごきを じぶんで けいさんして すすめ、とどいた ものとの ずれだけ なめらかに なおす。
+//   つうしんを またないので、さわった しゅんかんに うごく（まえは 0.15びょう まえの えを だして いて、つうしんが おくれると かたまった）。
 //   「あたったか」は さわった がめんが みえている いちで きめて host に つたえる（からぶりに みえない ように）。
 const Games = (() => {
-  const DELAY = 0.15, SNAP = 0.05;
-  let mode = 0, ents = [], items = [], snaps = [], sentAt = 0, win = 0, round = 0, nid = 1, kind = 0;
+  const SNAP = 1 / 15;
+  let mode = 0, ents = [], items = [], sentAt = 0, win = 0, round = 0, nid = 1, kind = 0;
   let shown = [], shownItems = [], queue = [], confettiAt = -99, shake = -9;   // いま みせて いる もの
+  let gone = new Map();                          // host より さきに こわした はこ・つかまえた おばけ
   let goo = [], shots = [], aim = null, swipe = null, nextGoo = 0, goal = null, hitAt = -9;
   const R = Math.random, rnd = (a, b) => a + R() * (b - a);
 
   // ---- うごける ところ: がめんの なか ＋ となりへの とおりみち（r = ものの はんけい） ----
   let areaKey = '', areaMemo = new Map();
+  function checkAreas() { let key = ''; for (const o of devs.values()) key += o.x + ',' + o.y + ',' + o.w + ',' + o.h + ';'; if (key !== areaKey) { areaKey = key; areaMemo = new Map(); } } // 1コマに 1かい だけ
   function areas(r) {
-    const key = JSON.stringify([...devs]); if (key !== areaKey) { areaKey = key; areaMemo = new Map(); }
     if (areaMemo.has(r)) return areaMemo.get(r);
     const l = rects(), out = l.map(o => [o.x + r, o.y + r, o.x + o.w - r, o.y + o.h - r]);
     for (const a of l) for (const b of l) {
@@ -32,7 +34,7 @@ const Games = (() => {
     }
     areaMemo.set(r, out); return out;
   }
-  const free = (x, y, r) => areas(r).some(a => x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3]);
+  const free = (x, y, r) => { for (const a of areas(r)) if (x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3]) return true; return false; };
   function slide(o, r, dt) { // うごいて、はしで はねかえる。はねたら true
     let hit = false; const n = Math.max(1, Math.ceil(Math.hypot(o.vx, o.vy) * dt / 14));
     if (!free(o.x, o.y, r)) { // そとに いたら いちばん ちかい ところへ
@@ -49,7 +51,7 @@ const Games = (() => {
 
   // ================= host: はじめる・うごかす =================
   function start(m) {
-    mode = m; ents = []; items = []; win = 0; snaps = []; queue = []; shown = []; shownItems = []; goo = []; shots = []; aim = swipe = null; confettiAt = -99;
+    mode = m; ents = []; items = []; win = 0; gone = new Map(); checkAreas(); queue = []; shown = []; shownItems = []; goo = []; shots = []; aim = swipe = null; confettiAt = -99;
     if (m && isHost() && devs.size) { round = 0; setup(); }
   }
   function setup() {
@@ -67,19 +69,33 @@ const Games = (() => {
     }
     sendItems(); snapshot();
   }
+  function roll(o, dt) { const f = Math.exp(-0.55 * dt); o.vx *= f; o.vy *= f; if (Math.hypot(o.vx, o.vy) < 12) o.vx = o.vy = 0; slide(o, 38, dt); }
+  function balls(l, dt) {
+    for (const o of l) roll(o, dt);
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { // ボールどうし
+      const a = l[i], b = l[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1; if (d > 76) continue;
+      const nx = dx / d, ny = dy / d, v = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny, p = (76 - d) / 2; a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
+      if (v > 0) { a.vx -= v * nx; a.vy -= v * ny; b.vx += v * nx; b.vy += v * ny; }
+    }
+  }
+  const drift = (o, dt) => { if (mode === 1) roll(o, dt); else if (mode === 2) slide(o, 34, dt); else { o.x += o.vx * dt; o.y += o.vy * dt; } };
+  const ahead = (o, sec) => { for (let t = clamp(sec, 0, 0.4); t > 0; t -= 1 / 60) drift(o, Math.min(t, 1 / 60)); };
+  function follow(dt) { // host で ない がめん: つぎの しらせまで じぶんで すすめる
+    const k = clock();
+    if (mode === 1) {
+      balls(ents, dt);
+      for (const o of ents) if (Math.hypot(o.vx, o.vy) > 60) shownItems = shownItems.filter(t => { if (Math.hypot(t.x - o.x, t.y - o.y) > 70) return true; o.vx *= 0.93; o.vy *= 0.93; gone.set(t.x + '/' + t.y, k); smash(t); return false; });
+    } else for (const o of ents) if (o.a !== 99) drift(o, dt);
+    const f = Math.exp(-9 * dt); for (const o of ents) { o.ex *= f; o.ey *= f; }
+  }
   const pies = () => Math.min(25, 8 + devs.size * 3);                      // たおすのに いる パイの かず（items は 25 まで）
   function victory() { win = clock(); sendItems(); }
   const RAD = [30, 44, 64];
   function step(dt) {
     const k = clock();
-    if (win) { if (k > win + 5) setup(); else if (mode === 1) for (const o of ents) { o.vx *= 1 - dt; o.vy *= 1 - dt; slide(o, 38, dt); } if (win && k - sentAt >= SNAP) snapshot(); return; }
+    if (win) { if (k > win + 5) setup(); else if (mode === 1) { balls(ents, dt); if (k - sentAt >= SNAP) snapshot(); } return; }
     if (mode === 1) {
-      for (const o of ents) { const f = Math.exp(-0.55 * dt); o.vx *= f; o.vy *= f; if (Math.hypot(o.vx, o.vy) < 12) o.vx = o.vy = 0; slide(o, 38, dt); }
-      for (let i = 0; i < ents.length; i++) for (let j = i + 1; j < ents.length; j++) { // ボールどうし
-        const a = ents[i], b = ents[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1; if (d > 76) continue;
-        const nx = dx / d, ny = dy / d, v = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny, p = (76 - d) / 2; a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
-        if (v > 0) { a.vx -= v * nx; a.vy -= v * ny; b.vx += v * nx; b.vy += v * ny; }
-      }
+      balls(ents, dt);
       const n = items.length;
       for (const o of ents) if (Math.hypot(o.vx, o.vy) > 60) items = items.filter(t => { if (Math.hypot(t.x - o.x, t.y - o.y) > 70) return true; o.vx *= 0.93; o.vy *= 0.93; return false; });
       if (items.length !== n) { if (items.length) sendItems(); else victory(); }
@@ -110,21 +126,38 @@ const Games = (() => {
     if (win) return;
     if (mode === 4) { if (m[0] === 4 && items[0] && m[1] === items[0].k) { items = [{ ...items[0], k: m[1] + 1 }]; if (items[0].k >= FIND) victory(); else sendItems(); } return; }
     const o = ents.find(e => e.id === m[1]); if (!o) return;
-    if (mode === 1 && m[0] === 1) { o.vx = clamp(m[2], -1700, 1700); o.vy = clamp(m[3], -1700, 1700); }
+    if (mode === 1 && m[0] === 1) { if (m.length > 6) { o.x = m[4]; o.y = m[5]; } o.vx = clamp(m[2], -1700, 1700); o.vy = clamp(m[3], -1700, 1700); if (m.length > 6) ahead(o, clock() - m[6]); snapshot(); } // とどくまでの ぶんも すすめる
     if (mode === 2 && m[0] === 2) {
       ents = ents.filter(e => e !== o);
       if (o.a > 0) { const a = R() * 6.283, k = clock(); for (const s of [0, 1]) { const h = a + s * Math.PI; ents.push({ id: nid++, x: o.x, y: o.y, vx: Math.cos(h) * 480, vy: Math.sin(h) * 480, h, a: o.a - 1, b: 1, t: k + 1.1 }); } }
       snapshot();
     }
   }
-  const send = (m) => { if (isHost()) act(m); else tell(12, m); };
+  const send = (m) => {
+    if (isHost()) { act(m); return; }
+    const o = ents.find(e => e.id === m[1]);
+    if (mode === 1 && o) { o.x += o.ex; o.y += o.ey; o.ex = o.ey = 0; o.vx = m[2]; o.vy = m[3]; o.own = clock(); m = [...m, Math.round(o.x), Math.round(o.y), o.own]; } // すぐ うごかす
+    if (mode === 2 && o) { gone.set(o.id, clock()); ents = ents.filter(e => e !== o); }
+    tell(12, m);
+  };
 
   // ================= つうしん =================
   function snapshot() {
-    sentAt = clock(); const m = [mode, sentAt]; for (const o of ents) m.push(o.id, Math.round(o.x), Math.round(o.y), o.a, o.b);
-    tell(11, m); hearSnap(m);
+    sentAt = clock(); if (!net) return;
+    const m = [mode, sentAt]; for (const o of ents) m.push(o.id, Math.round(o.x), Math.round(o.y), o.a, o.b, Math.round(o.vx), Math.round(o.vy)); tell(11, m);
   }
-  function hearSnap(m) { const s = { t: m[1], l: [] }; for (let i = 2; i + 4 < m.length; i += 5) s.l.push({ id: m[i], x: m[i + 1], y: m[i + 2], a: m[i + 3], b: m[i + 4] }); snaps.push(s); while (snaps.length > 30) snaps.shift(); }
+  function hearSnap(m) {
+    const k = clock(), lag = k - m[1], l = [];
+    for (let i = 2; i + 6 < m.length; i += 7) {
+      const q = { id: m[i], x: m[i + 1], y: m[i + 2], a: m[i + 3], b: m[i + 4], vx: m[i + 5], vy: m[i + 6], ex: 0, ey: 0 }, o = ents.find(e => e.id === q.id);
+      if (mode === 2 && k - (gone.get(q.id) ?? -9) < 0.8) continue;
+      if (o && o.own && k < o.own + 0.35) { l.push(o); continue; }       // いま じぶんで はじいた ばかり
+      if (q.a !== 99) ahead(q, lag);
+      if (o) { q.ex = o.x + o.ex - q.x; q.ey = o.y + o.ey - q.y; if (Math.hypot(q.ex, q.ey) > 420) q.ex = q.ey = 0; }
+      l.push(q);
+    }
+    ents = l;
+  }
   function sendItems() { const m = [mode, clock(), win]; for (const o of items) m.push(Math.round(o.x), Math.round(o.y), o.k); tell(13, m); queue.push(m); }
   function hear(i, m, fromHost) {
     if (i === 12) { if (isHost()) act(m); return; }
@@ -140,18 +173,16 @@ const Games = (() => {
 
   // ================= みせる ものを きめる =================
   function present() {
-    const k = clock() - DELAY;
-    while (queue.length && queue[0][1] <= k) {
-      const m = queue.shift(), l = []; for (let i = 3; i + 2 < m.length; i += 3) l.push({ x: m[i], y: m[i + 1], k: m[i + 2] });
+    const k = clock();
+    while (queue.length) {
+      const m = queue.shift(), l = []; for (let i = 3; i + 2 < m.length; i += 3) { const at = m[i] + '/' + m[i + 1]; if (mode === 1 && k - (gone.get(at) ?? -9) < 0.8) continue; l.push({ x: m[i], y: m[i + 1], k: m[i + 2] }); }
       if (mode === 1) for (const o of shownItems) if (!l.some(n => n.x === o.x && n.y === o.y)) smash(o);
       if (m[2] && m[2] !== confettiAt) { confettiAt = m[2]; if (k - m[2] < 2) [0, 4, 7, 12, 7, 12, 16, 19].forEach((s, i) => Sfx.tone(392 * Math.pow(2, s / 12), 0.3, 'square', 0.08, 0.2 + i * 0.13)); }
       if (mode === 4 && l[0]) { const o = shownItems[0]; if (o && o.x === l[0].x && l[0].k > o.k) foundFx(l[0].k - 1); if (!o || o.x !== l[0].x || o.k !== l[0].k) foundAt = now(); }
       shownItems = l;
     }
-    while (snaps.length > 1 && snaps[1].t <= k) snaps.shift();
-    const a = snaps[0], b = snaps[1]; if (!a) return;
-    const u = b ? clamp((k - a.t) / (b.t - a.t || 1), 0, 1) : 0, prev = shown;
-    shown = a.l.map(o => { const n = b && b.l.find(q => q.id === o.id), p = prev.find(q => q.id === o.id); return { ...o, x: n ? o.x + (n.x - o.x) * u : o.x, y: n ? o.y + (n.y - o.y) * u : o.y, r: p ? p.r : 0, dx: n ? n.x - o.x : 0, born: p ? p.born : now(), px: p ? p.x : o.x, py: p ? p.y : o.y }; });
+    const prev = shown;
+    shown = ents.map(o => { const p = prev.find(q => q.id === o.id), x = o.x + (o.ex || 0), y = o.y + (o.ey || 0); return { id: o.id, a: o.a, b: o.b, x, y, dx: o.vx * 0.05, r: p ? p.r : 0, born: p ? p.born : now(), px: p ? p.x : x, py: p ? p.y : y }; });
     if (mode === 2) for (const p of prev) if (!shown.some(o => o.id === p.id)) popGhost(p);
   }
   const seen = (o, m = 0) => inside(me(), o.x, o.y, -m);
@@ -296,9 +327,13 @@ const Games = (() => {
     ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.r); dot(0, 0, 38, c[1]); ctx.fillStyle = c[0]; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 38, i * 2.094, i * 2.094 + 1.047); ctx.fill(); } dot(0, 0, 9, '#fff'); ctx.restore();
     ctx.strokeStyle = 'rgba(0,0,0,.16)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(o.x, o.y, 36, 0, 7); ctx.stroke(); oval(o.x - 13, o.y - 17, 11, 7, 'rgba(255,255,255,.65)', -0.6);
   }
+  // なんども かく ものは 1かい えに しておく
+  const sprites = new Map();
+  function sprite(key, w, h, fn) { let c = sprites.get(key); if (!c) { c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const x = c.getContext('2d'); x.scale(2, 2); fn(x); sprites.set(key, c); } return c; }
+  const glow = () => sprite('glow', 64, 64, x => { const g = x.createRadialGradient(32, 32, 8, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.38)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   function drawGhost(o) {
     const t = now(), u = clamp((t - o.born) / 0.3, 0, 1), r = RAD[o.a] * (0.4 + 0.6 * u), y = o.y + Math.sin(t * 3 + o.id) * 7, col = ['#ffd9f0', '#d3f3ff', '#ffffff'][o.a];
-    const g = ctx.createRadialGradient(o.x, y, r * 0.5, o.x, y, r * 2); g.addColorStop(0, 'rgba(255,255,255,.38)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(o.x - r * 2, y - r * 2, r * 4, r * 4);
+    ctx.drawImage(glow(), o.x - r * 2, y - r * 2, r * 4, r * 4);
     ctx.save(); ctx.translate(o.x, y); ctx.rotate(clamp(o.dx / 60, -0.35, 0.35)); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, -r * 0.1, r, Math.PI, 0);
     for (let i = 0; i <= 6; i++) { const x = r - i * r / 3; ctx.quadraticCurveTo(x + r / 6, r * (0.95 + 0.22 * (i % 2 ? 1 : -0.3) + Math.sin(t * 8 + i) * 0.06), x, r * 0.85); } ctx.closePath(); ctx.fill();
     const f = clamp(o.dx / 14, -1, 1) * r * 0.14;
@@ -328,12 +363,11 @@ const Games = (() => {
   }
   let fellAt = 0;
   function frame(t, dt) { // せかいの えを かく（よぶ がわで いちを あわせてある）
-    if (isHost()) step(dt); present(); const k = clock(), v = me();
+    checkAreas(); if (isHost()) step(dt); else follow(dt); present(); const k = clock(), v = me();
     if (mode === 1) {
       for (const o of shownItems) if (seen(o, 60)) drawItem(o);
       for (const o of shown) drawBall(o, dt);
     } else if (mode === 2) {
-      ctx.fillStyle = 'rgba(24,22,78,.62)'; ctx.fillRect(v.x, v.y, W, H);
       const S = 150; ctx.fillStyle = '#fff6b8'; for (let j = Math.floor(v.y / S); j * S < v.y + H; j++) for (let i = Math.floor(v.x / S); i * S < v.x + W; i++) { ctx.globalAlpha = 0.45 + 0.4 * Math.sin(t * 2 + hash2(i, j, 51) * 9); ctx.beginPath(); ctx.arc((i + hash2(i, j, 52)) * S, (j + hash2(i, j, 53)) * S, 1.5 + hash2(i, j, 54) * 2.5, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
       for (const o of shown.slice().sort((a, b) => b.a - a.a)) if (seen(o, 150)) drawGhost(o);
     } else if (mode === 4) drawCrowd(t);
@@ -353,7 +387,7 @@ const Games = (() => {
     if (mode === 4) drawCard(t);
     for (const g of goo) { const u = clamp((t - g.t) / 0.15, 0, 1), r = g.r * u; ctx.globalAlpha = 0.93; dot(g.x, g.y, r, g.c); for (let i = 0; i < 9; i++) { const a = i * 0.698 + g.n; dot(g.x + Math.cos(a) * r * 0.95, g.y + Math.sin(a) * r * 0.95, r * (0.2 + 0.13 * (i % 3)), g.c); } ctx.fillStyle = g.c; rr(ctx, g.x - r * 0.3, g.y, r * 0.3, r * (1.2 + Math.min(0.7, (t - g.t) * 0.12)), r * 0.15); ctx.fill(); ctx.globalAlpha = 1; oval(g.x - r * 0.35, g.y - r * 0.4, r * 0.22, r * 0.12, 'rgba(255,255,255,.6)', -0.6); }
     goo = goo.filter(g => t - g.t < 14);
-    if (confettiAt > 0 && clock() - DELAY < confettiAt + 4.5) confetti(t);
+    if (confettiAt > 0 && clock() < confettiAt + 4.5) confetti(t);
   }
   return { start, frame, overlay, down, move, up, hear, resend, get mode() { return mode; }, get shaking() { return Math.max(0, 0.25 - (now() - shake)) * 4; },
     get debug() { return { ents, items, shown, shownItems, goo, win, round, areas, shots, people, sway }; } };
