@@ -8,8 +8,9 @@
 <title>たまころ だいぼうけん</title>
 <link rel="stylesheet" href="common.css?v=40">
 <style>
-  body { background: #86cc62; }
-  canvas.full { touch-action: none; }
+  html { background: #86cc62; }
+  body { background: #86cc62; position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  canvas.full { touch-action: none; width: 100%; height: 100%; }
   #menu, #clear { position: fixed; inset: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center;
     gap: min(4vw, 34px); padding: 90px 20px 40px; transition: opacity .3s; }
   #menu[hidden], #clear[hidden] { display: none; }
@@ -47,11 +48,27 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp 
 const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 const $ = (s) => document.querySelector(s);
 let W = 0, H = 0, S = 1, DPR = 1;
-function fit() { DPR = fitCanvas(canvas, ctx); W = innerWidth; H = innerHeight; const m = Math.min(W, H); S = m / (m < 500 ? 590 : 760); }
+// ---- がめんの むきの こてい ----
+// かたむけて あそぶと iPad の じどうかいてんが はたらいて しまう。iPad の Safari は ページから むきを とめられない（orientation.lock が つかえない）ので、
+// がめんが まわったら ページぜんたい（body）を おなじ だけ ぎゃくに まわして、はじめた ときの むきの まま みせる。
+// window.orientation を さきに つかう: iOS の screen.orientation.angle は よこむきで 90 と 270 が ぎゃくに なる ことが ある（WebKit bug 254863）
+const angleNow = () => ((((typeof window.orientation === 'number' ? window.orientation : (screen.orientation && screen.orientation.angle)) || 0) % 360) + 360) % 360;
+let lockA = null, turned = 0, fitKey = '', freeze = 0; // lockA: あそびはじめた ときの むき
+function fit() {
+  const a = angleNow(), iw = innerWidth, ih = innerHeight, t = lockA === null ? 0 : (lockA - a + 360) % 360, key = [iw, ih, t, devicePixelRatio].join();
+  if (key === fitKey) return;
+  if (fitKey && t !== turned) freeze = 0.5; // まわっている あいだは ボールを とめておく
+  fitKey = key; turned = t; W = t % 180 ? ih : iw; H = t % 180 ? iw : ih;
+  const b = document.body.style; b.width = W + 'px'; b.height = H + 'px';
+  b.transform = t ? `translate(${t === 90 || t === 180 ? iw : 0}px, ${t === 180 || t === 270 ? ih : 0}px) rotate(${t}deg)` : 'none';
+  DPR = Math.min(devicePixelRatio || 1, 2); canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
+  const m = Math.min(W, H); S = m / (m < 500 ? 590 : 760);
+}
+const toPage = (x, y) => turned === 90 ? [y, innerWidth - x] : turned === 180 ? [innerWidth - x, innerHeight - y] : turned === 270 ? [innerHeight - y, x] : [x, y];
 fit(); addEventListener('resize', fit);
 
 // ================= かたむき =================
-const tilt = { x: 0, y: 0, on: false, up: null, base: null }; // x,y: がめんの みぎ・した へ どれだけ かたむいたか（-1〜1）
+const tilt = { on: false, up: null, base: null, slow: null, still: 0, far: 0 };
 const FULL = Math.sin(17 * Math.PI / 180), DEAD = 0.05;
 function onTilt(e) {
   if (e.beta == null || e.gamma == null) return;
@@ -71,28 +88,39 @@ function readTilt() {
     const vx = by, vy = -bx, d = (vx * ux + vy * uy) / (1 + bz); // じく v = base × (0,0,1)
     x = ux * bz + vy * uz + vx * d; y = uy * bz - vx * uz + vy * d;
   }
-  const gx = -x, gy = y; // みぎ・した
-  const a = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * Math.PI / 180;
+  // たてぎみに もつと、よこの かたむきが ちいさく でる。その ぶんを おぎなって、ななめが ずれない ように する
+  const bl = Math.hypot(bx, by);
+  if (bl > 0.15) { const ex = by / bl, ey = -bx / bl, side = x * ex + y * ey, k = 1 / Math.max(0.5, Math.abs(bz)) - 1; x += ex * side * k; y += ey * side * k; }
+  const gx = -x, gy = y, a = (lockA === null ? angleNow() : lockA) * Math.PI / 180; // みぎ・した（きかいの むき）→ みえている がめんの むき
   return [(gx * Math.cos(a) + gy * Math.sin(a)) / FULL, (-gx * Math.sin(a) + gy * Math.cos(a)) / FULL];
 }
-let asked = false;
+// てが とまって いるか。もちかたを おおきく かえて そのまま なら「まっすぐ」を とりなおす
+function watchHold(dt) {
+  if (!tilt.up) return;
+  if (!tilt.slow) tilt.slow = tilt.up.slice();
+  let d = 0, c = 0; for (let i = 0; i < 3; i++) { tilt.slow[i] += (tilt.up[i] - tilt.slow[i]) * Math.min(1, dt * 5); d += (tilt.up[i] - tilt.slow[i]) ** 2; c += tilt.up[i] * tilt.base[i]; }
+  tilt.still = d < 0.0012 ? tilt.still + dt : 0;
+  tilt.far = c < 0.62 && tilt.still > 0 ? tilt.far + dt : 0; // 50ど いじょう
+  if (tilt.far > 1) { tilt.far = 0; flatNow(); popText('まっすぐ！', W / 2, H * 0.4, '#fff', 44); }
+}
+let asked = false, asking = false;
 async function askSensor() { // iPad では click の なかで よばないと きょかの まどが でない
-  if (asked) return; asked = true;
+  if (asked) return; asked = asking = true;
   try {
     if (typeof DeviceOrientationEvent === 'undefined') return;
     if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') { asked = false; return; }
     addEventListener('deviceorientation', onTilt);
-  } catch (e) { asked = false; }
+  } catch (e) { asked = false; } finally { asking = false; }
 }
 const flatNow = () => { tilt.base = tilt.up ? tilt.up.slice() : null; };
 let finger = null; const keys = {};
-canvas.addEventListener('pointerdown', (e) => { if (e.pointerId < 9000 && !finger) finger = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
-addEventListener('pointermove', (e) => { if (finger && e.pointerId === finger.id) { finger.x = e.clientX; finger.y = e.clientY; } });
+canvas.addEventListener('pointerdown', (e) => { if (e.pointerId < 9000 && !finger) { const [x, y] = toPage(e.clientX, e.clientY); finger = { id: e.pointerId, x, y }; } });
+addEventListener('pointermove', (e) => { if (finger && e.pointerId === finger.id) [finger.x, finger.y] = toPage(e.clientX, e.clientY); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (finger && e.pointerId === finger.id) finger = null; });
 addEventListener('keydown', (e) => { keys[e.key] = 1; }); addEventListener('keyup', (e) => { delete keys[e.key]; });
 function input() {
-  let [x, y] = readTilt();
-  if (finger) { const p = toScreen(ball.x, ball.y, 0), dx = finger.x - p[0], dy = finger.y - p[1], d = Math.hypot(dx, dy), k = Math.min(1, d / (110 * S)) / (d || 1); x += dx * k; y += dy * k; }
+  let [x, y] = readTilt(); // センサーが ある ときは ゆびを つかわない（もつ てが がめんに ふれると ずれる ため）
+  if (finger && !tilt.on) { const p = toScreen(ball.x, ball.y, 0), dx = finger.x - p[0], dy = finger.y - p[1], d = Math.hypot(dx, dy), k = Math.min(1, d / (110 * S)) / (d || 1); x += dx * k; y += dy * k; }
   x += (keys.ArrowRight || 0) - (keys.ArrowLeft || 0); y += (keys.ArrowDown || 0) - (keys.ArrowUp || 0);
   if (auto) { x = auto[0]; y = auto[1]; }
   const l = Math.hypot(x, y);
@@ -101,6 +129,15 @@ function input() {
   return [x * k, y * k];
 }
 let auto = null; // じどうの ためし あそび用
+
+// ---- おとは ひかえめに ----
+{
+  const tone = Sfx.tone, noise = Sfx.noise;
+  Sfx.tone = (f, d, k, v = 0.25, ...o) => tone(f, d, k === 'square' || k === 'sawtooth' ? 'triangle' : k, v * 0.4, ...o);
+  Sfx.noise = (d, v = 0.4, ...o) => noise(Math.min(d, 0.6), v * 0.22, ...o);
+  Sfx.chime = () => [0, 4, 7, 12].forEach((n, i) => Sfx.tone(523.25 * Math.pow(2, n / 12), 0.4, 'triangle', 0.18, i * 0.07));
+  Sfx.yay = () => [0, 4, 7, 12, 16].forEach((n, i) => Sfx.tone(392 * Math.pow(2, n / 12), 0.3, 'triangle', 0.18, i * 0.06));
+}
 
 // ================= ようす =================
 const R0 = 27, RMAX = 58, RBRIDGE = 46;
@@ -132,6 +169,7 @@ function puff(x, y, n, o) {
 
 function load(n) { const s = buildStage(n); for (const o of s.things) { o.near = nears[o.kind]; o.hit = hits[o.kind]; } return s; }
 function begin(n) {
+  if (lockA === null) lockA = angleNow();
   no = n; st = load(n); stars = 0; falls = 0; said = {}; hintT = 0; parts = [];
   Object.assign(ball, { x: st.start[0], y: st.start[1], vx: 0, vy: 0, r: R0, z: 0, form: '', st: 'bird', t: 0 });
   ball.home = st.start; cam.x = ball.x; cam.y = ball.y;
@@ -142,6 +180,7 @@ function begin(n) {
 }
 function hud() { $('.hud b').textContent = `${stars} / ${st.stars.length}`; }
 function openMenu() {
+  lockA = null; fit();
   mode = 'menu'; modeT = 0; st = load(0); cam.x = st.start[0] + 260; cam.y = st.start[1] - 150; parts = [];
   Object.assign(ball, { x: st.start[0], y: st.start[1], vx: 0, vy: 0, r: R0, z: 0, form: '', st: 'roll' });
   $('#clear').hidden = true; $('.hud').hidden = true; $('#flat').hidden = true;
@@ -159,12 +198,12 @@ function openMenu() {
 window.IroBack = () => { if (mode === 'menu') return false; openMenu(); return true; };
 $('#clear .again').addEventListener('click', () => { askSensor(); begin(no); });
 $('#clear .go').addEventListener('click', () => { askSensor(); if (no + 1 < STAGES.length) begin(no + 1); else openMenu(); });
-$('#flat').addEventListener('click', () => { askSensor(); flatNow(); Sfx.chime(); popText('まっすぐ！', innerWidth / 2, innerHeight * 0.4, '#fff', 44); });
+$('#flat').addEventListener('click', () => { askSensor(); flatNow(); Sfx.chime(); popText('まっすぐ！', W / 2, H * 0.4, '#fff', 44); });
 
 // ================= うごき =================
 const ACC = 860, DRAG = 0.95, VMAX = 600;
 let ix = 0, iy = 0, lastHit = 0;
-function bonk(v) { if (v < 70 || T - lastHit < 0.06) return; lastHit = T; Sfx.tone(rand(230, 290), 0.09, 'triangle', Math.min(0.3, v / 1400), 0, 150); if (v > 230) ball.sq = 0.18; }
+function bonk(v) { if (v > 230) ball.sq = 0.18; if (v < 170 || T - lastHit < 0.3) return; lastHit = T; Sfx.tone(rand(230, 290), 0.09, 'triangle', Math.min(0.2, v / 2200), 0, 150); }
 function pushBack(nx, ny, e) { const vn = ball.vx * nx + ball.vy * ny; if (vn < 0) { ball.vx -= nx * vn * (1 + e); ball.vy -= ny * vn * (1 + e); bonk(-vn); } }
 function hop(x, y, h, time) { Object.assign(ball, { st: 'air', t: 0, air: { x0: ball.x, y0: ball.y, x, y, h, T: time } }); }
 function setForm(f) {
@@ -181,11 +220,11 @@ function fall(h) {
   if (h.wet) { Sfx.noise(0.5, 0.4, 1500, 0.35); puff(ball.x, ball.y, 14, { c: ['#e8f8ff', '#8fd6ff'], v: 170, vz: 260, g: 700, r: 12 }); }
   if (h.kind === 'river' && ball.form !== 'snow') say('river', 'かわだ！ ゆきの うえを ころがって、おおきな ゆきだまに なろう！');
   else if (h.kind === 'river') { said.river = 0; say('river', 'もっと おおきく なったら わたれるよ！'); }
-  else speak(pick(['おっとっと！', 'とりさん、たすけて！', 'だいじょうぶ！']), 1.1, 1.4);
+  else if (falls % 3 === 1) speak(pick(['おっとっと！', 'とりさん、たすけて！', 'だいじょうぶ！']), 1.1, 1.4);
 }
 
 function step(dt) {
-  T += dt; modeT += dt;
+  T += dt; modeT += dt; watchHold(dt);
   for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.2, dt); p.vy *= Math.pow(0.2, dt); p.z += p.vz * dt; p.vz -= p.g * dt; if (p.z < 0) { p.z = 0; p.vz = 0; } }
   parts = parts.filter(p => p.t < p.life);
   shake = Math.max(0, shake - dt * 2); ball.sq = Math.max(0, ball.sq - dt);
@@ -202,7 +241,7 @@ function step(dt) {
     const n = 2, h = dt / n;
     for (let i = 0; i < n && ball.st === 'roll'; i++) roll(h, ax, ay);
     hintT = Math.hypot(ball.vx, ball.vy) < 40 ? hintT + dt : 0;
-    if (hintT > 5) { hintT = 0; said.how = 0; say('how', tilt.on ? 'かたむけて ころがそう！' : 'いきたい ほうを ゆびで おしてね！'); }
+    if (hintT > 8) { hintT = 0; say('how', tilt.on ? 'かたむけて ころがそう！' : 'いきたい ほうを ゆびで おしてね！'); }
   } else if (ball.st === 'air') {
     const a = ball.air; ball.t += dt / a.T; const k = Math.min(1, ball.t), ox = ball.x, oy = ball.y;
     ball.x = lerp(a.x0, a.x, k); ball.y = lerp(a.y0, a.y, k); ball.z = 4 * a.h * k * (1 - k); spin(ball.x - ox, ball.y - oy);
@@ -213,24 +252,24 @@ function step(dt) {
   } else if (ball.st === 'bird') {
     ball.t += dt; const k = smooth(ball.t / 1.35); const [hx, hy] = ball.home;
     ball.x = hx - (1 - k) * 330; ball.y = hy; ball.z = 26 + (1 - k) * 260 + Math.sin(T * 9) * 5; ball.vx = ball.vy = 0;
-    if (ball.t > 1.45) { ball.st = 'drop'; ball.t = 0; ball.x = hx; ball.z = 30; }
+    const wait = !said.start && (asking || (tilt.on && tilt.still < 0.3 && ball.t < 4)); // はじめは てが おちついてから おろす
+    if (ball.t > 1.45 && !wait) { ball.st = 'drop'; ball.t = 0; ball.x = hx; ball.z = 30; }
   } else if (ball.st === 'drop') {
     ball.t += dt; ball.z = Math.max(0, 30 - ball.t * ball.t * 900);
     if (ball.z <= 0) {
       ball.st = 'roll'; ball.sq = 0.25; Sfx.tone(170, 0.15, 'sine', 0.3, 0, 90);
       // はじめの 1かい: ここで もちかたを「まっすぐ」に する
-      if (!said.start) { said.start = 1; flatNow(); popText('スタート！', innerWidth / 2, innerHeight * 0.33, '#fff', 60); speak(no || tilt.on ? 'スタート！' : 'スタート！ いきたい ほうを ゆびで おしてね', 1.05, 1.35); }
+      if (!said.start) { said.start = 1; flatNow(); popText('スタート！', W / 2, H * 0.33, '#fff', 60); speak(no || tilt.on ? 'スタート！' : 'スタート！ いきたい ほうを ゆびで おしてね', 1.05, 1.35); }
     }
   } else if (ball.st === 'goal') {
     ball.t += dt; const g = st.goal, k = smooth(ball.t / 1.1), a = ball.ga + ball.t * 9, d = ball.gd * (1 - k);
     ball.x = g.x + Math.cos(a) * d; ball.y = g.y + Math.sin(a) * d;
-    if (ball.t < 3.2 && Math.random() < dt * (no === 4 ? 9 : 5)) { const c = pick(['#ff5a7a', '#ffd23f', '#5bd1ff', '#7be07b', '#c48bff']); puff(g.x + rand(-260, 260), g.y + rand(-220, 200), 14, { c: [c, '#ffffff'], v: 260, vz: 240, g: 420, r: 10, k: 'paper', life: 1.5 }); Sfx.noise(0.25, 0.14, 1800); }
+    if (ball.t < 3.2 && Math.random() < dt * (no === 4 ? 9 : 5)) { const c = pick(['#ff5a7a', '#ffd23f', '#5bd1ff', '#7be07b', '#c48bff']); puff(g.x + rand(-260, 260), g.y + rand(-220, 200), 14, { c: [c, '#ffffff'], v: 260, vz: 240, g: 420, r: 10, k: 'paper', life: 1.5 }); if (Math.random() < 0.35) Sfx.noise(0.2, 0.14, 1400); }
     if (ball.t > 3 && $('#clear').hidden) { $('#clear').hidden = false; $('#flat').hidden = true; }
   }
   // カメラは いく さきを すこし さきに みせる
   const goal = ball.st === 'bird' || ball.st === 'drop' ? [ball.home[0], ball.home[1]] : ball.st === 'fall' ? [ball.x, ball.y] : [ball.x + ball.vx * 0.38, ball.y + ball.vy * 0.38];
   const f = 1 - Math.pow(0.04, dt); cam.x = lerp(cam.x, goal[0], f); cam.y = lerp(cam.y, goal[1], f);
-  rumble();
 }
 
 function spin(dx, dy) { // みためが ほんとうに ころがる ように まわす
@@ -276,23 +315,10 @@ function roll(dt, ax, ay) {
 }
 function win() {
   const g = st.goal; Object.assign(ball, { st: 'goal', t: 0, gd: Math.hypot(ball.x - g.x, ball.y - g.y), ga: Math.atan2(ball.y - g.y, ball.x - g.x), vx: 0, vy: 0 });
-  mode = 'win'; Sfx.yay(); setTimeout(() => Sfx.chime(), 450); setTimeout(() => Sfx.yay(), 900);
+  mode = 'win'; Sfx.yay();
   save[no] = Math.max(save[no] || 0, stars); try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) {}
-  popText('ゴール！', innerWidth / 2, innerHeight * 0.3, '#ffe14d', 84);
+  popText('ゴール！', W / 2, H * 0.3, '#ffe14d', 84);
   speak(no === STAGES.length - 1 ? 'ゴール！ ぜんぶ クリア！ すごい！' : stars === st.stars.length ? 'ゴール！ ほし ぜんぶ とったね！' : 'ゴール！ やったね！', 1.05, 1.4);
-}
-// ころころ いう おと（はやさで おおきさが かわる）
-let rum = null;
-function rumble() {
-  try {
-    if (!rum) {
-      if (Sfx.level === 0) return; const c = Sfx.ac(); if (c.state !== 'running') return;
-      const b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = l * 5 * (0.75 + 0.25 * Math.sin(i / c.sampleRate * TAU * 14)); }
-      const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(Sfx.out()); s.start(); rum = { s, g, c };
-    }
-    const v = ball.st === 'roll' && mode === 'play' ? Math.hypot(ball.vx, ball.vy) : 0;
-    rum.g.gain.setTargetAtTime(Math.min(0.32, v / 1500), rum.c.currentTime, 0.05); rum.s.playbackRate.value = 0.6 + v / 600;
-  } catch (e) {}
 }
 
 // ================= しかけ =================
@@ -386,13 +412,14 @@ const hits = {
   },
 };
 </script>
-<script src="tamakoro-draw.js?v=1"></script>
+<script src="tamakoro-draw.js?v=2"></script>
 <script>
 openMenu();
-if (/[?&]test/.test(location.search)) window.__tama = { step, draw, begin, ball, cam, get st() { return st; }, get mode() { return mode; }, get falls() { return falls; }, get stars() { return stars; }, tilt, readTilt, onTilt, flatNow, set auto(v) { auto = v; } };
+if (/[?&]test/.test(location.search)) window.__tama = { step, draw, begin, openMenu, fit, get turned() { return turned; }, get W() { return W; }, get H() { return H; }, ball, cam, get st() { return st; }, get mode() { return mode; }, get falls() { return falls; }, get stars() { return stars; }, tilt, readTilt, onTilt, flatNow, set auto(v) { auto = v; } };
 let last = performance.now();
 (function loop(now) {
-  const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now;
+  let dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now;
+  fit(); if (freeze > 0) { freeze -= dt; dt = 0; }
   step(dt); draw(); requestAnimationFrame(loop);
 })(last);
 </script>

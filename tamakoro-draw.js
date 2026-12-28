@@ -256,6 +256,6 @@ function draw() {
   if (th.dark && mode !== 'menu') { const [x, y] = toScreen(ball.x, ball.y, 0), g = ctx.createRadialGradient(x, y, 150 * S, x, y, 620 * S); g.addColorStop(0, 'rgba(16,10,60,0)'); g.addColorStop(1, 'rgba(16,10,60,.42)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
   // かたむきの めじるし（ひだりした）: いま どっちへ かたむいて いるか
   if (mode === 'play') { const x = 52, y = H - 52; ctx.globalAlpha = 0.85; dot(x, y, 34, 'rgba(255,255,255,.75)'); dot(x, y, 7, 'rgba(90,70,50,.25)'); dot(x + ix * 21, y + iy * 21, 12, '#ff9a3c'); ctx.globalAlpha = 1; }
-  if (mode === 'play' && finger) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(finger.x, finger.y, 34 + Math.sin(T * 8) * 4, 0, TAU); ctx.stroke(); }
+  if (mode === 'play' && finger && !tilt.on) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(finger.x, finger.y, 34 + Math.sin(T * 8) * 4, 0, TAU); ctx.stroke(); }
   if (mode === 'menu') { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(0, 0, W, H); }
 }
