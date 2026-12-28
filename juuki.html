@@ -29,6 +29,8 @@
 <div id="nav"></div>
 <div id="iris"></div>
 <script src="common.js?v=23"></script>
+<script src="multi.js?v=26"></script>
+<script src="lockstep.js?v=1"></script>
 <script type="module">
 // まち（scenes の さいご）で いきさきを えらぶ → いしの こうじ（0〜6）／ トンネルと はし（juuki-doboku.js）／ おもちゃ（juuki-toys.js）／ おかし（juuki-okashi.js）→ つくった ものが まちに かざられる。
 // いしの こうじ: 1だいずつ おおきく うつして、じぶんの ゆびで うごかす。
@@ -36,16 +38,17 @@
 //  → 3 クラッシャー（ハンドルを ぐるぐる）→ 4 プレス（ひきおろして ガッチャン）→ 5 クレーン（つって つむ）→ 6 ローラー（ごろごろ ならす）→ パレード → まち
 // ひだりうえの まるい ボタンを おすと しゃしんが ひらいて、すきな ばめんへ いつでも いける。まちがいは ない（こぼしても もどる・はなしても おちない）。
 import { THREE, PI, TAU, clamp, lerp, smooth, span, V3, renderer, scene, camera, sun, plastic, matte, rockMat, shiny, kit, node, peg, Swarm, rough, instRock, mkDump, mkLoader, mkMixer, mkDozer, mkRoller, mkDigger, mkCrane } from './toykit.js?v=1';
-import { toyScenes, townScene, home, TOYS } from './juuki-toys.js?v=1';
-import { dobokuScenes } from './juuki-doboku.js?v=1';
-import { okashiScenes } from './juuki-okashi.js?v=1';
+import { toyScenes, townScene, home, TOYS } from './juuki-toys.js?v=2';
+import { dobokuScenes } from './juuki-doboku.js?v=2';
+import { okashiScenes } from './juuki-okashi.js?v=2';
 import { PRIZES, THEMES } from './juuki-things.js?v=2';
+const { rand, pick, random } = Lock; // みんなで あそぶ とき そろう らんすう（lockstep.js）
 // おなじ ものが つづかない くじびき（ぜんぶ でるまで かさならない。つぎに ひらいた ときも つづきから）
 const BAGK = 'iroiro-juuki-bag', bags = (() => { try { return JSON.parse(localStorage.getItem(BAGK)) || {}; } catch (e) { return {}; } })();
 function draw1(key, n) {
   let b = Array.isArray(bags[key]) ? bags[key].filter(i => i >= 0 && i < n) : [];
-  if (!b.length) { b = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } if (n > 1 && b[n - 1] === bags[key + 'L']) b.unshift(b.pop()); }
-  const v = b.pop(); bags[key] = b; bags[key + 'L'] = v; try { localStorage.setItem(BAGK, JSON.stringify(bags)); } catch (e) {} return v;
+  if (!b.length) { b = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } if (n > 1 && b[n - 1] === bags[key + 'L']) b.unshift(b.pop()); }
+  const v = b.pop(); bags[key] = b; bags[key + 'L'] = v; if (!home.guest) try { localStorage.setItem(BAGK, JSON.stringify(bags)); } catch (e) {} return v;
 }
 const prizeG = [], prizeGeo = (i) => prizeG[i] || (prizeG[i] = PRIZES[i]().g), themeG = [];
 const partGeo = (t, i) => (themeG[t] || (themeG[t] = THEMES[t]().map(k => k.g)))[i], partH = (t, i) => partGeo(t, i).boundingBox.max.y - (i < 3 ? 0.06 : 0);
@@ -56,7 +59,7 @@ const newTheme = () => { if (!thumbs) { theme = draw1('t', THEMES.length); theme
 const cv = document.getElementById('cv'), hand = document.getElementById('hand'), nav = document.getElementById('nav'), iris = document.getElementById('iris');
 let FAST = false; // テストの はやおくり（おとなし）
 const sT = {};
-const snd = (key, gap, fn) => { const n = performance.now(); if (FAST || n - (sT[key] || 0) < gap * 1000) return; sT[key] = n; fn(); };
+const snd = (key, gap, fn) => { const n = performance.now(); if (FAST || n - (sT[key] || 0) < gap * 1000) return; sT[key] = n; Lock.free(fn); };
 const S = { thud: (v = 0.3) => snd('thud', 0.05, () => { Sfx.noise(0.14, v, 480); Sfx.tone(90, 0.12, 'sine', v * 0.7, 0, 50); }), clunk: (f = 220) => snd('cl', 0.04, () => { Sfx.tone(f, 0.12, 'triangle', 0.25, 0, f / 2); Sfx.noise(0.1, 0.15, 1200); }), horn: () => snd('horn', 0.2, () => { for (const f of [330, 415]) { Sfx.tone(f, 0.14, 'square', 0.07); Sfx.tone(f, 0.3, 'square', 0.07, 0.2); } }), motor: (p) => snd('mo', 0.11, () => Sfx.tone(70 * p, 0.16, 'sawtooth', 0.055, 0, 78 * p)), yay: () => { if (!FAST) { Sfx.yay(); Sfx.noise(0.9, 0.12, 3500, 0.1, 'highpass'); } } };
 
 // ================= つぶつぶ =================
@@ -108,19 +111,19 @@ function base(sky, ground, o = {}) { // bare: へやの なか（やまや き�
   const k = kit(), X0 = o.x0 ?? -14, X1 = o.x1 ?? 14;
   for (let x = X0 - 8; x < X1 + 10; x += 6.5) k.sph(1, x + rand(-1, 1), -1.6, rand(-22, -17), pick(['#7ed068', '#64c07a', '#9bdb6c']), { s: [rand(4.5, 7), rand(4, 6.5), 4] });
   for (let x = X0 - 6; x < X1 + 8; x += 5.5) { const y = rand(8, 11), z = -20; for (let i = 0; i < 4; i++) k.sph(rand(0.8, 1.3), x + i * 1.1, y + (i % 2) * 0.5, z, '#ffffff'); }
-  for (let x = X0; x < X1; x += 2.6) if (Math.random() < 0.75) { const s = rand(0.9, 1.6), z = rand(-9, -5.5), xx = x + rand(-0.8, 0.8); k.cyl(0.16 * s, 0.22 * s, s, xx, 0.5 * s, z, '#a0693a').sph(0.85 * s, xx, 1.6 * s, z, '#3fae5a').sph(0.55 * s, xx + 0.3 * s, 2.3 * s, z, '#57c26a'); }
+  for (let x = X0; x < X1; x += 2.6) if (random() < 0.75) { const s = rand(0.9, 1.6), z = rand(-9, -5.5), xx = x + rand(-0.8, 0.8); k.cyl(0.16 * s, 0.22 * s, s, xx, 0.5 * s, z, '#a0693a').sph(0.85 * s, xx, 1.6 * s, z, '#3fae5a').sph(0.55 * s, xx + 0.3 * s, 2.3 * s, z, '#57c26a'); }
   const m = k.mesh(g); m.receiveShadow = false; return g;
 }
 function crowd(g, list) { return list.map(([x, z, s], i) => { const m = peg(kit(), 0, 0, 0, ['#2e86ff', '#ff5a4a', '#8a5cff', '#ff8a2a', '#2bb673'][i % 5], ['#ffd400', '#ffffff', '#7ee04f'][i % 3], s || 1.5).mesh(g); m.position.set(x, 0, z); m.userData.ph = i * 1.3; return m; }); }
 let cheerT = 0;
 function hop(list) { for (const m of list) m.position.y = cheerT > 0 ? Math.abs(Math.sin(T * 9 + m.userData.ph)) * 0.8 : Math.max(0, Math.sin(T * 1.5 + m.userData.ph) - 0.9) * 1.5; }
 const cone = (k, x, z) => k.box(0.6, 0.08, 0.6, x, 0, z, '#ff7a1a', { r: 0.03 }).cyl(0.07, 0.24, 0.7, x, 0.4, z, '#ff7a1a').cyl(0.13, 0.17, 0.17, x, 0.42, z, '#ffffff');
-const P = { on: false, id: null, x: 0, y: 0, sx: 0, sy: 0, idle: 0 }; // ゆび
+const P = { on: false, id: null, x: 0, y: 0, sx: 0, sy: 0, idle: 0, r: null }; // ゆび（r: みんなで あそぶ とき。z = 0 と z = 2 の めんで どこを さして いるか）
 const ray = new THREE.Raycaster(), pl = new THREE.Plane(), hitV = V3(), w3 = V3();
-function at(z = 0) { ray.setFromCamera({ x: P.x / innerWidth * 2 - 1, y: 1 - P.y / innerHeight * 2 }, camera); pl.set(V3(0, 0, 1), -z); return ray.ray.intersectPlane(pl, hitV) || hitV; }
+function at(z = 0) { if (P.r) return hitV.set(P.r[0] + (P.r[2] - P.r[0]) * z / 2, P.r[1] + (P.r[3] - P.r[1]) * z / 2, z); ray.setFromCamera({ x: P.x / innerWidth * 2 - 1, y: 1 - P.y / innerHeight * 2 }, camera); pl.set(V3(0, 0, 1), -z); return ray.ray.intersectPlane(pl, hitV) || hitV; }
 const follow = (a, b, sp, dt) => a + clamp((b - a) * Math.min(1, dt * 14), -sp * dt, sp * dt);
 let round = 0;
-const scenes = [];
+const scenes = [], K0 = {}; // K0: ばめんを またいで のこる もの（みんなで あそぶ とき おくる）
 let cur = null, ci = -1, leaving = false;
 function win(sc, x, y, z = 1, wait = 2.6) { if (sc.done) return; sc.done = true; cheerT = 3; S.yay(); party(x, y, z, 90); later(0.4, () => party(x - 2, y + 1, z, 50)); later(0.8, () => party(x + 2, y + 1, z, 50)); later(wait, () => { if (cur === sc) go(nextOf(ci)); }); }
 const courses = [[0, 1, 2, 3, 4, 5, 6], [], [], []]; let TOWN = 0;
@@ -149,7 +152,7 @@ const nextOf = (i) => { const c = courses.find(c => c.includes(i)), k = c ? c.in
     n++; shake = 1; slow = 0.28; later(0.22, () => { slow = 1; }); zoomK = 1; cheerT = 1.4;
     if (!FAST) { Sfx.noise(1.6, 0.9, 380); Sfx.tone(120, 0.9, 'sine', 0.6, 0, 30); Sfx.noise(0.7, 0.3, 2400, 0.06); }
     const cx = 3.4, cy = 1.5; puff(cx, cy, 1.6, 26, { v: 6, up: 4, r: 3.2, d: 1.2 }); for (let i = 0; i < 16; i++) puff(cx, cy, 1.8, 1, { v: 4, up: 3, r: 2.6, d: 0.5, c: FIRE[i % 3] });
-    L.sort((a, b) => (b.j + rand(0, 2.2) + (b.z > 0 ? 0.7 : 0)) - (a.j + rand(0, 2.2) + (a.z > 0 ? 0.7 : 0)));
+    for (const c of L) c.o = c.j + rand(0, 2.2) + (c.z > 0 ? 0.7 : 0); L.sort((a, b) => b.o - a.o); // くじは さきに ひく（ならべかえの なかで ひくと、きかいに よって かずが かわる）
     const out = L.splice(0, n >= 3 ? 99 : Math.ceil(L.length * (n === 1 ? 0.34 : 0.5)));
     for (const c of out) for (let i = 0; i < 2; i++) debris(c.x, c.y, c.z + 0.3, rand(-4, 5), rand(4, 11), rand(1, 5.5), rand(0.35, 0.95), c.c, 1);
     sticks.visible = false; later(0.7, () => { sticks.visible = n < 3; if (n >= 3) { pzUsed = true; found.push(pz); if (found.length > 3) found.shift(); win(sc, 3.8, 3.5, 1, 3.4); } });
@@ -164,7 +167,8 @@ const nextOf = (i) => { const c = courses.find(c => c.includes(i)), k = c ? c.in
     fm.visible = n < 3; if (n >= 3) { sc.pop = Math.min(1, sc.pop + dt * 0.9); const q = Math.sin(sc.pop * PI * 5) * (1 - sc.pop) * 0.35; prize.scale.set(1 - q, 1 + q, 1 - q); prize.rotation.y = Math.sin(T * 3) * 0.3; prize.position.y = Math.abs(Math.sin(T * 5)) * 0.35; } hop(pegs);
   };
   sc.draw = () => { for (const c of L) chunks.add(c.x, c.y, c.z, CS * 1.16, c.r, c.r * 2, c.c); };
-  sc.hint = (k) => ready && [-3.1, 3 - k * 1.1, 1.8]; sc.info = () => ({ prize: pz }); scenes.push(sc);
+  K0.pz = { get: () => [pz, pzUsed], set: (v) => { [pz, pzUsed] = v; } };
+  sc.hint = (k) => ready && [-3.1, 3 - k * 1.1, 1.8]; sc.info = () => ({ prize: pz, n, hy, left: L.length }); scenes.push(sc);
 }
 
 // ================= 1: ショベルカー =================
@@ -193,7 +197,7 @@ const bedSegs = (px, py, a, open) => { const c = Math.cos(a), s = Math.sin(a), q
     for (const b of ph.b) if (b.x > -1.4 && b.y < 0.6 && !gone) { b.x = b.px = -3.1; b.y = b.py = 2.4; b.vx = 0; b.vy = 0; }
     const inBed = ph.b.filter(b => b.x > tx - 1.5).length; tr.body.scale.y = 1 - Math.min(0.05, inBed * 0.0025);
     if (!sc.done && !held.length && dumpT <= 0 && inBed >= 17) { win(sc, 2.5, 3.6, 1, 3); later(0.7, S.horn); later(1, () => { gone = 0.01; }); }
-    if (gone) { gone += dt; const o = tx; tx += gone * gone * 3.4 * dt * 2; for (const b of ph.b) if (b.x > o - 1.6) b.x += tx - o; for (const w of tr.wheels) w.rotation.z -= (tx - o) / w.userData.r; if (Math.random() < 0.4) puff(tx - 1.7, 0.3, 0.6, 1); S.motor(1.3); }
+    if (gone) { gone += dt; const o = tx; tx += gone * gone * 3.4 * dt * 2; for (const b of ph.b) if (b.x > o - 1.6) b.x += tx - o; for (const w of tr.wheels) w.rotation.z -= (tx - o) / w.userData.r; if (random() < 0.4) puff(tx - 1.7, 0.3, 0.6, 1); S.motor(1.3); }
     tr.g.position.x = tx; hop(pegs);
   };
   sc.draw = () => { ph.draw(); held.forEach((b, i) => { b.k0 = Math.min(1, (b.k0 || 0) + 0.12); d.bk.updateWorldMatrix(true, false); const q = d.bk.localToWorld(w3.set(0.2 + (i % 3) * 0.2, -0.38 + (i / 3 | 0) * 0.24, ((i * 2) % 3 - 1) * 0.27)); rocks.add(lerp(b.x, q.x, b.k0), lerp(b.y, q.y, b.k0), lerp(b.z, q.z, b.k0), b.r * 2.1, 0.4, b.a, b.c); }); };
@@ -221,7 +225,7 @@ const bedSegs = (px, py, a, open) => { const c = Math.cos(a), s = Math.sin(a), q
       const to = P.on ? at(0.9).x - x : 0, vt = P.on ? clamp(to * 3.2, 0, 7) : 0, ov = v; v += clamp(vt - v, -9 * dt, 7 * dt); x = Math.min(END, x + v * dt); ax = -(v - ov) / dt * 0.25;
       const gh = (H(x + 1) + H(x - 0.8)) / 2; vy -= 15 * dt; py += vy * dt; if (py <= gh) { if (air > 0.12) { S.clunk(120); shake = 0.3; puff(x, gh + 0.1, 1, 8); for (const b of ph.b) b.vy += 2.4; } const up = (gh - py) / dt; py = gh; vy = clamp((gh - prev) / dt, -3, 4.6); air = 0; } else air += dt; prev = gh;
       const pit = Math.atan2(H(x + 1) - H(x - 0.8), 1.8); tr.g.rotation.set(0, 0, pit); for (const w of tr.wheels) w.rotation.z -= v * dt / w.userData.r;
-      if (v > 0.5) { S.motor(0.9 + v * 0.13); if (Math.random() < v * dt * 2) puff(x - 1.7, py + 0.2, 0.8, 1, { r: 0.8 }); }
+      if (v > 0.5) { S.motor(0.9 + v * 0.13); if (random() < v * dt * 2) puff(x - 1.7, py + 0.2, 0.8, 1, { r: 0.8 }); }
       for (const p of PUD) if (last < p && x + 1 >= p + 0.0 && last + 1 < p) { if (!FAST) { Sfx.noise(0.6, 0.45, 2300); Sfx.tone(500, 0.3, 'sine', 0.15, 0, 1100); } for (let i = 0; i < 26; i++) puff(p, H(p) + 0.1, rand(-1, 1.4), 1, { v: 3.6, up: 5, r: 0.7, g: 11, c: i % 4 ? WATER : WHITE, d: 1.2 }); cheerT = 0.8; }
       last = x; segs = bedSegs(-1.45, 0.82, 0, false); if (x >= END - 0.02) { turn = 0.001; v = 0; S.clunk(300); }
     } else {
@@ -266,7 +270,7 @@ const bedSegs = (px, py, a, open) => { const c = Math.cos(a), s = Math.sin(a), q
     if (w > 0.5) snd('cr', clamp(0.5 / w, 0.05, 0.3), () => Sfx.tone(140 + w * 14, 0.06, 'square', 0.06));
     ph.step(dt, [[-3, 5.4, -1.5, 3], [3, 5.4, 1.5, 3], [-3, 5.4, -3.2, 12], [3, 5.4, 3.2, 12]], [{ x: -0.98, y: 2.35, r: 0.85, w: -w * 0.5 }, { x: 0.98, y: 2.35, r: 0.85, w: w * 0.5 }]);
     if (acc > 0.95) { const b = ph.b.filter(b => Math.abs(b.x) < 0.75 && b.y < 3.7).sort((a, b) => a.y - b.y)[0]; if (b) { acc = 0; ph.b.splice(ph.b.indexOf(b), 1); eat.push({ ...b, t: 0 }); shake = Math.max(shake, 0.3); snd('gari', 0.05, () => { Sfx.noise(0.4, 0.5, 1300); Sfx.tone(85, 0.3, 'sawtooth', 0.14, 0, 45); }); puff(b.x, b.y - 0.2, 0.8, 4, { r: 0.8 }); if (b.gem) { party(0, 3.4, 1, 60); if (!FAST) Sfx.chime(); } } }
-    for (const b of eat) { b.t += dt * (0.7 + w * 0.12); b.x = lerp(b.x, 0, dt * 6); b.y = lerp(b.y, 2.1, dt * 5); if (Math.random() < 0.55) debris(b.x + rand(-0.2, 0.2), 2, rand(-0.5, 0.6), rand(-0.9, 0.9), -1, rand(-0.3, 0.6), rand(0.12, 0.24), b.gem ? pick(RAIN) : SAND); if (b.t > 0.6) { b.dead = 1; n++; } } eat = eat.filter(b => !b.dead);
+    for (const b of eat) { b.t += dt * (0.7 + w * 0.12); b.x = lerp(b.x, 0, dt * 6); b.y = lerp(b.y, 2.1, dt * 5); if (random() < 0.55) debris(b.x + rand(-0.2, 0.2), 2, rand(-0.5, 0.6), rand(-0.9, 0.9), -1, rand(-0.3, 0.6), rand(0.12, 0.24), b.gem ? pick(RAIN) : SAND); if (b.t > 0.6) { b.dead = 1; n++; } } eat = eat.filter(b => !b.dead);
     ss += (n / n0 - ss) * Math.min(1, dt * 3); const s = 0.12 + Math.sqrt(ss) * 0.9; sand.visible = ss > 0.01; sand.scale.set(s, s * 0.95, s); const q = Math.min(1, w / 9) * 0.03; CR.position.x = Math.sin(T * 60) * q; CR.scale.y = 1 + Math.sin(T * 33) * q * 0.6;
     if (!sc.done && n >= n0) win(sc, 0.5, 4.2, 1.2); hop(pegs);
   };
@@ -288,7 +292,7 @@ const bedSegs = (px, py, a, open) => { const c = Math.cos(a), s = Math.sin(a), q
   sc.down = () => { grab = true; sc.gy = at(1.2).y; sc.h0 = hy; }; sc.up = () => { grab = false; };
   sc.step = (dt) => {
     t += dt; const o = hy;
-    if (st === 'fill') { hy = follow(hy, 4.2, 5, dt); if (t < 0.8 && Math.random() < 0.9) for (let i = 0; i < 2; i++) debris(rand(-0.6, 0.6), 5, rand(-0.5, 0.6), rand(-0.3, 0.3), -3, 0, rand(0.15, 0.28), SAND); snd('sa', 0.14, () => Sfx.noise(0.2, 0.16, 2600)); if (t > 0.9) { st = 'go'; lv = 0; armed = true; if (grab) { sc.gy = at(1.2).y; sc.h0 = hy; } } }
+    if (st === 'fill') { hy = follow(hy, 4.2, 5, dt); if (t < 0.8 && random() < 0.9) for (let i = 0; i < 2; i++) debris(rand(-0.6, 0.6), 5, rand(-0.5, 0.6), rand(-0.3, 0.3), -3, 0, rand(0.15, 0.28), SAND); snd('sa', 0.14, () => Sfx.noise(0.2, 0.16, 2600)); if (t > 0.9) { st = 'go'; lv = 0; armed = true; if (grab) { sc.gy = at(1.2).y; sc.h0 = hy; } } }
     else if (st === 'go') {
       const to = grab ? clamp(sc.h0 + (at(1.2).y - sc.gy) * 1.15, 0, 4.2) : 4.2; hy = Math.max(TOP[lv], follow(hy, to, grab ? 22 : 7, dt)); if (hy > TOP[lv] + 0.75) armed = true;
       if (Math.abs(hy - o) > 0.02) snd('pr', 0.07, () => Sfx.tone(140 + hy * 90, 0.08, 'triangle', 0.1));
@@ -350,14 +354,14 @@ const bedSegs = (px, py, a, open) => { const c = Math.cos(a), s = Math.sin(a), q
       lines.forEach((m, i) => { const k = par * 9 - i; if (k > 0 && !m.visible) { m.visible = true; snd('ln' + i, 1, () => Sfx.tone(523 * Math.pow(2, i / 12), 0.12, 'triangle', 0.12)); } const q = clamp(k, 0, 1); m.scale.set(q || 0.01, 1, q || 0.01); });
       cars.forEach((c, i) => { const X = -9 - i * 3.9 + Math.max(0, par - 1) * 4.6; c.g.visible = X > -10 && X < 12; c.g.position.set(X, 0.1 + Math.abs(Math.sin(T * 8 + i)) * 0.16, 0); c.g.rotation.z = Math.sin(T * 8 + i) * 0.04; for (const w of c.wheels) w.rotation.z -= 4.6 * dt / w.userData.r; if (c.drum) c.drum.rotation.x += dt * 4; if (c.bed) c.bed.rotation.z = Math.max(0, Math.sin(T * 4 + i)) * 0.35; if (c.blade) c.blade.position.y = 0.2 + Math.abs(Math.sin(T * 6)) * 0.4; });
       friends.forEach((m, i) => { const X = -9 - (cars.length + i) * 3.9 + Math.max(0, par - 1) * 4.6; m.visible = X > -11 && X < 12; m.position.set(X, 0.1 + Math.abs(Math.sin(T * 7 + i)) * 0.55, 0); m.rotation.z = Math.sin(T * 7 + i) * 0.09; });
-      const long = 7.6 + friends.length * 0.85; if (par > 1 && par < long) { snd('par', 0.25, () => { const k = Math.floor(par * 4) % 16; Sfx.tone([523, 523, 784, 784, 880, 880, 784, 0, 698, 698, 659, 659, 587, 587, 523, 0][k] || 392, 0.2, 'square', 0.07); if (k % 2 === 0) Sfx.noise(0.08, 0.16, 300); }); if (Math.random() < dt * 2.6) party(rand(-5, 5), rand(2, 4), rand(-1, 1.4), 26); }
+      const long = 7.6 + friends.length * 0.85; if (par > 1 && par < long) { snd('par', 0.25, () => { const k = Math.floor(par * 4) % 16; Sfx.tone([523, 523, 784, 784, 880, 880, 784, 0, 698, 698, 659, 659, 587, 587, 523, 0][k] || 392, 0.2, 'square', 0.07); if (k % 2 === 0) Sfx.noise(0.08, 0.16, 300); }); if (random() < dt * 2.6) party(rand(-5, 5), rand(2, 4), rand(-1, 1.4), 26); }
       if (par > long + 0.6 && !sc.end) { sc.end = 1; round++; go(TOWN); }
     } hop(pegs);
   };
   sc.hint = (k) => par < 0 && [Math.sin(k * PI) * 4.5 - 1.5, 1.3, 1.4]; sc.info = () => ({ x, left: sc.left, par }); scenes.push(sc);
 }
 
-const K = { base, crowd, hop, P, at, follow, S, snd, puff, party, debris, later, win, chunks, nPrize: PRIZES.length, prizeMesh(i, g) { const m = new THREE.Mesh(prizeGeo(i), plastic); m.castShadow = true; g.add(m); return m; }, go: (i) => go(i), scenes, courses, partGeo, partH, shake(v) { shake = Math.max(shake, v); }, zoom(v) { zoomK = v; }, cheer(v) { cheerT = Math.max(cheerT, v); }, slow(v) { slow = v; }, get T() { return T; }, get cheerT() { return cheerT; }, get FAST() { return FAST; }, get thumbs() { return thumbs; } };
+const K = { keep: K0, base, crowd, hop, P, at, follow, S, snd, puff, party, debris, later, win, chunks, nPrize: PRIZES.length, prizeMesh(i, g) { const m = new THREE.Mesh(prizeGeo(i), plastic); m.castShadow = true; g.add(m); return m; }, go: (i) => go(i), scenes, courses, partGeo, partH, shake(v) { shake = Math.max(shake, v); }, zoom(v) { zoomK = v; }, cheer(v) { cheerT = Math.max(cheerT, v); }, slow(v) { slow = v; }, get T() { return T; }, get cheerT() { return cheerT; }, get FAST() { return FAST; }, get thumbs() { return thumbs; } };
 // おかしこうじょうの かべ（タイルと たな）
 K.kitchen = (g) => { const k = kit().box(30, 9, 0.5, 0, 0, -5.2, '#fff3e0', { r: 0.1 }).box(30, 2.6, 0.2, 0, 0, -4.9, '#8fd8cf', { r: 0.03 }).box(30, 0.25, 0.35, 0, 2.6, -4.85, '#ffffff', { r: 0.05 }); for (let i = -7; i <= 7; i++) k.box(0.07, 2.6, 0.24, i * 2, 0, -4.88, '#c6f0ea', { r: 0.01 }); for (const s of [-1, 1]) { k.box(5.4, 0.22, 0.9, s * 5.6, 5, -4.6, '#c98a52', { r: 0.05 }); for (let i = 0; i < 4; i++) k.cyl(0.42, 0.42, 1, s * 5.6 - 1.8 + i * 1.2, 5.7, -4.6, ['#ff9fc0', '#ffd98a', '#9be8d0', '#c3a6ff'][i]).cyl(0.46, 0.46, 0.18, s * 5.6 - 1.8 + i * 1.2, 6.25, -4.6, '#ffffff'); } const m = k.mesh(g, matte); m.castShadow = false; return m; };
 courses[2] = toyScenes(K); courses[1] = dobokuScenes(K); courses[3] = okashiScenes(K); TOWN = townScene(K);
@@ -388,12 +392,13 @@ navShow(i);
 const SHOT = [[-2.6, 2, 5], [0.2, 2, 6.6], [0, 1.4, 4.4], [1.2, 3, 7.6], [0, 3.2, 6.6], [-1.6, 3.4, 9], [-4.4, 1.3, 4]], navB = {}; let navT = 0;
 function photo(i) {
   if (navB[i]) return; const b = navB[i] = document.createElement('button'), c = document.createElement('canvas'), f = SHOT[i] || scenes[i].shot; c.width = c.height = 120; b.dataset.i = i; b.appendChild(c);
-  b.addEventListener('pointerdown', (e) => e.stopPropagation()); b.addEventListener('click', () => { if (P.on || leaving) return; if (!nav.classList.contains('open')) { nav.classList.add('open'); navT = 5; Sfx.pop(); return; } if (navT > 4.4) return; /* ひらいた すぐあとの 2どおしでは うごかない */ nav.classList.remove('open'); if (i === ci) return; Sfx.pop(); go(i); });
+  b.addEventListener('pointerdown', (e) => e.stopPropagation()); b.addEventListener('click', () => { if ((Lock.on ? me : P.on) || leaving) return; if (!nav.classList.contains('open')) { nav.classList.add('open'); navT = 5; Sfx.pop(); return; } if (navT > 4.4) return; /* ひらいた すぐあとの 2どおしでは うごかない */ nav.classList.remove('open'); if (i === ci) return; Sfx.pop(); if (Lock.on) Lock.put([4, i]); else go(i); });
   const F = FAST; FAST = thumbs = true; show(i); Object.assign(cam, { x: f[0], y: f[1], z: 0, d: 1 }); camTo({ x: f[0], y: f[1] + 0.2, z: 0, w: f[2], h: f[2] }, 1, true); aim(1); shadowN = 0; draw(); shadowN = 0; draw(); c.getContext('2d').drawImage(cv, 0, 0, 120, 120); thumbs = false; FAST = F;
 }
 function navShow(i) { if (thumbs) return; nav.classList.remove('open'); const c = courses.find(c => c.includes(i)); nav.replaceChildren(); if (!c) return; for (const k of [...c, TOWN]) { const b = navB[k]; if (!b) continue; b.classList.toggle('on', k === i); nav.appendChild(b); } }
 function enter(i) { const c = courses.find(c => c.includes(i)); if (c && c.some(k => !navB[k])) { renderer.setPixelRatio(1); renderer.setSize(120, 120, false); for (const k of [...c, TOWN]) photo(k); fit(); } show(i); }
 function go(i) {
+  if (Lock.on) { if (leaving) return; leaving = true; goTo = i; goAt = performance.now(); if (!Lock.ff) { iris.classList.add('shut'); Sfx.tone(700, 0.3, 'sine', 0.15, 0, 260); } return; } // つづきは net の なか
   if (leaving) return; if (FAST) { enter(i); return; } leaving = true; iris.classList.add('shut'); Sfx.tone(700, 0.3, 'sine', 0.15, 0, 260);
   setTimeout(() => { enter(i); iris.classList.remove('shut'); Sfx.tone(300, 0.3, 'sine', 0.15, 0, 800); leaving = false; }, 420);
 }
@@ -422,15 +427,60 @@ function showHand() {
 }
 
 // ================= ゆび =================
-cv.addEventListener('pointerdown', (e) => { nav.classList.remove('open'); if (P.on || leaving) return; try { cv.setPointerCapture(e.pointerId); } catch (err) {} P.on = true; P.id = e.pointerId; P.x = e.clientX; P.y = e.clientY; P.idle = 0; Sfx.ac(); if (cur.down) cur.down(); });
-addEventListener('pointermove', (e) => { if (P.on && e.pointerId === P.id) { P.x = e.clientX; P.y = e.clientY; P.idle = 0; } });
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (P.on && e.pointerId === P.id) { P.on = false; P.id = null; P.idle = 0; if (cur.up) cur.up(); } });
+cv.addEventListener('pointerdown', (e) => { nav.classList.remove('open'); if (Lock.on) { netDown(e); return; } if (P.on || leaving) return; try { cv.setPointerCapture(e.pointerId); } catch (err) {} P.on = true; P.id = e.pointerId; P.x = e.clientX; P.y = e.clientY; P.idle = 0; Sfx.ac(); if (cur.down) cur.down(); });
+addEventListener('pointermove', (e) => { if (me && e.pointerId === me.id) { me.x = e.clientX; me.y = e.clientY; } if (P.on && e.pointerId === P.id) { P.x = e.clientX; P.y = e.clientY; P.idle = 0; } });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (me && e.pointerId === me.id) { sendRay(); me = null; Lock.put([3]); } if (P.on && e.pointerId === P.id) { P.on = false; P.id = null; P.idle = 0; if (cur.up) cur.up(); } });
 
 // ================= はじめる =================
-thumbs = false; FAST = false; fit(); show(TOWN);
+thumbs = false; FAST = false; fit(); if (!Lock.on) show(TOWN);
+
+// ================= みんなで あそぶ（家族部屋。しくみは lockstep.js） =================
+// だれが さわっても おなじ きかいが うごく。ふたりで さわったら あとから さわった 人が うごかし、はなすと まえの 人に もどる。
+// できごと: 1 おす [x0, y0, x2, y2] / 2 うごかす（おなじ） / 3 はなす / 4 ばめんを えらぶ [i]（いちは 1000ばいの せいすう）
+let me = null, goTo = 0, goAt = 0, holds = []; const ghosts = new Map(); // me: じぶんの ゆび / holds: いま おして いる 人 { u, r }（さいごの 人が うごかす）
+function myRay() { // じぶんの がめんの ゆび → せかいの いち
+  ray.setFromCamera({ x: me.x / innerWidth * 2 - 1, y: 1 - me.y / innerHeight * 2 }, camera); const o = ray.ray.origin, d = ray.ray.direction, q = (z) => [Math.round((o.x + d.x * (z - o.z) / d.z) * 1000), Math.round((o.y + d.y * (z - o.z) / d.z) * 1000)]; return [...q(0), ...q(2)];
+}
+function sendRay() { const r = myRay(); if (!me.r || r.some((v, i) => Math.abs(v - me.r[i]) > 4)) { me.r = r; me.t = performance.now(); Lock.put([2, ...r]); } }
+function netDown(e) { if (me || leaving) return; try { cv.setPointerCapture(e.pointerId); } catch (err) {} Sfx.ac(); me = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }; me.r = myRay(); Lock.put([1, ...me.r]); }
+function take(h, press) { P.on = true; P.id = h.u; P.r = h.r; P.idle = 0; if (press && cur.down) cur.down(); }
+function drop(u) { const i = holds.findIndex(h => h.u === u), top = i === holds.length - 1; if (i < 0) return; holds.splice(i, 1); if (!top) return; P.on = false; P.id = null; P.idle = 0; if (cur.up) cur.up(); if (holds.length) take(holds[holds.length - 1], !!cur.up); }
+function netTick(evs) {
+  for (const [k, u, ...a] of evs) {
+    if (k === 1 && a.length === 4) { if (leaving) continue; drop(u); if (P.on && cur.up) cur.up(); const h = { u, r: a.map(v => v / 1000) }; holds.push(h); take(h, true); if (!Lock.ff) { const w = Lock.who(u); if (w) { const p = scr2(h.r); Multi.showPeer(w, p[0], p[1]); } } }
+    else if (k === 2 && a.length === 4) { const h = holds.find(h => h.u === u); if (h) { h.r = a.map(v => v / 1000); if (P.on && P.id === u) { P.r = h.r; P.idle = 0; } } }
+    else if (k === 3) drop(u); else if (k === 4 && scenes[a[0]] && a[0] !== ci) go(a[0]);
+  }
+  step(1 / 60);
+}
+const scr2 = (r) => { w3.set((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 1).project(camera); return [(w3.x + 1) / 2 * innerWidth, (1 - w3.y) / 2 * innerHeight]; };
+function drawGhosts() { // なかまの ゆび（どうぶつ）
+  for (const h of holds) { const w = Lock.who(h.u); if (!w) continue; let e = ghosts.get(h.u); if (!e) { e = document.createElement('div'); e.className = 'multi-ghost'; e.textContent = w.av; e.style.setProperty('--c', `hsl(${w.hu ?? 200}, 95%, 65%)`); document.body.appendChild(e); ghosts.set(h.u, e); } const p = scr2(h.r); e.style.left = p[0] + 'px'; e.style.top = p[1] + 'px'; }
+  for (const [u, e] of ghosts) if (!holds.some(h => h.u === u)) { e.remove(); ghosts.delete(u); }
+}
+const snapHome = () => ({ towers: home.towers, toys: home.toys, trains: home.trains, cookies: home.cookies.map(c => ({ s: c.s, f: c.f, d: r3(c.d), p: r3(c.p) })) }), r3 = (l) => l.map(q => [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000, q[2]]);
+if (Lock.on) Lock.start({
+  move: 2,
+  snap: (i = ci < 0 ? TOWN : ci) => ({ i, T, round, theme, themeUsed, pressed, found, bags, home: snapHome(), keep: Object.fromEntries(Object.entries(K0).map(([k, v]) => [k, v.get()])), key: Math.floor(random() * 1e9) }),
+  prep(o) { if (cur) { cur.g.visible = false; if (cur.up) cur.up(); cur = null; } const c = courses.find(c => c.includes(o.i)); if (!c || c.every(k => navB[k])) return; renderer.setPixelRatio(1); renderer.setSize(120, 120, false); for (const k of [...c, TOWN]) photo(k); fit(); },
+  load(o) {
+    ({ T, round, theme, themeUsed, pressed } = o); found.splice(0, 99, ...o.found); for (const k in bags) delete bags[k]; Object.assign(bags, o.bags);
+    home.guest = !Lock.lead || home.guest; Object.assign(home, o.home); home.key = o.key; home.cnt = 0; for (const k in o.keep) K0[k].set(o.keep[k]);
+    for (const s of scenes) { delete s.gT; delete s.dT; } if (!Lock.ff && leaving) Sfx.tone(300, 0.3, 'sine', 0.15, 0, 800); leaving = false; holds = []; P.r = null; show(o.i);
+  },
+  tick: netTick, ready: (end) => leaving ? performance.now() - goAt > 400 : end, limit: () => ci === TOWN ? 1200 : 18000, ups: () => holds.map(h => [3, h.u]),
+  sum: () => { let s = ci + holds.length * 7; const add = (v) => { if (typeof v === 'number') s += v; else if (v && typeof v === 'object') for (const q of Object.values(v)) add(q); }; add(cur.info && cur.info()); return s; },
+});
+function netFrame(dt) {
+  if (me) { if (performance.now() - me.t > 33) sendRay(); }
+  if (Lock.lead && leaving && performance.now() - goAt > 420) { // ばめんを かえるのは 親だけ（子は 親から つぎの はじまりが とどく）
+    if (goTo === TOWN && home.guest && Lock.role === 'solo') home.mine(); Lock.begin(goTo);
+  }
+  const k = Lock.frame(dt); if (!leaving && !Lock.ff) iris.classList.remove('shut'); return k;
+}
 let last = performance.now(), slowN = 0, frames = 0, gone = false;
 function loop(now) {
-  if (gone) return; const raw = (now - last) / 1000, dt = Math.min(0.04, raw); last = now; if (dt > 0) { step(dt); draw(); showHand(); }
+  if (gone) return; const raw = (now - last) / 1000, dt = Math.min(0.04, raw); last = now; if (dt > 0) { if (Lock.on) { if (netFrame(Math.min(0.1, raw)) || !Lock.ff) { draw(); showHand(); drawGhosts(); } } else { step(dt); draw(); showHand(); } }
   if (raw < 0.2) { frames++; if (raw > 0.024) slowN++; if (frames >= 120) { if (slowN > 80 && quality > 1) { quality = Math.max(1, quality - 0.3); fit(); } frames = slowN = 0; } }
   requestAnimationFrame(loop);
 }

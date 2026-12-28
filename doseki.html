@@ -19,6 +19,8 @@
 <canvas id="cv" class="full"></canvas>
 <div class="corner"><button id="btn" class="big-btn"><span class="emoji">💣</span></button></div>
 <script src="common.js?v=23"></script>
+<script src="multi.js?v=26"></script>
+<script src="lockstep.js?v=1"></script>
 <script type="module">
 // どせきこうじょう: おもちゃの どせき こうじょう セット。カメラは うごかない（したの おもちゃばこを うえから みる）。
 //   やま → 💣 ドカン → ショベルカー → ダンプカー → ベルト → クラッシャー（ガリガリ）→ ふるい（ドラム）
@@ -28,6 +30,7 @@
 // そうさ: さわると はりきって うごく。くるまは ゆびで もちあげて すきな ところへ おける（ちかくの みちから また はしる）。
 //   またせて いる もの（プレスき・クレーン）は、さわらなくても すこし まつと じぶんで うごく。やまの ドカンだけは こどもの しごと。
 import * as THREE from './lib/three.module.min.js?v=0.170.0'; // three.js（MIT、この リポジトリから はいしん）
+const { rand, pick, random } = Lock; // みんなで あそぶ とき そろう らんすう（lockstep.js）
 
 const cv = document.getElementById('cv'), btn = document.getElementById('btn');
 const PI = Math.PI, TAU = PI * 2;
@@ -292,7 +295,7 @@ function fly(a, b, o = {}) { flyL.push({ a, b, h: o.h ?? 1.2, t: -(o.wait || 0),
 
 // ================= おと =================
 const sndT = {};
-function snd(key, gap, fn) { const n = performance.now(); if (FAST || n - (sndT[key] || 0) < gap * 1000) return; sndT[key] = n; fn(); }
+function snd(key, gap, fn) { const n = performance.now(); if (FAST || n - (sndT[key] || 0) < gap * 1000) return; sndT[key] = n; Lock.free(fn); }
 let FAST = false; // テストで はやおくりしている あいだは ならさない
 const engine = (p = 1) => snd('eng', 0.25, () => { Sfx.tone(82 * p, 0.28, 'sawtooth', 0.05); Sfx.tone(104 * p, 0.25, 'sawtooth', 0.035, 0.12); });
 const clunk = (f = 200, v = 0.2) => { if (FAST) return; Sfx.tone(f, 0.12, 'triangle', v, 0, f * 0.5); Sfx.noise(0.12, v * 0.8, 900); };
@@ -305,7 +308,7 @@ const HT = [[4, 5, 5, 5, 5, 4, 3], [4, 4, 5, 5, 4, 4, 2], [3, 4, 4, 5, 4, 3, 2],
 const STRATA = ['#8d8a8c', '#a58d72', '#c79a62', '#b9866a', '#a9a49c', '#c2ab88'].map(C), GRASS = C('#7ccb52');
 const cols = [];
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) cols.push({ i, j, x: MX + i * CS, z: MZ + j * CS, max: HT[j][i], list: [] });
-const newChunk = (y, n) => ({ y, s: 0, rot: rand(-0.12, 0.12), c: STRATA[(n + (Math.random() < 0.25 ? 1 : 0)) % STRATA.length], gem: Math.random() < 0.05 ? pick(GEMC) : null });
+const newChunk = (y, n) => ({ y, s: 0, rot: rand(-0.12, 0.12), c: STRATA[(n + (random() < 0.25 ? 1 : 0)) % STRATA.length], gem: random() < 0.05 ? pick(GEMC) : null });
 for (const c of cols) for (let n = 0; n < c.max; n++) { c.list.push(newChunk(n, n)); c.list[n].s = 1; }
 const mtTotal = cols.reduce((a, c) => a + c.max, 0);
 const mtCount = () => cols.reduce((a, c) => a + c.list.length, 0);
@@ -351,7 +354,7 @@ function explode(b) {
       const from = V3(c.x + rand(-0.4, 0.4), k.y * CS + 0.7, c.z), r = newRock(n === 0 ? k.gem : null);
       if (heap.length + heapFly < HEAPMAX) {
         const h = heapPos[heap.length + heapFly]; heapFly++;
-        fly(from, V3(HEAP.x + h[0], h[1], HEAP.z + h[2]), { h: rand(2, 4.5), d: rand(0.7, 1.25), s: r.s, c: r.c, gem: r.gem, end: () => { heapFly--; heap.push(r); if (Math.random() < 0.5) puff(HEAP.x + h[0], 0.4, HEAP.z + h[2], 1, { r: 0.7 }); snd('thud', 0.06, () => Sfx.noise(0.12, 0.2, 500)); } });
+        fly(from, V3(HEAP.x + h[0], h[1], HEAP.z + h[2]), { h: rand(2, 4.5), d: rand(0.7, 1.25), s: r.s, c: r.c, gem: r.gem, end: () => { heapFly--; heap.push(r); if (random() < 0.5) puff(HEAP.x + h[0], 0.4, HEAP.z + h[2], 1, { r: 0.7 }); snd('thud', 0.06, () => Sfx.noise(0.12, 0.2, 500)); } });
       } else fly(from, V3(rand(-17, -9), 0.2, rand(-4, -3.4)), { h: 2.5, d: 0.9, s: r.s * 0.7, c: r.c, gem: r.gem });
     }
   }
@@ -532,7 +535,8 @@ SITE.bld = node(SITE.g, 0, 0.26, 0);
 kit().box(7.4, 0.1, 3.9, 3.85, 0, 5.3, '#a6e07c', { r: 0.05 }).mesh(world);
 { const k = kit(); for (let i = 0; i < 8; i++) { const [x, , z] = townPos(i); k.cyl(0.74, 0.8, 0.12, x, 0.13, z, i % 2 ? '#fff3dc' : '#ffe2a0'); } k.mesh(world); }
 const KEY = 'iroiro-doseki-v1';
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ si: SITE.si, b: SITE.b, c: SITE.c, gem: SITE.gem, town: TOWN.map(t => t && [t.i, t.gem]) })); } catch (e) {} }
+let guest = false; // なかまの こうじょうで あそんで いる ときは、じぶんの こうじょうに うわがき しない
+function save() { if (guest) return; try { localStorage.setItem(KEY, JSON.stringify({ si: SITE.si, b: SITE.b, c: SITE.c, gem: SITE.gem, town: TOWN.map(t => t && [t.i, t.gem]) })); } catch (e) {} }
 function addPart(g, si, pi, gem) { const m = new THREE.Mesh(parts(si)[pi].g, gem ? shiny : plastic); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function putTown(slot, i, gem) {
   if (TOWN[slot]) world.remove(TOWN[slot].g);
@@ -765,7 +769,7 @@ function place(v, dt) {
     const p = v.route.at(v.s, at); v.g.position.x = p.x; v.g.position.z = p.z; v.g.rotation.y = p.a;
     const lg = v.lunge || 0; if (lg) { v.g.position.x += Math.cos(p.a) * lg; v.g.position.z -= Math.sin(p.a) * lg; }
     const d = (v.moved || 0) * (p.rev ? -1 : 1); for (const w of v.wheels) w.rotation.z -= d / w.userData.r;
-    if (v.moved > 0 && Math.random() < dt * 3 && v.kind !== 'mixer') puff(p.x - Math.cos(p.a) * 1.3, 0.2, p.z + Math.sin(p.a) * 1.3, 1, { r: 0.45, v: 0.5 });
+    if (v.moved > 0 && random() < dt * 3 && v.kind !== 'mixer') puff(p.x - Math.cos(p.a) * 1.3, 0.2, p.z + Math.sin(p.a) * 1.3, 1, { r: 0.45, v: 0.5 });
     if (p.rev && v.moved > 0.001 && v.kind.startsWith('dump')) snd('pi', 0.5, () => Sfx.tone(1100, 0.16, 'square', 0.03));
     v.moved = 0;
   }
@@ -905,12 +909,12 @@ function updLap(v, dt) {
     const bo = v.boost > 0 ? 1.8 : 1; v.boost = Math.max(0, v.boost - dt); v.vel = 3.4; const mv = 3.4 * bo * dt; v.s += mv; engine(v === dozer ? 0.8 : 0.95);
     if (v.s >= R_LAP.len) { v.lap = false; v.vel = 0; return; }
     const q = R_LAP.at(v.s, at), k = Math.min(1, dt * 7); p.x = lerp(p.x, q.x, k); p.z = lerp(p.z, q.z, k); v.g.rotation.y = angLerp(v.g.rotation.y, q.a, k);
-    for (const w of v.wheels) w.rotation.z -= mv / w.userData.r; if (Math.random() < dt * 12) puff(p.x, 0.4, p.z, 1, { r: 0.6 });
+    for (const w of v.wheels) w.rotation.z -= mv / w.userData.r; if (random() < dt * 12) puff(p.x, 0.4, p.z, 1, { r: 0.6 });
   } else { v.boost = Math.max(0, v.boost - dt); const d = Math.hypot(v.home.x - p.x, v.home.z - p.z), k = Math.min(1, dt * 3); p.x = lerp(p.x, v.home.x, k); p.z = lerp(p.z, v.home.z, k); v.g.rotation.y = angLerp(v.g.rotation.y, v.home.a, k); for (const w of v.wheels) w.rotation.z -= d * k; }
   if (v === dozer) dozer.blade.position.y = 0.05 + (v.lap ? 0 : 0.22) + (v.boost > 0 && !v.lap ? Math.abs(Math.sin(T * 9)) * 0.45 : 0);
 }
 function updMountain(dt) {
-  for (const b of bombs) { b.t -= dt; b.m.scale.setScalar(1.15 + Math.sin(b.t * 22) * 0.12); if (Math.random() < dt * 40) puffL.push({ x: b.m.position.x, y: b.m.position.y + 0.8, z: b.m.position.z, vx: rand(-1, 1), vy: rand(1, 2), vz: rand(-1, 1), r: 0.2, t: 0, d: 0.3, c: FIRE[0] }); snd('fuse', 0.12, () => Sfx.noise(0.08, 0.09, 4500, 0, 'highpass')); if (b.t <= 0) { b.dead = true; explode(b); } }
+  for (const b of bombs) { b.t -= dt; b.m.scale.setScalar(1.15 + Math.sin(b.t * 22) * 0.12); if (random() < dt * 40) puffL.push({ x: b.m.position.x, y: b.m.position.y + 0.8, z: b.m.position.z, vx: rand(-1, 1), vy: rand(1, 2), vz: rand(-1, 1), r: 0.2, t: 0, d: 0.3, c: FIRE[0] }); snd('fuse', 0.12, () => Sfx.noise(0.08, 0.09, 4500, 0, 'highpass')); if (b.t <= 0) { b.dead = true; explode(b); } }
   bombs = bombs.filter(b => !b.dead);
   const n = mtCount(); if (n < mtTotal * 0.5) regrow = true; if (n >= mtTotal) regrow = false;
   growT -= dt;
@@ -1015,6 +1019,7 @@ function pickAt(x, y) {
 }
 const holds = new Map(), ray = new THREE.Raycaster(), flat = new THREE.Plane(V3(0, 1, 0), -1.7), hit = V3();
 cv.addEventListener('pointerdown', (e) => {
+  if (Lock.on) { netDown(e); return; }
   const h = pickAt(e.clientX, e.clientY); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   if (!h) { ray.setFromCamera({ x: e.clientX / cam.W * 2 - 1, y: 1 - e.clientY / cam.H * 2 }, camera); if (ray.ray.intersectPlane(new THREE.Plane(V3(0, 1, 0), 0), hit) && Math.abs(hit.x) < 18 && hit.z > -12 && hit.z < 14) { puff(hit.x, 0.2, hit.z, 4, { r: 0.6 }); Sfx.pop(); } return; }
   if (h.v) { tapVehicle(h.v); if (h.v.route && !h.v.lap && !h.v.held) holds.set(e.pointerId, { v: h.v, x: e.clientX, y: e.clientY, up: false }); }
@@ -1022,26 +1027,101 @@ cv.addEventListener('pointerdown', (e) => {
   else if (h.m) h.m[4](); else if (h.col) { if (!plant(h.col, h.i)) Sfx.pop(); }
 });
 addEventListener('pointermove', (e) => {
+  if (Lock.on) { netMove(e); return; }
   const h = holds.get(e.pointerId); if (!h) return; const v = h.v;
-  if (!h.up) { if (Math.hypot(e.clientX - h.x, e.clientY - h.y) < 16) return; if (v.lap || v.held) { holds.delete(e.pointerId); return; } h.up = true; v.held = true; v.act = null; v.vel = 0; v.sc = 0; v.go = false; v.y = 1.2; v.vy = 0; v.boost = 0; if (DIG.truck === v) DIG.truck = null; if (!FAST) Sfx.tone(300, 0.2, 'sine', 0.2, 0, 620); }
+  if (!h.up) { if (Math.hypot(e.clientX - h.x, e.clientY - h.y) < 16) return; if (v.lap || v.held) { holds.delete(e.pointerId); return; } h.up = true; lift(v); }
   ray.setFromCamera({ x: e.clientX / cam.W * 2 - 1, y: 1 - e.clientY / cam.H * 2 }, camera); if (!ray.ray.intersectPlane(flat, hit)) return;
-  const nx = clamp(hit.x, -17, 17), nz = clamp(hit.z, -11, 13); v.tilt = clamp(v.tilt + (nx - v.g.position.x) * -0.12, -0.45, 0.45); v.g.position.x = nx; v.g.position.z = nz;
+  carry(v, hit.x, hit.z);
 });
+function lift(v) { v.held = true; v.act = null; v.vel = 0; v.sc = 0; v.go = false; v.y = 1.2; v.vy = 0; v.boost = 0; if (DIG.truck === v) DIG.truck = null; if (!FAST) Sfx.tone(300, 0.2, 'sine', 0.2, 0, 620); }
+function carry(v, x, z) { const nx = clamp(x, -17, 17), nz = clamp(z, -11, 13); v.tilt = clamp(v.tilt + (nx - v.g.position.x) * -0.12, -0.45, 0.45); v.g.position.x = nx; v.g.position.z = nz; }
 function release(e) {
-  const h = holds.get(e.pointerId); if (!h) return; holds.delete(e.pointerId); if (!h.up) return; const v = h.v, R = v.route; v.held = false; v.vy = 0;
+  if (Lock.on) { const v = mine.get(e.pointerId); if (v !== undefined) { mine.delete(e.pointerId); if (v.up) Lock.put([8, v.v]); } return; }
+  const h = holds.get(e.pointerId); if (!h) return; holds.delete(e.pointerId); if (!h.up) return; land(h.v);
+}
+function land(v) { // もちあげた くるまを はなす
+  const R = v.route; v.held = false; v.vy = 0;
   if (v.home) return;
   const p = v.g.position; let ok = null;
   if (R === R_DUMP) { const o = v === dumpA ? dumpB : dumpA, q = o.g.position, z = o.s > ZONE[0] && o.s < ZONE[1]; ok = (s) => { const c = R.at(s); return Math.hypot(c.x - q.x, c.z - q.z) > 3.3 && !(z && s > ZONE[0] && s < ZONE[1]); }; }
   v.s = R.near(p.x, p.z, -1, ok); if (!FAST) Sfx.tone(520, 0.2, 'sine', 0.15, 0, 240);
 }
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, release);
-btn.addEventListener('pointerdown', () => { if (!plantRandom()) Sfx.pop(); });
+btn.addEventListener('pointerdown', () => { if (Lock.on) { Lock.put([6]); return; } if (!plantRandom()) Sfx.pop(); });
+
+// ================= みんなで あそぶ（家族部屋。しくみは lockstep.js） =================
+// なにに さわったかは さわった 人の がめんで きめて おくる（がめんの おおきさが ちがっても ずれない）。ひとり 1だいずつ、べつの くるまを もてる。
+// できごと: 1 くるま [v] / 2 まちの たてもの [slot] / 3 きかい [m] / 4 やま [れつ, だん] / 5 じめん [x, z] / 6 💣 / 7 もちあげて はこぶ [v, x, z] / 8 はなす [v]
+const mine = new Map(); // pointerId → { v, x, y, up, t }
+function netDown(e) {
+  const h = pickAt(e.clientX, e.clientY); try { cv.setPointerCapture(e.pointerId); } catch (err) {} Sfx.ac();
+  if (!h) { ray.setFromCamera({ x: e.clientX / cam.W * 2 - 1, y: 1 - e.clientY / cam.H * 2 }, camera); if (ray.ray.intersectPlane(new THREE.Plane(V3(0, 1, 0), 0), hit) && Math.abs(hit.x) < 18 && hit.z > -12 && hit.z < 14) Lock.put([5, hit.x * 1000, hit.z * 1000]); return; }
+  if (h.v) { const v = vehicles.indexOf(h.v); Lock.put([1, v]); if (h.v.route && !h.v.lap && !h.v.held) mine.set(e.pointerId, { v, x: e.clientX, y: e.clientY, up: false, t: 0 }); }
+  else if (h.town) Lock.put([2, TOWN.indexOf(h.town)]); else if (h.m) Lock.put([3, MACH.indexOf(h.m)]); else if (h.col) Lock.put([4, cols.indexOf(h.col), h.i]);
+}
+function netMove(e) {
+  const h = mine.get(e.pointerId); if (!h) return; if (!h.up) { if (Math.hypot(e.clientX - h.x, e.clientY - h.y) < 16) return; h.up = true; }
+  ray.setFromCamera({ x: e.clientX / cam.W * 2 - 1, y: 1 - e.clientY / cam.H * 2 }, camera); if (ray.ray.intersectPlane(flat, hit)) h.to = [7, h.v, hit.x * 1000, hit.z * 1000];
+}
+function sendMoves() { const n = performance.now(); for (const h of mine.values()) if (h.to && n - h.t > 33) { h.t = n; Lock.put(h.to); h.to = null; } }
+function ghost(u, x, y, z) { if (Lock.ff) return; const w = Lock.who(u); if (w) { const p = scr(x, y, z); Multi.showPeer(w, p[0], p[1]); } }
+function netTick(evs) {
+  for (const [k, u, a, b, c] of evs) {
+    const v = vehicles[a];
+    if (k === 1 && v) { tapVehicle(v); ghost(u, v.g.position.x, v.h, v.g.position.z); }
+    else if (k === 2 && TOWN[a]) { const t = TOWN[a]; t.hop = 1; party(t.g.position.x, 1.4, t.g.position.z, 10); Sfx.boing(); ghost(u, t.g.position.x, 1, t.g.position.z); }
+    else if (k === 3 && MACH[a]) { MACH[a][4](); ghost(u, MACH[a][0], MACH[a][1], MACH[a][2]); }
+    else if (k === 4 && cols[a] && cols[a].list.length) { const c = cols[a], i = clamp(b, 0, c.list.length - 1); if (!plant(c, i)) Sfx.pop(); ghost(u, c.x, i * CS, c.z); }
+    else if (k === 5) { puff(a / 1000, 0.2, b / 1000, 4, { r: 0.6 }); Sfx.pop(); ghost(u, a / 1000, 0, b / 1000); }
+    else if (k === 6) { if (!plantRandom()) Sfx.pop(); ghost(u, -12, 5, -7); }
+    else if (k === 7 && v && v.route) { if (!v.held && !v.lap) { lift(v); v.by = u; } if (v.held && v.by === u) carry(v, b / 1000, c / 1000); }
+    else if (k === 8 && v && v.held && v.by === u) { land(v); v.by = 0; }
+  }
+  step(1 / 60);
+}
+// いまの ようすを まるごと（ずけいは ばんごうで）。とんで いる つぶなどは さきに おわらせて、はんぱな ものを なくす
+const PALS = [['r', ROCKC], ['g', GEMC], ['s', STRATA], ['x', [SANDC, GRAVC, CONC]]];
+const cs = (c) => { for (const [k, l] of PALS) { const i = l.indexOf(c); if (i >= 0) return k + i; } return c ? 'r0' : null; }, sc = (s) => s ? PALS.find(p => p[0] === s[0])[1][+s.slice(1)] : null;
+const rockO = (r) => ({ ...r, c: cs(r.c), hide: 0 }), rockI = (r) => ({ ...r, c: sc(r.c) }), plain = (o, keys) => Object.fromEntries(keys.map(k => [k, o[k]]));
+const cargoO = (c) => c && { si: c.si, pi: c.pi, gem: c.gem, z: c.z, rdy: c.rdy, p: c.g.position.toArray(), ry: c.g.rotation.y, rz: c.g.rotation.z, k: c.g.scale.x };
+const cargoI = (d) => { if (!d) return null; const c = mkCargo(d.si, d.pi, d.gem); if (d.z !== undefined) c.z = d.z; if (d.rdy) c.rdy = true; c.g.position.fromArray(d.p); c.g.rotation.set(0, d.ry, d.rz); c.g.scale.setScalar(d.k); return c; };
+const VK = ['s', 'vel', 'boost', 'y', 'vy', 'at', 'held', 'by', 'hop', 'tilt', 'moved', 'lap', 'go', 'idle', 'tip', 'tipT', 'dropT', 'sc', 'lunge', 'up', 'tiltB', 'lift', 'sw'];
+function settle() { Lock.ff = true; for (let i = 0; i < 40 && (flyL.length || timers.length); i++) { const f = flyL, q = timers; flyL = []; timers = []; for (const o of q) o.fn(); for (const o of f) if (o.end) o.end(); } Lock.ff = false; }
+function snapAll() {
+  if (Lock.tick) settle();
+  const o = {
+    T, quake, regrow, growT, cols: cols.map(c => c.list.map(k => ({ ...k, c: STRATA.indexOf(k.c), gem: k.gem ? GEMC.indexOf(k.gem) : -1 }))), bombs: bombs.map(b => [cols.indexOf(b.col), b.y, b.t]),
+    heap: heap.map(rockO), feed: { q: FEED.q.map(rockO), t: FEED.t, boost: FEED.boost }, off: [beltA.off, beltB.off, beltC.off],
+    a: beltA.items.map(i => ({ t: i.t, r: rockO(i.r) })), b: beltB.items.map(i => ({ ...i, c: cs(i.c) })), c: beltC.items.map(i => ({ t: i.t })), cru: { boost: CRU.boost, sh: CRU.sh, L: CRU.L.map(k => ({ ...k, r: rockO(k.r) })) }, tro: { boost: TRO.boost, L: TRO.L.map(p => ({ ...p, c: cs(p.c) })) },
+    sand: [SAND.n, SAND.show], plant: plain(PLANT, ['n', 'sq', 'boost']), press: { ...plain(PRESS, ['n', 'st', 't', 'wait', 'gem', 'sq', 'k']), out: cargoO(PRESS.out) },
+    crane: { ...plain(CRANE, ['t', 'busy', 'wait', 'boost', 'can']), pal: cargoO(CRANE.pal), box: cargoO(CRANE.box), cur: CRANE.cur ? [CRANE.cur.si, CRANE.cur.pi] : 0 }, dig: { ...plain(DIG, ['busy', 't', 'boost', 'got', 'gave']), truck: vehicles.indexOf(DIG.truck), hold: DIG.hold.map(rockO) },
+    site: { ...plain(SITE, ['si', 'b', 'c', 'gem', 'ready', 'lv', 'st', 't', 'made', 'hk']), p: SITE.bld.position.toArray(), k: SITE.bld.scale.x }, heli: [HELI.g.visible, HELI.yaw], town: TOWN.map(t => t && [t.i, t.gem]),
+    cars: vehicles.map(v => ({ ...plain(v, VK), act: v.stops.indexOf(v.act), p: v.g.position.toArray(), ry: v.g.rotation.y, load: v.load.map(r => r === 1 ? 1 : rockO(r)), box: cargoO(v.box) })),
+  };
+  return JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)); // みじかく おくる ため
+}
+function loadAll(o) {
+  guest = !Lock.lead || guest; for (const c of [PRESS.out, CRANE.pal, CRANE.box, fork.box]) if (c) scene.remove(c.g); for (const b of bombs) scene.remove(b.m);
+  flyL = []; timers = []; puffL = []; chipL = []; heapFly = 0; ({ T, quake, regrow, growT } = o);
+  cols.forEach((c, i) => { c.list = o.cols[i].map(k => ({ ...k, c: STRATA[k.c], gem: k.gem < 0 ? null : GEMC[k.gem] })); }); bombs = []; for (const [c, y, t] of o.bombs) { plant(cols[c], y); bombs[bombs.length - 1].t = t; }
+  heap.splice(0, 99, ...o.heap.map(rockI)); Object.assign(FEED, o.feed, { q: o.feed.q.map(rockI) }); [beltA.off, beltB.off, beltC.off] = o.off;
+  beltA.items = o.a.map(i => ({ t: i.t, r: rockI(i.r) })); beltB.items = o.b.map(i => ({ ...i, c: sc(i.c) })); beltC.items = o.c; Object.assign(CRU, o.cru, { L: o.cru.L.map(k => ({ ...k, r: rockI(k.r) })) }); Object.assign(TRO, o.tro, { L: o.tro.L.map(p => ({ ...p, c: sc(p.c) })) });
+  [SAND.n, SAND.show] = o.sand; Object.assign(PLANT, o.plant); Object.assign(PRESS, o.press, { out: cargoI(o.press.out) }); Object.assign(CRANE, o.crane, { pal: cargoI(o.crane.pal), box: cargoI(o.crane.box) }); { const q = o.crane.cur; CRANE.cur = !q ? null : CRANE.box || (CRANE.pal && CRANE.pal.si === q[0] && CRANE.pal.pi === q[1] ? CRANE.pal : { si: q[0], pi: q[1], p: parts(q[0])[q[1]] }); }
+  Object.assign(DIG, o.dig, { truck: vehicles[o.dig.truck] || null, hold: o.dig.hold.map(rockI) });
+  const { p, k, ...S } = o.site; SITE.hk = 0; Object.assign(SITE, S); SITE.bld.clear(); SITE.bld.position.fromArray(p); SITE.bld.rotation.y = 0; SITE.bld.scale.setScalar(k); for (let i = 0; i < SITE.b; i++) addPart(SITE.bld, SITE.si % 8, i, SITE.gem >> i & 1);
+  HELI.g.visible = o.heli[0]; HELI.yaw = o.heli[1]; TOWN.forEach(t => { if (t) world.remove(t.g); }); TOWN.length = 0; o.town.forEach((t, i) => { if (t) putTown(i, t[0], t[1]); });
+  vehicles.forEach((v, i) => { const d = o.cars[i]; for (const k of VK) v[k] = d[k]; v.act = v.stops[d.act] || null; v.g.position.fromArray(d.p); v.g.rotation.y = d.ry; v.load = d.load.map(r => r === 1 ? 1 : rockI(r)); v.box = cargoI(d.box); });
+}
+if (Lock.on) Lock.start({
+  move: 7, keyed: true, snap: snapAll, load: loadAll, tick: netTick, limit: () => 3600, ups: () => vehicles.flatMap((v, i) => v.held && v.by ? [[8, v.by, i]] : []),
+  sum: () => vehicles.reduce((a, v) => a + v.g.position.x + v.g.position.z * 3 + v.load.length, 0) + mtCount() + heap.length * 5 + SITE.b * 7 + SITE.c * 11 + PRESS.n * 13 + PLANT.n * 17 + SAND.n * 19,
+});
 
 // ================= まわす =================
 let last = performance.now(), slow = 0, frames = 0, gone = false;
 function loop(now) {
   if (gone) return; const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
-  if (dt > 0) { step(dt); draw(); }
+  if (dt > 0) { if (Lock.on) { sendMoves(); if (Lock.frame(Math.min(0.1, raw)) || !Lock.ff) draw(); } else { step(dt); draw(); } }
   // おもい ときは すこし あらく する
   if (raw < 0.2) { frames++; if (raw > 0.024) slow++; if (frames >= 120) { if (slow > 80 && quality > 1) { quality = Math.max(1, quality - 0.3); fit(); } frames = slow = 0; } }
   requestAnimationFrame(loop);
