@@ -11,14 +11,19 @@
   html { background: #86cc62; }
   body { background: #86cc62; position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   canvas.full { touch-action: none; width: 100%; height: 100%; }
-  #menu, #clear { position: fixed; inset: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center;
-    gap: min(4vw, 34px); padding: 90px 20px 40px; transition: opacity .3s; }
+  #menu { display: grid; grid-template-columns: repeat(5, auto); gap: min(2.6vw, 3.6vh, 26px) min(3.4vw, 30px); padding: 74px 12px 24px; }
+  #menu, #clear { position: fixed; inset: 0; z-index: 20; align-items: center; justify-content: center; align-content: center; }
+  #clear { display: flex; gap: min(4vw, 34px); }
   #menu[hidden], #clear[hidden] { display: none; }
-  #menu .big-btn { width: min(25vw, 160px, 34vh); height: min(25vw, 160px, 34vh); font-size: min(7vw, 40px, 9vh); }
+  #menu .big-btn { width: min(15.5vw, 146px, 22vh); height: min(15.5vw, 146px, 22vh); font-size: min(4vw, 36px, 5.6vh); }
   #menu .big-btn .emoji { font-size: 1.55em; }
   #menu .big-btn .num { position: absolute; left: -4%; top: -4%; width: 38%; height: 38%; border-radius: 50%; background: #fff; color: #5a4632; text-shadow: none;
     display: grid; place-items: center; font-size: .72em; box-shadow: 0 3px 0 rgba(0,0,0,.2); }
   #menu .big-btn .got { font-size: .5em; min-height: 1.2em; }
+  @media (orientation: portrait) {
+    #menu { grid-template-columns: repeat(3, auto); }
+    #menu .big-btn { width: min(25vw, 150px, 14vh); height: min(25vw, 150px, 14vh); font-size: min(6.4vw, 38px, 3.6vh); }
+  }
   #menu .big-btn.next { animation: nextpop 1.1s ease-in-out infinite; }
   @keyframes nextpop { 50% { scale: 1.09; } }
   #clear .big-btn { --c1: #ff9a3c; --c2: #c9661a; }
@@ -36,7 +41,7 @@
 <div id="clear" hidden><button class="big-btn again" aria-label="もういちど"><span class="emoji">🔄</span></button><button class="big-btn go" aria-label="つぎへ"><span class="emoji">▶</span></button></div>
 <button id="flat" hidden aria-label="いまの もちかたを まっすぐに する">🎯</button>
 <script src="common.js?v=24"></script>
-<script src="tamakoro-stages.js?v=1"></script>
+<script src="tamakoro-stages.js?v=2"></script>
 <script>
 // たまころ だいぼうけん: iPad を おぼんの ように かたむけて ボールを ころがし、しょうがいぶつを こえて ゴールへ。
 // ・はじめた ときの もちかたを「まっすぐ」と みなす（ねころんでも あそべる）。🎯 で とりなおせる
@@ -140,9 +145,10 @@ let auto = null; // じどうの ためし あそび用
 }
 
 // ================= ようす =================
+const FLY = 8; // ふうせんで とべる びょうすう
 const R0 = 27, RMAX = 58, RBRIDGE = 46;
 let st = null, no = 0, mode = 'menu', T = 0, modeT = 0, stars = 0, falls = 0, said = {}, hintT = 0;
-const ball = { x: 0, y: 0, vx: 0, vy: 0, r: R0, z: 0, form: '', st: 'roll', t: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1], look: [0, 0], blink: 2, sq: 0 };
+const ball = { x: 0, y: 0, vx: 0, vy: 0, r: R0, z: 0, form: '', st: 'roll', t: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1], look: [0, 0], blink: 2, sq: 0, ft: 0, lift: 0, lock: null };
 const cam = { x: 0, y: 0 }, vt = { x: 0, y: 0 };
 let parts = [], shake = 0;
 const SAVE = 'iroiro-tamakoro'; let save = {}; try { save = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch (e) {}
@@ -167,11 +173,15 @@ function puff(x, y, n, o) {
   if (parts.length > 260) parts.splice(0, parts.length - 260);
 }
 
-function load(n) { const s = buildStage(n); for (const o of s.things) { o.near = nears[o.kind]; o.hit = hits[o.kind]; } return s; }
+function load(n) {
+  const s = buildStage(n); s.open = {};
+  for (const o of s.things) { o.near = nears[o.kind]; o.hit = hits[o.kind]; o.bx = o.x; o.by = o.y; if (o.kind === 'warp') o.to = s.things.find(p => p.kind === 'warp' && p.id === o.id && p !== o); }
+  return s;
+}
 function begin(n) {
   if (lockA === null) lockA = angleNow();
   no = n; st = load(n); stars = 0; falls = 0; said = {}; hintT = 0; parts = [];
-  Object.assign(ball, { x: st.start[0], y: st.start[1], vx: 0, vy: 0, r: R0, z: 0, form: '', st: 'bird', t: 0 });
+  Object.assign(ball, { x: st.start[0], y: st.start[1], vx: 0, vy: 0, r: R0, z: 0, form: '', st: 'bird', t: 0, lift: 0, lock: null });
   ball.home = st.start; cam.x = ball.x; cam.y = ball.y;
   mode = 'play'; modeT = 0; finger = null;
   $('#menu').hidden = true; $('#clear').hidden = true; $('.hud').hidden = false; $('#flat').hidden = false; hud();
@@ -207,13 +217,17 @@ function bonk(v) { if (v > 230) ball.sq = 0.18; if (v < 170 || T - lastHit < 0.3
 function pushBack(nx, ny, e) { const vn = ball.vx * nx + ball.vy * ny; if (vn < 0) { ball.vx -= nx * vn * (1 + e); ball.vy -= ny * vn * (1 + e); bonk(-vn); } }
 function hop(x, y, h, time) { Object.assign(ball, { st: 'air', t: 0, air: { x0: ball.x, y0: ball.y, x, y, h, T: time } }); }
 function setForm(f) {
+  if (f === 'balloon') ball.ft = FLY;
   if (ball.form === f) return;
   if (ball.form === 'fire' && f !== 'fire') { Sfx.noise(0.5, 0.35, 5000, 0, 'highpass'); puff(ball.x, ball.y, 12, { c: '#ffffff', v: 90, r: 20, vz: 120, k: 'soft', life: 1 }); }
   ball.form = f;
   if (f === 'fire') { Sfx.noise(0.6, 0.4, 900); Sfx.tone(300, 0.4, 'sawtooth', 0.1, 0, 900); puff(ball.x, ball.y, 18, { c: ['#ffd23f', '#ff8a1f', '#ff4d2e'], v: 200, r: 18, vz: 100 }); say('fire', 'ひのたまに へんしん！'); }
-  if (f !== 'snow') ball.r = R0;
+  if (f === 'balloon') { Sfx.tone(400, 0.5, 'sine', 0.3, 0, 1100); puff(ball.x, ball.y, 12, { c: ['#fff', '#ffb3c8'], v: 160, vz: 120, r: 12 }); say('balloon', 'ふわふわ〜！ われる まえに たにを こえよう'); }
+  if (f === 'rock') { Sfx.tone(120, 0.4, 'triangle', 0.5, 0, 60); shake = 0.3; puff(ball.x, ball.y, 14, { c: ['#b8aca0', '#8a7d72'], v: 180, r: 14, g: 300, vz: 120 }); say('rock', 'いわに へんしん！ ブロックを くだけるよ'); }
+  if (f !== 'snow') ball.r = f === 'rock' ? 32 : R0;
 }
 function fall(h) {
+  if (h.on) h.on = false;
   const [u] = local(h, ball.x, ball.y);
   ball.home = u < 0 ? h.back : h.front; ball.st = 'fall'; ball.t = 0; falls++; ball.wet = h.wet;
   Sfx.tone(700, 0.5, 'sine', 0.2, 0, 140);
@@ -224,7 +238,7 @@ function fall(h) {
 }
 
 function step(dt) {
-  T += dt; modeT += dt; watchHold(dt);
+  T += dt; modeT += dt; watchHold(dt); ball.lift += ((ball.form === 'balloon' && ball.st === 'roll' ? 62 : 0) - ball.lift) * Math.min(1, dt * 6);
   for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.2, dt); p.vy *= Math.pow(0.2, dt); p.z += p.vz * dt; p.vz -= p.g * dt; if (p.z < 0) { p.z = 0; p.vz = 0; } }
   parts = parts.filter(p => p.t < p.life);
   shake = Math.max(0, shake - dt * 2); ball.sq = Math.max(0, ball.sq - dt);
@@ -246,6 +260,10 @@ function step(dt) {
     const a = ball.air; ball.t += dt / a.T; const k = Math.min(1, ball.t), ox = ball.x, oy = ball.y;
     ball.x = lerp(a.x0, a.x, k); ball.y = lerp(a.y0, a.y, k); ball.z = 4 * a.h * k * (1 - k); spin(ball.x - ox, ball.y - oy);
     if (k >= 1) { ball.z = 0; ball.st = 'roll'; ball.vx = (a.x - a.x0) / a.T * 0.55; ball.vy = (a.y - a.y0) / a.T * 0.55; ball.sq = 0.25; Sfx.tone(150, 0.18, 'sine', 0.3, 0, 80); puff(ball.x, ball.y, 9, { c: '#fff7e0', v: 130, r: 13, k: 'soft' }); }
+  } else if (ball.st === 'warp') { // すいこまれて、おなじ いろの どかんから でる
+    const was = ball.t; ball.t += dt; const o = ball.t < 0.4 ? ball.from : ball.to; ball.vx = ball.vy = 0;
+    if (ball.t < 0.4) { ball.x = lerp(ball.x, o.x, 0.3); ball.y = lerp(ball.y, o.y, 0.3); } else { ball.x = o.x; ball.y = o.y; if (was < 0.4) Sfx.tone(300, 0.4, 'sine', 0.3, 0.25, 1200); }
+    if (ball.t > 1.15) { ball.st = 'roll'; ball.lock = o; ball.sq = 0.25; }
   } else if (ball.st === 'fall') {
     ball.t += dt; ball.x += ball.vx * dt * 0.4; ball.y += ball.vy * dt * 0.4; ball.vx *= Math.pow(0.05, dt); ball.vy *= Math.pow(0.05, dt);
     if (ball.t > 0.85) { if (ball.form === 'snow' || ball.wet) setForm(''); ball.r = R0; ball.st = 'bird'; ball.t = 0; for (let i = 0; i < 3; i++) Sfx.tone(1500 + i * 200, 0.09, 'sine', 0.13, 0.25 + i * 0.13, 2300); }
@@ -264,7 +282,7 @@ function step(dt) {
   } else if (ball.st === 'goal') {
     ball.t += dt; const g = st.goal, k = smooth(ball.t / 1.1), a = ball.ga + ball.t * 9, d = ball.gd * (1 - k);
     ball.x = g.x + Math.cos(a) * d; ball.y = g.y + Math.sin(a) * d;
-    if (ball.t < 3.2 && Math.random() < dt * (no === 4 ? 9 : 5)) { const c = pick(['#ff5a7a', '#ffd23f', '#5bd1ff', '#7be07b', '#c48bff']); puff(g.x + rand(-260, 260), g.y + rand(-220, 200), 14, { c: [c, '#ffffff'], v: 260, vz: 240, g: 420, r: 10, k: 'paper', life: 1.5 }); if (Math.random() < 0.35) Sfx.noise(0.2, 0.14, 1400); }
+    if (ball.t < 3.2 && Math.random() < dt * (no === STAGES.length - 1 ? 9 : 5)) { const c = pick(['#ff5a7a', '#ffd23f', '#5bd1ff', '#7be07b', '#c48bff']); puff(g.x + rand(-260, 260), g.y + rand(-220, 200), 14, { c: [c, '#ffffff'], v: 260, vz: 240, g: 420, r: 10, k: 'paper', life: 1.5 }); if (Math.random() < 0.35) Sfx.noise(0.2, 0.14, 1400); }
     if (ball.t > 3 && $('#clear').hidden) { $('#clear').hidden = false; $('#flat').hidden = true; }
   }
   // カメラは いく さきを すこし さきに みせる
@@ -280,17 +298,19 @@ function spin(dx, dy) { // みためが ほんとうに ころがる ように �
   ball.m = o;
 }
 function roll(dt, ax, ay) {
-  const heavy = ball.form === 'snow' ? 0.85 : 1;
+  const f = ball.form, fly = f === 'balloon', slip = !fly && st.slip.some(s => { const p = nearSeg(s, ball.x, ball.y); return Math.hypot(ball.x - p[0], ball.y - p[1]) < s.w; });
+  const heavy = slip ? 0.62 : f === 'snow' ? 0.85 : f === 'rock' || fly ? 0.8 : 1;
+  if (slip) say('slip', 'つるつる！ はやめに ぎゃくへ かたむけて とまろう');
+  if (fly) { ball.ft -= dt; if (ball.ft <= 0) { setForm(''); Sfx.tone(900, 0.1, 'square', 0.3, 0, 200); puff(ball.x, ball.y, 10, { c: ['#ff6f8f', '#ffb3c8'], v: 220, z: 90 }); } }
   ball.vx += ax * ACC * heavy * dt; ball.vy += ay * ACC * heavy * dt;
-  const dr = Math.pow(1 - DRAG * 0.6, dt); ball.vx *= dr; ball.vy *= dr;
-  if (Math.hypot(ax, ay) < 0.02) { const b = Math.pow(0.35, dt); ball.vx *= b; ball.vy *= b; } // まっすぐ もてば とまる
-  for (const o of st.things) if (o.near) o.near(o, dt);
+  const dr = Math.pow(slip ? 0.82 : 1 - DRAG * 0.6, dt); ball.vx *= dr; ball.vy *= dr;
+  if (!slip && Math.hypot(ax, ay) < 0.02) { const b = Math.pow(0.35, dt); ball.vx *= b; ball.vy *= b; } // まっすぐ もてば とまる
+  for (const o of st.things) if (o.near && !(fly && GROUND.has(o.kind))) o.near(o, dt);
   if (ball.st !== 'roll') return;
   const v = Math.hypot(ball.vx, ball.vy); if (v > VMAX) { ball.vx *= VMAX / v; ball.vy *= VMAX / v; }
   const ox = ball.x, oy = ball.y;
   ball.x += ball.vx * dt; ball.y += ball.vy * dt;
-  for (const o of st.things) if (o.hit) o.hit(o, dt);
-  if (ball.st !== 'roll') return;
+  for (const o of st.things) if (o.hit) { if (ball.form === 'balloon' && GROUND.has(o.kind)) o.on = false; else o.hit(o, dt); if (ball.st !== 'roll') return; }
   const [best, q, w] = room(ball.x, ball.y);
   if (best < ball.r) { // みちの はじの しげみ
     const dx = ball.x - q[0], dy = ball.y - q[1], d = Math.hypot(dx, dy) || 1, lim = Math.max(0, w - ball.r);
@@ -298,7 +318,7 @@ function roll(dt, ax, ay) {
   }
   const mx = ball.x - ox, my = ball.y - oy; spin(mx, my);
   // ゆき
-  for (const s of st.snow) { const p = nearSeg(s, ball.x, ball.y); if (Math.hypot(ball.x - p[0], ball.y - p[1]) < s.w - 6) {
+  if (ball.form !== 'balloon') for (const s of st.snow) { const p = nearSeg(s, ball.x, ball.y); if (Math.hypot(ball.x - p[0], ball.y - p[1]) < s.w - 6) {
     if (ball.form !== 'snow') { setForm('snow'); say('snow', 'ゆきだま！ ころがると おおきく なるよ'); }
     const was = ball.r; ball.r = Math.min(RMAX, ball.r + Math.hypot(mx, my) * 0.036);
     if (was < RBRIDGE && ball.r >= RBRIDGE) { Sfx.chime(); popText('⛄', ...toScreen(ball.x, ball.y - 90, 0), '#fff', 60); say('big', 'おおきく なった！'); }
@@ -322,6 +342,7 @@ function win() {
 }
 
 // ================= しかけ =================
+const GROUND = new Set(['jump', 'seesaw', 'spin', 'raft', 'river', 'gap', 'belt']); // ふうせんで とんで いる あいだは かんけい ない もの
 const tickers = {
   spin(o, dt) { // まわる はし: まっすぐで すこし とまり、はんかいてん する
     o.t += dt; const was = o.r; if (o.t > o.stop + o.turn) { o.t = 0; o.base += Math.PI; }
@@ -356,16 +377,78 @@ const tickers = {
     if (d < 420 && mode === 'play') say('cat', 'しーっ。ねこを おこさない ように、ゆっくりね');
   },
   ice(o, dt) { if (o.melt && o.hp > 0) { o.hp -= dt * 2; if (Math.random() < dt * 40) { const [x, y] = world(o, 0, rand(-o.w, o.w)); puff(x, y, 1, { c: ['#fff', '#c8f0ff'], v: 50, vz: 90, r: 16, k: 'soft' }); } if (o.hp <= 0) { Sfx.chime(); const p = o; for (let i = -3; i <= 3; i++) puff(...world(p, 0, i * o.w / 3.5), 4, { c: ['#dff6ff', '#8fdcff'], v: 170, vz: 160, g: 500, r: 11 }); } } },
+  raft(o, dt) { // いかだ: きしで すこし とまって、むこうへ わたる
+    const c = o.stop + o.move; o.t = (o.t + dt) % (c * 2); const back = o.t >= c, p = o.t % c, k = smooth((p - o.stop) / o.move), e = o.gap / 2 - o.len / 2, was = o.u;
+    o.dock = p < o.stop ? (back ? 1 : -1) : 0; o.u = lerp(-e, e, back ? 1 - k : k);
+    if (ball.st !== 'roll') o.on = false;
+    if (o.on) { ball.x += Math.cos(o.a) * (o.u - was); ball.y += Math.sin(o.a) * (o.u - was); }
+  },
+  walker(o, dt) { // みちを よこぎる どうぶつ
+    o.t += dt * o.spd; const s = Math.sin(o.t + o.phase) * o.span; o.dir = Math.cos(o.t + o.phase); o.x = o.bx - Math.sin(o.a) * s; o.y = o.by + Math.cos(o.a) * s;
+    if (mode === 'play' && Math.hypot(ball.x - o.x, ball.y - o.y) < 300) say('walker', 'とおりすぎるのを まって すすもう');
+  },
+  geyser(o, dt) { // ときどき ふきだす ほのお
+    const c = o.on + o.off, p = (T + o.phase) % c, was = o.blow; o.blow = p < o.on ? Math.min(1, p * 8, (o.on - p) * 6) : 0; o.warn = p > c - 0.8;
+    const d = Math.hypot(ball.x - o.x, ball.y - o.y);
+    if (o.blow && !was && d < 420 && mode === 'play') Sfx.noise(0.5, 0.4, 700);
+    if (o.blow > 0.4 && d < 900 && Math.random() < dt * 30) puff(o.x + rand(-20, 20), o.y + rand(-20, 20), 1, { c: ['#ffd23f', '#ff8a1f', '#ff4d2e'], v: 60, vz: 330, r: 24, life: 0.7 });
+    if (d < 380 && mode === 'play') say('geyser', 'ほのおが とまったら いこう！');
+  },
+  gate(o, dt) {
+    const t = st.open[o.id], open = t !== undefined && t > T, [u, v] = local(o, ball.x, ball.y), under = Math.abs(u) < 26 + ball.r && Math.abs(v) < o.w + ball.r;
+    if (open && !o.was) { Sfx.tone(330, 0.3, 'triangle', 0.3, 0, 660); } if (!open && o.was && under) return; o.was = open;
+    o.k = clamp(o.k + (open ? dt : -dt) * 3, 0, 1);
+    if (open && t - T < 3.1 && Math.floor(t - T) !== o.beep) { o.beep = Math.floor(t - T); Sfx.tone(880, 0.07, 'sine', 0.25); }
+  },
   river(o, dt) { if (o.full && o.k < 1) o.k = Math.min(1, o.k + dt * 2); },
 };
 function tickThing(o, dt) { if (tickers[o.kind]) tickers[o.kind](o, dt); }
 function wake(o) { o.st = 'wake'; o.t = 0; o.n++; speak('にゃー！', 1.1, 1.7); Sfx.tone(700, 0.3, 'sawtooth', 0.1, 0, 1100); Sfx.tone(1050, 0.35, 'sawtooth', 0.08, 0.28, 480); }
 
+const wallHit = (o, half, e) => { // みちを ふさぐ もの（こおり・ブロック・とびら）
+  const [u, v] = local(o, ball.x, ball.y), t = half + ball.r; if (Math.abs(u) > t || Math.abs(v) > o.w + ball.r) return -1;
+  const s = Math.sign(u) || -1, vn = Math.abs(ball.vx * Math.cos(o.a) + ball.vy * Math.sin(o.a));
+  ball.x += Math.cos(o.a) * (s * t - u); ball.y += Math.sin(o.a) * (s * t - u); pushBack(Math.cos(o.a) * s, Math.sin(o.a) * s, e); return vn;
+};
 const nears = {
+  belt(o, dt) { const [u, v] = local(o, ball.x, ball.y); if (Math.abs(u) < o.len / 2 && Math.abs(v) < o.w) { ball.vx += Math.cos(o.a) * o.pow * dt; ball.vy += Math.sin(o.a) * o.pow * dt; say('belt' + (o.pow > 0), o.pow > 0 ? 'びゅーん！' : 'ぎゃくむきだ！ がんばれ！'); } },
   seesaw(o, dt) { const [u, v] = local(o, ball.x, ball.y); if (Math.abs(u) < o.len / 2 && Math.abs(v) < o.w) { ball.vx += Math.cos(o.a) * o.tip * 330 * dt; ball.vy += Math.sin(o.a) * o.tip * 330 * dt; } },
-  fan(o, dt) { const [u, v] = local(o, ball.x, ball.y); if (Math.abs(u) < o.len / 2 && Math.abs(v) < o.w) { const p = o.blow * o.pow * (ball.form === 'snow' ? 0.6 : 1); ball.vx -= Math.cos(o.a) * p * dt; ball.vy -= Math.sin(o.a) * p * dt; if (o.blow > 0.5) say('fan', 'すごい かぜ！ とまった すきに すすもう'); } },
+  fan(o, dt) { const [u, v] = local(o, ball.x, ball.y); if (Math.abs(u) < o.len / 2 && Math.abs(v) < o.w) { const p = o.blow * o.pow * (ball.form === 'snow' ? 0.6 : ball.form === 'rock' ? 0.22 : 1); ball.vx -= Math.cos(o.a) * p * dt; ball.vy -= Math.sin(o.a) * p * dt; if (o.blow > 0.5) say('fan', o.pow > 1300 ? 'つよい かぜ！ いわなら まけないよ' : 'すごい かぜ！ とまった すきに すすもう'); } },
 };
 const hits = {
+  gap(o) { const [u, v] = local(o, ball.x, ball.y); if (Math.abs(v) > PIT_LEN) return; if (Math.abs(u) < o.gap / 2 + 160) say('gap', 'ひろい たに！ ふうせんを もらって とぼう'); if (Math.abs(u) < o.gap / 2 - 6) fall(o); },
+  raft(o) {
+    const [u, v] = local(o, ball.x, ball.y); if (Math.abs(v) > PIT_LEN) return; const rel = u - o.u, L = o.len / 2;
+    if (Math.abs(u) > o.gap / 2 - 8) { o.on = false; if (Math.abs(u) < o.gap / 2 + 200) say('raft', 'いかだが きたら のろう！'); return; }
+    if (!o.on) { if (Math.abs(rel) < L + 4 && Math.abs(v) < o.w) o.on = true; else { fall(o); return; } }
+    // のったら りょうわきは おちない。きしに ついて いない ほうの はしも とじる
+    const lim = o.w - ball.r * 0.7, e = L - ball.r * 0.7, nv = clamp(v, -lim, lim), nu = o.u + clamp(rel, o.dock === -1 ? -1e4 : -e, o.dock === 1 ? 1e4 : e);
+    if (nu !== u || nv !== v) { const c = Math.cos(o.a), q = Math.sin(o.a); [ball.x, ball.y] = world(o, nu, nv); if (nu !== u) pushBack(c * Math.sign(nu - u), q * Math.sign(nu - u), 0.1); if (nv !== v) pushBack(-q * Math.sign(nv - v), c * Math.sign(nv - v), 0.2); }
+  },
+  pad(o) { if (Math.hypot(ball.x - o.x, ball.y - o.y) < 60) setForm(o.form); },
+  block(o) {
+    if (o.hp <= 0) return; const vn = wallHit(o, 26, ball.form === 'rock' ? 0 : 0.4); if (vn < 0) return;
+    if (ball.form !== 'rock') { say('block', 'かたい！ いわに へんしん すれば くだけるよ'); return; }
+    if (vn < 60) return; o.hp = 0; shake = 0.5; Sfx.noise(0.5, 0.9, 600); Sfx.tone(110, 0.3, 'triangle', 0.5, 0, 50); say('crash', 'ドカーン！');
+    ball.vx = Math.cos(o.a) * 170 * Math.sign(-local(o, ball.x, ball.y)[0]); ball.vy = Math.sin(o.a) * 170 * Math.sign(-local(o, ball.x, ball.y)[0]);
+    for (let i = -3; i <= 3; i++) puff(...world(o, 0, i * o.w / 3.5), 6, { c: ['#d9925a', '#b86f3c', '#f0b880'], v: 260, vz: 260, g: 650, r: 17, life: 0.9 });
+  },
+  gate(o) { if (o.k > 0.6) return; if (wallHit(o, 22, 0.35) >= 0) say('gate', 'とびらだ！ おなじ いろの スイッチを ふもう'); },
+  sw(o) {
+    const d = Math.hypot(ball.x - o.x, ball.y - o.y); if (d > 74) { o.down = false; return; } if (d > 52) return;
+    st.open[o.id] = o.time ? T + o.time : Infinity; if (!o.down) { o.down = true; o.used = 1; Sfx.tone(520, 0.12, 'square', 0.3); Sfx.tone(780, 0.2, 'square', 0.3, 0.1); puff(o.x, o.y, 10, { c: ['#fff', '#ffe58a'], v: 200 }); say('sw' + !!o.time, o.time ? 'とびらが あいた！ しまる まえに いそげ！' : 'カチッ！ とびらが あいた！'); }
+  },
+  warp(o) {
+    const d = Math.hypot(ball.x - o.x, ball.y - o.y); if (ball.lock === o) { if (d > 78) ball.lock = null; return; }
+    if (d < 250) say('warp', 'どかんに はいると ワープするよ'); if (d > 34 || !o.to) return;
+    Object.assign(ball, { st: 'warp', t: 0, from: o, to: o.to }); Sfx.tone(1100, 0.4, 'sine', 0.3, 0, 260);
+  },
+  walker(o) {
+    const dx = ball.x - o.x, dy = ball.y - o.y, d = Math.hypot(dx, dy) || 1, m = o.r + ball.r; if (d >= m) return;
+    ball.x = o.x + dx / d * m; ball.y = o.y + dy / d * m; const k = ball.form === 'rock' ? 130 : 260; ball.vx = ball.vx * 0.2 + dx / d * k; ball.vy = ball.vy * 0.2 + dy / d * k;
+    if (T - (o.pop || -9) > 0.5) { o.pop = T; Sfx.tone(420, 0.25, 'triangle', 0.35, 0, 330); }
+  },
+  geyser(o) { if (o.blow > 0.35 && Math.hypot(ball.x - o.x, ball.y - o.y) < o.r + ball.r * 0.3) { shake = 0.3; hop(o.back[0], o.back[1], 170, 0.8); Sfx.tone(700, 0.3, 'triangle', 0.3, 0, 300); say('hot', 'あちちっ！'); } },
   jump(o) {
     const [u, v] = local(o, ball.x, ball.y); if (Math.abs(v) > PIT_LEN) return; // たにの さきに ある べつの みち
     const m = o.two && u > 0 ? -1 : 1; // two: かえりみちも とべる（りょうがわに ジャンプだい）
@@ -394,8 +477,7 @@ const hits = {
     } else if (Math.abs(u) < o.gap / 2 - 6) fall(o);
   },
   ice(o, dt) {
-    if (o.hp <= 0) return; const [u, v] = local(o, ball.x, ball.y), t = 24 + ball.r; if (Math.abs(u) > t || Math.abs(v) > o.w + ball.r) return;
-    const s = Math.sign(u) || -1; ball.x += Math.cos(o.a) * (s * t - u); ball.y += Math.sin(o.a) * (s * t - u); pushBack(Math.cos(o.a) * s, Math.sin(o.a) * s, 0.4);
+    if (o.hp <= 0 || wallHit(o, 24, 0.4) < 0) return;
     if (ball.form === 'fire') { if (!o.melt) { o.melt = 1; Sfx.noise(0.8, 0.35, 4000, 0, 'highpass'); say('melt', 'じゅわー！ こおりが とけた！'); } }
     else { if (T - (o.ding || -9) > 0.4) { o.ding = T; Sfx.tone(1800, 0.12, 'sine', 0.15, 0, 2400); } say('ice', 'つめたい！ ひの わっかを さがそう。ひのたまなら とかせるよ'); }
   },
@@ -412,10 +494,10 @@ const hits = {
   },
 };
 </script>
-<script src="tamakoro-draw.js?v=2"></script>
+<script src="tamakoro-draw.js?v=3"></script>
 <script>
 openMenu();
-if (/[?&]test/.test(location.search)) window.__tama = { step, draw, begin, openMenu, fit, get turned() { return turned; }, get W() { return W; }, get H() { return H; }, ball, cam, get st() { return st; }, get mode() { return mode; }, get falls() { return falls; }, get stars() { return stars; }, tilt, readTilt, onTilt, flatNow, set auto(v) { auto = v; } };
+if (/[?&]test/.test(location.search)) window.__tama = { step, draw, begin, openMenu, fit, get turned() { return turned; }, get T() { return T; }, get W() { return W; }, get H() { return H; }, ball, cam, get st() { return st; }, room, get mode() { return mode; }, get falls() { return falls; }, get stars() { return stars; }, tilt, readTilt, onTilt, flatNow, set auto(v) { auto = v; } };
 let last = performance.now();
 (function loop(now) {
   let dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now;

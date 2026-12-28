@@ -48,13 +48,13 @@ function drawPit(o, th) {
     ctx.fillStyle = o.wet ? '#fff4d0' : th.p2; shape(9); ctx.fill();
     ctx.save(); shape(0); ctx.clip();
     if (o.wet) {
-      ctx.fillStyle = '#43aef0'; ctx.fillRect(-300, -PIT_LEN - 20, 600, PIT_LEN * 2 + 40);
+      ctx.fillStyle = th.liquid || '#43aef0'; ctx.fillRect(-o.gap, -PIT_LEN - 20, o.gap * 2, PIT_LEN * 2 + 40);
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
       for (let i = 0; i < 18; i++) { const v = ((i * 97 + T * 90) % (PIT_LEN * 2 + 60)) - PIT_LEN - 30, u = Math.sin(i * 2.3) * o.gap * 0.32; ctx.beginPath(); ctx.moveTo(u, v); ctx.quadraticCurveTo(u + 9, v + 18, u, v + 36); ctx.stroke(); }
       if (o.full) { const k = smooth(o.k), w = o.w + 40; box(-o.gap / 2 - 12, -w * k, o.gap + 24, w * 2 * k, 40, '#cfe3f2'); box(-o.gap / 2 - 12, -w * k - 7, o.gap + 24, w * 2 * k - 8, 40, '#ffffff'); }
     } else { // ふかい たに。そこは はんたいに ずれる
       const sx = -vt.x * 24, sy = -vt.y * 24, c = Math.cos(-o.a), s = Math.sin(-o.a), dx = sx * c - sy * s, dy = sx * s + sy * c;
-      ctx.fillStyle = th.pit[0]; ctx.fillRect(-500, -500, 1000, 1000);
+      ctx.fillStyle = th.pit[0]; ctx.fillRect(-900, -500, 1800, 1000);
       ctx.save(); ctx.translate(dx, dy); ctx.fillStyle = th.pit[1]; shape(-26); ctx.fill();
       for (let i = 0; i < 5; i++) { const v = spin ? Math.sin(i * 2.6 + T * 0.1) * o.R * 0.6 : ((i * 190 + T * 14) % (PIT_LEN * 2)) - PIT_LEN, u = Math.cos(i * 4.1) * (spin ? o.R * 0.5 : o.gap * 0.2); ctx.globalAlpha = 0.2; oval(u, v, 34, 24, '#fff'); oval(u + 22, v + 12, 24, 18, '#fff'); ctx.globalAlpha = 1; }
       ctx.restore();
@@ -77,6 +77,37 @@ const floorArt = { // みちの うえに ひらたく ある もの
     });
   },
   river(o, th) { drawPit(o, th); },
+  gap(o, th) { drawPit(o, th); },
+  raft(o, th) { // まるたの いかだ
+    drawPit(o, th);
+    at(o, () => { ctx.translate(o.u, Math.sin(T * 2.2) * 3); const L = o.len / 2, n = 6, h = o.w * 2 / n; box(-L + 6, -o.w + 12, L * 2, o.w * 2, 16, 'rgba(0,30,60,.25)');
+      for (let i = 0; i < n; i++) { box(-L, -o.w + h * i, L * 2, h - 2, h / 2, i % 2 ? '#c98a4c' : '#b9783c'); dot(L - h / 2, -o.w + h * (i + 0.5) - 1, h * 0.3, '#f0c890'); dot(-L + h / 2, -o.w + h * (i + 0.5) - 1, h * 0.3, '#f0c890'); }
+      for (const u of [-L * 0.55, L * 0.55]) box(u - 6, -o.w - 3, 12, o.w * 2 + 4, 6, '#fff0cf');
+      for (const m of [-1, 1]) box(-L + 8, m * o.w - 6, L * 2 - 16, 12, 6, o.dock ? '#4fc66a' : '#ff6f61'); }); // みどり = のりおり できる
+  },
+  belt(o) {
+    at(o, () => { const L = o.len / 2, w = o.w, f = o.pow > 0; box(-L, -w, L * 2, w * 2, 22, f ? '#4aa8f0' : '#f0708a'); box(-L + 8, -w + 8, L * 2 - 16, w * 2 - 16, 16, f ? '#6fc2ff' : '#ff97ab');
+      ctx.save(); ctx.beginPath(); ctx.rect(-L + 8, -w + 8, L * 2 - 16, w * 2 - 16); ctx.clip(); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 13; ctx.lineCap = ctx.lineJoin = 'round'; const s = f ? 1 : -1, off = (T * (f ? 260 : 130)) % 90;
+      for (let u = -L - 90; u < L + 180; u += 90) { const x = u + off * s; ctx.beginPath(); ctx.moveTo(x - 20 * s, -w * 0.5); ctx.lineTo(x + 16 * s, 0); ctx.lineTo(x - 20 * s, w * 0.5); ctx.stroke(); } ctx.restore(); });
+  },
+  pad(o) {
+    const { x, y } = o, b = o.form === 'balloon'; oval(x, y + 6, 66, 62, SHADE); dot(x, y, 62, b ? '#ff8fae' : '#8a7d72'); dot(x, y, 52, b ? '#ffd6e2' : '#cdbfb0'); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y, 44 + Math.sin(T * 5) * 5, 0, TAU); ctx.stroke();
+    if (b) for (const [i, c] of [[-1, '#ffd23f'], [1, '#5bc0ff'], [0, '#ff5a7a']]) { const h = 58 + Math.sin(T * 2 + i) * 6, X = px(x + i * 20, h), Y = py(y - Math.abs(i) * -6, h) - 26; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(X, Y + 20); ctx.stroke(); oval(X, Y, 19, 23, c); oval(X - 6, Y - 8, 5, 7, 'rgba(255,255,255,.7)'); }
+    else { const Y = y - 4 - Math.abs(Math.sin(T * 2.4)) * 9; boulder(x, Y, 31); }
+  },
+  sw(o) {
+    const c = COLS[o.id], d = o.down ? 0 : 9, t = st.open[o.id], on = t > T; dot(o.x, o.y + 5, 60, SHADE); dot(o.x, o.y, 58, '#5a5468'); dot(o.x, o.y, 50, '#fff');
+    dot(o.x, o.y + 3, 42, c[1]); dot(px(o.x, d), py(o.y, d) - d * 0.6, 42, on ? '#fff3a0' : c[0]); star(px(o.x, d), py(o.y, d) - d * 0.6, 22, on ? c[0] : '#fff');
+    if (on && o.time) { ctx.strokeStyle = c[0]; ctx.lineWidth = 11; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.arc(o.x, o.y, 70, -TAU / 4, -TAU / 4 + TAU * (t - T) / o.time); ctx.stroke(); }
+  },
+  warp(o) { // うずまきの どかん。おなじ いろ どうしが つながる
+    const c = PIPES[o.id]; oval(o.x + 4, o.y + 8, 68, 66, SHADE); dot(o.x, o.y, 64, c[1]); dot(o.x, o.y - 3, 58, c[0]); dot(o.x, o.y, 44, '#2a2048');
+    ctx.strokeStyle = c[0]; ctx.lineWidth = 6; ctx.lineCap = 'round'; for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let i = 0; i <= 14; i++) { const a = i * 0.24 - T * 4 + k * TAU / 3, d = 5 + i * 2.5; ctx.lineTo(o.x + Math.cos(a) * d, o.y + Math.sin(a) * d); } ctx.stroke(); }
+  },
+  geyser(o) {
+    dot(o.x, o.y + 3, 56, 'rgba(40,10,10,.35)'); dot(o.x, o.y, 52, '#6a4a48'); dot(o.x, o.y, 40, '#3a2220'); const w = o.warn ? 0.6 + Math.sin(T * 30) * 0.4 : 0.25; ctx.globalAlpha = w; dot(o.x, o.y, 33, '#ff8a1f'); ctx.globalAlpha = 1;
+    if (o.warn) { ctx.strokeStyle = '#ff4d2e'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(o.x, o.y, 62, 0, TAU); ctx.stroke(); }
+  },
   seesaw(o, th) {
     drawPit(o, th);
     at(o, () => { // さがった がわは ちいさく くらく、あがった がわは おおきく あかるく
@@ -109,7 +140,28 @@ const floorArt = { // みちの うえに ひらたく ある もの
   },
   cat(o) { oval(o.x, o.y + 12, 132, 116, SHADE); oval(o.x, o.y, 130, 116, '#ff8fb0'); oval(o.x, o.y, 112, 99, '#ffb7cc'); },
 };
-const tallArt = { // みちの うえに たつ もの
+const COLS = { r: ['#ff5a5a', '#b52f3a'], b: ['#4a90f0', '#2658a8'], g: ['#4fc66a', '#268040'], y: ['#ffb52e', '#c07a10'] };
+const PIPES = { a: ['#5fd07a', '#2c8a48'], b: ['#5bb8ff', '#2a72b8'], c: ['#ffb84a', '#c07a1a'], d: ['#ff7ab0', '#b83a70'], x: ['#ffe14d', '#c09a10'] };
+function boulder(x, y, r) { dot(x + 2, y + 4, r, '#6a5f58'); dot(x, y, r, '#9c9088'); oval(x - r * 0.3, y - r * 0.35, r * 0.4, r * 0.28, '#bdb2a8'); ctx.strokeStyle = '#6a5f58'; ctx.lineWidth = r * 0.1; ctx.beginPath(); ctx.moveTo(x + r * 0.2, y - r * 0.6); ctx.lineTo(x + r * 0.4, y - r * 0.1); ctx.lineTo(x + r * 0.15, y + r * 0.3); ctx.stroke(); }
+const tallArt = {
+  block(o) { // れんがの ブロック
+    if (o.hp <= 0) return; const n = Math.round(o.w * 2 / 62), w = o.w * 2 / n;
+    for (const [h, a, b] of [[0, '#8a4f2c', 0], [20, '#b86f3c', 0], [40, '#d9925a', '#eeb07a']]) for (let i = 0; i < n; i++) { const [x, y] = world(o, 0, -o.w + w * (i + 0.5)); ctx.save(); ctx.translate(px(x, h), py(y, h)); ctx.rotate(o.a); box(-28, -w / 2, 56, w - 3, 8, a); if (b) { box(-20, -w / 2 + 7, 40, w - 17, 5, b); ctx.strokeStyle = '#8a4f2c'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(3, 0); ctx.lineTo(-4, 11); ctx.stroke(); } ctx.restore(); }
+  },
+  gate(o) { // さくの とびら: あくと りょうがわへ ひっこむ
+    const c = COLS[o.id], n = 6, w = o.w * 2 / n; for (const h of [0, 34]) for (let i = 0; i < n; i++) {
+      const side = i < n / 2 ? -1 : 1, v0 = -o.w + w * (i + 0.5), v = lerp(v0, side * (o.w + 14), smooth(o.k)), [x, y] = world(o, 0, v); ctx.save(); ctx.translate(px(x, h), py(y, h)); ctx.rotate(o.a); box(-15, -w / 2 + 2, 30, w - 4, 9, h ? c[0] : c[1]); if (h) dot(0, 0, 6, '#fff'); ctx.restore(); }
+    if (o.k < 0.4) { const X = px(o.x, 40), Y = py(o.y, 40); dot(X, Y, 25, '#fff'); star(X, Y, 19, c[0]); }
+  },
+  walker(o) {
+    const h = 22, hopY = Math.abs(Math.sin(o.t * 9 / o.spd)) * 7, X = px(o.x, h), Y = py(o.y, h) - hopY, r = o.r, hit = T - (o.pop || -9) < 0.5; oval(o.x + 4, o.y + 10, r, r * 0.85, SHADE);
+    const face = (y, ink = '#3a2a28') => { for (const s of [-1, 1]) { if (hit) { ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(X + s * 7, Y + y - 4); ctx.lineTo(X + s * 14, Y + y + 3); ctx.stroke(); } else dot(X + s * 10, Y + y, 4.5, ink); oval(X + s * 17, Y + y + 8, 5, 3.5, 'rgba(255,110,130,.55)'); } };
+    if (o.skin === 'penguin') { oval(X - 31, Y + 4, 9, 19, '#2a3a5a', 0.4); oval(X + 31, Y + 4, 9, 19, '#2a3a5a', -0.4); oval(X, Y, 31, 35, '#33476e'); oval(X, Y + 6, 23, 26, '#fff'); face(-6); oval(X, Y + 3, 8, 5, '#ffb02e'); }
+    else if (o.skin === 'frog') { oval(X, Y + 4, 36, 29, '#4fb84a'); for (const s of [-1, 1]) { dot(X + s * 17, Y - 20, 13, '#4fb84a'); dot(X + s * 17, Y - 21, 9, '#fff'); dot(X + s * 17, Y - 20, 5, '#2a3a28'); oval(X + s * 24, Y + 8, 6, 4, 'rgba(255,120,120,.6)'); } oval(X, Y + 12, 26, 15, '#d5f0a0'); ctx.strokeStyle = '#2a6a2a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(X, Y + 1, 13, 0.3, Math.PI - 0.3); ctx.stroke(); }
+    else if (o.skin === 'alien') { ctx.strokeStyle = '#8be04a'; ctx.lineWidth = 5; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(X + s * 10, Y - 24); ctx.lineTo(X + s * 18, Y - 44); ctx.stroke(); dot(X + s * 18, Y - 46, 7, '#ffe14d'); } oval(X, Y, 35, 32, '#a5f06a'); for (const s of [-1, 1]) { oval(X + s * 13, Y - 4, 9, 12, '#26304a', s * 0.3); dot(X + s * 11, Y - 9, 3, '#fff'); } ctx.strokeStyle = '#3a7a2a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X, Y + 9, 8, 0.3, Math.PI - 0.3); ctx.stroke(); }
+    else { for (let i = 0; i < 9; i++) dot(X + Math.cos(i * 0.698) * r * 0.72, Y + Math.sin(i * 0.698) * r * 0.62, 14, '#fff'); oval(X, Y, r * 0.8, r * 0.7, '#fff'); for (const s of [-1, 1]) oval(X + s * 25, Y + 1, 11, 6, '#f2c8b0', s * 0.35); oval(X, Y + 5, 21, 20, '#ffe3d0'); face(2); oval(X, Y + 11, 5, 3.5, '#d98a80'); for (const d of [-9, 0, 9]) dot(X + d, Y - 14, 8, '#fff'); }
+  },
+  geyser(o) { if (o.blow > 0) for (let i = 0; i < 7; i++) { const h = i * 26 * o.blow, m = Math.sin(T * 20 + i) * 5; ctx.globalAlpha = 0.85 - i * 0.08; dot(px(o.x, h) + m, py(o.y, h) - h * 0.25, (44 - i * 3.5) * o.blow, ['#ff4d2e', '#ff6a1f', '#ff8a1f', '#ffa52a', '#ffc23a', '#ffd95a', '#fff0a0'][i]); } ctx.globalAlpha = 1; }, // みちの うえに たつ もの
   ice(o) {
     if (o.hp <= 0) return; const n = Math.round(o.w * 2 / 62), w = o.w * 2 / n, k = 0.55 + o.hp * 0.45;
     for (let i = 0; i < n; i++) {
@@ -166,7 +218,7 @@ function drawGoal() {
 }
 function drawFlag() {
   const g = st.goal; if (!seen(g.x, g.y, 300)) return; const x = g.x + Math.cos(g.a) * 122, y = g.y + Math.sin(g.a) * 122;
-  if (no === 4 && mode !== 'menu') { castle(g.x + Math.cos(g.a) * (g.r + 105), g.y + Math.sin(g.a) * (g.r + 105)); }
+  if (st.castle && mode !== 'menu') { castle(g.x + Math.cos(g.a) * (g.r + 105), g.y + Math.sin(g.a) * (g.r + 105)); }
   const tx = px(x, 120), ty = py(y, 120) - 92; oval(x + 4, y + 5, 15, 11, SHADE); ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
   ctx.fillStyle = '#ff4d5e'; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx + 34, ty - 12 + Math.sin(T * 5) * 8, tx + 76, ty + 24 + Math.sin(T * 5 + 1) * 8); ctx.quadraticCurveTo(tx + 30, ty + 34, tx, ty + 50); ctx.fill(); dot(tx, ty - 3, 9, '#ffd23f');
 }
@@ -184,17 +236,24 @@ const DOTS = []; { const p = (1 + Math.sqrt(5)) / 2, l = Math.hypot(1, p); for (
 function drawBall() {
   const b = ball, f = b.form; let r = b.r, h = b.z, al = 1, x = b.x, y = b.y;
   if (b.st === 'fall') { const k = Math.min(1, b.t / 0.75); r *= 1 - k * 0.8; al = 1 - k * k; }
+  if (b.st === 'warp') { const k = b.t < 0.4 ? 1 - b.t / 0.4 : b.t < 0.75 ? 0 : Math.min(1, (b.t - 0.75) / 0.35); if (k <= 0) return; r *= k; }
+  h += b.lift;
   if (b.st === 'goal') r *= 1 - smooth(b.t / 1.2) * 0.75;
   if (al <= 0.02 || (b.st === 'goal' && b.t > 1.2)) return;
   for (const o of st.things) if (o.kind === 'seesaw' && b.st === 'roll') { const [u, v] = local(o, x, y); if (Math.abs(u) < o.len / 2 && Math.abs(v) < o.w + 10) h += 14 - u / (o.len / 2) * o.tip * 30; }
   if (b.st !== 'fall') { ctx.globalAlpha = Math.max(0.08, 0.27 - h * 0.0006); oval(x + 5 + h * 0.12, y + r * 0.34 + h * 0.18, r * 0.98, r * 0.86, '#201830'); }
+  if (f === 'balloon') { // ふうせんに ぶらさがる。のこり じかんが すくないと ちいさく なって ふるえる
+    ctx.globalAlpha = al; const left = b.ft / FLY, m = (0.62 + left * 0.38) * 46, wob = b.ft < 2.5 ? Math.sin(T * 40) * 4 : Math.sin(T * 3) * 3, X = px(x, h + r) + wob, Y = py(y, h + r) - h * 0.35 - r - m - 34;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px(x, h + r), py(y, h + r) - h * 0.35 - r * 0.6); ctx.lineTo(X, Y + m); ctx.stroke();
+    const c = b.ft < 2.5 && Math.sin(T * 16) > 0 ? '#ffd0da' : '#ff5a7a'; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(X, Y + m); ctx.lineTo(X - 9, Y + m + 13); ctx.lineTo(X + 9, Y + m + 13); ctx.fill(); oval(X, Y, m * 0.9, m * 1.06, c); oval(X - m * 0.32, Y - m * 0.4, m * 0.18, m * 0.28, 'rgba(255,255,255,.75)');
+  }
   const X = px(x, h + r), Y = py(y, h + r) - h * 0.35, k = r * (1 + h * 0.0022), q = b.sq > 0 ? Math.sin(b.sq * 40) * b.sq * 0.7 : 0;
   ctx.globalAlpha = al; ctx.save(); ctx.translate(X, Y); ctx.scale(1 + q, 1 - q);
   if (f === 'fire') { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + T * 2, m = k * (1.05 + Math.sin(T * 14 + i * 2) * 0.12), vx = -b.vx * 0.03, vy = -b.vy * 0.03; dot(Math.cos(a) * m * 0.62 + vx, Math.sin(a) * m * 0.62 + vy, k * 0.62, i % 2 ? 'rgba(255,90,30,.75)' : 'rgba(255,170,30,.75)'); } if (Math.random() < 0.5) puff(b.x, b.y, 1, { c: ['#ffd23f', '#ff8a1f', '#ff5a2e'], v: 50, r: 16, z: 20, vz: 90, life: 0.5 }); }
-  const C = f === 'fire' ? ['#fff0a0', '#ffb01f', '#f0521a'] : f === 'snow' ? ['#ffffff', '#f2f9ff', '#a9c8e6'] : ['#ffd08a', '#ff9a3c', '#dd661a'];
+  const C = f === 'fire' ? ['#fff0a0', '#ffb01f', '#f0521a'] : f === 'snow' ? ['#ffffff', '#f2f9ff', '#a9c8e6'] : f === 'rock' ? ['#d5cac0', '#a3978d', '#665b54'] : ['#ffd08a', '#ff9a3c', '#dd661a'];
   const g = ctx.createRadialGradient(-k * 0.35, -k * 0.4, k * 0.08, 0, 0, k); g.addColorStop(0, C[0]); g.addColorStop(0.5, C[1]); g.addColorStop(1, C[2]);
   dot(0, 0, k, g);
-  const dc = f === 'fire' ? 'rgba(255,245,170,.7)' : f === 'snow' ? 'rgba(170,205,235,.65)' : 'rgba(255,248,226,.92)', m = b.m;
+  const dc = f === 'fire' ? 'rgba(255,245,170,.7)' : f === 'snow' ? 'rgba(170,205,235,.65)' : f === 'rock' ? 'rgba(90,78,70,.6)' : 'rgba(255,248,226,.92)', m = b.m;
   for (const d of DOTS) { const dx = m[0] * d[0] + m[1] * d[1] + m[2] * d[2], dy = m[3] * d[0] + m[4] * d[1] + m[5] * d[2], dz = m[6] * d[0] + m[7] * d[1] + m[8] * d[2]; if (dz > 0.08) oval(dx * k * 0.96, dy * k * 0.96, k * 0.21 * dz, k * 0.21, dc, Math.atan2(dy, dx)); }
   // かお
   const v = Math.hypot(b.vx, b.vy), tx = v > 20 ? b.vx / 600 : 0, ty = v > 20 ? b.vy / 600 : 0; b.look[0] += (tx - b.look[0]) * 0.15; b.look[1] += (ty - b.look[1]) * 0.15;
@@ -226,10 +285,14 @@ function draw() {
   for (const f of st.flowers) if (seen(f.x, f.y, 20)) stamp(art('fl' + st.thName + f.c, 40, (g) => { for (let i = 0; i < 5; i++) blob(g, Math.cos(i * 1.257) * 8, Math.sin(i * 1.257) * 8, 6.5, th.fl[f.c]); blob(g, 0, 0, 5, '#ffc83a'); }), f.x, f.y, f.r / 9);
   strokeSegs(st.segs, 13, th.dark ? 'rgba(10,8,40,.35)' : 'rgba(60,80,60,.2)', 9); strokeSegs(st.segs, 8, th.p2); strokeSegs(st.segs, 0, th.p1);
   if (st.snow.length) { strokeSegs(st.snow, 5, '#c5dbee'); strokeSegs(st.snow, 0, '#ffffff'); for (const s of st.snow) for (let i = 0; i < 12; i++) { const a = i * 2.4, d = Math.sqrt((i + 0.5) / 12) * s.w * 0.85, k = i / 12, x = lerp(s.x1, s.x2, k) + Math.cos(a) * d, y = lerp(s.y1, s.y2, k) + Math.sin(a) * d, tw = Math.sin(T * 3 + i * 1.7); if (tw > 0 && seen(x, y, 20)) star(x, y, tw * 9, '#a8d4f5'); } }
+  if (st.slip.length) { // つるつるの こおり
+    strokeSegs(st.slip, 5, '#8fcfe6'); strokeSegs(st.slip, 0, '#c4eefb'); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineCap = 'round'; ctx.lineWidth = 8;
+    for (const s of st.slip) for (let i = 0; i < 9; i++) { const k = (i + 0.5) / 9, a = i * 2.4, d = Math.sqrt(k) * s.w * 0.75, x = lerp(s.x1, s.x2, k) + Math.cos(a) * d, y = lerp(s.y1, s.y2, k) + Math.sin(a) * d; if (seen(x, y, 60)) { ctx.beginPath(); ctx.moveTo(x - 24, y + 18); ctx.lineTo(x + 10, y - 8); ctx.moveTo(x + 4, y + 20); ctx.lineTo(x + 22, y + 6); ctx.stroke(); } }
+  }
   for (const o of st.things) if (floorArt[o.kind] && seen(o.x, o.y, PIT_LEN + 80)) floorArt[o.kind](o, th);
   drawGoal();
   for (const s of st.stars) if (!s.got && seen(s.x, s.y, 50)) { const h = 22 + Math.sin(T * 3 + s.x) * 7, X = px(s.x, h), Y = py(s.y, h) - h * 0.4; oval(s.x + 3, s.y + 12, 21, 13, SHADE); star(X, Y, 33, '#e8960c', Math.sin(T * 2 + s.y) * 0.2); star(X, Y - 2, 26, '#ffd93b', Math.sin(T * 2 + s.y) * 0.2); dot(X - 6, Y - 4, 2.6, '#5a3a10'); dot(X + 6, Y - 4, 2.6, '#5a3a10'); }
-  const low = ball.st === 'roll' || ball.st === 'fall' || ball.st === 'goal';
+  const low = (ball.st === 'roll' && ball.lift < 20) || ball.st === 'warp' || ball.st === 'fall' || ball.st === 'goal';
   for (const o of st.things) if (tallArt[o.kind] && o.kind !== 'fan' && seen(o.x, o.y, 300)) tallArt[o.kind](o);
   if (low) drawBall();
   // しげみと き: 3まい かさねて ずらすと ふくらんで みえる
